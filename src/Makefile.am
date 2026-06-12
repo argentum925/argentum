@@ -630,7 +630,15 @@ crypto_libdigibyte_crypto_arm_shani_la_SOURCES = crypto/sha256_arm_shani.cpp
 
 # consensus #
 libdigibyte_consensus_a_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
-libdigibyte_consensus_a_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+# arg: -fno-strict-aliasing is REQUIRED for the multi-algo PoW ports below
+# (sphlib blake/bmw/cubehash/groestl/keccak/skein, lyra2, argon2, yescrypt,
+# scrypt). They type-pun byte buffers through sph_dec/enc casts; with strict
+# aliasing on, GCC -O2 miscompiles the BMW finalisation into reading stale
+# memory, making lyra2re2 PoW non-deterministic (every lyra2re2 block fails
+# validation -> breaks IBD). Confirmed via per-process hash divergence; the
+# flag restores determinism. Applies to both .cpp (CXXFLAGS) and .c (CFLAGS).
+libdigibyte_consensus_a_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -fno-strict-aliasing
+libdigibyte_consensus_a_CFLAGS = $(AM_CFLAGS) -fno-strict-aliasing
 libdigibyte_consensus_a_SOURCES = \
   arith_uint256.cpp \
   arith_uint256.h \
@@ -651,6 +659,7 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/shavite.cpp \
   crypto/simd.cpp \
   crypto/skein.cpp \
+  crypto/hashargon2d.h \
   crypto/hashgroestl.h \
   crypto/hashodo.h \
   crypto/hashqubit.h \
@@ -658,6 +667,34 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/odocrypt.cpp \
   crypto/odocrypt.h \
   crypto/KeccakP-800-reference.cpp \
+  crypto/argon2/argon2.c \
+  crypto/argon2/argon2.h \
+  crypto/argon2/best.c \
+  crypto/argon2/blake2-impl.h \
+  crypto/argon2/blake2.h \
+  crypto/argon2/blake2b.c \
+  crypto/argon2/blamka-round-opt.h \
+  crypto/argon2/blamka-round-ref.h \
+  crypto/argon2/core.c \
+  crypto/argon2/core.h \
+  crypto/argon2/encoding.c \
+  crypto/argon2/encoding.h \
+  crypto/argon2/opt.h \
+  crypto/argon2/ref.h \
+  crypto/argon2/thread.c \
+  crypto/argon2/thread.h \
+  crypto/lyra2/lyra2.c \
+  crypto/lyra2/lyra2.h \
+  crypto/lyra2/lyra2RE.c \
+  crypto/lyra2/lyra2RE.h \
+  crypto/lyra2/sponge.c \
+  crypto/lyra2/sponge.h \
+  crypto/sha256_Y.c \
+  crypto/sha256_Y.h \
+  crypto/sysendian.h \
+  crypto/yescrypt.h \
+  crypto/yescrypt-best.c \
+  crypto/yescryptcommon.c \
   crypto/scrypt.cpp \
   crypto/scrypt-sse2.cpp \
   crypto/sph_blake.h \
@@ -1055,7 +1092,10 @@ libdigibyteconsensus_la_SOURCES = support/cleanse.cpp $(crypto_libdigibyte_crypt
 libdigibyteconsensus_la_LDFLAGS = $(AM_LDFLAGS) -no-undefined $(RELDFLAGS)
 libdigibyteconsensus_la_LIBADD = $(LIBSECP256K1)
 libdigibyteconsensus_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/obj -I$(srcdir)/secp256k1/include -DBUILD_DIGIBYTE_INTERNAL
-libdigibyteconsensus_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+# arg: see libdigibyte_consensus_a above -- the multi-algo PoW ports need
+# -fno-strict-aliasing or lyra2re2 PoW is non-deterministic (-O2 BMW miscompile).
+libdigibyteconsensus_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -fno-strict-aliasing
+libdigibyteconsensus_la_CFLAGS = $(AM_CFLAGS) -fno-strict-aliasing
 
 endif
 #
@@ -1089,6 +1129,16 @@ CLEANFILES += zmq/*.gcda zmq/*.gcno
 CLEANFILES += obj/build.h
 
 EXTRA_DIST = $(CTAES_DIST)
+
+# arg: argon2/yescrypt alternative implementations -- not compiled directly;
+# best.c #includes opt.c (x86_64) or ref.c, yescrypt-best.c #includes
+# yescrypt-simd.c (x86_64) or yescrypt-opt.c, which #include yescrypt-platform.c.
+ARGENTUM_CRYPTO_DIST = crypto/argon2/opt.c
+ARGENTUM_CRYPTO_DIST += crypto/argon2/ref.c
+ARGENTUM_CRYPTO_DIST += crypto/yescrypt-opt.c
+ARGENTUM_CRYPTO_DIST += crypto/yescrypt-simd.c
+ARGENTUM_CRYPTO_DIST += crypto/yescrypt-platform.c
+EXTRA_DIST += $(ARGENTUM_CRYPTO_DIST)
 
 
 config/digibyte-config.h: config/stamp-h1
