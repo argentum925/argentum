@@ -165,7 +165,7 @@ int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& i
     return nSigOps;
 }
 
-bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee)
+bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCoinbaseMaturityV2Start)
 {
     // are the actual inputs available?
     if (!inputs.HaveInputs(tx)) {
@@ -180,7 +180,14 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         assert(!coin.IsSpent());
 
         // If prev is coinbase, check that it's matured
-        if (coin.IsCoinBase() && nSpendHeight - coin.nHeight < (coin.nHeight < 145000 ? COINBASE_MATURITY : COINBASE_MATURITY_2)) {
+        // arg: maturity COINBASE_MATURITY(10) -> COINBASE_MATURITY_2(100) at the per-net
+        // nCoinbaseMaturityV2Start (mainnet 2,387,838; testnet/regtest 0), v14 reference tree consensus.h:19.
+        // The threshold is threaded in by the caller (was hardcoded 2387838) so the rule is
+        // net-aware: mainnet keeps the by-height 10/100 split -- sub-2,387,838 coinbases genuinely
+        // matured at 10, so forcing 100 there would reject historical spends and break IBD -- while
+        // testnet/regtest (V2Start=0 => coin.nHeight<0 is never true) mature at 100, matching the
+        // live mainnet regime + the mempool/reorg path (validation.cpp removeForReorg).
+        if (coin.IsCoinBase() && nSpendHeight - coin.nHeight < (coin.nHeight < nCoinbaseMaturityV2Start ? COINBASE_MATURITY : COINBASE_MATURITY_2)) {
             return state.Invalid(TxValidationResult::TX_PREMATURE_SPEND, "bad-txns-premature-spend-of-coinbase",
                 strprintf("tried to spend coinbase at depth %d", nSpendHeight - coin.nHeight));
         }

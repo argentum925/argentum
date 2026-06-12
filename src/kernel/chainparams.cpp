@@ -115,6 +115,9 @@ public:
         consensus.algoSwapChangeTarget = 9100000; // Block 9,100,000 Odo PoW Hard Fork
         consensus.OdoHeight = 9112320; // 906b712a7b1f54f10b0faf86111e832ddb7b8ce86ac71a4edd2c61e5ccfe9428
         consensus.ReserveAlgoBitsHeight = 8547840; // d2c03966aeef35f739b222c8332b68df2676204d49c390b3a2544b967c46163f
+        // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
+        consensus.nStartAuxPow = 1825000;
+        consensus.nCoinbaseMaturityV2Start = 2387838;
 
         // DigiByte-specific difficulty adjustment parameters
         consensus.nTargetTimespan = 0.10 * 24 * 60 * 60; // 2.4 hours
@@ -334,6 +337,8 @@ public:
         consensus.alwaysUpdateDiffChangeTarget = 400; // Block 400,000 MultiShield Hard Fork
         consensus.workComputationChangeTarget = 1430; // Block 1,430,000 DigiSpeed Hard Fork
         consensus.algoSwapChangeTarget = 20000; // Block 9,000,000 Odo PoW Hard Fork
+        consensus.nStartAuxPow = 1; // arg: v14 reference tree testnet (chainparams.cpp:238)
+        consensus.nCoinbaseMaturityV2Start = 0; // arg: v14 reference tree testnet
         consensus.OdoHeight = 600;
         consensus.ReserveAlgoBitsHeight = 0;
         consensus.nOdoShapechangeInterval = 1*24*60*60; // 1 day
@@ -505,6 +510,8 @@ public:
         consensus.alwaysUpdateDiffChangeTarget = 400; // Block 400 MultiShield Hard Fork
         consensus.workComputationChangeTarget = 1430; // Block 1,430 DigiSpeed Hard Fork
         consensus.algoSwapChangeTarget = 20000; // Block 20,000 Odo PoW Hard Fork
+        consensus.nStartAuxPow = 1; // arg: signet unused by Argentum; safe defaults
+        consensus.nCoinbaseMaturityV2Start = 0;
         consensus.OdoHeight = 600;
         consensus.ReserveAlgoBitsHeight = 0;
         consensus.initialTarget[ALGO_ODO] = ArithToUint256(~arith_uint256(0) >> 36); // 16 difficulty
@@ -639,6 +646,8 @@ public:
         consensus.alwaysUpdateDiffChangeTarget = 200; // Block 200 MultiShield Hard Fork
         consensus.workComputationChangeTarget = 400; // Block 400 DigiSpeed Hard Fork
         consensus.algoSwapChangeTarget = 600; // Block 600 Odo PoW Hard Fork
+        consensus.nStartAuxPow = 1; // arg: regtest (test reward impact handled separately)
+        consensus.nCoinbaseMaturityV2Start = 0;
         consensus.nRuleChangeActivationThreshold = 108; // 75% for testchains
         consensus.nMinerConfirmationWindow = 144; // Faster than normal for regtest (144 instead of 2016)
 

@@ -114,7 +114,9 @@ CoinStatsIndex::CoinStatsIndex(std::unique_ptr<interfaces::Chain> chain, size_t 
 bool CoinStatsIndex::CustomAppend(const interfaces::BlockInfo& block)
 {
     CBlockUndo block_undo;
-    const CAmount block_subsidy{GetBlockSubsidy(block.height, Params().GetConsensus())};
+    // arg: pass the block's prevHash -- GetBlockSubsidy seeds the historical random-reward
+    // era (heights 1500..nStartAuxPow) from it, so a null prevHash mis-totals the index.
+    const CAmount block_subsidy{GetBlockSubsidy(block.height, Params().GetConsensus(), block.prev_hash ? *block.prev_hash : uint256())};
     m_total_subsidy += block_subsidy;
 
     // Ignore genesis block
@@ -402,7 +404,9 @@ bool CoinStatsIndex::ReverseBlock(const CBlock& block, const CBlockIndex* pindex
     CBlockUndo block_undo;
     std::pair<uint256, DBVal> read_out;
 
-    const CAmount block_subsidy{GetBlockSubsidy(pindex->nHeight, Params().GetConsensus())};
+    // arg: mirror CustomAppend -- pass prevHash so the random-reward-era subsidy subtracted
+    // on reorg equals what was added, keeping m_total_subsidy consistent.
+    const CAmount block_subsidy{GetBlockSubsidy(pindex->nHeight, Params().GetConsensus(), pindex->pprev ? pindex->pprev->GetBlockHash() : uint256())};
     m_total_subsidy -= block_subsidy;
 
     // Ignore genesis block

@@ -171,6 +171,10 @@ struct Params {
     int64_t workComputationChangeTarget;
     int64_t algoSwapChangeTarget;
 
+    // arg: Argentum-specific consensus heights (v14 reference tree src/consensus/params.h).
+    int nStartAuxPow;                 // subsidy boundary + AuxPoW start (main 1,825,000)
+    int64_t nCoinbaseMaturityV2Start; // coinbase maturity 10->100 gate (main 2,387,838)
+
     uint32_t nOdoShapechangeInterval;
     /** The best chain should have at least this much work */
     uint256 nMinimumChainWork;

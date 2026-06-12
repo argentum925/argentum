@@ -22,9 +22,13 @@ namespace Consensus {
  * Check whether all inputs of this transaction are valid (no double spends and amounts)
  * This does not modify the UTXO set. This does not check scripts and sigs.
  * @param[out] txfee Set to the transaction fee if successful.
+ * @param[in] nCoinbaseMaturityV2Start arg: per-net height at which coinbase maturity rises
+ *            10->100 (mainnet 2,387,838; testnet/regtest 0). Threaded in (not hardcoded) so the
+ *            consensus check is net-aware: regtest/testnet mature at 100, mainnet keeps the
+ *            by-height 10/100 split required for byte-exact IBD replay.
  * Preconditions: tx.IsCoinBase() is false.
  */
-[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee);
+[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCoinbaseMaturityV2Start);
 } // namespace Consensus
 
 /** Auxiliary functions for transaction validation (ideally should not be exposed) */

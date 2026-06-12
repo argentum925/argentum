@@ -46,6 +46,10 @@
 #include <txmempool.h>
 #include <uint256.h>
 #include <undo.h>
+// arg: byte-exact subsidy RNG for the historical random reward (boost, not std,
+// because std::uniform_int_distribution maps the range differently -> consensus break)
+#include <boost/random/mersenne_twister.hpp>
+#include <boost/random/uniform_int.hpp>
 #include <util/check.h> // For NDEBUG compile time check
 #include <util/fs.h>
 #include <util/fs_helpers.h>
@@ -375,7 +379,7 @@ void Chainstate::MaybeUpdateMempoolForReorg(
                     return true;
                 }
                 const auto mempool_spend_height{m_chain.Tip()->nHeight + 1};
-                const int required_maturity = (coin.nHeight < m_chainman.GetConsensus().multiAlgoDiffChangeTarget) ? COINBASE_MATURITY : COINBASE_MATURITY_2;
+                const int required_maturity = (coin.nHeight < m_chainman.GetConsensus().nCoinbaseMaturityV2Start) ? COINBASE_MATURITY : COINBASE_MATURITY_2; // arg: maturity 10->100 at 2,387,838
                 if (coin.IsCoinBase() && mempool_spend_height - coin.nHeight < required_maturity) {
                     return true;
                 }
@@ -827,7 +831,7 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     }
 
     // The mempool holds txs for the next block, so pass height+1 to CheckTxInputs
-    if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees)) {
+    if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees, m_active_chainstate.m_chainman.GetConsensus().nCoinbaseMaturityV2Start)) {
         return false; // state filled in by CheckTxInputs
     }
 
@@ -1753,81 +1757,72 @@ PackageMempoolAcceptResult ProcessNewPackage(Chainstate& active_chainstate, CTxM
     return result;
 }
 
-CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
+// arg: ported byte-for-byte from v14 reference tree src/util.cpp (hextable/hex2long) and
+// src/validation.cpp:1096 (generateMTRandom). Used only by the historical subsidy.
+static const long arg_hextable[256] =
 {
-    
-    CAmount nSubsidy = COIN;
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+     0, 1, 2, 3, 4, 5, 6, 7, 8, 9,-1,-1,-1,-1,-1,-1,
+    -1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+    -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+};
 
-    if (nHeight < consensusParams.nDiffChangeTarget) { // < 67200
-        if (nHeight < 1440)
-        {
-            // (Period I)
-            nSubsidy = 72000 * COIN;
-        }
-        else if (nHeight < 5760)
-        {
-            // (Period II)
-            nSubsidy = 16000 * COIN;
-        }
-        else
-        {
-            // (Period III)
-            // This is pre-patch, reward is 8000.
-            nSubsidy = 8000 * COIN;
-        }
-    }
-    else if (nHeight < consensusParams.alwaysUpdateDiffChangeTarget) // < 400000
+static long arg_hex2long(const char* hexString)
+{
+    long ret = 0;
+    while (*hexString && ret >= 0)
+        ret = (ret << 4) | arg_hextable[(uint8_t)*hexString++];
+    return ret;
+}
+
+static int arg_generateMTRandom(unsigned int s, int range)
+{
+    boost::mt19937 gen(s);
+    boost::uniform_int<> dist(1, range);
+    return dist(gen);
+}
+
+// arg: Argentum block subsidy (v14 reference tree src/validation.cpp:1103-1143). First
+// nStartAuxPow (1,825,000) blocks: MT-random 1-5 ARG seeded from prevHash, with
+// fixed overrides; afterwards a flat 3 ARG. prevHash is the previous block hash.
+CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash)
+{
+    CAmount nSubsidy = 0 * COIN;
+
+    if (nHeight <= consensusParams.nStartAuxPow)
     {
-        // (Period IV)
-        nSubsidy = 8000 * COIN;
-        int blocks = nHeight - consensusParams.nDiffChangeTarget;
-        int weeks = (blocks / consensusParams.patchBlockRewardDuration) + 1;
+        std::string cseed_str = prevHash.ToString().substr(8, 7);
+        const char* cseed = cseed_str.c_str();
+        long seed = arg_hex2long(cseed);
+        int rand = arg_generateMTRandom(seed, 100000);
 
-        // Decrease reward by 0.5% every 10080 blocks
-        for (int i = 0; i < weeks; i++)
-        {
-            nSubsidy -= (nSubsidy / 200);
-        }
-    }
-    else if (nHeight < consensusParams.workComputationChangeTarget) // < 1430000
-    {
-        // (Period V)
-        nSubsidy = 2459 * COIN;
-        int blocks = nHeight - consensusParams.alwaysUpdateDiffChangeTarget;
-        int weeks = (blocks / consensusParams.patchBlockRewardDuration2) + 1;
-        // decrease reward by 1% every month
-        for(int i = 0; i < weeks; i++)
-        {
-            nSubsidy -= (nSubsidy / 100);
-        }
-    }
-    else // < ∞
-    {
-        // (Period VI)
-        // Hard Fork Point: 1.43M
-        // Subsidy at Hard Fork: 2157
-        // Monthly Decay Factor: 98884/100000
-        // Last Block Number: 41668798
-        // Expected years after Hard Fork: 19.1395
-        nSubsidy = 2157 * COIN / 2;
-        int64_t blocks = nHeight - consensusParams.workComputationChangeTarget;
-        int64_t months = blocks * BLOCK_TIME_SECONDS / SECONDS_PER_MONTH;
+        if      (rand < 20000)  nSubsidy = 1 * COIN;
+        else if (rand < 40000)  nSubsidy = 2 * COIN;
+        else if (rand < 60000)  nSubsidy = 3 * COIN;
+        else if (rand < 80000)  nSubsidy = 4 * COIN;
+        else if (rand < 100001) nSubsidy = 5 * COIN;
 
+        if      (nHeight == 1)   nSubsidy = 200000 * COIN; // premine
+        else if (nHeight < 500)  nSubsidy = 0 * COIN;
+        else if (nHeight < 1000) nSubsidy = 1 * COIN;
+        else if (nHeight < 1500) nSubsidy = 2 * COIN;
 
-        for (int64_t i = 0; i < months; i++)
-        {
-            nSubsidy *= 98884;
-            nSubsidy /= 100000;
-        }
+        return nSubsidy;
     }
 
-    // Make sure the reward is at least 1 DGB
-    // ToDo: Remove this statement in a future release, along
-    // with a fixed supply curve.
-    if (nSubsidy < COIN) {
-        nSubsidy = 0;
-    }
-
+    nSubsidy = 3 * COIN;
     return nSubsidy;
 }
 
@@ -2577,7 +2572,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         {
             CAmount txfee = 0;
             TxValidationState tx_state;
-            if (!Consensus::CheckTxInputs(tx, tx_state, view, pindex->nHeight, txfee)) {
+            if (!Consensus::CheckTxInputs(tx, tx_state, view, pindex->nHeight, txfee, m_chainman.GetConsensus().nCoinbaseMaturityV2Start)) {
                 // Any transaction validation failure in ConnectBlock is a block consensus failure
                 state.Invalid(BlockValidationResult::BLOCK_CONSENSUS,
                             tx_state.GetRejectReason(), tx_state.GetDebugMessage());
@@ -2642,7 +2637,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
              Ticks<SecondsDouble>(time_connect),
              Ticks<MillisecondsDouble>(time_connect) / num_blocks_total);
 
-    CAmount subsidy = GetBlockSubsidy(pindex->nHeight, params.GetConsensus());
+    CAmount subsidy = GetBlockSubsidy(pindex->nHeight, params.GetConsensus(), block.hashPrevBlock); // arg: prevHash for historical random subsidy
     CAmount blockReward = nFees + subsidy;
     if (block.vtx[0]->GetValueOut() > blockReward) {
         LogPrintf("ERROR: ConnectBlock(): coinbase pays too much (actual=%d vs limit=%d)\n", block.vtx[0]->GetValueOut(), blockReward);

@@ -111,7 +111,10 @@ void StartScriptCheckWorkerThreads(int threads_num);
 /** Stop all of the script checking worker threads */
 void StopScriptCheckWorkerThreads();
 
-CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams);
+// arg: prevHash seeds the historical random subsidy (<= nStartAuxPow). Defaulted so
+// informational callers (miner/rpc/index) compile; the consensus path (ConnectBlock)
+// passes the real previous block hash. Mining is above the boundary, so unaffected.
+CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash = uint256());
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo);
 

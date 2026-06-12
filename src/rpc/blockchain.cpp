@@ -2040,7 +2040,9 @@ static RPCHelpMan getblockstats()
     ret_all.pushKV("minfeerate", (minfeerate == MAX_MONEY) ? 0 : minfeerate);
     ret_all.pushKV("mintxsize", mintxsize == MAX_BLOCK_SERIALIZED_SIZE ? 0 : mintxsize);
     ret_all.pushKV("outs", outputs);
-    ret_all.pushKV("subsidy", GetBlockSubsidy(pindex.nHeight, chainman.GetParams().GetConsensus()));
+    // arg: prevHash seeds the historical random-reward era (1500..nStartAuxPow); pass it so
+    // getblockstats <height-in-that-era> reports the real per-block subsidy, not the null-seed value.
+    ret_all.pushKV("subsidy", GetBlockSubsidy(pindex.nHeight, chainman.GetParams().GetConsensus(), pindex.pprev ? pindex.pprev->GetBlockHash() : uint256()));
     ret_all.pushKV("swtotal_size", swtotal_size);
     ret_all.pushKV("swtotal_weight", swtotal_weight);
     ret_all.pushKV("swtxs", swtxs);
@@ -2970,7 +2972,9 @@ static RPCHelpMan getblockreward()
         if (!pindex)
             throw JSONRPCError(RPC_INTERNAL_ERROR, "Error: Couldn't find the current block");
 
-        int64_t nReward = GetBlockSubsidy(pindex->nHeight, chainman.GetParams().GetConsensus());
+        // arg: pass prevHash for consistency with the other subsidy callers (inert at the tip,
+        // which is far above the random-reward era, but correct if this ever queries lower).
+        int64_t nReward = GetBlockSubsidy(pindex->nHeight, chainman.GetParams().GetConsensus(), pindex->pprev ? pindex->pprev->GetBlockHash() : uint256());
         UniValue result(UniValue::VOBJ);
         result.pushKV("blockreward", ValueFromAmount(nReward));
 
