@@ -61,8 +61,11 @@ static CBlock CreateGenesisBlock(const char* pszTimestamp, const CScript& genesi
  */
 static CBlock CreateGenesisBlock(uint32_t nTime, uint32_t nNonce, uint32_t nBits, int32_t nVersion, const CAmount& genesisReward)
 {
-    const char* pszTimestamp = "USA Today: 10/Jan/2014, Target: Data stolen from up to 110M customers";
-    const CScript genesisOutputScript = CScript() << 0x0 << OP_CHECKSIG;
+    // arg: Argentum genesis (shared by all networks; coinbase identical, so the
+    // merkle root c7e4af41... is the same on main/test/regtest, only the block
+    // hash differs by nTime/nNonce). Traced to v14 reference tree src/chainparams.cpp:55,90.
+    const char* pszTimestamp = "Edward Snowden says he's behind NSA leaks - CNN - June 10 2013";
+    const CScript genesisOutputScript = CScript() << ParseHex("040184710fa589ad5023690c80f3a49c8f13f8d45b8c857fbcbc8bc4a8e4d3eb4b10f4d4604fa08dce601aaf0f470216fe1b51850b4acf21b179c45070ac7b03a9") << OP_CHECKSIG;
     return CreateGenesisBlock(pszTimestamp, genesisOutputScript, nTime, nNonce, nBits, nVersion, genesisReward);
 }
 
@@ -160,30 +163,34 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = 1799582438; // 10th January 2027
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
 
-        // The best chain should have at least this much work.
+        // arg: TODO set from a synced node near tip (~7.2M) — DigiByte ships 0x00
+        // and Argentum must not inherit that for the header-flood anti-DoS.
         consensus.nMinimumChainWork = uint256S("0x00");
 
-        // By default assume that the signatures in ancestors of this block are valid block 21,700,000.
-        consensus.defaultAssumeValid = uint256S("0x457f6864b52e5076a433afe3c28e3ae0bbeeaba9036a782ddb691242326fcb80"); // Block 21,700,000
+        // arg: v14 reference tree defaultAssumeValid (block 2,855,151). TODO refresh to a
+        // recent (~7.2M) block. PoW is NOT skipped by this; survey-safe.
+        consensus.defaultAssumeValid = uint256S("0x43964064d8605d2bb89972f07919dc5b1a00457b3919eb6010003c8d0b242c93");
 
         /**
          * The message start string is designed to be unlikely to occur in normal data.
          * The characters are rarely used upper ASCII, not valid as UTF-8, and produce
          * a large 32-bit integer with any alignment.
          */
-        pchMessageStart[0] = 0xfa;
-        pchMessageStart[1] = 0xc3;
-        pchMessageStart[2] = 0xb6;
-        pchMessageStart[3] = 0xda;
-        nDefaultPort = 12024;
+        // arg: magic + port traced to v14 reference tree src/chainparams.cpp:155-159
+        pchMessageStart[0] = 0xfb;
+        pchMessageStart[1] = 0xc1;
+        pchMessageStart[2] = 0xb8;
+        pchMessageStart[3] = 0xdc;
+        nDefaultPort = 13580;
         nPruneAfterHeight = 100000;
         m_assumed_blockchain_size = 32;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1389388394, 2447652, 0x1e0ffff0, 1, 8000);
+        // arg: genesis traced to v14 reference tree src/chainparams.cpp:162-166
+        genesis = CreateGenesisBlock(1369199888, 12786092, 0x1e0ffff0, 1, 5 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x7497ea1b465eb39f1c8f507bc877078fe016d6fcb6dfad3a64c98dcc6e1e8496"));
-        assert(genesis.hashMerkleRoot == uint256S("0x72ddd9496b004221ed0557358846d9248ecd4c440ebd28ed901efc18757d0fad"));
+        assert(consensus.hashGenesisBlock == uint256S("0x88c667bc63167685e4e4da058fffdfe8e007e5abffd6855de52ad59df7bb0bb2"));
+        assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
         // The current status of the DigiByte DNS Seed Servers can be checked here: http://digibyteseed.com/
         // If you notice a problem with an exiting Seed Server, please contact the DigiByte Critical Infrastructure team (DGBCIT)
@@ -193,84 +200,71 @@ public:
         // When adding a new MAINNET Seed Server URL below, please include the name of the person in charge of it
         // and their Github handle so they can be contacted in an emergency.
 
-        // DigiByte MAINNET DNS Seed Server:
-        vSeeds.emplace_back("seed.digibyte.io"); // Jared Tate @JaredTate
-        vSeeds.emplace_back("seed.diginode.tools"); // Olly Stedall @saltedlolly 
-        vSeeds.emplace_back("seed.digibyteblockchain.org"); // John Song @j50ng
-        vSeeds.emplace_back("eu.digibyteseed.com"); // Jan De Jong @jongjan88
-        vSeeds.emplace_back("seed.digibyte.link"); // Bastian Driessen @bastiandriessen
-        vSeeds.emplace_back("seed.quakeguy.com"); // Paul Morgan Quakeitup @SnKQuaKe
-        vSeeds.emplace_back("seed.aroundtheblock.app"); // Mark McNiel @JohnnyLawDGB
-        vSeeds.emplace_back("seed.digibyte.services"); // Craig Donnachie @cdonnachie
+        // arg: Argentum DNS seeds (v14 reference tree src/chainparams.cpp:170-172; verify alive)
+        vSeeds.emplace_back("seed.argentum.cc");
+        vSeeds.emplace_back("dnsseed.argentum.cc");
+        vSeeds.emplace_back("dnsseed.argentumcoin.cc");
 
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,30);
+        // arg: base58 prefixes traced to v14 reference tree src/chainparams.cpp:173-178.
+        // Argentum had no old/new address migration, so *_OLD == the live value.
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,23);
         base58Prefixes[SCRIPT_ADDRESS_OLD] = std::vector<unsigned char>(1,5);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,63);
-        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,128);
-        base58Prefixes[SECRET_KEY_OLD] = std::vector<unsigned char>(1,158);
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,5);
+        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,151);
+        base58Prefixes[SECRET_KEY_OLD] = std::vector<unsigned char>(1,151);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
 
-        bech32_hrp = "dgb";
+        // arg: SegWit/Taproot dormant in history, activate at a future fork; HRP
+        // "ag" is new (Argentum had no bech32) -- silver's chemical symbol;
+        // bech32 HRP is lowercase-canonical (addresses ag1...).
+        bech32_hrp = "ag";
 
         vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
 
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;
 
+        // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:182-205.
+        // These stop at 3,056,860 (2018-era). TODO: extend to ~tip (~7.2M) from a
+        // synced node before release -- that is what makes future IBD fast and is
+        // the surviving anti-deep-reorg protection on the v26 base.
         checkpointData = {
             {
-                {     0, uint256S("0x7497ea1b465eb39f1c8f507bc877078fe016d6fcb6dfad3a64c98dcc6e1e8496")},
-                {  5000, uint256S("0x95753d284404118788a799ac754a3fdb5d817f5bd73a78697dfe40985c085596")},
-                { 10000, uint256S("0x12f90b8744f3b965e107ad9fd8b33ba6d95a91882fbc4b5f8588d70d494bed88")},
-                { 12000, uint256S("0xa1266acba91dc3d5737d9e8c6e21b7a91901f7f4c48082ce3d84dd394a13e415")},
-                { 14300, uint256S("0x24f665d71b0c6c88f6f72a863e9f1ba8e835cc52d13ad895dc5426021c7d2c48")},
-                { 30000, uint256S("0x17c69ef6b403571b1bd333c91fbe116e451ba8281be12aa6bafb0486764bb315")},
-                { 60000, uint256S("0x57b2c612b60462a3d6c388c8b30a68cb6f7e2034eea962b12b7ef506454fa2c1")},
-                {110000, uint256S("0xab2da24656493015f2fd288994661e1cc657d90aa34c755514af044aaaf1569d")},
-                {141100, uint256S("0x145c2cb5239a4e019c730ce8468d927a3955529c2bae077850783da97ddbca05")},
-                {141656, uint256S("0x683d27720429f28bcfa22d8385b7a06f307c8fd918d49215148fbd41a0dda595")},
-                {245000, uint256S("0x852c475c605e1f20bbe60219c811abaeef08bf0d4ff87eef59200fd7a7567fa7")},
-                {302000, uint256S("0xfb6d14ac5e0208f00d941db1fcbfe050f093cfd0c05ed151c809e4428bc14286")},
-                {331000, uint256S("0xbd1a1d002750e1648746eb29c78d30fa1043c8b6f89d82924c4488be06fa3d19")},
-                {360000, uint256S("0x8fee7e3f6c38dccd3047a3e4667c63406f835c2890024030a2ab2dc6dba7c912")},
-                {400100, uint256S("0x82325a97cd97ac14b0a57408f881b1a9fc40174f8430a4580429499ac5d153c8")},
-                {521000, uint256S("0xd23fd1e1f994c0586d761b71bb3530e9ab45bd0fabda3a5a2e394f3dc4d9bb04")},
-                {1380000, uint256S("0x00000000000001969b1e5836dd8bf6a001d96f4a16d336e09405b62b29feead6")},
-                {2000000, uint256S("0x10f522ec60d8af2e2cbd9e2268260c33fb8bbf9cd9f176b4fddcae7493c6791d")},
-                {3500000, uint256S("0xbece76f2a3f53637e2ea84837a45a6ffdc0c86372ab4701c3146094f65832c80")},
-                {5000000, uint256S("0x1dd2fdf6416343688eed463a7bc70b298a4f872e941e36f85cda0915d6488e25")},
-                {6500000, uint256S("0xb168b7f70cbfd2e5fea07da55d9fa90dc7c65599ceb2700efe04ee6c45692e52")},
-                {8000000, uint256S("0x1af919cb004bb05c369a862cb5ded70aaa123d0eac2432ceec859f6f42880660")},
-                {9500000, uint256S("0x5b0351361414e520e9132ba6c5c4926d6f9ee55c41b77fffce3a16ea15d4a1be")},
-                {11000000, uint256S("0x0f4ad10ae49b504246c0175f6cbab9b0f91b6568a88931e6341a83a731701054")},
-                {12500000, uint256S("0x697a015b62140c9549fbc8d8b3c1d027626b2f94d337db32115e429fbf233ed7")},
-                {14000000, uint256S("0xa33861c857eed46191cf6cdaf81693e0dfcd00b3a11133821b0c73fe1d7769d9")},
-                {15500000, uint256S("0x000000000000000439d5c66b2fb3ec50f50a68b65f5790d338150b63488de645")},
-                {17000000, uint256S("0xf167688cc0102743b135499ed9f9eff9c5bad096203150e438be0a6e783d5587")},
-                {18500000, uint256S("0x745dc7b89208de482071a3a8d13eb5596d55bedc4f5ba2fa74cbea9ecf91169e")},
-                {20000000, uint256S("0xf530a66ba6fe93e647f7d88a9b3f22bfe8c2c2ab1ec1b0286286f86b82d6a10f")},
-                {21000000, uint256S("0x0000000000000001cb40d3be76bf601d98555a069669d963060d633ea3a140e8")},
-                {21700000, uint256S("0x457f6864b52e5076a433afe3c28e3ae0bbeeaba9036a782ddb691242326fcb80")},
+                {      0, uint256S("0x88c667bc63167685e4e4da058fffdfe8e007e5abffd6855de52ad59df7bb0bb2")},
+                {      1, uint256S("0xdf0a20b6609b206448778428648f42a592dea10884a3fca1ce3a4c2ce12caf2f")},
+                {      2, uint256S("0xa10fd82c25b5ddcbcb9077cf9a70b47502a449663655a5d9cec09c19556c6d43")},
+                {  50000, uint256S("0xa8b62a4dd6c8aa28e2bf68c521e01da0638214f2def124a551f1a90df8402b6d")},
+                { 124415, uint256S("0x6d5a842bea984df8088f910d27f81af72ccfeef2bde21e100db036a51e17d6f8")},
+                { 224414, uint256S("0x2df7b26aea2376760533552baa54a61044d13f2c6f44ff017e855e9593aa0216")},
+                { 624415, uint256S("0x4651a604984d4494d09d1bb8c9f1c951e9bb214b5c930af4d0ad0bff7c513057")},
+                { 824404, uint256S("0x91456228171e75954e44e44b740ba075d179c11c31fc0d403843a582316a9e21")},
+                {1024406, uint256S("0xf70a1dbf9c54f114690dfc7d6ac03366034e2c7a4dcd4fb71cf25f079c46c859")},
+                {1224406, uint256S("0xa55d78df58fca4aec78e658614f004c2ad5930779e512447a0d96c5bb427cbe7")},
+                {1424405, uint256S("0x820d255f359325f8c1792d776bef999bc8c54ab2cfb0d9f0b5d2281b759bccb3")},
+                {1624406, uint256S("0xe58f3416b69542699b3e9662ea0a36318166753080b49e06e8b0a884efcb581b")},
+                {1826401, uint256S("0x37c0d97ef3e0a24753b3e0eebe93588ad21b302f66c78b1046cbadeedd52c196")},
+                {1924401, uint256S("0x2267dd4753f9e8fa088cdc4d257355b0a118ccd43a2f366c68de1aa260c4ba22")},
+                {1934707, uint256S("0xe4527742cb236f24b355156213775e44da0e728ea453fae712fa672b18ce5f84")},
+                {2050260, uint256S("0xbc55838e026131fab334f1c87de9fea3218d076f4de03dc19f94d4f12da7d6c1")},
+                {2365716, uint256S("0x947827b4599512a675fc3789ac8778b3187277705ffda7b6e3cf6adaa31dac10")},
+                {2387838, uint256S("0x00000000000000254214c9f9fbdd39c07072b43df52f35a910509f4c5406c272")},
+                {2400814, uint256S("0x6b5b226b0f896a286c0768f51c128fa4d9be6bb985c264b19ecb180e8b81e4b4")},
+                {2855151, uint256S("0x43964064d8605d2bb89972f07919dc5b1a00457b3919eb6010003c8d0b242c93")},
+                {3056860, uint256S("0x5c05ff869078b2e545f0d927307b0ba3f20b0aaaebdb4eb19f37e1e6f94b74c2")},
             }
         };
 
-        m_assumeutxo_data = {
-            {
-                .height = 21'700'000,
-                .hash_serialized = AssumeutxoHash{uint256S("0x0000000000000000000000000000000000000000000000000000000000000000")}, // TODO: Calculate actual UTXO set hash
-                .nChainTx = 0, // TODO: Calculate actual total transaction count
-                .blockhash = uint256S("0x457f6864b52e5076a433afe3c28e3ae0bbeeaba9036a782ddb691242326fcb80")
-            },
-        };
+        // arg: no Argentum UTXO snapshot published yet. TODO: generate from a synced
+        // node (loadtxoutset) if assumeUTXO fast-sync is wanted.
+        m_assumeutxo_data = {};
 
+        // arg: chainTxData traced to v14 reference tree src/chainparams.cpp:209-212 (block
+        // 2,210,002). TODO: refresh from a synced node near tip.
         chainTxData = ChainTxData{
-            // DigiByte: Data from DigiByte blockchain
-            // DigiByte has ~15 second blocks vs Bitcoin's ~10 minutes (40x faster)
-            // As of block 16,500,000 (July 2024)
-            .nTime    = 1720000000,  // Approximate July 2024 timestamp
-            .nTxCount = 25000000,    // Approximate total DigiByte transactions
-            .dTxRate  = 0.15,        // ~0.15 tx/sec for DigiByte (much lower than Bitcoin due to less usage)
+            .nTime    = 1524701122,
+            .nTxCount = 3364024,
+            .dTxRate  = 0.0347,
         };
     }
 };
@@ -357,46 +351,45 @@ public:
         consensus.nMinimumChainWork = uint256S("0x00");
         consensus.defaultAssumeValid = uint256S("0x00"); //1079274
 
-        pchMessageStart[0] = 0xfd;
-        pchMessageStart[1] = 0xc8;
-        pchMessageStart[2] = 0xbd;
-        pchMessageStart[3] = 0xdd;
-        nDefaultPort = 12026;
+        // arg: testnet magic + port traced to v14 reference tree src/chainparams.cpp:304-308
+        pchMessageStart[0] = 0xfc;
+        pchMessageStart[1] = 0xc1;
+        pchMessageStart[2] = 0xb7;
+        pchMessageStart[3] = 0xdc;
+        nDefaultPort = 13555;
         nPruneAfterHeight = 1000;
         m_assumed_blockchain_size = 40;
         m_assumed_chain_state_size = 2;
 
-        genesis = CreateGenesisBlock(1516939474, 2411473, 0x1e0ffff0, 1, 8000);
+        // arg: testnet genesis traced to v14 reference tree src/chainparams.cpp:312-314
+        // (merkle = mainnet's, coinbase identical).
+        genesis = CreateGenesisBlock(1516763009, 295222, 0x1e0ffff0, 1, 5 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x308ea0711d5763be2995670dd9ca9872753561285a84da1d58be58acaa822252"));
-        assert(genesis.hashMerkleRoot == uint256S("0x72ddd9496b004221ed0557358846d9248ecd4c440ebd28ed901efc18757d0fad"));
+        assert(consensus.hashGenesisBlock == uint256S("0x6bee778b0f99ee7a02635bc7de7d2c28f8a844f8c3aa01cb19b02adb9a169461"));
+        assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
+        // arg: v14 testnet DNS seeds are likely dead; none carried over.
         vFixedSeeds.clear();
         vSeeds.clear();
 
-        // DigiByte TESTNET DNS Seed Servers:
-        vSeeds.emplace_back("testnetseed.diginode.tools"); // Olly Stedall @saltedlolly 
-        vSeeds.emplace_back("testseed.digibyteblockchain.org"); // John Song @j50ng
-        vSeeds.emplace_back("testnet.digibyteseed.com"); // Jan De Jong @jongjan88
-        vSeeds.emplace_back("testnetseed.digibyte.link"); // Bastian Driessen @bastiandriessen
-        vSeeds.emplace_back("testnetseed.digibyte.services"); // Craig Donnachie @cdonnachie
-
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,126);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,140);
-        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,254);
+        // arg: testnet base58 traced to v14 reference tree src/chainparams.cpp:322-326
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,88);
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,188);
+        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
 
-        bech32_hrp = "dgbt";
+        bech32_hrp = "tag"; // arg: testnet (t+ag)
 
-        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_test), std::end(chainparams_seed_test));
+        vFixedSeeds.clear();
 
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;
 
+        // arg: minimal testnet checkpoint (genesis only) until a fresh testnet exists
         checkpointData = {
             {
-                {   546, uint256S("0x08fa50178f4b4f9fe1bbaed3b0a2ee58d1c51cc8185f70c8089e4b95763d9cdb")},
+                {   0, uint256S("0x6bee778b0f99ee7a02635bc7de7d2c28f8a844f8c3aa01cb19b02adb9a169461")},
             }
         };
 
@@ -540,10 +533,13 @@ public:
         nDefaultPort = 38443;
         nPruneAfterHeight = 1000;
 
+        // arg: Argentum does not ship signet; the shared genesis helper now uses
+        // Argentum's coinbase, so these DigiByte signet asserts no longer hold.
+        // Disabled (signet unused). TODO: drop signet entirely or re-pin if adopted.
         genesis = CreateGenesisBlock(1598918400, 52613770, 0x1e0377ae, 1, 8000);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x9cf8c097b1afc5a37d2d050d2b423b052c2da2856acf0e41c40af1da334fcbf7"));
-        assert(genesis.hashMerkleRoot == uint256S("0x72ddd9496b004221ed0557358846d9248ecd4c440ebd28ed901efc18757d0fad"));
+        // assert(consensus.hashGenesisBlock == uint256S("0x9cf8c097b1afc5a37d2d050d2b423b052c2da2856acf0e41c40af1da334fcbf7"));
+        // assert(genesis.hashMerkleRoot == uint256S("0x72ddd9496b004221ed0557358846d9248ecd4c440ebd28ed901efc18757d0fad"));
 
         vFixedSeeds.clear();
 
@@ -659,11 +655,12 @@ public:
         consensus.nMinimumChainWork = uint256{};
         consensus.defaultAssumeValid = uint256{};
 
+        // arg: regtest magic + port traced to v14 reference tree src/chainparams.cpp:427-431
         pchMessageStart[0] = 0xfa;
         pchMessageStart[1] = 0xbf;
         pchMessageStart[2] = 0xb5;
-        pchMessageStart[3] = 0xda;
-        nDefaultPort = 18444;
+        pchMessageStart[3] = 0xdb;
+        nDefaultPort = 18445;
         nPruneAfterHeight = opts.fastprune ? 100 : 1000;
         m_assumed_blockchain_size = 0;
         m_assumed_chain_state_size = 0;
@@ -703,10 +700,13 @@ public:
             consensus.vDeployments[deployment_pos].min_activation_height = version_bits_params.min_activation_height;
         }
 
-        genesis = CreateGenesisBlock(1519460922, 4, 0x207fffff, 1, 8000);
+        // arg: regtest genesis now uses Argentum's coinbase (shared helper). Its
+        // block hash must be recomputed on first build, so the asserts, checkpoint
+        // and assumeutxo entries below are disabled until then.
+        genesis = CreateGenesisBlock(1519460922, 4, 0x207fffff, 1, 5 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x4598a0f2b823aaf9e77ee6d5e46f1edb824191dcd48b08437b7cec17e6ae6e26"));
-        assert(genesis.hashMerkleRoot == uint256S("0x72ddd9496b004221ed0557358846d9248ecd4c440ebd28ed901efc18757d0fad"));
+        // assert(consensus.hashGenesisBlock == uint256S("0x...")); // TODO: pin after first regtest build
+        assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
         vFixedSeeds.clear(); //!< Regtest mode doesn't have any fixed seeds.
         vSeeds.clear();
@@ -717,27 +717,11 @@ public:
 
         checkpointData = {
             {
-                {0, uint256S("4598a0f2b823aaf9e77ee6d5e46f1edb824191dcd48b08437b7cec17e6ae6e26")},
+                // TODO: pin {0, <regtest genesis hash>} after first build
             }
         };
 
-        m_assumeutxo_data = {
-            {
-                // DigiByte regtest values at height 110
-                .height = 110,
-                .hash_serialized = AssumeutxoHash{uint256S("0x2da005f8e675e4c37ea7d7266d11d2d9c2485c095fff21692ef299fbba42f87c")}, // TODO: Generate actual UTXO hash
-                .nChainTx = 111,
-                .blockhash = uint256S("0x56b2d1cd24ac6d9c74d3f06867eb2d1b1ca1d455f635dac3e1a450da96ed6374")
-            },
-            {
-                // For use by test/functional/feature_assumeutxo.py
-                // DigiByte regtest values at height 299
-                .height = 299,
-                .hash_serialized = AssumeutxoHash{uint256S("0x0c3eb8c1b150495afa0aa96879243937ae989b45b9f8cd14947f5eec8ba7a103")}, // TODO: Generate actual UTXO hash
-                .nChainTx = 300,
-                .blockhash = uint256S("0x2294ffc34eb5504fd3a497ea00b0acc5cf54bad0d17d48e0fc3463ddbae016ca")
-            },
-        };
+        m_assumeutxo_data = {}; // arg: regenerate for Argentum regtest in test commit
 
         chainTxData = ChainTxData{
             0,
@@ -745,13 +729,14 @@ public:
             0
         };
 
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,126);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,140);
-        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,254);
+        // arg: regtest base58 traced to v14 reference tree src/chainparams.cpp:458-462
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,111);
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);
+        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
 
-        bech32_hrp = "dgbrt";
+        bech32_hrp = "agrt"; // arg: regtest (ag+rt)
     }
 };
 

@@ -41,13 +41,15 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ChainType chain)
 {
     switch (chain) {
     case ChainType::MAIN:
-        return std::make_unique<CBaseChainParams>("", 14022, 14122);
+        // arg: RPC ports traced to v14 reference tree src/chainparamsbase.cpp (main 13581,
+        // test 13556, regtest 18335). Tor port keeps the +100 convention.
+        return std::make_unique<CBaseChainParams>("", 13581, 13681);
     case ChainType::TESTNET:
-        return std::make_unique<CBaseChainParams>("testnet4", 14023, 14123);
+        return std::make_unique<CBaseChainParams>("testnet4", 13556, 13656);
     case ChainType::SIGNET:
         return std::make_unique<CBaseChainParams>("signet", 19443, 19445);
     case ChainType::REGTEST:
-        return std::make_unique<CBaseChainParams>("regtest", 18443, 18543);
+        return std::make_unique<CBaseChainParams>("regtest", 18335, 18435);
     }
     assert(false);
 }
