@@ -4119,6 +4119,36 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
                                  strprintf("rejected nVersion=0x%08x block", block.nVersion));
     }
 
+    // arg: sequential-algo rule (v14 reference tree validation.cpp:3009-3042). Limit how many
+    // consecutive blocks may use the same algo: max nBlockSequentialAlgoMaxCount1 (3)
+    // from height > nBlockSequentialAlgoRuleStart1, then MaxCount2 (6) from > RuleStart2.
+    // The block that would make the (N+1)th consecutive same-algo block is rejected.
+    // (DGB had NO such rule; this is Argentum/Myriadcoin heritage.) Historical values
+    // are kept; MineBlocksOnDemand() (regtest/no-retarget chains) bypasses, as v14.
+    if (nHeight > consensusParams.nBlockSequentialAlgoRuleStart1)
+    {
+        int nMaxSeqCount = consensusParams.nBlockSequentialAlgoMaxCount1;
+        if (nHeight > consensusParams.nBlockSequentialAlgoRuleStart2)
+            nMaxSeqCount = consensusParams.nBlockSequentialAlgoMaxCount2;
+
+        int nAlgoCount = 1; // counts the block being checked
+        const CBlockIndex* piPrev = pindexPrev;
+        while (piPrev != nullptr && nAlgoCount <= nMaxSeqCount) {
+            if (piPrev->GetAlgo() != algo)
+                break;
+            nAlgoCount++;
+            piPrev = piPrev->pprev;
+        }
+
+        if (nAlgoCount > nMaxSeqCount) {
+            if (chainman.GetParams().MineBlocksOnDemand()) {
+                LogPrintf("WARNING: REGTEST/no-retarget ONLY: max sequential-algo count reached, allowed via MineBlocksOnDemand()\n");
+            } else {
+                return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "algo-toomany", "too many blocks from same algo");
+            }
+        }
+    }
+
     return true;
 }
 
