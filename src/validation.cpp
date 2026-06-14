@@ -2331,6 +2331,17 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_VERIFY_NULLDUMMY;
     }
 
+    // arg: BIP146 (low-S signatures + NULLFAIL) became a CONSENSUS rule on
+    // Argentum at nBIP146Height. Stock Bitcoin/v26 keeps these policy-only;
+    // without this gate a node would accept blocks the real chain rejects
+    // above the fork. v14 reference tree: validation.cpp:1826
+    // IsBIP146Enabled(pindex->pprev) == pprev->nHeight >= nBIP146Height, i.e.
+    // active when this block's height > nBIP146Height.
+    if (block_index.nHeight > consensusparams.nBIP146Height) {
+        flags |= SCRIPT_VERIFY_LOW_S;
+        flags |= SCRIPT_VERIFY_NULLFAIL;
+    }
+
     return flags;
 }
 
