@@ -1828,31 +1828,21 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo)
 {
+    // arg: Argentum semantics -- SCRYPT-only before the multi-algo fork; all 6
+    // algos at/after it. Argentum never swaps or removes an algo (unlike DGB's
+    // Groestl->Odo swap), so there is no algoSwap tier.
     if (!pindexPrev)
         return algo == ALGO_SCRYPT;
 
-    const int nHeight = pindexPrev->nHeight;
-
-    if (nHeight < consensus.multiAlgoDiffChangeTarget) {
+    if (pindexPrev->nHeight < consensus.nMultiAlgoFork) {
         return algo == ALGO_SCRYPT;
     }
-    else if (nHeight < consensus.algoSwapChangeTarget ||
-             (pindexPrev == nullptr ? 0 : pindexPrev->nHeight + 1) < consensus.DeploymentHeight(Consensus::DEPLOYMENT_ODO))
-    {
-        return algo == ALGO_SHA256D
-            || algo == ALGO_SCRYPT
-            || algo == ALGO_GROESTL
-            || algo == ALGO_SKEIN
-            || algo == ALGO_QUBIT;
-    }
-    else
-    {
-        return algo == ALGO_SHA256D
-            || algo == ALGO_SCRYPT
-            || algo == ALGO_SKEIN
-            || algo == ALGO_QUBIT
-            || algo == ALGO_ODO;
-    }
+    return algo == ALGO_SHA256D
+        || algo == ALGO_SCRYPT
+        || algo == ALGO_LYRA2RE2
+        || algo == ALGO_GROESTL
+        || algo == ALGO_ARGON2D
+        || algo == ALGO_YESCRYPT;
 }
 
 CoinsViews::CoinsViews(DBParams db_params, CoinsViewOptions options)

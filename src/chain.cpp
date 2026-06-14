@@ -121,53 +121,19 @@ CBlockIndex* CChain::FindEarliestAtLeast(int64_t nTime, int height) const
  */
 int CBlockIndex::GetAlgo() const
 {
-    // For blocks below the multi-algo height, always return ALGO_SCRYPT
-    // This handles early blocks before multi-algo was implemented
-    // Note: This uses mainnet height (145000). For proper chain-specific behavior,
-    // use GetAlgoForBlockIndex() with consensus parameters instead.
-    if (nHeight < 145000) {
-        return ALGO_SCRYPT;
-    }
-
-    // Otherwise, parse from version bits:
-    switch (nVersion & BLOCK_VERSION_ALGO) {
-        case BLOCK_VERSION_SCRYPT:   return ALGO_SCRYPT;
-        case BLOCK_VERSION_SHA256D:  return ALGO_SHA256D;
-        case BLOCK_VERSION_GROESTL:  return ALGO_GROESTL;
-        case BLOCK_VERSION_SKEIN:    return ALGO_SKEIN;
-        case BLOCK_VERSION_QUBIT:    return ALGO_QUBIT;
-        case BLOCK_VERSION_ODO:      return ALGO_ODO;
-    }
-
-    // If still not recognized:
-    LogPrintf("Warning: block at height=%d has unrecognized nVersion=0x%08x\n", nHeight, nVersion);
-    return ALGO_UNKNOWN;
+    // arg: decode straight from nVersion (v14 reference tree chain.h:278). Early Argentum
+    // blocks carried no algo bits -> GetAlgo() returns SCRYPT, so no height
+    // special-case is needed (unlike DGB's 145,000 cutoff).
+    return ::GetAlgo(nVersion);
 }
 
-// Helper function that uses consensus parameters to determine algorithm correctly for any chain
-int GetAlgoForBlockIndex(const CBlockIndex* blockindex, const Consensus::Params& consensus)
+// arg: kept for rpc/blockchain.cpp; decodes straight from nVersion (Argentum has
+// no per-chain multi-algo cutoff -- SCRYPT falls out for early blocks).
+int GetAlgoForBlockIndex(const CBlockIndex* blockindex, const Consensus::Params& /*consensus*/)
 {
-    if (!blockindex) {
+    if (!blockindex)
         return ALGO_SCRYPT;
-    }
-    
-    // For blocks below the multi-algo height, always return ALGO_SCRYPT
-    if (blockindex->nHeight < consensus.multiAlgoDiffChangeTarget) {
-        return ALGO_SCRYPT;
-    }
-
-    // Otherwise, parse from version bits:
-    switch (blockindex->nVersion & BLOCK_VERSION_ALGO) {
-        case BLOCK_VERSION_SCRYPT:   return ALGO_SCRYPT;
-        case BLOCK_VERSION_SHA256D:  return ALGO_SHA256D;
-        case BLOCK_VERSION_GROESTL:  return ALGO_GROESTL;
-        case BLOCK_VERSION_SKEIN:    return ALGO_SKEIN;
-        case BLOCK_VERSION_QUBIT:    return ALGO_QUBIT;
-        case BLOCK_VERSION_ODO:      return ALGO_ODO;
-    }
-    // If still not recognized:
-    LogPrintf("Warning: block at height=%d has unrecognized nVersion=0x%08x\n", blockindex->nHeight, blockindex->nVersion);
-    return ALGO_UNKNOWN;
+    return ::GetAlgo(blockindex->nVersion);
 }
 
 
@@ -222,28 +188,8 @@ void CBlockIndex::BuildSkip()
         pskip = pprev->GetAncestor(GetSkipHeight(nHeight));
 }
 
-int GetAlgoWorkFactor(int nHeight, int algo) 
-{
-    if (nHeight < Params().GetConsensus().multiAlgoDiffChangeTarget) {
-        return 1;
-    }
-
-    switch (algo)
-    {
-        case ALGO_SHA256D:
-            return 1;
-        case ALGO_SCRYPT:
-            return 1024 * 4; // etc...
-        case ALGO_GROESTL:
-            return 64 * 8;
-        case ALGO_SKEIN:
-            return 4 * 6;
-        case ALGO_QUBIT:
-            return 128 * 8;
-        default:
-            return 1;
-    }
-}
+// arg: GetAlgoWorkFactor (DGB-only per-algo work multipliers) removed -- Argentum's
+// GetBlockProof has no work-factor tier.
 
 arith_uint256 GetBlockProofBase(const CBlockIndex& block)
 {
@@ -258,64 +204,107 @@ arith_uint256 GetBlockProofBase(const CBlockIndex& block)
     return (~bnTarget / (bnTarget + 1)) + 1;
 }
 
-arith_uint256 GetBlockProof(const CBlockIndex& block)
+// arg: per-algo work helpers (v14 reference tree chain.cpp:164-200). GetPrevWorkForAlgo
+// walks back to the most recent block of `algo`; the WithDecay3 variant linearly
+// decays the work by distance (capped at 100 blocks) for the geomean tiers.
+arith_uint256 GetPrevWorkForAlgo(const CBlockIndex& block, int algo)
 {
-    CBlockHeader header = block.GetBlockHeader();
-    int nHeight = block.nHeight;
-    const Consensus::Params& params = Params().GetConsensus();
-
-    if (nHeight < params.workComputationChangeTarget) {
-        arith_uint256 bnBlockWork = GetBlockProofBase(block);
-        uint32_t nAlgoWork = GetAlgoWorkFactor(nHeight, header.GetAlgo());
-        return bnBlockWork * nAlgoWork;
-    } else {
-        // Compute the geometric mean across all active algos
-        arith_uint256 bnAvgTarget(1);
-
-        for (int i = 0; i < NUM_ALGOS_IMPL; i++) {
-            if (!IsAlgoActive(block.pprev, params, i))
-                continue;
-            unsigned int nBits = GetNextWorkRequired(block.pprev, &header, params, i);
-            arith_uint256 bnTarget;
-            bool fNegative;
-            bool fOverflow;
-            bnTarget.SetCompact(nBits, &fNegative, &fOverflow);
-            if (fNegative || fOverflow || bnTarget == 0)
-                return 0;
-            // Instead of multiplying them all together and then taking the
-            // nth root at the end, take the roots individually then multiply so
-            // that all intermediate values fit in 256-bit integers.
-            bnAvgTarget *= bnTarget.ApproxNthRoot(NUM_ALGOS);
-        }
-        arith_uint256 bnRes = (~bnAvgTarget / (bnAvgTarget + 1)) + 1;
-        // scale
-        bnRes <<= 7;
-        return bnRes;
+    const CBlockIndex* pindex = &block;
+    while (pindex != nullptr) {
+        if (pindex->GetAlgo() == algo)
+            return GetBlockProofBase(*pindex);
+        pindex = pindex->pprev;
     }
+    return UintToArith256(Params().GetConsensus().powLimit);
 }
 
+arith_uint256 GetPrevWorkForAlgoWithDecay3(const CBlockIndex& block, int algo)
+{
+    int nDistance = 0;
+    const CBlockIndex* pindex = &block;
+    while (pindex != nullptr) {
+        if (nDistance > 100)
+            return arith_uint256(0);
+        if (pindex->GetAlgo() == algo) {
+            arith_uint256 nWork = GetBlockProofBase(*pindex);
+            nWork *= (100 - nDistance);
+            nWork /= 100;
+            return nWork;
+        }
+        pindex = pindex->pprev;
+        nDistance++;
+    }
+    return arith_uint256(0);
+}
+
+// arg: geometric-mean work over the era's algos. The v14 reference tree multiplied all
+// per-algo works in a wide CBigNum then took ONE nthRoot. Following DGB's lead
+// (nChainWork is a LOCAL fork-choice metric, never serialized between nodes), we
+// take the nthRoot of EACH factor first then multiply -- identical in exact
+// reals, approximate in integers, and keeps every intermediate <= 256-bit. No
+// bignum / wide int required.
+arith_uint256 GetGeometricMeanPrevWork(const CBlockIndex& block)
+{
+    int nAlgo = block.GetAlgo();
+    arith_uint256 bnRes = GetBlockProofBase(block).ApproxNthRoot(NUM_ALGOS);
+    for (int algo = 0; algo < NUM_ALGOS_IMPL; algo++) {
+        if (algo != nAlgo) {
+            arith_uint256 nBlockWorkAlt = GetPrevWorkForAlgoWithDecay3(block, algo);
+            if (nBlockWorkAlt != 0)
+                bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS);
+        }
+    }
+    return bnRes;
+}
+
+arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
+{
+    int nAlgo = block.GetAlgo();
+    arith_uint256 bnRes = GetBlockProofBase(block).ApproxNthRoot(NUM_ALGOS2);
+    for (int algo = 0; algo < NUM_ALGOS_IMPL; algo++) {
+        if (algo != nAlgo) {
+            arith_uint256 nBlockWorkAlt = GetPrevWorkForAlgoWithDecay3(block, algo);
+            if (nBlockWorkAlt != 0)
+                bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS2);
+        }
+    }
+    bnRes <<= 8; // arg: scale to roughly match old work calc (v14 reference tree)
+    return bnRes;
+}
+
+// arg: height-tiered chainwork (v14 reference tree chain.cpp GetBlockProof). Base work
+// below nMultiAlgoFork; 256-bit arithmetic mean over NUM_ALGOS in the StabilX
+// era; geometric mean from nGeoAvgWork_Start; the NUM_ALGOS2 variant from
+// nBIP146Height.
+arith_uint256 GetBlockProof(const CBlockIndex& block)
+{
+    const Consensus::Params& params = Params().GetConsensus();
+    int nHeight = block.nHeight;
+    int nAlgo = block.GetAlgo();
+    arith_uint256 bnTarget;
+
+    if (nHeight >= params.nBIP146Height) {
+        bnTarget = GetGeometricMeanPrevWork2(block);
+    } else if (nHeight >= params.nGeoAvgWork_Start) {
+        bnTarget = GetGeometricMeanPrevWork(block);
+    } else if (nHeight >= params.nMultiAlgoFork) {
+        arith_uint256 nBlockWork = GetBlockProofBase(block);
+        for (int algo = 0; algo < NUM_ALGOS; algo++) {
+            if (algo != nAlgo)
+                nBlockWork += GetPrevWorkForAlgo(block, algo);
+        }
+        bnTarget = nBlockWork / NUM_ALGOS;
+    } else {
+        bnTarget = GetBlockProofBase(block);
+    }
+    return bnTarget;
+}
+
+// arg: per-algo work (most recent block of `algo`); v26-only overload used by
+// rpc/mining hashrate estimates.
 arith_uint256 GetBlockProof(const CBlockIndex& block, int algo)
 {
-    CBlockHeader header = block.GetBlockHeader();
-    int nHeight = block.nHeight;
-    const Consensus::Params& params = Params().GetConsensus();
-
-    if (nHeight < params.workComputationChangeTarget) {
-        arith_uint256 bnBlockWork = GetBlockProofBase(block);
-        uint32_t nAlgoWork = GetAlgoWorkFactor(nHeight, header.GetAlgo());
-        return bnBlockWork * nAlgoWork;
-    } else {
-        if (!IsAlgoActive(block.pprev, params, algo))
-            return 0;
-        unsigned int nBits = GetNextWorkRequired(block.pprev, &header, params, algo);
-        arith_uint256 bnTarget;
-        bool fNegative;
-        bool fOverflow;
-        bnTarget.SetCompact(nBits, &fNegative, &fOverflow);
-        if (fNegative || fOverflow || bnTarget == 0)
-            return 0;
-        return (~bnTarget / (bnTarget + 1)) + 1;
-    }
+    return GetPrevWorkForAlgo(block, algo);
 }
 
 int64_t GetBlockProofEquivalentTime(const CBlockIndex& to, const CBlockIndex& from,

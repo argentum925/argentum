@@ -119,7 +119,8 @@ struct Params {
     BIP9Deployment vDeployments[MAX_VERSION_BITS_DEPLOYMENTS];
     /** Proof of work parameters */
     uint256 powLimit;
-    std::map<int, uint256> initialTarget;
+    // arg: Argentum has NO per-algo initialTarget map -- a single shared powLimit
+    // governs every algo (v14 reference tree src/consensus/params.h has no initialTarget).
     bool fPowAllowMinDifficultyBlocks;
     bool fEasyPow;
     bool fPowNoRetargeting;
@@ -171,9 +172,27 @@ struct Params {
     int64_t workComputationChangeTarget;
     int64_t algoSwapChangeTarget;
 
-    // arg: Argentum-specific consensus heights (v14 reference tree src/consensus/params.h).
-    int nStartAuxPow;                 // subsidy boundary + AuxPoW start (main 1,825,000)
-    int64_t nCoinbaseMaturityV2Start; // coinbase maturity 10->100 gate (main 2,387,838)
+    // arg: Argentum-specific consensus heights/params (v14 reference tree
+    // src/consensus/params.h + src/chainparams.cpp). The DGB difficulty fields
+    // above (multiAlgo*, nMaxAdjust*V3/V4, *ChangeTarget, Odo*, ReserveAlgo*) are
+    // now DEAD -- Argentum's retarget (pow.cpp) and chainwork (chain.cpp) use only
+    // the fields below + nMaxAdjustDown/Up + nLocalDifficultyAdjustment. Removing
+    // the dead fields and the DEPLOYMENT_ODO/RESERVEALGO slots is a cleanup follow-up.
+    int nStartAuxPow;                   // subsidy boundary + AuxPoW start (main 1,825,000)
+    int64_t nCoinbaseMaturityV2Start;   // coinbase maturity 10->100 gate (main 2,387,838)
+    int64_t nPowTargetSpacingV1;        // legacy spacing (32s main)
+    int64_t nPowTargetSpacingV2;        // StabilX/DigiShield spacing (45s main)
+    int nBlockDiffAdjustV2;             // DarkGravityWave3 dispatch height (1,635,000)
+    int nMultiAlgoFork;                 // StabilX dispatch + spacing V1->V2 switch (1,930,000)
+    int nGeoAvgWork_Start;              // GetBlockProof geometric-mean tier (2,387,838)
+    int nBIP146Height;                  // DigiShield dispatch + GetBlockProof2 (2,977,000)
+    int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)
+    int nBlockSequentialAlgoRuleStart2;
+    int nBlockSequentialAlgoMaxCount1;
+    int nBlockSequentialAlgoMaxCount2;
+    int64_t nMaxAdjustUpV2;             // DigiShield up-clamp (12)
+    int nAuxpowChainId;                 // auxpow chain ID (set now; logic follows)
+    bool fStrictChainId;                // auxpow strict chain-ID (set now; logic follows)
 
     uint32_t nOdoShapechangeInterval;
     /** The best chain should have at least this much work */

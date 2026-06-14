@@ -79,22 +79,25 @@ public:
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
         consensus.nSubsidyHalvingInterval = 8409600; // DigiByte halving interval
-        // BIP16 and Taproot exceptions (script validation rules)
-        consensus.script_flag_exceptions.emplace( // BIP16 exception
-            uint256S("0x00000000000002dc756eebf4f49723ed8d30cc28a5f108eb94b1ba88ac4f9c22"), SCRIPT_VERIFY_NONE);
-        consensus.script_flag_exceptions.emplace( // Taproot exception
-            uint256S("0x0000000000000000000f14c35b2d841e986ab5441de8c585d5ffe55ea1e395ad"), SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS);
+        // arg: no script_flag_exceptions on Argentum (v14 reference tree had none); the DGB
+        // BIP16/Taproot exception block hashes were cleared.
 
-        // BIP34, BIP65 and BIP66, CSV and Segwit were activated simultaneously
-        // DEPLOYMENT_NVERSIONBIPS, DEPLOYMENT_CSV, DEPLOYMENT_SEGWIT
-        consensus.BIP34Hash = uint256S("0xadd8ca420f557f62377ec2be6e6f47b96cf2e68160d58aeb7b73433de834cca0");
-        consensus.BIP34Height = consensus.BIP65Height = consensus.BIP66Height = 4394880; // add8ca420f557f62377ec2be6e6f47b96cf2e68160d58aeb7b73433de834cca0
-        consensus.CSVHeight = consensus.SegwitHeight = 4394880;
-        consensus.MinBIP9WarningHeight = 483840; // segwit activation height + miner confirmation window
+        // arg: BIP34/65/66 heights + hash traced to v14 reference tree chainparams.cpp:121-124.
+        consensus.BIP34Height = 1796159;
+        consensus.BIP34Hash = uint256S("0x85a6966de131c03e41884bb5062abc20a14227cb6e164dc5a6f55db9164222ce");
+        consensus.BIP66Height = 1796159;
+        consensus.BIP65Height = 2387838;
+        // arg: Argentum activated CSV via BIP9 signaling (~March 2018), NOT a buried
+        // height; Segwit/Taproot were never deployed. TODO: re-add DEPLOYMENT_CSV
+        // as a BIP9 versionbits deployment (bit 0, start 1521547200, timeout 1552996800)
+        // so the node re-derives the real activation height during IBD, and finalize the
+        // script-rule wiring. The interim buried values below keep the build coherent.
+        consensus.CSVHeight = 2977000;        // TODO placeholder (~CSV signaling era)
+        consensus.SegwitHeight = 0x7FFFFFFF;  // never active (segwit removed in Argentum)
+        consensus.MinBIP9WarningHeight = 2387838;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 20);
-        consensus.initialTarget[ALGO_ODO] = ArithToUint256(~arith_uint256(0) >> 40); // 256 difficulty
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
-        consensus.nPowTargetSpacing = 60 / 4; // 15 seconds
+        consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2 (v14 reference tree)
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = false;
@@ -118,6 +121,20 @@ public:
         // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
         consensus.nStartAuxPow = 1825000;
         consensus.nCoinbaseMaturityV2Start = 2387838;
+        // arg: multi-algo / retarget / auxpow params (v14 reference tree chainparams.cpp:78-148)
+        consensus.nPowTargetSpacingV1 = 32;
+        consensus.nPowTargetSpacingV2 = 45;
+        consensus.nBlockDiffAdjustV2 = 1635000;
+        consensus.nMultiAlgoFork = 1930000;
+        consensus.nGeoAvgWork_Start = 2387838;
+        consensus.nBIP146Height = 2977000;
+        consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
+        consensus.nBlockSequentialAlgoRuleStart2 = 2032000;
+        consensus.nBlockSequentialAlgoMaxCount1 = 3;
+        consensus.nBlockSequentialAlgoMaxCount2 = 6;
+        consensus.nMaxAdjustUpV2 = 12;
+        consensus.nAuxpowChainId = 0x004A3;
+        consensus.fStrictChainId = false;
 
         // DigiByte-specific difficulty adjustment parameters
         consensus.nTargetTimespan = 0.10 * 24 * 60 * 60; // 2.4 hours
@@ -139,8 +156,8 @@ public:
         consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing; // 10* NUM_ALGOS * 30
         consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4; // 10 * NUM_ALGOS * 15
 
-        consensus.nMaxAdjustDown = 40; // 40% adjustment down
-        consensus.nMaxAdjustUp = 20; // 20% adjustment up
+        consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree mainnet)
+        consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree mainnet)
         consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
         consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
         consensus.nMaxAdjustDownV4 = 16;
@@ -154,7 +171,7 @@ public:
         consensus.nMaxActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 + consensus.nMaxAdjustDownV4) / 100;
 
         consensus.nLocalTargetAdjustment = 4; //target adjustment per algo
-        consensus.nLocalDifficultyAdjustment = 4; //local difficulty adjustment
+        consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree mainnet)
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
@@ -282,19 +299,18 @@ public:
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
         consensus.nSubsidyHalvingInterval = 300;
-        consensus.script_flag_exceptions.emplace( // BIP16 exception
-            uint256S("0x00000000dd30457c001f4095d208cc1296b0eed002427aa599874af7a432b105"), SCRIPT_VERIFY_NONE);
-        consensus.BIP34Height = 500; // BIP34 activated on testnet (Used in functional tests)
-        consensus.BIP34Hash = uint256S("0x0");
-        consensus.BIP65Height = 1351; // BIP65 activated on testnet (Used in functional tests)
-        consensus.BIP66Height = 1251; // BIP66 activated on testnet (Used in functional tests)
-        consensus.CSVHeight = 1; // CSV activated on testnet (Used in rpc activation tests)
-        consensus.SegwitHeight = 0; // SEGWIT is always activated on testnet unless overridden
+        // arg: no script_flag_exceptions on Argentum testnet.
+        // arg: BIP34/65/66 buried from genesis on Argentum testnet (v14 reference tree: 0/0/0).
+        consensus.BIP34Height = 0;
+        consensus.BIP34Hash = uint256S("0x6bee778b0f99ee7a02635bc7de7d2c28f8a844f8c3aa01cb19b02adb9a169461");
+        consensus.BIP65Height = 0;
+        consensus.BIP66Height = 0;
+        consensus.CSVHeight = 0;               // TODO: align with BIP9 CSV wiring
+        consensus.SegwitHeight = 0x7FFFFFFF;   // never active (segwit removed)
         consensus.MinBIP9WarningHeight = 0;
-        consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 20);
-        consensus.initialTarget[ALGO_ODO] = ArithToUint256(~arith_uint256(0) >> 36); // 16 difficulty
+        consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 16); // arg: testnet (v14 reference tree)
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
-        consensus.nPowTargetSpacing = 60 / 4;
+        consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = true;
@@ -317,8 +333,8 @@ public:
         consensus.multiAlgoTargetSpacingV4 = 15*5; // NUM_ALGOS * 15 seconds
         consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing;
         consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4;
-        consensus.nMaxAdjustDown = 40; // 40% adjustment down
-        consensus.nMaxAdjustUp = 20; // 20% adjustment up
+        consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree)
+        consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree)
         consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
         consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
         consensus.nMaxAdjustDownV4 = 16;
@@ -330,7 +346,7 @@ public:
         consensus.nMinActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 - consensus.nMaxAdjustUpV4) / 100;
         consensus.nMaxActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 + consensus.nMaxAdjustUpV4) / 100;
         consensus.nLocalTargetAdjustment = 4; // target adjustment per algo
-        consensus.nLocalDifficultyAdjustment = 4; // difficulty adjustment per algo
+        consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree)
 
         // DigiByte Hard Fork Block Heights for testnet
         consensus.multiAlgoDiffChangeTarget = 100; // Block 145,000 MultiAlgo Hard Fork
@@ -339,6 +355,20 @@ public:
         consensus.algoSwapChangeTarget = 20000; // Block 9,000,000 Odo PoW Hard Fork
         consensus.nStartAuxPow = 1; // arg: v14 reference tree testnet (chainparams.cpp:238)
         consensus.nCoinbaseMaturityV2Start = 0; // arg: v14 reference tree testnet
+        // arg: multi-algo / retarget / auxpow params (v14 reference tree testnet chainparams.cpp:233-302)
+        consensus.nPowTargetSpacingV1 = 32;
+        consensus.nPowTargetSpacingV2 = 45;
+        consensus.nBlockDiffAdjustV2 = 30;
+        consensus.nMultiAlgoFork = 0;
+        consensus.nGeoAvgWork_Start = 0;
+        consensus.nBIP146Height = 100;
+        consensus.nBlockSequentialAlgoRuleStart1 = 0;
+        consensus.nBlockSequentialAlgoRuleStart2 = 1;
+        consensus.nBlockSequentialAlgoMaxCount1 = 3;
+        consensus.nBlockSequentialAlgoMaxCount2 = 6;
+        consensus.nMaxAdjustUpV2 = 12;
+        consensus.nAuxpowChainId = 0x004A3;
+        consensus.fStrictChainId = false;
         consensus.OdoHeight = 600;
         consensus.ReserveAlgoBitsHeight = 0;
         consensus.nOdoShapechangeInterval = 1*24*60*60; // 1 day
@@ -348,10 +378,11 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
         // Deployment of Taproot (BIPs 340-342)
+        // arg: Taproot never deployed on Argentum -> NEVER_ACTIVE.
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 2;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1718921304; // 20th June 2024 Testnet
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = 1750457304; // 20th June 2025 Testnet
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
 
         consensus.nMinimumChainWork = uint256S("0x00");
         consensus.defaultAssumeValid = uint256S("0x00"); //1079274
@@ -512,9 +543,22 @@ public:
         consensus.algoSwapChangeTarget = 20000; // Block 20,000 Odo PoW Hard Fork
         consensus.nStartAuxPow = 1; // arg: signet unused by Argentum; safe defaults
         consensus.nCoinbaseMaturityV2Start = 0;
+        // arg: multi-algo / retarget / auxpow params (signet sandbox; safe defaults)
+        consensus.nPowTargetSpacingV1 = 32;
+        consensus.nPowTargetSpacingV2 = 45;
+        consensus.nBlockDiffAdjustV2 = 0;
+        consensus.nMultiAlgoFork = 0;
+        consensus.nGeoAvgWork_Start = 0;
+        consensus.nBIP146Height = 0;
+        consensus.nBlockSequentialAlgoRuleStart1 = 0;
+        consensus.nBlockSequentialAlgoRuleStart2 = 1;
+        consensus.nBlockSequentialAlgoMaxCount1 = 3;
+        consensus.nBlockSequentialAlgoMaxCount2 = 6;
+        consensus.nMaxAdjustUpV2 = 12;
+        consensus.nAuxpowChainId = 0x004A3;
+        consensus.fStrictChainId = false;
         consensus.OdoHeight = 600;
         consensus.ReserveAlgoBitsHeight = 0;
-        consensus.initialTarget[ALGO_ODO] = ArithToUint256(~arith_uint256(0) >> 36); // 16 difficulty
         
         consensus.nRuleChangeActivationThreshold = 1815; // 90% of 2016
         consensus.nMinerConfirmationWindow = 2016; // nPowTargetTimespan / nPowTargetSpacing
@@ -596,15 +640,9 @@ public:
         consensus.OdoHeight = 600; // DigiByte Odocrypt height
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        // Set initial targets for all algorithms (easy difficulty for regtest)
-        consensus.initialTarget[ALGO_SHA256D] = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.initialTarget[ALGO_SCRYPT] = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.initialTarget[ALGO_GROESTL] = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.initialTarget[ALGO_SKEIN] = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.initialTarget[ALGO_QUBIT] = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-        consensus.initialTarget[ALGO_ODO] = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // Odocrypt initial target
+        // arg: no per-algo initialTarget map -- single shared powLimit (easy on regtest).
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
-        consensus.nPowTargetSpacing = 60 / 4; // 15 seconds (DigiByte)
+        consensus.nPowTargetSpacing = 60; // arg: = nPowTargetSpacingV2 (regtest)
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = true; // DigiByte setting - allow easy pow for regtest
         consensus.fPowNoRetargeting = true; // No retargeting in regtest for faster mining
@@ -626,8 +664,8 @@ public:
         consensus.multiAlgoTargetSpacingV4 = 15*5; // NUM_ALGOS * 15 seconds
         consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing; // 10* NUM_ALGOS * 30
         consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4; // 10 * NUM_ALGOS * 15
-        consensus.nMaxAdjustDown = 40; // 40% adjustment down
-        consensus.nMaxAdjustUp = 20; // 20% adjustment up
+        consensus.nMaxAdjustDown = 4; // arg: 4% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
+        consensus.nMaxAdjustUp = 2; // arg: 2% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
         consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
         consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
         consensus.nMaxAdjustDownV4 = 16;
@@ -648,6 +686,20 @@ public:
         consensus.algoSwapChangeTarget = 600; // Block 600 Odo PoW Hard Fork
         consensus.nStartAuxPow = 1; // arg: regtest (test reward impact handled separately)
         consensus.nCoinbaseMaturityV2Start = 0;
+        // arg: multi-algo / retarget / auxpow params (v14 reference tree regtest chainparams.cpp:362-381)
+        consensus.nPowTargetSpacingV1 = 32;
+        consensus.nPowTargetSpacingV2 = 45;
+        consensus.nBlockDiffAdjustV2 = 150;
+        consensus.nMultiAlgoFork = 0;
+        consensus.nGeoAvgWork_Start = 0;
+        consensus.nBIP146Height = 0;
+        consensus.nBlockSequentialAlgoRuleStart1 = 200;
+        consensus.nBlockSequentialAlgoRuleStart2 = 250;
+        consensus.nBlockSequentialAlgoMaxCount1 = 3;
+        consensus.nBlockSequentialAlgoMaxCount2 = 6;
+        consensus.nMaxAdjustUpV2 = 12;
+        consensus.nAuxpowChainId = 0x005A;
+        consensus.fStrictChainId = false;
         consensus.nRuleChangeActivationThreshold = 108; // 75% for testchains
         consensus.nMinerConfirmationWindow = 144; // Faster than normal for regtest (144 instead of 2016)
 

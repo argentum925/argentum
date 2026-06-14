@@ -1065,14 +1065,9 @@ static RPCHelpMan getblocktemplate()
     result.pushKV("bits", strprintf("%08x", pblock->nBits));
     result.pushKV("height", (int64_t)(pindexPrev->nHeight+1));
     
-    // DigiByte: Add algorithm information
+    // arg: algorithm information (Argentum has no Odo/odokey).
     result.pushKV("pow_algo_id", algo);
     result.pushKV("pow_algo", GetAlgoName(algo));
-    
-    // DigiByte: Add odokey for Odocrypt algorithm
-    if (algo == ALGO_ODO) {
-        result.pushKV("odokey", (int64_t)OdoKey(consensusParams, pblock->GetBlockTime()));
-    }
 
     if (consensusParams.signet_blocks) {
         result.pushKV("signet_challenge", HexStr(consensusParams.signet_challenge));

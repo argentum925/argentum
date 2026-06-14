@@ -11,302 +11,269 @@
 #include <uint256.h>
 #include <chainparams.h>
 
+// arg: legacy retarget constants (v14 reference tree pow.cpp:17-19) -- file-local, NOT
+// Consensus::Params. Used only by GetNextWorkRequired_Legacy / DarkGravityWave3.
+static const int64_t nTargetTimespan = 32 * 250; // Argentum: every 250 blocks
+static const int64_t nTargetSpacing = 32;        // Argentum: 32 sec
+static const int64_t nInterval = nTargetTimespan / nTargetSpacing;
+
 inline unsigned int PowLimit(const Consensus::Params& params)
 {
     return UintToArith256(params.powLimit).GetCompact();
 }
 
-unsigned int InitialDifficulty(const Consensus::Params& params, int algo)
+// arg: Argentum has no per-algo initialTarget map -- the difficulty floor is the
+// single shared powLimit. Kept (rpc/blockchain.cpp calls it).
+unsigned int InitialDifficulty(const Consensus::Params& params, int /*algo*/)
 {
-    const auto& it = params.initialTarget.find(algo);
-    if (it == params.initialTarget.end())
-        return PowLimit(params);
-    return UintToArith256(it->second).GetCompact();
+    return PowLimit(params);
 }
 
-unsigned int GetNextWorkRequiredV1(const CBlockIndex* pindexLast, const Consensus::Params& params, int algo)
+// arg: regime 1 -- legacy 250-block retarget with tiered clamps. Ported verbatim
+// from v14 reference tree pow.cpp GetNextWorkRequired_Legacy (debug logging dropped).
+unsigned int GetNextWorkRequired_Legacy(const CBlockIndex* pindexLast, const CBlockHeader * /*pblock*/, const Consensus::Params& params, int /*algo*/)
 {
+    const arith_uint256 nProofOfWorkLimit = UintToArith256(params.powLimit);
+
+    if (pindexLast == nullptr)
+        return nProofOfWorkLimit.GetCompact();
+
     int nHeight = pindexLast->nHeight + 1;
-    bool fNewDifficultyProtocol = (nHeight >= params.nDiffChangeTarget);
-    int blockstogoback = 0;
-
-    //set default to pre-v2.0 values
-    int64_t retargetTimespan = params.nTargetTimespan;
-    //int64_t retargetSpacing = nTargetSpacing;
-    int64_t retargetInterval = params.nInterval;
-
-    //if v2.0 changes are in effect for block num, alter retarget values
-    if(fNewDifficultyProtocol && !params.fPowAllowMinDifficultyBlocks) {
-        LogPrintf("GetNextWorkRequired nActualTimespan Limiting\n");
-        retargetTimespan = params.nTargetTimespanRe;
-        //retargetSpacing = nTargetSpacingRe;
-        retargetInterval = params.nIntervalRe;
-    }
 
     // Only change once per interval
-    if ((pindexLast->nHeight+1) % retargetInterval != 0)
-    {
+    if ((pindexLast->nHeight + 1) % nInterval != 0)
         return pindexLast->nBits;
-    }
 
-    // DigiByte: This fixes an issue where a 51% attack can change difficulty at will.
-    // Go back the full period unless it's the first retarget after genesis. Code courtesy of Art Forz
-    blockstogoback = retargetInterval-1;
-    if ((pindexLast->nHeight+1) != retargetInterval)
-        blockstogoback = retargetInterval;
+    // arg: go back the full period unless this is the first retarget after genesis.
+    int blockstogoback = nInterval - 1;
+    if ((pindexLast->nHeight + 1) != nInterval)
+        blockstogoback = nInterval;
 
-    // Go back by what we want to be 14 days worth of blocks
     const CBlockIndex* pindexFirst = pindexLast;
     for (int i = 0; pindexFirst && i < blockstogoback; i++)
         pindexFirst = pindexFirst->pprev;
     assert(pindexFirst);
 
-    // Limit adjustment step
     int64_t nActualTimespan = pindexLast->GetBlockTime() - pindexFirst->GetBlockTime();
 
-    // thanks to RealSolid & WDC for this code
-    if(fNewDifficultyProtocol && !params.fPowAllowMinDifficultyBlocks) {
-        if (nActualTimespan < (retargetTimespan - (retargetTimespan/4)) ) nActualTimespan = (retargetTimespan - (retargetTimespan/4));
-        if (nActualTimespan > (retargetTimespan + (retargetTimespan/2)) ) nActualTimespan = (retargetTimespan + (retargetTimespan/2));
-    }
-    else {
-        if (nActualTimespan < retargetTimespan/4) nActualTimespan = retargetTimespan/4;
-        if (nActualTimespan > retargetTimespan*4) nActualTimespan = retargetTimespan*4;
+    // arg: tiered clamp boundaries at heights 5000/10000/79000/111500 (v14 reference tree).
+    if (nHeight >= 111500) {
+        if (nActualTimespan < ((nTargetTimespan*55)/73)) nActualTimespan = ((nTargetTimespan*55)/73);
+        if (nActualTimespan > ((nTargetTimespan*75)/60)) nActualTimespan = ((nTargetTimespan*75)/60);
+    } else if (nHeight >= 79000) {
+        if (nActualTimespan < nTargetTimespan/2) nActualTimespan = nTargetTimespan/2;
+        if (nActualTimespan > nTargetTimespan*2) nActualTimespan = nTargetTimespan*2;
+    } else if (nHeight > 10000) {
+        if (nActualTimespan < nTargetTimespan/4) nActualTimespan = nTargetTimespan/4;
+        if (nActualTimespan > nTargetTimespan*4) nActualTimespan = nTargetTimespan*4;
+    } else if (nHeight > 5000) {
+        if (nActualTimespan < nTargetTimespan/8) nActualTimespan = nTargetTimespan/8;
+        if (nActualTimespan > nTargetTimespan*4) nActualTimespan = nTargetTimespan*4;
+    } else {
+        if (nActualTimespan < nTargetTimespan/16) nActualTimespan = nTargetTimespan/16;
+        if (nActualTimespan > nTargetTimespan*4) nActualTimespan = nTargetTimespan*4;
     }
 
     arith_uint256 bnNew;
-    arith_uint256 bnBefore;
     bnNew.SetCompact(pindexLast->nBits);
-    bnBefore=bnNew;
     bnNew *= nActualTimespan;
-    bnNew /= retargetTimespan;
+    bnNew /= nTargetTimespan;
 
-    if (bnNew > UintToArith256(params.powLimit))
-        bnNew = UintToArith256(params.powLimit);
-
-    // debug print
-    LogPrintf("nTargetTimespan = %d    nActualTimespan = %d\n", retargetTimespan, nActualTimespan);
-    LogPrintf("Before: %08x  %s\n", pindexLast->nBits, ArithToUint256(bnBefore).ToString());
-    LogPrintf("After:  %08x  %s\n", bnNew.GetCompact(), ArithToUint256(bnNew).ToString());
+    if (bnNew > nProofOfWorkLimit)
+        bnNew = nProofOfWorkLimit;
 
     return bnNew.GetCompact();
 }
 
-unsigned int GetNextWorkRequiredV2(const CBlockIndex* pindexLast, const Consensus::Params& params, int algo)
+// arg: regime 2 -- DarkGravityWave v3 (24-block window). Ported verbatim from
+// v14 reference tree pow.cpp DarkGravityWave3.
+unsigned int DarkGravityWave3(const CBlockIndex* pindexLast, const CBlockHeader * /*pblock*/, const Consensus::Params& params, int /*algo*/)
 {
-    LogPrintf("Height (Before): %s\n", pindexLast->nHeight);
+    const arith_uint256 nProofOfWorkLimit = UintToArith256(params.powLimit);
 
-    // find previous block with same algo
-    const CBlockIndex* pindexPrev = GetLastBlockIndexForAlgo(pindexLast, params, algo);
+    const CBlockIndex* BlockLastSolved = pindexLast;
+    const CBlockIndex* BlockReading = pindexLast;
+    int64_t nActualTimespan = 0;
+    int64_t LastBlockTime = 0;
+    int64_t PastBlocksMin = 24;
+    int64_t PastBlocksMax = 24;
+    int64_t CountBlocks = 0;
+    arith_uint256 PastDifficultyAverage;
+    arith_uint256 PastDifficultyAveragePrev;
 
-    // find first block in averaging interval
-    // Go back by what we want to be nAveragingInterval blocks
-    const CBlockIndex* pindexFirst = pindexPrev;
-    for (int i = 0; pindexFirst && i < params.nAveragingInterval - 1; i++)
-    {
-        pindexFirst = pindexFirst->pprev;
-        pindexFirst = GetLastBlockIndexForAlgo(pindexFirst, params, algo);
+    if (BlockLastSolved == nullptr || BlockLastSolved->nHeight == 0 || BlockLastSolved->nHeight < PastBlocksMin)
+        return nProofOfWorkLimit.GetCompact();
+
+    for (unsigned int i = 1; BlockReading && BlockReading->nHeight > 0; i++) {
+        if (PastBlocksMax > 0 && i > PastBlocksMax) break;
+        CountBlocks++;
+
+        if (CountBlocks <= PastBlocksMin) {
+            if (CountBlocks == 1) { PastDifficultyAverage.SetCompact(BlockReading->nBits); }
+            else { PastDifficultyAverage = ((PastDifficultyAveragePrev * CountBlocks) + (arith_uint256().SetCompact(BlockReading->nBits))) / (CountBlocks + 1); }
+            PastDifficultyAveragePrev = PastDifficultyAverage;
+        }
+
+        if (LastBlockTime > 0) {
+            int64_t Diff = (LastBlockTime - BlockReading->GetBlockTime());
+            nActualTimespan += Diff;
+        }
+        LastBlockTime = BlockReading->GetBlockTime();
+
+        if (BlockReading->pprev == nullptr) { assert(BlockReading); break; }
+        BlockReading = BlockReading->pprev;
     }
 
-    if (pindexFirst == nullptr)
-    {
-        LogPrintf("Use default POW Limit\n");
-        return InitialDifficulty(params, algo);
-    }
+    arith_uint256 bnNew(PastDifficultyAverage);
 
-    // Limit adjustment step
-    int64_t nActualTimespan = pindexPrev->GetBlockTime() - pindexFirst->GetBlockTime();
-    if (nActualTimespan < params.nMinActualTimespan)
-        nActualTimespan = params.nMinActualTimespan;
-    if (nActualTimespan > params.nMaxActualTimespan)
-        nActualTimespan = params.nMaxActualTimespan;
+    int64_t nTargetTimespanLocal = CountBlocks * nTargetSpacing; // arg: local (not the file-static)
 
-    // Retarget
+    if (nActualTimespan < nTargetTimespanLocal/3) nActualTimespan = nTargetTimespanLocal/3;
+    if (nActualTimespan > nTargetTimespanLocal*3) nActualTimespan = nTargetTimespanLocal*3;
 
-    arith_uint256 bnNew;
-    bnNew.SetCompact(pindexPrev->nBits);
     bnNew *= nActualTimespan;
-    bnNew /= params.nAveragingTargetTimespan;
+    bnNew /= nTargetTimespanLocal;
 
-    if (bnNew > UintToArith256(params.powLimit))
-    {
-        bnNew = UintToArith256(params.powLimit);
-    }
+    if (bnNew > nProofOfWorkLimit)
+        bnNew = nProofOfWorkLimit;
 
-    return bnNew.GetCompact();    
+    return bnNew.GetCompact();
 }
 
-unsigned int GetNextWorkRequiredV3(const CBlockIndex* pindexLast, const Consensus::Params& params, int algo)
+// arg: regime 3 -- StabilX (multi-algo, NUM_ALGOS=2 era, 45s spacing). Ported
+// verbatim from v14 reference tree pow.cpp StabilX (debug logging dropped).
+unsigned int StabilX(const CBlockIndex* pindexLast, const CBlockHeader * /*pblock*/, const Consensus::Params& params, int algo)
 {
-    // find first block in averaging interval
-    // Go back by what we want to be nAveragingInterval blocks per algo
+    const arith_uint256 nProofOfWorkLimit = UintToArith256(params.powLimit);
+
+    int64_t nTargetSpacingPerAlgo = params.nPowTargetSpacingV2 * NUM_ALGOS; // 90s (NUM_ALGOS * 45s)
+    int64_t nAveragingTargetTimespan = params.nAveragingInterval * nTargetSpacingPerAlgo; // 10 * 90 = 900s
+    int64_t nMinActualTimespan = nAveragingTargetTimespan * (100 - params.nMaxAdjustUp) / 100;
+    int64_t nMaxActualTimespan = nAveragingTargetTimespan * (100 + params.nMaxAdjustDown) / 100;
+
+    if (pindexLast == nullptr)
+        return nProofOfWorkLimit.GetCompact();
+
+    // find first block in averaging interval (NUM_ALGOS * nAveragingInterval blocks back)
     const CBlockIndex* pindexFirst = pindexLast;
     for (int i = 0; pindexFirst && i < NUM_ALGOS*params.nAveragingInterval; i++)
-    {
         pindexFirst = pindexFirst->pprev;
-    }
+
     const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgo(pindexLast, params, algo);
     if (pindexPrevAlgo == nullptr || pindexFirst == nullptr)
-        return InitialDifficulty(params, algo); // not enough blocks available
+        return nProofOfWorkLimit.GetCompact(); // not enough blocks available
 
-    // Limit adjustment step
-    // Use medians to prevent time-warp attacks
+    // Limit adjustment step. Use medians to prevent time-warp attacks.
     int64_t nActualTimespan = pindexLast->GetMedianTimePast() - pindexFirst->GetMedianTimePast();
-    nActualTimespan = params.nAveragingTargetTimespan + (nActualTimespan - params.nAveragingTargetTimespan)/6;
-    if (nActualTimespan < params.nMinActualTimespanV3)
-        nActualTimespan = params.nMinActualTimespanV3;
-    if (nActualTimespan > params.nMaxActualTimespanV3)
-        nActualTimespan = params.nMaxActualTimespanV3;
+    nActualTimespan = nAveragingTargetTimespan + (nActualTimespan - nAveragingTargetTimespan)/6;
+    if (nActualTimespan < nMinActualTimespan) nActualTimespan = nMinActualTimespan;
+    if (nActualTimespan > nMaxActualTimespan) nActualTimespan = nMaxActualTimespan;
 
     // Global retarget
     arith_uint256 bnNew;
     bnNew.SetCompact(pindexPrevAlgo->nBits);
     bnNew *= nActualTimespan;
-    bnNew /= params.nAveragingTargetTimespan;
+    bnNew /= nAveragingTargetTimespan;
 
     // Per-algo retarget
     int nAdjustments = pindexPrevAlgo->nHeight - pindexLast->nHeight + NUM_ALGOS - 1;
-    if (nAdjustments > 0)
-    {
-        for (int i = 0; i < nAdjustments; i++)
-        {
+    if (nAdjustments > 0) {
+        for (int i = 0; i < nAdjustments; i++) {
             bnNew *= 100;
-            bnNew /= 100 + params.nLocalDifficultyAdjustment;
+            bnNew /= (100 + params.nLocalDifficultyAdjustment);
         }
-    }
-    if (nAdjustments < 0)
-    {
-        for (int i = 0; i < -nAdjustments; i++)
-        {
-            bnNew *= 100 + params.nLocalDifficultyAdjustment;
+    } else if (nAdjustments < 0) {
+        for (int i = 0; i < -nAdjustments; i++) {
+            bnNew *= (100 + params.nLocalDifficultyAdjustment);
             bnNew /= 100;
         }
     }
 
-    if (bnNew > UintToArith256(params.powLimit))
-        bnNew = UintToArith256(params.powLimit);
+    if (bnNew > nProofOfWorkLimit)
+        bnNew = nProofOfWorkLimit;
 
     return bnNew.GetCompact();
 }
 
-unsigned int GetNextWorkRequiredV4(const CBlockIndex* pindexLast, const Consensus::Params& params, int algo)
+// arg: regime 4 -- "DigiShield" (multi-algo, NUM_ALGOS2=6 era). v14 reference tree named
+// this DigiSpeed; it is a customized DigiShield, so we use
+// that name. Ported verbatim from v14 reference tree pow.cpp DigiSpeed (logging dropped).
+unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pblock*/, const Consensus::Params& params, int algo)
 {
-    // find first block in averaging interval
-    // Go back by what we want to be nAveragingInterval blocks per algo
+    unsigned int npowWorkLimit = UintToArith256(params.powLimit).GetCompact();
+
+    int64_t nTargetSpacingPerAlgo = params.nPowTargetSpacingV2 * NUM_ALGOS2; // 270s (NUM_ALGOS2 * 45s)
+    int64_t nAveragingTargetTimespan = params.nAveragingInterval * nTargetSpacingPerAlgo; // 10 * 270 = 2700s
+    int64_t nMinActualTimespan = nAveragingTargetTimespan * (100 - params.nMaxAdjustUpV2) / 100;
+    int64_t nMaxActualTimespan = nAveragingTargetTimespan * (100 + params.nMaxAdjustDown) / 100;
+
+    if (pindexLast == nullptr)
+        return npowWorkLimit;
+
     const CBlockIndex* pindexFirst = pindexLast;
-    for (int i = 0; pindexFirst && i < NUM_ALGOS*params.nAveragingInterval; i++)
-    {
+    for (int i = 0; pindexFirst && i < NUM_ALGOS2*params.nAveragingInterval; i++)
         pindexFirst = pindexFirst->pprev;
-    }
 
-    const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgoFast(pindexLast, params, algo);
+    const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgo(pindexLast, params, algo);
     if (pindexPrevAlgo == nullptr || pindexFirst == nullptr)
-    {
-        return InitialDifficulty(params, algo);
-    }
+        return npowWorkLimit;
 
-    // Limit adjustment step
-    // Use medians to prevent time-warp attacks
-    int64_t nActualTimespan = pindexLast-> GetMedianTimePast() - pindexFirst->GetMedianTimePast();
-    nActualTimespan = params.nAveragingTargetTimespanV4 + (nActualTimespan - params.nAveragingTargetTimespanV4)/4;
+    // Limit adjustment step. Use medians to prevent time-warp attacks.
+    int64_t nActualTimespan = pindexLast->GetMedianTimePast() - pindexFirst->GetMedianTimePast();
+    nActualTimespan = nAveragingTargetTimespan + (nActualTimespan - nAveragingTargetTimespan)/4;
+    if (nActualTimespan < nMinActualTimespan) nActualTimespan = nMinActualTimespan;
+    if (nActualTimespan > nMaxActualTimespan) nActualTimespan = nMaxActualTimespan;
 
-    if (nActualTimespan < params.nMinActualTimespanV4)
-        nActualTimespan = params.nMinActualTimespanV4;
-    if (nActualTimespan > params.nMaxActualTimespanV4)
-        nActualTimespan = params.nMaxActualTimespanV4;
-
-    //Global retarget
+    // Global retarget
     arith_uint256 bnNew;
     bnNew.SetCompact(pindexPrevAlgo->nBits);
-
     bnNew *= nActualTimespan;
-    bnNew /= params.nAveragingTargetTimespanV4;
+    bnNew /= nAveragingTargetTimespan;
 
-    //Per-algo retarget
-    int nAdjustments = pindexPrevAlgo->nHeight + NUM_ALGOS - 1 - pindexLast->nHeight;
-    if (nAdjustments > 0)
-    {
-        for (int i = 0; i < nAdjustments; i++)
-        {
+    // Per-algo retarget
+    int nAdjustments = pindexPrevAlgo->nHeight + NUM_ALGOS2 - 1 - pindexLast->nHeight;
+    if (nAdjustments > 0) {
+        for (int i = 0; i < nAdjustments; i++) {
             bnNew *= 100;
-            bnNew /= (100 + params.nLocalTargetAdjustment);
+            bnNew /= (100 + params.nLocalDifficultyAdjustment);
         }
-    }
-    else if (nAdjustments < 0)//make it easier
-    {
-        for (int i = 0; i < -nAdjustments; i++)
-        {
-            bnNew *= (100 + params.nLocalTargetAdjustment);
+    } else if (nAdjustments < 0) {
+        for (int i = 0; i < -nAdjustments; i++) {
+            bnNew *= (100 + params.nLocalDifficultyAdjustment);
             bnNew /= 100;
-            if (bnNew > UintToArith256(params.powLimit)) {
-              bnNew = UintToArith256(params.powLimit);
-              break;
-            }            
         }
     }
 
     if (bnNew > UintToArith256(params.powLimit))
-    {
         bnNew = UintToArith256(params.powLimit);
-    }
 
     return bnNew.GetCompact();
 }
 
+// arg: height-dispatched retarget (v14 reference tree pow.cpp:21-36). The min-difficulty /
+// easy-pow short circuit fires only on testnet/regtest (fPowAllowMinDifficultyBlocks
+// = true); mainnet has it false and goes straight to the height dispatch.
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params, int algo)
 {
     // Genesis block
     if (pindexLast == nullptr)
-        return InitialDifficulty(params, algo);
+        return PowLimit(params);
 
     if (params.fPowAllowMinDifficultyBlocks)
     {
-        // Special difficulty rule for regtest:
-        // Always allow min difficulty blocks if fEasyPow is set
-        if (params.fEasyPow) {
+        if (params.fEasyPow)
             return PowLimit(params);
-        }
-
-        // Special difficulty rule for testnet:
-        // If the new block's timestamp is more than 2 minutes
-        // then allow mining of a min-difficulty block.
-        if (pblock->nTime > pindexLast->nTime + params.nTargetSpacing*2)
+        if (pblock && pblock->nTime > pindexLast->nTime + params.nTargetSpacing*2)
             return PowLimit(params);
     }
 
-    if (pindexLast->nHeight < params.multiAlgoDiffChangeTarget)
-        return GetNextWorkRequiredV1(pindexLast, params, algo);
-    else if (pindexLast->nHeight < params.alwaysUpdateDiffChangeTarget){
-        return GetNextWorkRequiredV2(pindexLast, params, algo);
-    } else if(pindexLast->nHeight < params.workComputationChangeTarget)
-        return GetNextWorkRequiredV3(pindexLast, params, algo);
-    else
-        return GetNextWorkRequiredV4(pindexLast, params, algo);
-}
-
-unsigned int CalculateNextWorkRequired(const CBlockIndex* pindexLast, int64_t nFirstBlockTime, const Consensus::Params& params)
-{
-    if (params.fPowNoRetargeting)
-        return pindexLast->nBits;
-
-    // Limit adjustment step
-    int64_t nActualTimespan = pindexLast->GetBlockTime() - nFirstBlockTime;
-    if (nActualTimespan < params.nPowTargetTimespan/4)
-        nActualTimespan = params.nPowTargetTimespan/4;
-    if (nActualTimespan > params.nPowTargetTimespan*4)
-        nActualTimespan = params.nPowTargetTimespan*4;
-
-    // Retarget
-    const arith_uint256 bnPowLimit = UintToArith256(params.powLimit);
-    arith_uint256 bnNew;
-    bnNew.SetCompact(pindexLast->nBits);
-    bnNew *= nActualTimespan;
-    bnNew /= params.nPowTargetTimespan;
-
-    if (bnNew > bnPowLimit)
-        bnNew = bnPowLimit;
-
-    return bnNew.GetCompact();
+    if (pindexLast->nHeight >= params.nBIP146Height)
+        return DigiShield(pindexLast, pblock, params, algo);
+    else if (pindexLast->nHeight >= params.nMultiAlgoFork)
+        return StabilX(pindexLast, pblock, params, algo);
+    else if (pindexLast->nHeight >= params.nBlockDiffAdjustV2)
+        return DarkGravityWave3(pindexLast, pblock, params, algo);
+    return GetNextWorkRequired_Legacy(pindexLast, pblock, params, algo);
 }
 
 // Check that on difficulty adjustments, the new difficulty does not increase
@@ -315,61 +282,14 @@ bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t heig
 {
     if (params.fPowAllowMinDifficultyBlocks) return true;
 
-    // DigiByte v8.22.2 worked perfectly without this Bitcoin Core v26.2 difficulty validation.
-    // DigiByte uses real-time MultiShield difficulty adjustment on every single block across
-    // all 4 difficulty eras (V1, V2, V3, V4), which is fundamentally incompatible with 
-    // Bitcoin's 2016-block difficulty validation model.
-    // Disable this validation entirely for ALL DigiByte networks and rely on the proper
-    // DigiByte difficulty validation that occurs in the block validation pipeline.
-    if (params.nPowTargetSpacing == 15) {
-        // This is DigiByte (ALL networks use 15-second blocks)
-        // Completely bypass Bitcoin's validation since DigiByte adjusts
-        // difficulty in real-time on every block in all 4 eras
-        return true;
-    }
-
-    if (height % params.DifficultyAdjustmentInterval() == 0) {
-        int64_t smallest_timespan = params.nPowTargetTimespan/4;
-        int64_t largest_timespan = params.nPowTargetTimespan*4;
-
-        const arith_uint256 pow_limit = UintToArith256(params.powLimit);
-        arith_uint256 observed_new_target;
-        observed_new_target.SetCompact(new_nbits);
-
-        // Calculate the largest difficulty value possible:
-        arith_uint256 largest_difficulty_target;
-        largest_difficulty_target.SetCompact(old_nbits);
-        largest_difficulty_target *= largest_timespan;
-        largest_difficulty_target /= params.nPowTargetTimespan;
-
-        if (largest_difficulty_target > pow_limit) {
-            largest_difficulty_target = pow_limit;
-        }
-
-        // Round and then compare this new calculated value to what is
-        // observed.
-        arith_uint256 maximum_new_target;
-        maximum_new_target.SetCompact(largest_difficulty_target.GetCompact());
-        if (maximum_new_target < observed_new_target) return false;
-
-        // Calculate the smallest difficulty value possible:
-        arith_uint256 smallest_difficulty_target;
-        smallest_difficulty_target.SetCompact(old_nbits);
-        smallest_difficulty_target *= smallest_timespan;
-        smallest_difficulty_target /= params.nPowTargetTimespan;
-
-        if (smallest_difficulty_target > pow_limit) {
-            smallest_difficulty_target = pow_limit;
-        }
-
-        // Round and then compare this new calculated value to what is
-        // observed.
-        arith_uint256 minimum_new_target;
-        minimum_new_target.SetCompact(smallest_difficulty_target.GetCompact());
-        if (minimum_new_target > observed_new_target) return false;
-    } else if (old_nbits != new_nbits) {
-        return false;
-    }
+    // arg: Argentum (like DigiByte) retargets difficulty in real time on EVERY
+    // block across all four eras (Legacy/DGW3/StabilX/DigiShield), which is
+    // fundamentally incompatible with Bitcoin's 2016-block transition check.
+    // Bypass it entirely; the real difficulty validation happens through
+    // GetNextWorkRequired in the block-acceptance pipeline. (Replaces the DGB
+    // base's `nPowTargetSpacing == 15` literal, which would not fire for
+    // Argentum's 45s spacing and would wrongly reject valid blocks.)
+    (void)height; (void)old_nbits; (void)new_nbits;
     return true;
 }
 
@@ -385,7 +305,11 @@ bool CheckProofOfWork(uint256 hash, unsigned int nBits, const Consensus::Params&
     if (fNegative || bnTarget == 0 || fOverflow || bnTarget > UintToArith256(params.powLimit))
         return false;
 
-    // Check proof of work matches claimed amount
+    // arg: TODO -- v14 only enforced hash<=target for blocks above
+    // nCoinbaseMaturityV2Start (the historical free-CheckProofOfWork window). The
+    // height-gated CheckProofOfWork pair lands later; this v26 form (check
+    // at all heights) is stricter and is fine for build/genesis but NOT for IBD
+    // across the early chain.
     if (UintToArith256(hash) > bnTarget)
         return false;
 

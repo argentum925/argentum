@@ -200,7 +200,7 @@ BOOST_AUTO_TEST_CASE(CreateNewBlock_validity)
     BOOST_CHECK(currentHeight >= 100); // Multi-algo should be active
 
     // Test all DigiByte algorithms (in regtest, multi-algo is active at block 100)
-    const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_SKEIN, ALGO_QUBIT};
+    const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
     for (int algo : algos) {
         TestBasicMining(scriptPubKey, txFirst, baseheight, algo);
     }
@@ -245,7 +245,7 @@ BOOST_AUTO_TEST_CASE(digibyte_multi_algo_test)
     LogPrintf("Chain height after setup: %d\n", m_node.chainman->ActiveChain().Height());
     
     // Test that we can create blocks with each algorithm when multi-algo is active
-    const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_SKEIN, ALGO_QUBIT};
+    const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
     
     for (int algo : algos) {
         CTxMemPool& tx_mempool{*m_node.mempool};

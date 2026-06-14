@@ -335,11 +335,11 @@ CBlock TestChain100Setup::CreateBlock(
             // Check if we're before or after the algo swap (ODO activation)
             if (nHeight < consensus.algoSwapChangeTarget) {
                 // Before block 600: use all 5 original algorithms
-                static const int algos_before[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_SKEIN, ALGO_QUBIT};
+                static const int algos_before[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
                 algo = algos_before[nHeight % 5];
             } else {
                 // After block 600: GROESTL is replaced by ODO
-                static const int algos_after[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_ODO, ALGO_SKEIN, ALGO_QUBIT};
+                static const int algos_after[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
                 algo = algos_after[nHeight % 5];
             }
         }

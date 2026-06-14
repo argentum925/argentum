@@ -13,35 +13,42 @@
 
 namespace Consensus { struct Params; }
 
-enum { 
-    ALGO_UNKNOWN = -1,
+// arg: Argentum's 6-algo set (v14 reference tree primitives/pureheader.h). ALGO_UNKNOWN
+// (-1) is kept as a v26-compat sentinel; the historical decode never returns it
+// (unrecognized version patterns decode as SCRYPT -- see GetAlgo in block.cpp).
+enum {
+    ALGO_UNKNOWN  = -1,
     ALGO_SHA256D  = 0,
     ALGO_SCRYPT   = 1,
-    ALGO_GROESTL  = 2,
-    ALGO_SKEIN    = 3,
-    ALGO_QUBIT    = 4,
-    //ALGO_EQUIHASH = 5,
-    //ALGO_ETHASH   = 6,
-    ALGO_ODO      = 7,
+    ALGO_LYRA2RE2 = 2,
+    ALGO_GROESTL  = 3,
+    ALGO_ARGON2D  = 4,
+    ALGO_YESCRYPT = 5,
     NUM_ALGOS_IMPL };
 
-const int NUM_ALGOS = 5;
+// arg: NUM_ALGOS / NUM_ALGOS2 are difficulty/chainwork ERA POINTERS, not
+// separate algo sets. NUM_ALGOS (2) -> StabilX era (>= nMultiAlgoFork);
+// NUM_ALGOS2 (6) -> DigiShield era (>= nBIP146Height). Consumed by retarget
+// (pow.cpp) and GetBlockProof (chain.cpp).
+const int NUM_ALGOS = 2;
+const int NUM_ALGOS2 = 6;
 
 enum {
     // primary version
-    BLOCK_VERSION_DEFAULT        = 2, 
+    BLOCK_VERSION_DEFAULT        = 4,
 
-    // algo
-    BLOCK_VERSION_ALGO           = (15 << 8),
-    BLOCK_VERSION_SCRYPT         = (0 << 8),
-    BLOCK_VERSION_SHA256D        = (2 << 8),
-    BLOCK_VERSION_GROESTL        = (4 << 8),
-    BLOCK_VERSION_SKEIN          = (6 << 8),
-    BLOCK_VERSION_QUBIT          = (8 << 8),
-    //BLOCK_VERSION_EQUIHASH       = (10 << 8),
-    //BLOCK_VERSION_ETHASH         = (12 << 8),
-    BLOCK_VERSION_ODO            = (14 << 8),
+    // algo -- bits 9-11 (mask 7<<9). Bit 8 (1<<8) is the auxpow flag; chain ID
+    // is bits 16+. SCRYPT has NO algo bits set (value 0).
+    BLOCK_VERSION_ALGO           = (7 << 9),
+    BLOCK_VERSION_SHA256D        = (1 << 9),
+    BLOCK_VERSION_LYRA2RE2       = (2 << 9),
+    BLOCK_VERSION_GROESTL        = (3 << 9),
+    BLOCK_VERSION_ARGON2D        = (4 << 9),
+    BLOCK_VERSION_YESCRYPT       = (5 << 9),
 };
+
+/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h) */
+int GetAlgo(int nVersion);
 
 std::string GetAlgoName(int Algo);
 
@@ -54,26 +61,19 @@ inline int GetVersionForAlgo(int algo)
         case ALGO_SHA256D:
             return BLOCK_VERSION_SHA256D;
         case ALGO_SCRYPT:
-            return BLOCK_VERSION_SCRYPT;
+            return 0; // arg: scrypt = no algo bits set
+        case ALGO_LYRA2RE2:
+            return BLOCK_VERSION_LYRA2RE2;
         case ALGO_GROESTL:
             return BLOCK_VERSION_GROESTL;
-        case ALGO_SKEIN:
-            return BLOCK_VERSION_SKEIN;
-        case ALGO_QUBIT:
-            return BLOCK_VERSION_QUBIT;
-        //case ALGO_EQUIHASH:
-            //return BLOCK_VERSION_EQUIHASH;
-        //case ALGO_ETHASH:
-            //return BLOCK_VERSION_ETHASH;
-        case ALGO_ODO:
-            return BLOCK_VERSION_ODO;
+        case ALGO_ARGON2D:
+            return BLOCK_VERSION_ARGON2D;
+        case ALGO_YESCRYPT:
+            return BLOCK_VERSION_YESCRYPT;
         default:
-            assert(false);
-            return 0;
+            return 0; // arg: matches v14 reference tree SetAlgo (unknown -> no bits)
     }
 }
-
-uint32_t OdoKey(const Consensus::Params& params, uint32_t nTime);
 
 /** Nodes collect new transactions into a block, hash them into a hash tree,
  * and scan through nonce values to make the block's hash satisfy proof-of-work
