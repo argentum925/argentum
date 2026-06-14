@@ -1,0 +1,519 @@
+// Copyright (c) 2014-2015 Daniel Kraft
+// Copyright (c) 2014-2025 The DigiByte Core developers
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+//
+// arg: auxpow unit tests. Ported from v14's
+// src/test/auxpow_tests.cpp and adapted to the v26 tree:
+//  * CAuxPow is the modern standalone form (no CMerkleTx / InitMerkleBranch),
+//    so the test builder computes the coinbase merkle branch locally and sets
+//    the (private) fields directly via friendship.
+//  * the PoW gate is the auxpow-aware CheckAuxPowProofOfWork(block, params) and
+//    the primitive CheckProofOfWork(hash, nBits, params) is 3-arg (no algo), so
+//    the auxpow_pow case is rewritten (v14 used a 4-arg block-unaware form).
+//  * merge-mining cases use SHA256D (fast, and one of the two allowed algos).
+
+#include <auxpow.h>
+
+#include <arith_uint256.h>
+#include <chainparams.h>
+#include <consensus/merkle.h>
+#include <hash.h>
+#include <pow.h>
+#include <primitives/block.h>
+#include <script/script.h>
+#include <streams.h>
+#include <test/util/setup_common.h>
+#include <uint256.h>
+#include <util/chaintype.h>
+#include <validation.h>  // arg: CheckAuxPowProofOfWork moved here from pow.h
+
+#include <boost/test/unit_test.hpp>
+
+#include <algorithm>
+#include <memory>
+#include <vector>
+
+using valtype = std::vector<unsigned char>;
+
+BOOST_FIXTURE_TEST_SUITE(auxpow_tests, BasicTestingSetup)
+
+/* ************************************************************************** */
+
+/** Tamper with a uint256 (modify it in place). */
+static void tamperWith(uint256& num)
+{
+    arith_uint256 modifiable = UintToArith256(num);
+    modifiable += 1;
+    num = ArithToUint256(modifiable);
+}
+
+/**
+ * Compute the classic merkle branch of a block's transaction at the given
+ * position. This pairs with CAuxPow::CheckMerkleBranch and BlockMerkleRoot
+ * (which uses the same odd-element-duplication tree). The modern tree dropped
+ * BlockMerkleBranch from consensus/merkle, so we keep this test-local.
+ */
+static std::vector<uint256> ComputeMerkleBranch(const CBlock& block, uint32_t position)
+{
+    std::vector<uint256> hashes;
+    hashes.reserve(block.vtx.size());
+    for (const auto& tx : block.vtx)
+        hashes.push_back(tx->GetHash());
+
+    std::vector<uint256> branch;
+    uint32_t index = position;
+    while (hashes.size() > 1) {
+        if (hashes.size() & 1)
+            hashes.push_back(hashes.back());
+        branch.push_back(hashes[index ^ 1]);
+
+        std::vector<uint256> next;
+        next.reserve(hashes.size() / 2);
+        for (size_t i = 0; i < hashes.size(); i += 2)
+            next.push_back(Hash(hashes[i], hashes[i + 1]));
+        hashes = std::move(next);
+        index >>= 1;
+    }
+    return branch;
+}
+
+/**
+ * Utility to construct auxpow's and manipulate them, to simulate various
+ * (valid and adversarial) scenarios. A friend of CAuxPow (see auxpow.h) so it
+ * can set the otherwise-private merkle fields directly.
+ */
+class CAuxpowBuilder
+{
+public:
+    /** The parent block (with coinbase, not just header). */
+    CBlock parentBlock;
+
+    /** The auxpow's merkle branch (connecting it to the coinbase). */
+    std::vector<uint256> auxpowChainMerkleBranch;
+    /** The auxpow's merkle tree index. */
+    int auxpowChainIndex;
+
+    CAuxpowBuilder(int baseVersion, int chainId);
+
+    /** Set the coinbase's script (rebuilds the single-tx parent block). */
+    void setCoinbase(const CScript& scr);
+
+    /**
+     * Build the auxpow merkle branch. Sets the member variables accordingly;
+     * must be done before constructing the coinbase (which contains the root).
+     * @return The root hash, byte-reversed (as it appears in the coinbase).
+     */
+    valtype buildAuxpowChain(const uint256& hashAux, unsigned h, int index);
+
+    /** Build the finished CAuxPow object from the given (parent coinbase) tx. */
+    CAuxPow get(const CTransactionRef tx) const;
+
+    /** Build the finished CAuxPow object from the parent block's coinbase. */
+    CAuxPow get() const
+    {
+        assert(!parentBlock.vtx.empty());
+        return get(parentBlock.vtx[0]);
+    }
+
+    /**
+     * Build a data vector to embed in the coinbase: optionally the merged-mining
+     * header, then the aux root, the merkle tree size and the nonce (all LE32).
+     */
+    static valtype buildCoinbaseData(bool header, const valtype& auxRoot,
+                                     unsigned h, int nonce);
+};
+
+CAuxpowBuilder::CAuxpowBuilder(int baseVersion, int chainId)
+    : auxpowChainIndex(-1)
+{
+    parentBlock.SetBaseVersion(baseVersion, chainId);
+}
+
+void CAuxpowBuilder::setCoinbase(const CScript& scr)
+{
+    CMutableTransaction mtx;
+    mtx.vin.resize(1);
+    mtx.vin[0].prevout.SetNull();
+    mtx.vin[0].scriptSig = scr;
+
+    parentBlock.vtx.clear();
+    parentBlock.vtx.push_back(MakeTransactionRef(std::move(mtx)));
+    parentBlock.hashMerkleRoot = BlockMerkleRoot(parentBlock);
+}
+
+valtype CAuxpowBuilder::buildAuxpowChain(const uint256& hashAux, unsigned h, int index)
+{
+    auxpowChainIndex = index;
+
+    /* Just use "something" for the branch. Doesn't really matter. */
+    auxpowChainMerkleBranch.clear();
+    for (unsigned i = 0; i < h; ++i)
+        auxpowChainMerkleBranch.push_back(ArithToUint256(arith_uint256(i)));
+
+    const uint256 hash
+        = CAuxPow::CheckMerkleBranch(hashAux, auxpowChainMerkleBranch, index);
+
+    valtype res = std::vector<unsigned char>(hash.begin(), hash.end());
+    std::reverse(res.begin(), res.end());
+    return res;
+}
+
+CAuxPow CAuxpowBuilder::get(const CTransactionRef tx) const
+{
+    CTransactionRef cb = tx;
+    CAuxPow res(std::move(cb));
+    /* The parent coinbase is always taken to be at position 0 (as in v14);
+       passing a non-coinbase tx therefore yields a mismatching branch. */
+    res.vMerkleBranch = ComputeMerkleBranch(parentBlock, 0);
+    res.vChainMerkleBranch = auxpowChainMerkleBranch;
+    res.nChainIndex = auxpowChainIndex;
+    res.parentBlock = parentBlock; // slices CBlock -> CPureBlockHeader (the header)
+    return res;
+}
+
+valtype CAuxpowBuilder::buildCoinbaseData(bool header, const valtype& auxRoot,
+                                          unsigned h, int nonce)
+{
+    valtype res;
+
+    if (header)
+        res.insert(res.end(), pchMergedMiningHeader,
+                   pchMergedMiningHeader + sizeof(pchMergedMiningHeader));
+    res.insert(res.end(), auxRoot.begin(), auxRoot.end());
+
+    const uint32_t size = (1u << h);
+    for (int i = 0; i < 4; ++i)
+        res.push_back((size >> (8 * i)) & 0xff);
+    const uint32_t n = static_cast<uint32_t>(nonce);
+    for (int i = 0; i < 4; ++i)
+        res.push_back((n >> (8 * i)) & 0xff);
+
+    return res;
+}
+
+/* ************************************************************************** */
+
+BOOST_AUTO_TEST_CASE(check_auxpow)
+{
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+
+    CAuxpowBuilder builder(5, 42);
+    CAuxPow auxpow;
+
+    const uint256 hashAux = ArithToUint256(arith_uint256(12345));
+    const int32_t ourChainId = params.nAuxpowChainId;
+    const unsigned height = 30;
+    const int nonce = 7;
+    int index;
+
+    valtype auxRoot, data;
+    CScript scr;
+
+    /* Build a correct auxpow. The height is the maximally allowed one. */
+    index = CAuxPow::getExpectedIndex(nonce, ourChainId, height);
+    auxRoot = builder.buildAuxpowChain(hashAux, height, index);
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    scr = CScript() << 2809 << 2013 << OP_2 << data;
+    builder.setCoinbase(scr);
+    BOOST_CHECK(builder.get().check(hashAux, ourChainId, params));
+
+    /* Invalid if we change either the aux block's hash or the chain ID. */
+    uint256 modifiedAux(hashAux);
+    tamperWith(modifiedAux);
+    BOOST_CHECK(!builder.get().check(modifiedAux, ourChainId, params));
+    BOOST_CHECK(!builder.get().check(hashAux, ourChainId + 1, params));
+
+    /* Non-coinbase parent tx should fail. Note that we can't just copy the
+       coinbase literally, as we need a tx with a different hash. */
+    const CTransactionRef oldCoinbase = builder.parentBlock.vtx[0];
+    builder.setCoinbase(scr << 5);
+    builder.parentBlock.vtx.push_back(oldCoinbase);
+    builder.parentBlock.hashMerkleRoot = BlockMerkleRoot(builder.parentBlock);
+    auxpow = builder.get(builder.parentBlock.vtx[0]);
+    BOOST_CHECK(auxpow.check(hashAux, ourChainId, params));
+    auxpow = builder.get(builder.parentBlock.vtx[1]);
+    BOOST_CHECK(!auxpow.check(hashAux, ourChainId, params));
+
+    /* The parent chain can't have the same chain ID -- but this rule is only
+       enforced when fStrictChainId is set, which Argentum keeps false on every
+       net, so (unlike Namecoin) the collision is accepted. */
+    CAuxpowBuilder builder2(builder);
+    builder2.parentBlock.SetChainId(100);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+    builder2.parentBlock.SetChainId(ourChainId);
+    // Removed for Argentum (fStrictChainId == false):
+    // BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    /* Disallow too long merkle branches. */
+    builder2 = builder;
+    index = CAuxPow::getExpectedIndex(nonce, ourChainId, height + 1);
+    auxRoot = builder2.buildAuxpowChain(hashAux, height + 1, index);
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height + 1, nonce);
+    scr = CScript() << 2809 << 2013 << OP_2 << data;
+    builder2.setCoinbase(scr);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    /* Verify that we compare correctly to the parent block's merkle root. */
+    builder2 = builder;
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+    tamperWith(builder2.parentBlock.hashMerkleRoot);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    /* Build a non-header legacy version and check that it is also accepted. */
+    builder2 = builder;
+    index = CAuxPow::getExpectedIndex(nonce, ourChainId, height);
+    auxRoot = builder2.buildAuxpowChain(hashAux, height, index);
+    data = CAuxpowBuilder::buildCoinbaseData(false, auxRoot, height, nonce);
+    scr = CScript() << 2809 << 2013 << OP_2 << data;
+    builder2.setCoinbase(scr);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+
+    /* However, various attempts at smuggling two roots in should be detected. */
+
+    const valtype wrongAuxRoot
+        = builder2.buildAuxpowChain(modifiedAux, height, index);
+    valtype data2
+        = CAuxpowBuilder::buildCoinbaseData(false, wrongAuxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data << data2);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+    builder2.setCoinbase(CScript() << data2 << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    data2 = CAuxpowBuilder::buildCoinbaseData(true, wrongAuxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data << data2);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+    builder2.setCoinbase(CScript() << data2 << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data << data2);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+    builder2.setCoinbase(CScript() << data2 << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    data2 = CAuxpowBuilder::buildCoinbaseData(false, wrongAuxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data << data2);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+    builder2.setCoinbase(CScript() << data2 << data);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+
+    /* Verify that the appended nonce/size values are checked correctly. */
+
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+
+    data.pop_back();
+    builder2.setCoinbase(CScript() << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height - 1, nonce);
+    builder2.setCoinbase(CScript() << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce + 3);
+    builder2.setCoinbase(CScript() << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    /* Put the aux hash in an invalid merkle tree position. */
+
+    auxRoot = builder.buildAuxpowChain(hashAux, height, index + 1);
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data);
+    BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    auxRoot = builder.buildAuxpowChain(hashAux, height, index);
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder2.setCoinbase(CScript() << data);
+    BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
+}
+
+/* ************************************************************************** */
+
+/**
+ * Mine a (parent) block header for the given algo, either to satisfy or to fail
+ * the PoW target encoded by nBits.
+ */
+static void mineBlock(CPureBlockHeader& block, int algo, bool ok, uint32_t nBits,
+                      const Consensus::Params& params)
+{
+    arith_uint256 target;
+    target.SetCompact(nBits);
+
+    block.nNonce = 0;
+    while (true) {
+        const bool nowOk
+            = (UintToArith256(block.GetPoWHash(algo, params)) <= target);
+        if (ok == nowOk)
+            break;
+        ++block.nNonce;
+    }
+}
+
+BOOST_AUTO_TEST_CASE(auxpow_pow)
+{
+    /* Regtest parameters give an easy difficulty (powLimit ~ 2^255-1, so ~half
+       of nonces meet/miss the target -- both ok and !ok mine in a few hashes). */
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+
+    const int algo = ALGO_SHA256D;
+    const uint32_t nBits = UintToArith256(params.powLimit).GetCompact();
+    const int32_t ourChainId = params.nAuxpowChainId;
+
+    /* ********** native (non-auxpow) block ********** */
+    CBlockHeader block;
+    block.nBits = nBits;
+    block.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(algo), ourChainId);
+    BOOST_CHECK(!block.IsAuxpow());
+    BOOST_CHECK_EQUAL(block.GetAlgo(), ALGO_SHA256D);
+
+    mineBlock(block, algo, true, nBits, params);
+    BOOST_CHECK(CheckAuxPowProofOfWork(block, params));
+    mineBlock(block, algo, false, nBits, params);
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+
+    /* Auxpow flag set but no auxpow data attached -> reject. */
+    mineBlock(block, algo, true, nBits, params);
+    block.SetAuxpowVersion(true);
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+    block.SetAuxpowVersion(false);
+
+    /* ********** block carrying an auxpow ********** */
+    CAuxpowBuilder builder(5, 42);
+    const unsigned height = 3;
+    const int nonce = 7;
+    const int index = CAuxPow::getExpectedIndex(nonce, ourChainId, height);
+    valtype auxRoot, data;
+
+    /* Valid auxpow linkage, but the parent block's PoW is not solved -> reject. */
+    block.SetAuxpowVersion(true);
+    auxRoot = builder.buildAuxpowChain(block.GetHash(), height, index);
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder.setCoinbase(CScript() << data);
+    mineBlock(builder.parentBlock, algo, false, nBits, params);
+    block.SetAuxpow(std::make_unique<CAuxPow>(builder.get()));
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+
+    /* Solve the parent block's PoW -> accept. */
+    mineBlock(builder.parentBlock, algo, true, nBits, params);
+    block.SetAuxpow(std::make_unique<CAuxPow>(builder.get()));
+    BOOST_CHECK(CheckAuxPowProofOfWork(block, params));
+
+    /* Auxpow data present but the version flag cleared -> reject. The block hash
+       must not change between the two states (the auxpow committed to the
+       flag-set hash). */
+    const uint256 hashWithAux = block.GetHash();
+    block.SetAuxpowVersion(false);
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+    block.SetAuxpowVersion(true);
+    BOOST_CHECK_EQUAL(block.GetHash().GetHex(), hashWithAux.GetHex());
+    BOOST_CHECK(CheckAuxPowProofOfWork(block, params));
+
+    /* The auxpow parent block must not itself carry the auxpow version. */
+    {
+        CAuxpowBuilder pbuilder(5, 42);
+        pbuilder.parentBlock.SetAuxpowVersion(true);
+        auxRoot = pbuilder.buildAuxpowChain(block.GetHash(), height, index);
+        data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+        pbuilder.setCoinbase(CScript() << data);
+        mineBlock(pbuilder.parentBlock, algo, true, nBits, params);
+        block.SetAuxpow(std::make_unique<CAuxPow>(pbuilder.get()));
+        BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+    }
+
+    /* Merge-mining is only allowed on SHA256D or SCRYPT. A valid linkage on,
+       say, GROESTL is rejected before the parent PoW is even checked. */
+    {
+        CBlockHeader gblock;
+        gblock.nBits = nBits;
+        gblock.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_GROESTL),
+                              ourChainId);
+        gblock.SetAuxpowVersion(true);
+        BOOST_CHECK_EQUAL(gblock.GetAlgo(), ALGO_GROESTL);
+
+        CAuxpowBuilder gbuilder(5, 42);
+        auxRoot = gbuilder.buildAuxpowChain(gblock.GetHash(), height, index);
+        data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+        gbuilder.setCoinbase(CScript() << data);
+        gblock.SetAuxpow(std::make_unique<CAuxPow>(gbuilder.get()));
+        BOOST_CHECK(gblock.auxpow->check(gblock.GetHash(), gblock.GetChainId(), params));
+        BOOST_CHECK(!CheckAuxPowProofOfWork(gblock, params));
+    }
+
+    /* Modifying the block invalidates the (otherwise valid) auxpow. */
+    block.SetAuxpowVersion(true);
+    auxRoot = builder.buildAuxpowChain(block.GetHash(), height, index);
+    data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder.setCoinbase(CScript() << data);
+    mineBlock(builder.parentBlock, algo, true, nBits, params);
+    block.SetAuxpow(std::make_unique<CAuxPow>(builder.get()));
+    BOOST_CHECK(CheckAuxPowProofOfWork(block, params));
+    tamperWith(block.hashMerkleRoot);
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+}
+
+/* ************************************************************************** */
+
+BOOST_AUTO_TEST_CASE(auxpow_create)
+{
+    /* Exercise the createAuxPow / initAuxPow construction helpers: the auxpow
+       they build must already verify (merkle linkage) against the header, and
+       mining its parent must make the full PoW valid. */
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+
+    CBlockHeader header;
+    header.nBits = UintToArith256(params.powLimit).GetCompact();
+    header.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_SHA256D),
+                          params.nAuxpowChainId);
+
+    CPureBlockHeader& parent = CAuxPow::initAuxPow(header);
+    BOOST_CHECK(header.IsAuxpow());
+    BOOST_CHECK(header.auxpow != nullptr);
+
+    /* Merkle linkage is already valid; only the parent PoW is missing. (At the
+       easy regtest target an unmined parent may meet it by chance, so mine the
+       parent explicitly to fail before asserting rejection.) */
+    BOOST_CHECK(header.auxpow->check(header.GetHash(), header.GetChainId(), params));
+    mineBlock(parent, ALGO_SHA256D, false, header.nBits, params);
+    BOOST_CHECK(!CheckAuxPowProofOfWork(header, params));
+
+    mineBlock(parent, ALGO_SHA256D, true, header.nBits, params);
+    BOOST_CHECK(CheckAuxPowProofOfWork(header, params));
+}
+
+/* ************************************************************************** */
+
+BOOST_AUTO_TEST_CASE(auxpow_serialization)
+{
+    /* Round-trip a full header (incl. auxpow) through a versionless DataStream,
+       exercising the CBlockHeader/CAuxPow (de)serialization and the
+       DataStream::GetVersion shim that keys the embedded coinbase tx. */
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+
+    CBlockHeader header;
+    header.nBits = UintToArith256(params.powLimit).GetCompact();
+    header.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_SHA256D),
+                          params.nAuxpowChainId);
+    CPureBlockHeader& parent = CAuxPow::initAuxPow(header);
+    mineBlock(parent, ALGO_SHA256D, true, header.nBits, params);
+    BOOST_CHECK(CheckAuxPowProofOfWork(header, params));
+
+    DataStream ss;
+    ss << header;
+    CBlockHeader header2;
+    ss >> header2;
+
+    BOOST_CHECK(header2.IsAuxpow());
+    BOOST_CHECK(header2.auxpow != nullptr);
+    BOOST_CHECK_EQUAL(header.GetHash().GetHex(), header2.GetHash().GetHex());
+    BOOST_CHECK(CheckAuxPowProofOfWork(header2, params));
+}
+
+/* ************************************************************************** */
+
+BOOST_AUTO_TEST_SUITE_END()

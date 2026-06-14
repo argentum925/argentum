@@ -382,6 +382,20 @@ bool TestBlockValidity(BlockValidationState& state,
 /** Check with the proof of work on each blockheader matches the value in nBits */
 bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams);
 
+/**
+ * arg: header-level, auxpow-aware PoW check (moved here from pow.cpp, Namecoin-style).
+ * Native block -> checks its own multi-algo PoW hash <= target; merge-mined (auxpow)
+ * block -> verifies the auxpow merkle linkage and the PARENT chain's PoW hash <= target
+ * (merge-mining allowed only on SHA256D/SCRYPT). Branches on the block.auxpow POINTER.
+ * The auxpow STRUCTURE checks (chain ID, flag/pointer consistency, parent-auxpow,
+ * merkle, algo restriction) always run; fCheckHash gates only the hash<=target leaf
+ * comparison. Context-free callers (CheckBlockHeader / HasValidProofOfWork / disk-read)
+ * pass fCheckHash=false because the hash<=target enforcement is height-GATED and lives
+ * in ContextualCheckBlockHeader (the one site that knows the block height), which calls
+ * this with the default fCheckHash=true only at height >= nCoinbaseMaturityV2Start.
+ */
+bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true);
+
 /** Check if a block has been mutated (with respect to its merkle root and witness commitments). */
 bool IsBlockMutated(const CBlock& block, bool check_witness_root);
 

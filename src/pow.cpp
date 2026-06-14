@@ -318,6 +318,10 @@ bool CheckProofOfWork(uint256 hash, unsigned int nBits, const Consensus::Params&
     return true;
 }
 
+// arg: CheckAuxPowProofOfWork was MOVED to validation.cpp (Namecoin-style: the
+// block-level auxpow PoW wrapper lives in validation, pow.cpp stays a pure leaf +
+// retarget). See validation.cpp / validation.h.
+
 const CBlockIndex* GetLastBlockIndexForAlgo(const CBlockIndex* pindex, const Consensus::Params& params, int algo)
 {
     for (; pindex; pindex = pindex->pprev)

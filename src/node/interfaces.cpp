@@ -36,6 +36,7 @@
 #include <policy/settings.h>
 #include <primitives/block.h>
 #include <primitives/transaction.h>
+#include <rpc/auxpow_miner.h>
 #include <rpc/protocol.h>
 #include <rpc/server.h>
 #include <shutdown.h>
@@ -818,6 +819,15 @@ public:
     bool hasAssumedValidChain() override
     {
         return chainman().IsSnapshotActive();
+    }
+
+    UniValue createAuxBlock(const CScript& scriptPubKey, int algo) override
+    {
+        return AuxpowMiner::get().createAuxBlock(m_node, scriptPubKey, algo);
+    }
+    bool submitAuxBlock(const std::string& hash, const std::string& auxpow) override
+    {
+        return AuxpowMiner::get().submitAuxBlock(m_node, hash, auxpow);
     }
 
     NodeContext* context() override { return &m_node; }

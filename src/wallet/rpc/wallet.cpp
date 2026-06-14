@@ -874,6 +874,9 @@ RPCHelpMan signrawtransactionwithwallet();
 // signmessage
 RPCHelpMan signmessage();
 
+// auxpow / merge-mining
+RPCHelpMan getauxblock();
+
 // transactions
 RPCHelpMan listreceivedbyaddress();
 RPCHelpMan listreceivedbylabel();
@@ -899,6 +902,7 @@ Span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &dumpprivkey},
         {"wallet", &dumpwallet},
         {"wallet", &encryptwallet},
+        {"mining", &getauxblock},
         {"wallet", &getaddressesbylabel},
         {"wallet", &getaddressinfo},
         {"wallet", &getbalance},

@@ -23,7 +23,9 @@ class CBlockUndo;
 class CFeeRate;
 class CRPCCommand;
 class CScheduler;
+class CScript;
 class Coin;
+class UniValue;
 class uint256;
 enum class MemPoolRemovalReason;
 enum class RBFTransactionState;
@@ -365,6 +367,15 @@ public:
 
     //! Return true if an assumed-valid chain is in use.
     virtual bool hasAssumedValidChain() = 0;
+
+    //! arg: merge-mining (auxpow) bridge. A wallet RPC (getauxblock) only holds
+    //! a WalletContext and must not reference node-lib symbols directly, so the
+    //! createauxblock/submitauxblock engine (node-side AuxpowMiner) is reached
+    //! through these. createAuxBlock builds and caches a block template paying
+    //! to scriptPubKey for the given parent algo and returns the merge-mining
+    //! info; submitAuxBlock submits a solved auxpow for such a template.
+    virtual UniValue createAuxBlock(const CScript& scriptPubKey, int algo) = 0;
+    virtual bool submitAuxBlock(const std::string& hash, const std::string& auxpow) = 0;
 
     //! Get internal node context. Useful for testing, but not
     //! accessible across processes.

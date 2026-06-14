@@ -10,6 +10,7 @@
 #include <span.h>
 #include <support/allocators/zeroafterfree.h>
 #include <util/overflow.h>
+#include <version.h>
 
 #include <algorithm>
 #include <assert.h>
@@ -209,6 +210,16 @@ public:
     explicit DataStream() {}
     explicit DataStream(Span<const uint8_t> sp) : DataStream{AsBytes(sp)} {}
     explicit DataStream(Span<const value_type> sp) : vch(sp.data(), sp.data() + sp.size()) {}
+
+    // arg (auxpow): DigiByte/Bitcoin v26 made DataStream versionless, but
+    // this tree kept the version-keyed transaction serialization
+    // (primitives/transaction.h consults s.GetVersion() for the witness flag).
+    // A CBlockHeader can now carry an auxpow (a transaction), so every stream
+    // that serializes a header must expose a version. Return the current
+    // PROTOCOL_VERSION (which lacks the SERIALIZE_TRANSACTION_NO_WITNESS bit, so
+    // witness is on -- byte-identical for the witness-less parent coinbases that
+    // auxpow blocks carry).
+    int GetVersion() const { return PROTOCOL_VERSION; }
 
     std::string str() const
     {

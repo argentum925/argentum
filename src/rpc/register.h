@@ -8,6 +8,7 @@
  * headers for everything under src/rpc/ */
 class CRPCTable;
 
+void RegisterAuxpowRPCCommands(CRPCTable &tableRPC);
 void RegisterBlockchainRPCCommands(CRPCTable &tableRPC);
 void RegisterFeeRPCCommands(CRPCTable&);
 void RegisterMempoolRPCCommands(CRPCTable&);
@@ -22,6 +23,7 @@ void RegisterTxoutProofRPCCommands(CRPCTable&);
 
 static inline void RegisterAllCoreRPCCommands(CRPCTable &t)
 {
+    RegisterAuxpowRPCCommands(t);
     RegisterBlockchainRPCCommands(t);
     RegisterFeeRPCCommands(t);
     RegisterMempoolRPCCommands(t);

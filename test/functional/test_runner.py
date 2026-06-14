@@ -111,6 +111,7 @@ BASE_SCRIPTS = [
     'feature_block.py',
     # vv Tests less than 2m vv
     'mining_getblocktemplate_longpoll.py',
+    'mining_auxpow.py',
     'p2p_segwit.py',
     'feature_maxuploadtarget.py',
     'mempool_updatefromblock.py',

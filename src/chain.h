@@ -266,6 +266,15 @@ public:
         return GetPoWAlgoHash(block);
     }
 
+    //! arg: whether this index entry's nVersion flags a merge-mined (auxpow)
+    //! block. A CBlockIndex carries no auxpow data, so GetBlockPoWHash() above
+    //! returns the OWN-header hash (which an auxpow block can't satisfy) -- the
+    //! index-load PoW re-check must skip such blocks (see LoadBlockIndex).
+    bool IsAuxpow() const
+    {
+        return GetBlockHeader().IsAuxpow();
+    }
+
 
     /**
      * Check whether this block's and all previous blocks' transactions have been

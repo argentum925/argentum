@@ -131,6 +131,14 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
         throw std::runtime_error(strprintf("Algorithm '%s' is not currently active.", GetAlgoName(algo).c_str()));
     
     pblock->nVersion = m_chainstate.m_chainman.m_versionbitscache.ComputeBlockVersion(pindexPrev, chainparams.GetConsensus(), algo);
+    // arg: stamp Argentum's registered auxpow chain ID into nVersion (bits 16+),
+    // matching v14's SetBaseVersion(ComputeBlockVersion, nChainId). It ORs the
+    // chain ID onto the BIP9-based version (keeping the top / signaling bits); the
+    // algo bits (9-11) are already set by ComputeBlockVersion(..., algo). The chain
+    // ID is only consensus-enforced when fStrictChainId is set (false on all nets) --
+    // mainnet IBD confirms the exact on-wire value. Applies to all mined blocks so
+    // native and auxpow blocks share one version format, as v14 did.
+    pblock->SetBaseVersion(pblock->nVersion, chainparams.GetConsensus().nAuxpowChainId);
     // -regtest only: allow overriding block.nVersion with
     // -blockversion=N to test forking scenarios
     if (chainparams.MineBlocksOnDemand()) {

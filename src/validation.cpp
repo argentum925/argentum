@@ -34,6 +34,7 @@
 #include <policy/rbf.h>
 #include <policy/settings.h>
 #include <pow.h>
+#include <auxpow.h>
 #include <primitives/block.h>
 #include <primitives/transaction.h>
 #include <random.h>
@@ -3831,10 +3832,65 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
     }
 }
 
+// arg: header-level, auxpow-aware PoW check. MOVED here from pow.cpp (Namecoin-style:
+// the block-level wrapper belongs in validation, pow.cpp stays a pure leaf). Native
+// blocks check their own multi-algo PoW hash; merge-mined (auxpow) blocks verify the
+// auxpow merkle linkage and the PARENT chain's PoW hash. Branches on the block.auxpow
+// POINTER (the version flag is only a consistency guard) -- the corrected shape vs
+// v14, which branched on the flag and left the guards as dead branches. Multi-algo
+// body ported from v14 validation.cpp:912-964; auxpow merkle machinery from modern
+// Namecoin. fCheckHash gates ONLY the hash<=target leaf calls: the auxpow STRUCTURE
+// checks always run, while hash<=target is height-gated by the caller
+// (ContextualCheckBlockHeader). Logic is otherwise unchanged from the pow.cpp original.
+bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash)
+{
+    // Except for legacy blocks (full version 1), ensure the chain ID is correct.
+    // Inert while fStrictChainId == false (Argentum's historical setting), kept
+    // for fidelity. The "no legacy block above the merge-mining start" rule is
+    // enforced in ContextualCheckBlockHeader where the height is known.
+    if (!block.IsLegacy() && params.fStrictChainId
+        && block.GetChainId() != params.nAuxpowChainId)
+        return error("%s : block does not have our chain ID (got %d, expected %d, full nVersion %d)",
+                     __func__, block.GetChainId(), params.nAuxpowChainId, block.nVersion);
+
+    const int algo = block.GetAlgo();
+
+    // No auxpow -> just check the block's own PoW. Branch on the DATA POINTER.
+    if (!block.auxpow) {
+        if (block.IsAuxpow())
+            return error("%s : auxpow flag set but no auxpow data", __func__);
+        if (fCheckHash && !CheckProofOfWork(block.GetPoWHash(algo, params), block.nBits, params))
+            return error("%s : non-AUX proof of work failed", __func__);
+        return true;
+    }
+
+    // We have auxpow.
+    if (!block.IsAuxpow())
+        return error("%s : auxpow data present but auxpow flag not set", __func__);
+
+    // Temporary check: disallow parent blocks that themselves carry the auxpow
+    // version (compat with the old client). FIXME: remove with a hardfork later.
+    if (block.auxpow->getParentBlock().IsAuxpow())
+        return error("%s : auxpow parent block has auxpow version", __func__);
+
+    if (!block.auxpow->check(block.GetHash(), block.GetChainId(), params))
+        return error("%s : AUX POW is not valid", __func__);
+
+    // Merge-mining is only allowed on SHA256D or SCRYPT.
+    if (!(algo == ALGO_SHA256D || algo == ALGO_SCRYPT))
+        return error("%s : AUX POW is not allowed on this algo", __func__);
+
+    if (fCheckHash && !CheckProofOfWork(block.auxpow->getParentBlockPoWHash(algo, params), block.nBits, params))
+        return error("%s : AUX proof of work failed", __func__);
+
+    return true;
+}
+
 static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true)
 {
-    // Check proof of work matches claimed amount
-    if (fCheckPOW && !CheckProofOfWork(block.GetPoWAlgoHash(consensusParams), block.nBits, consensusParams))
+    // Check proof of work matches claimed amount (auxpow-aware: native blocks
+    // check their own multi-algo hash, merge-mined blocks check the parent chain).
+    if (fCheckPOW && !CheckAuxPowProofOfWork(block, consensusParams))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
     return true;
@@ -4028,7 +4084,7 @@ std::vector<unsigned char> ChainstateManager::GenerateCoinbaseCommitment(CBlock&
 bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams)
 {
     return std::all_of(headers.cbegin(), headers.cend(),
-            [&](const auto& header) { return CheckProofOfWork(header.GetPoWAlgoHash(consensusParams), header.nBits, consensusParams);});
+            [&](const auto& header) { return CheckAuxPowProofOfWork(header, consensusParams);});
 }
 
 bool IsBlockMutated(const CBlock& block, bool check_witness_root)
@@ -4100,6 +4156,13 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     
     if (block.nBits != nBitsExpected)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-diffbits", "incorrect proof of work");
+
+    // arg: auxpow (merge-mined) blocks are only allowed at/after nStartAuxPow
+    // (mainnet 1,825,000). Ported from v14 validation.cpp:2905. Below that
+    // height every block must be native. (The PoW itself is checked auxpow-aware
+    // in CheckAuxPowProofOfWork; this is the height-context companion rule.)
+    if (block.IsAuxpow() && nHeight < consensusParams.nStartAuxPow)
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-auxpow-block", "auxpow blocks are not allowed at this height");
 
     // Check against checkpoints
     if (chainman.m_options.checkpoints_enabled) {

@@ -25,6 +25,10 @@ unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader *pbloc
 
 /** Check whether a block hash satisfies the proof-of-work requirement specified by nBits */
 bool CheckProofOfWork(uint256 hash, unsigned int nBits, const Consensus::Params&);
+
+// arg: CheckAuxPowProofOfWork (the auxpow-aware, header-level PoW wrapper) lives in
+// validation.{h,cpp} (Namecoin-style); it is declared in validation.h. pow.h keeps
+// only the pure CheckProofOfWork leaf above + the retarget/algo helpers below.
 const CBlockIndex* GetLastBlockIndexForAlgo(const CBlockIndex* pindex, const Consensus::Params&, int algo);
 const CBlockIndex* GetLastBlockIndexForAlgoFast(const CBlockIndex* pindex, const Consensus::Params&, int algo);
 uint256 GetPoWAlgoHash(const CBlockHeader& block);

@@ -229,16 +229,24 @@ bool BlockTreeDB::LoadBlockIndexGuts(const Consensus::Params& consensusParams, s
                         }
                     }
 
-                    // Only perform expensive proof of work check for genesis and checkpoints
-                    if (shouldCheckPoW) {
+                    // Only perform expensive proof of work check for genesis and checkpoints.
+                    // arg: skip auxpow blocks -- a CBlockIndex carries no auxpow data, so
+                    // GetBlockPoWHash() is the OWN-header hash which a merge-mined block can't
+                    // satisfy. Checkpoint blocks are already authenticated by the hardcoded
+                    // hash match above; full auxpow PoW is verified on the disk-read path
+                    // (ReadBlockFromDisk -> CheckAuxPowProofOfWork).
+                    if (shouldCheckPoW && !pindexNew->IsAuxpow()) {
                         if (!CheckProofOfWork(pindexNew->GetBlockPoWHash(), pindexNew->nBits, consensusParams)) {
                             return error("%s: CheckProofOfWork failed for checkpoint/genesis block at height %d: %s",
                                        __func__, pindexNew->nHeight, pindexNew->ToString());
                         }
                     }
                 } else {
-                    // For testnet and regtest, always check proof of work (original behavior)
-                    if (!CheckProofOfWork(pindexNew->GetBlockPoWHash(), pindexNew->nBits, consensusParams)) {
+                    // For testnet and regtest, always check proof of work (original behavior).
+                    // arg: auxpow blocks can't be verified from the index alone (see above);
+                    // these are fresh native chains so the guard is a practical no-op.
+                    if (!pindexNew->IsAuxpow() &&
+                        !CheckProofOfWork(pindexNew->GetBlockPoWHash(), pindexNew->nBits, consensusParams)) {
                         return error("%s: CheckProofOfWork failed: %s", __func__, pindexNew->ToString());
                     }
                 }
@@ -1173,8 +1181,9 @@ bool BlockManager::ReadBlockFromDisk(CBlock& block, const FlatFilePos& pos) cons
         return error("%s: Deserialize or I/O error - %s at %s", __func__, e.what(), pos.ToString());
     }
 
-    // Check the header
-    if (!CheckProofOfWork(block.GetPoWAlgoHash(GetConsensus()), block.nBits, GetConsensus())) {
+    // Check the header (auxpow-aware: the full block incl. auxpow is on disk, so
+    // merge-mined blocks get the parent-chain PoW check here too).
+    if (!CheckAuxPowProofOfWork(block, GetConsensus())) {
         return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
     }
 
