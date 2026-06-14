@@ -305,11 +305,13 @@ bool CheckProofOfWork(uint256 hash, unsigned int nBits, const Consensus::Params&
     if (fNegative || bnTarget == 0 || fOverflow || bnTarget > UintToArith256(params.powLimit))
         return false;
 
-    // arg: TODO -- v14 only enforced hash<=target for blocks above
-    // nCoinbaseMaturityV2Start (the historical free-CheckProofOfWork window). The
-    // height-gated CheckProofOfWork pair lands later; this v26 form (check
-    // at all heights) is stricter and is fine for build/genesis but NOT for IBD
-    // across the early chain.
+    // arg: v26/BTC/DGB default -- always enforce hash<=target, no height gate.
+    // v14 disabled this check below nCoinbaseMaturityV2Start (via a
+    // chainActive-tip cs_main global); that was debris from a botched fork-height
+    // swap of CheckProofOfWork/CheckProofOfWorkB and is intentionally NOT carried
+    // over. Auxpow blocks (whose own-header hash can't meet target) are handled by
+    // the auxpow conditional, not here. Whether any non-auxpow
+    // historical block needs special handling is settled by full mainnet IBD.
     if (UintToArith256(hash) > bnTarget)
         return false;
 

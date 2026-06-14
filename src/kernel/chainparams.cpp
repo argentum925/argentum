@@ -302,7 +302,7 @@ public:
         // arg: no script_flag_exceptions on Argentum testnet.
         // arg: BIP34/65/66 buried from genesis on Argentum testnet (v14 reference tree: 0/0/0).
         consensus.BIP34Height = 0;
-        consensus.BIP34Hash = uint256S("0x6bee778b0f99ee7a02635bc7de7d2c28f8a844f8c3aa01cb19b02adb9a169461");
+        consensus.BIP34Hash = uint256S("0x4d1ea00598e6ba14db96ca9f26327f2894f68bb78916b1396ce9ae6528727563"); // arg: = testnet genesis hash (BIP34Height 0)
         consensus.BIP65Height = 0;
         consensus.BIP66Height = 0;
         consensus.CSVHeight = 0;               // TODO: align with BIP9 CSV wiring
@@ -399,9 +399,10 @@ public:
 
         // arg: testnet genesis traced to v14 reference tree src/chainparams.cpp:312-314
         // (merkle = mainnet's, coinbase identical).
-        genesis = CreateGenesisBlock(1516763009, 295222, 0x1e0ffff0, 1, 5 * COIN);
+        // arg: testnet genesis, mined to satisfy PoW (scrypt hash <= target).
+        genesis = CreateGenesisBlock(1516763009, 1325059, 0x1e0ffff0, 1, 5 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256S("0x6bee778b0f99ee7a02635bc7de7d2c28f8a844f8c3aa01cb19b02adb9a169461"));
+        assert(consensus.hashGenesisBlock == uint256S("0x4d1ea00598e6ba14db96ca9f26327f2894f68bb78916b1396ce9ae6528727563"));
         assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
         // arg: v14 testnet DNS seeds are likely dead; none carried over.
@@ -425,7 +426,7 @@ public:
         // arg: minimal testnet checkpoint (genesis only) until a fresh testnet exists
         checkpointData = {
             {
-                {   0, uint256S("0x6bee778b0f99ee7a02635bc7de7d2c28f8a844f8c3aa01cb19b02adb9a169461")},
+                {   0, uint256S("0x4d1ea00598e6ba14db96ca9f26327f2894f68bb78916b1396ce9ae6528727563")},
             }
         };
 
@@ -761,12 +762,11 @@ public:
             consensus.vDeployments[deployment_pos].min_activation_height = version_bits_params.min_activation_height;
         }
 
-        // arg: regtest genesis now uses Argentum's coinbase (shared helper). Its
-        // block hash must be recomputed on first build, so the asserts, checkpoint
-        // and assumeutxo entries below are disabled until then.
-        genesis = CreateGenesisBlock(1519460922, 4, 0x207fffff, 1, 5 * COIN);
+        // arg: regtest genesis uses Argentum's coinbase (shared helper), mined for
+        // v26 always-on PoW (scrypt hash <= target).
+        genesis = CreateGenesisBlock(1519460922, 6, 0x207fffff, 1, 5 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
-        // assert(consensus.hashGenesisBlock == uint256S("0x...")); // TODO: pin after first regtest build
+        assert(consensus.hashGenesisBlock == uint256S("0x0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882"));
         assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
         vFixedSeeds.clear(); //!< Regtest mode doesn't have any fixed seeds.
@@ -778,7 +778,7 @@ public:
 
         checkpointData = {
             {
-                // TODO: pin {0, <regtest genesis hash>} after first build
+                {   0, uint256S("0x0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882")},
             }
         };
 
