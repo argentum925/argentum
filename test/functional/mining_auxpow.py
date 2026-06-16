@@ -11,10 +11,13 @@ auxpow verification through ProcessNewBlock:
   createauxblock -> build & solve a SHA256D parent in Python -> submitauxblock
   getauxblock (wallet) no-arg work item -> solve -> getauxblock submit
 
-The parent's PoW is plain double-SHA256 (SHA256D), so it is computed directly
-with hash256 -- this avoids the functional framework's algo decoding, which still
-carries DigiByte's encoding rather than Argentum's. Merge-mining is restricted to
-SHA256D / SCRYPT, so we use SHA256D throughout.
+Merge-mining is restricted to SHA256D / SCRYPT, and both are exercised:
+  * SHA256D parent -- solved directly in Python with hash256.
+  * SCRYPT parent -- Python has no scrypt binding, so the parent is not solved
+    here; instead nonces are tried by submission and the daemon computes
+    scrypt(parent) and judges it against the (easy regtest) target. ~half of all
+    nonces satisfy a ~2**255 regtest target, so a valid parent is found in a few
+    tries.
 """
 
 import struct
@@ -35,10 +38,15 @@ from test_framework.util import (
 )
 
 
-def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None):
-    """Build a serialized CAuxPow (hex) committing to aux_hash_hex, with a SHA256D
-    parent solved against target_hex. commit_hash_hex overrides what the parent
-    coinbase commits to (to forge an invalid auxpow for negative tests)."""
+def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None):
+    """Build a serialized CAuxPow (hex) committing to aux_hash_hex.
+
+    With parent_nonce=None the SHA256D parent is solved against target_hex (used for
+    SHA256D aux blocks). With parent_nonce set, the parent is left at that nonce and
+    NOT solved -- used to grind a SCRYPT parent by trial submission, since Python has
+    no scrypt binding and only the daemon can judge scrypt(parent) <= target.
+    commit_hash_hex overrides what the parent coinbase commits to (to forge an
+    invalid auxpow for negative tests)."""
     commit = bytes.fromhex(commit_hash_hex if commit_hash_hex else aux_hash_hex)
     # createAuxPow format (no merged-mining header): the chain merkle root (= the
     # aux hash, empty chain branch) byte-reversed, then LE32 tree size (1) and
@@ -61,9 +69,12 @@ def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None):
     parent.nBits = 0x207fffff      # cosmetic; the daemon checks against the aux bits
     parent.nNonce = 0
 
-    target = uint256_from_str(bytes.fromhex(target_hex))
-    while uint256_from_str(hash256(parent.serialize())) > target:
-        parent.nNonce += 1
+    if parent_nonce is None:
+        target = uint256_from_str(bytes.fromhex(target_hex))
+        while uint256_from_str(hash256(parent.serialize())) > target:
+            parent.nNonce += 1
+    else:
+        parent.nNonce = parent_nonce
 
     blob = b""
     blob += coinbase.serialize_without_witness()
@@ -141,6 +152,23 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert_equal(node.getauxblock(work["hash"], build_auxpow(work["hash"], work["target"])), True)
         assert_equal(node.getbestblockhash(), work["hash"])
         assert_equal(node.getblockcount(), 7)
+
+        self.log.info("scrypt-parent merge-mining round-trip")
+        height = node.getblockcount()
+        aux_s = node.createauxblock(addr, "scrypt")
+        # Python can't solve a scrypt parent; try nonces and let the daemon judge
+        # scrypt(parent) <= target. A failed submit leaves the saved block intact,
+        # so the same aux hash can be retried with a fresh parent.
+        for nonce in range(128):
+            if node.submitauxblock(aux_s["hash"], build_auxpow(aux_s["hash"], aux_s["target"], parent_nonce=nonce)):
+                break
+        else:
+            raise AssertionError("no scrypt parent satisfied the target in 128 tries")
+        assert_equal(node.getbestblockhash(), aux_s["hash"])
+        assert_equal(node.getblockcount(), height + 1)
+        accepted = node.getblock(aux_s["hash"])
+        assert_equal(accepted["pow_algo"], "Scrypt")          # aux block mined on scrypt
+        assert (accepted["version"] & (1 << 8)) != 0          # auxpow version flag set
 
 
 if __name__ == "__main__":

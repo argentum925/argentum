@@ -36,15 +36,25 @@ from .blockversion import (
     VERSIONBITS_LAST_OLD_BLOCK_VERSION,
 )
 
-import digibyte_scrypt
+# arg: the scrypt PoW C extension is optional. Argentum mines daemon-side
+# (generatetoaddress <algo> / generateblock), so the Python framework only needs
+# this module when a test asks CBlockHeader to compute a *scrypt* PoW hash itself.
+# Defer the failure to that point instead of breaking every import of messages.py.
+try:
+    import digibyte_scrypt
+except ImportError:
+    digibyte_scrypt = None
 
-BLOCK_VERSION_ALGO    = (15 << 8)
-BLOCK_VERSION_SCRYPT  = (0 << 8)
-BLOCK_VERSION_SHA256D = (2 << 8)
-BLOCK_VERSION_GROESTL = (4 << 8)
-BLOCK_VERSION_SKEIN   = (6 << 8)
-BLOCK_VERSION_QUBIT   = (8 << 8)
-BLOCK_VERSION_ODO     = (14 << 8)
+# arg: multi-algo nVersion encoding -- algo id in bits 9-11 (mask 7<<9), matching
+# src/primitives/pureheader.h. SCRYPT has NO algo bits set (value 0). Bit 8 is the
+# auxpow flag and bits 16+ are the chain ID (not decoded here).
+BLOCK_VERSION_ALGO     = (7 << 9)
+BLOCK_VERSION_SCRYPT   = (0 << 9)
+BLOCK_VERSION_SHA256D  = (1 << 9)
+BLOCK_VERSION_LYRA2RE2 = (2 << 9)
+BLOCK_VERSION_GROESTL  = (3 << 9)
+BLOCK_VERSION_ARGON2D  = (4 << 9)
+BLOCK_VERSION_YESCRYPT = (5 << 9)
 
 MAX_LOCATOR_SZ = 101
 MAX_BLOCK_WEIGHT = 4000000
@@ -754,25 +764,34 @@ class CBlockHeader:
             self.powHash = uint256_from_str(self.calcPowHash(r))
 
     def getAlgo(self):
+        # arg: mirror GetAlgo(nVersion) in src/primitives/pureheader.cpp -- decode
+        # algo bits 9-11; any unrecognized pattern (incl. value 0) is scrypt.
         algoBits = (self.nVersion & BLOCK_VERSION_ALGO)
 
-        if algoBits == BLOCK_VERSION_SCRYPT: return "scrypt"
-        if algoBits == BLOCK_VERSION_SHA256D: return "sha256d"
-        if algoBits == BLOCK_VERSION_GROESTL: return "groestl"
-        if algoBits == BLOCK_VERSION_SKEIN: return "skein"
-        if algoBits == BLOCK_VERSION_QUBIT: return "qubit"
-        if algoBits == BLOCK_VERSION_ODO: return "odo"
-    
-        return "unknown"
+        if algoBits == BLOCK_VERSION_SHA256D:  return "sha256d"
+        if algoBits == BLOCK_VERSION_LYRA2RE2: return "lyra2re2"
+        if algoBits == BLOCK_VERSION_GROESTL:  return "groestl"
+        if algoBits == BLOCK_VERSION_ARGON2D:  return "argon2d"
+        if algoBits == BLOCK_VERSION_YESCRYPT: return "yescrypt"
+        return "scrypt"
 
     def calcPowHash(self, h):
         algo = self.getAlgo()
 
         if algo == "scrypt":
+            # arg: only scrypt has a Python PoW binding. If the optional extension is
+            # absent, fail loudly here rather than silently returning a wrong hash.
+            if digibyte_scrypt is None:
+                raise RuntimeError(
+                    "scrypt PoW requested in Python but the digibyte_scrypt extension "
+                    "is not installed; mine via the daemon (generatetoaddress <algo>) instead")
             return digibyte_scrypt.calcPoW(h)
         elif algo == "sha256d":
             return hash256(h)
         else:
+            # arg: lyra2re2/groestl/argon2d/yescrypt have no Python port; their PoW is
+            # only validated daemon-side. Best-effort placeholder (callers that mine
+            # via RPC never reach here).
             return hash256(h)
 
     def rehash(self):
