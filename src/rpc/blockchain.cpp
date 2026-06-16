@@ -437,14 +437,12 @@ static RPCHelpMan getdifficulty()
                 RPCResult{
                     RPCResult::Type::OBJ, "", "",
                     {
-                        {RPCResult::Type::OBJ, "difficulties", "The current difficulty for all active DigiByte algorithms",
+                        // arg: keys are algorithm display names (GetAlgoName) emitted
+                        // dynamically for each active algo, so this must be OBJ_DYN or
+                        // the RPC result-type check rejects Argentum's algo names.
+                        {RPCResult::Type::OBJ_DYN, "difficulties", "The current difficulty for each active mining algorithm (keyed by algorithm name)",
                             {
-                                {RPCResult::Type::NUM, "sha256d", /*optional=*/true, "SHA256D difficulty"},
-                                {RPCResult::Type::NUM, "scrypt", /*optional=*/true, "Scrypt difficulty"},
-                                {RPCResult::Type::NUM, "groestl", /*optional=*/true, "Groestl difficulty (before Odocrypt)"},
-                                {RPCResult::Type::NUM, "skein", /*optional=*/true, "Skein difficulty"},
-                                {RPCResult::Type::NUM, "qubit", /*optional=*/true, "Qubit difficulty"},
-                                {RPCResult::Type::NUM, "odo", /*optional=*/true, "Odocrypt difficulty (after activation)"},
+                                {RPCResult::Type::NUM, "algo", "difficulty for this algorithm"},
                             }},
                     }},
                 RPCExamples{
@@ -1285,14 +1283,10 @@ RPCHelpMan getblockchaininfo()
                 {RPCResult::Type::NUM, "headers", "the current number of headers we have validated"},
                 {RPCResult::Type::STR, "bestblockhash", "the hash of the currently best block"},
                 {RPCResult::Type::NUM, "difficulty", "the current difficulty"},
-                {RPCResult::Type::OBJ, "difficulties", "the current difficulty for all active DigiByte algorithms",
+                // arg: dynamic keys (algorithm display names from GetAlgoName) -> OBJ_DYN.
+                {RPCResult::Type::OBJ_DYN, "difficulties", "the current difficulty for each active mining algorithm (keyed by algorithm name)",
                     {
-                        {RPCResult::Type::NUM, "sha256d", /*optional=*/true, "SHA256D difficulty"},
-                        {RPCResult::Type::NUM, "scrypt", /*optional=*/true, "Scrypt difficulty"},
-                        {RPCResult::Type::NUM, "groestl", /*optional=*/true, "Groestl difficulty"},
-                        {RPCResult::Type::NUM, "skein", /*optional=*/true, "Skein difficulty"},
-                        {RPCResult::Type::NUM, "qubit", /*optional=*/true, "Qubit difficulty"},
-                        {RPCResult::Type::NUM, "odo", /*optional=*/true, "Odocrypt difficulty"},
+                        {RPCResult::Type::NUM, "algo", "difficulty for this algorithm"},
                     }},
                 {RPCResult::Type::NUM_TIME, "time", "The block time expressed in " + UNIX_EPOCH_TIME},
                 {RPCResult::Type::NUM_TIME, "mediantime", "The median block time expressed in " + UNIX_EPOCH_TIME},
