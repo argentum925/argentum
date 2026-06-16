@@ -196,43 +196,75 @@ BOOST_FIXTURE_TEST_CASE(checkinputs_test, Dersig100Setup)
     spend_tx.vout[3].nValue = 11*CENT;
     spend_tx.vout[3].scriptPubKey = CScript() << OP_CHECKSEQUENCEVERIFY << OP_DROP << ToByteVector(coinbaseKey.GetPubKey()) << OP_CHECKSIG;
 
-    // Sign, with a non-DER signature
+    // arg: On Argentum, BIP146 (low-S + NULLFAIL) is a CONSENSUS block rule from
+    // regtest height 0 (nBIP146Height=0), and SCRIPT_VERIFY_LOW_S also enforces
+    // strict DER encoding. The upstream Bitcoin test signs spend_tx with a non-DER
+    // signature and relies on DERSIG being inactive (testactivationheight dersig@102)
+    // so the block is still valid -- but that "sig invalid under DERSIG yet valid in
+    // a block" window does not exist on ARG, because LOW_S (always-on here) rejects
+    // the non-DER encoding regardless of DERSIG. So spend_tx gets a canonical (DER,
+    // low-S) signature so its block is accepted, and a separate dersig_spend_tx keeps
+    // the non-DER signature purely for the explicit-flag / script-check-caching
+    // assertions below (which call CheckInputScripts directly and never enter a block).
+    CMutableTransaction dersig_spend_tx{spend_tx};
     {
         std::vector<unsigned char> vchSig;
         uint256 hash = SignatureHash(p2pk_scriptPubKey, spend_tx, 0, SIGHASH_ALL, 0, SigVersion::BASE);
-        BOOST_CHECK(coinbaseKey.Sign(hash, vchSig));
-        vchSig.push_back((unsigned char) 0); // padding byte makes this non-DER
-        vchSig.push_back((unsigned char)SIGHASH_ALL);
-        spend_tx.vin[0].scriptSig << vchSig;
+        BOOST_CHECK(coinbaseKey.Sign(hash, vchSig)); // CKey::Sign already produces a low-S DER signature
+
+        // canonical signature for spend_tx (valid under all of DERSIG/LOW_S/STRICTENC)
+        std::vector<unsigned char> vchSigDer{vchSig};
+        vchSigDer.push_back((unsigned char)SIGHASH_ALL);
+        spend_tx.vin[0].scriptSig << vchSigDer;
+
+        // non-DER variant: the padding byte makes the encoding non-DER (fails DERSIG,
+        // LOW_S and STRICTENC), but the underlying signature still verifies under the
+        // lenient parser when those flags are absent.
+        std::vector<unsigned char> vchSigNonDer{vchSig};
+        vchSigNonDer.push_back((unsigned char) 0); // padding byte makes this non-DER
+        vchSigNonDer.push_back((unsigned char)SIGHASH_ALL);
+        dersig_spend_tx.vin[0].scriptSig << vchSigNonDer;
     }
 
     // Test that invalidity under a set of flags doesn't preclude validity
     // under other (eg consensus) flags.
-    // spend_tx is invalid according to DERSIG
+    // dersig_spend_tx is invalid according to DERSIG (and LOW_S / STRICTENC).
     {
         LOCK(cs_main);
 
         TxValidationState state;
         PrecomputedTransactionData ptd_spend_tx;
 
-        BOOST_CHECK(!CheckInputScripts(CTransaction(spend_tx), state, &m_node.chainman->ActiveChainstate().CoinsTip(), SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_DERSIG, true, true, ptd_spend_tx, nullptr));
+        BOOST_CHECK(!CheckInputScripts(CTransaction(dersig_spend_tx), state, &m_node.chainman->ActiveChainstate().CoinsTip(), SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_DERSIG, true, true, ptd_spend_tx, nullptr));
 
         // If we call again asking for scriptchecks (as happens in
         // ConnectBlock), we should add a script check object for this -- we're
         // not caching invalidity (if that changes, delete this test case).
         std::vector<CScriptCheck> scriptchecks;
-        BOOST_CHECK(CheckInputScripts(CTransaction(spend_tx), state, &m_node.chainman->ActiveChainstate().CoinsTip(), SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_DERSIG, true, true, ptd_spend_tx, &scriptchecks));
+        BOOST_CHECK(CheckInputScripts(CTransaction(dersig_spend_tx), state, &m_node.chainman->ActiveChainstate().CoinsTip(), SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_DERSIG, true, true, ptd_spend_tx, &scriptchecks));
         BOOST_CHECK_EQUAL(scriptchecks.size(), 1U);
 
         // Test that CheckInputScripts returns true iff DERSIG-enforcing flags are
         // not present.  Don't add these checks to the cache, so that we can
         // test later that block validation works fine in the absence of cached
         // successes.
-        ValidateCheckInputsForAllFlags(CTransaction(spend_tx), SCRIPT_VERIFY_DERSIG | SCRIPT_VERIFY_LOW_S | SCRIPT_VERIFY_STRICTENC, false, m_node.chainman->ActiveChainstate().CoinsTip());
+        ValidateCheckInputsForAllFlags(CTransaction(dersig_spend_tx), SCRIPT_VERIFY_DERSIG | SCRIPT_VERIFY_LOW_S | SCRIPT_VERIFY_STRICTENC, false, m_node.chainman->ActiveChainstate().CoinsTip());
     }
 
-    // And if we produce a block with this tx, it should be valid (DERSIG not
-    // enabled yet), even though there's no cache entry.
+    // arg: a block carrying the non-DER dersig_spend_tx must be rejected, because
+    // ARG enforces LOW_S as a consensus rule (BIP146) from regtest height 0. This is
+    // the ARG analogue of upstream's "non-DER sig in a block" path: where Bitcoin
+    // accepts it (LOW_S policy-only), ARG rejects it.
+    {
+        const uint256 tip_before{WITH_LOCK(cs_main, return m_node.chainman->ActiveChain().Tip()->GetBlockHash())};
+        CBlock bad_block = CreateAndProcessBlock({dersig_spend_tx}, p2pk_scriptPubKey);
+        LOCK(cs_main);
+        BOOST_CHECK(m_node.chainman->ActiveChain().Tip()->GetBlockHash() == tip_before);
+        BOOST_CHECK(m_node.chainman->ActiveChain().Tip()->GetBlockHash() != bad_block.GetHash());
+    }
+
+    // And if we produce a block with the canonically-signed spend_tx it should be
+    // valid even though there's no cache entry.
     CBlock block;
 
     block = CreateAndProcessBlock({spend_tx}, p2pk_scriptPubKey);

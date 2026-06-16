@@ -20,83 +20,69 @@
 
 BOOST_FIXTURE_TEST_SUITE(validation_tests, TestingSetup)
 
-static void TestBlockSubsidyHalvings(const Consensus::Params& consensusParams)
+// arg: Argentum does not use Bitcoin's halving model. GetBlockSubsidy is purely a
+// function of height (and, in the random window, of the previous block hash); it
+// ignores nSubsidyHalvingInterval entirely. Schedule (validation.cpp GetBlockSubsidy):
+//   h == 1                 -> 200,000 ARG premine
+//   2 <= h < 500           -> 0
+//   500 <= h < 1000        -> 1 ARG
+//   1000 <= h < 1500       -> 2 ARG
+//   1500 <= h <= nStartAuxPow -> random 1..5 ARG, MT-seeded from prevHash
+//   h > nStartAuxPow        -> flat 3 ARG
+static void TestBlockSubsidyArgentum(const Consensus::Params& consensusParams)
 {
-    // DigiByte doesn't use Bitcoin's halving model
-    // Instead it has a unique reward schedule with gradual reduction
-    // Test some key heights in DigiByte's reward schedule
-    
-    // Period I: Height 0-1439 = 72000 DGB
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(0, consensusParams), 72000 * COIN);
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(1439, consensusParams), 72000 * COIN);
-    
-    // Period II: Height 1440-5759 = 16000 DGB
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(1440, consensusParams), 16000 * COIN);
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(5759, consensusParams), 16000 * COIN);
-    
-    // Period III: Height 5760-67199 = 8000 DGB
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(5760, consensusParams), 8000 * COIN);
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(67199, consensusParams), 8000 * COIN);
-    
-    // Period IV and beyond: Gradual reduction
-    // Just test that rewards decrease over time
-    CAmount reward67200 = GetBlockSubsidy(67200, consensusParams);
-    CAmount reward400000 = GetBlockSubsidy(400000, consensusParams);
-    CAmount reward1000000 = GetBlockSubsidy(1000000, consensusParams);
-    
-    BOOST_CHECK(reward67200 > reward400000);
-    BOOST_CHECK(reward400000 > reward1000000);
-    BOOST_CHECK(reward1000000 > 0);
-    
-    // Test block 1,430,000 specifically (DigiSpeed fork)
-    CAmount reward1429999 = GetBlockSubsidy(1429999, consensusParams);
-    CAmount reward1430000 = GetBlockSubsidy(1430000, consensusParams);
-    
-    // Log the values for debugging (commented out to avoid interfering with test progress bar)
-    // std::cout << "Block 1,429,999 reward: " << reward1429999 << " (" << reward1429999 / COIN << " DGB)" << std::endl;
-    // std::cout << "Block 1,430,000 reward: " << reward1430000 << " (" << reward1430000 / COIN << " DGB)" << std::endl;
-    
-    // Block 1,430,000 should have reward of 2157/2 = 1078.5 DGB
-    BOOST_CHECK_EQUAL(reward1430000, 107850000000);
-}
+    const int nStartAuxPow = consensusParams.nStartAuxPow;
 
-static void TestBlockSubsidyHalvings(int nSubsidyHalvingInterval)
-{
-    Consensus::Params consensusParams;
-    consensusParams.nSubsidyHalvingInterval = nSubsidyHalvingInterval;
-    // For DigiByte, we need to set the proper reward schedule parameters
-    // Otherwise GetBlockSubsidy won't work correctly
-    consensusParams.nDiffChangeTarget = 67200;
-    consensusParams.alwaysUpdateDiffChangeTarget = 400000;
-    consensusParams.workComputationChangeTarget = 1430000;
-    consensusParams.patchBlockRewardDuration = 10080;
-    consensusParams.patchBlockRewardDuration2 = 80160;
-    TestBlockSubsidyHalvings(consensusParams);
+    // Height 1: the 200,000 ARG premine.
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(1, consensusParams), 200000 * COIN);
+
+    // The fixed pre-auxpow ramp only exists when nStartAuxPow reaches into it
+    // (mainnet/testnet); on regtest nStartAuxPow == 1 so heights >= 2 are flat.
+    if (nStartAuxPow >= 1500) {
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(2, consensusParams), 0);
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(499, consensusParams), 0);
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(500, consensusParams), 1 * COIN);
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(999, consensusParams), 1 * COIN);
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(1000, consensusParams), 2 * COIN);
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(1499, consensusParams), 2 * COIN);
+
+        // Random window [1500, nStartAuxPow]: always 1..5 ARG, deterministic in
+        // (height, prevHash). Use a couple of fixed prevHashes to exercise the seed.
+        const uint256 prevA{uint256S("0x00000000000000000000000000000000000000000000000000000000abcdef12")};
+        const uint256 prevB{uint256S("0x0000000000000000000000000000000000000000000000000000000034567890")};
+        for (int h : {1500, 1000000, nStartAuxPow}) {
+            const CAmount sA = GetBlockSubsidy(h, consensusParams, prevA);
+            const CAmount sB = GetBlockSubsidy(h, consensusParams, prevB);
+            BOOST_CHECK(sA >= 1 * COIN && sA <= 5 * COIN);
+            BOOST_CHECK(sB >= 1 * COIN && sB <= 5 * COIN);
+            // Determinism: same height + same prevHash => same subsidy.
+            BOOST_CHECK_EQUAL(sA, GetBlockSubsidy(h, consensusParams, prevA));
+        }
+    }
+
+    // Post-auxpow: flat 3 ARG forever.
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(nStartAuxPow + 1, consensusParams), 3 * COIN);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(nStartAuxPow + 1000000, consensusParams), 3 * COIN);
 }
 
 BOOST_AUTO_TEST_CASE(block_subsidy_test)
 {
-    const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
-    TestBlockSubsidyHalvings(chainParams->GetConsensus()); // As in main
-    TestBlockSubsidyHalvings(150); // As in regtest
-    TestBlockSubsidyHalvings(1000); // Just another interval
+    TestBlockSubsidyArgentum(CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus());    // pre-auxpow ramp + random window + flat tail
+    TestBlockSubsidyArgentum(CreateChainParams(*m_node.args, ChainType::REGTEST)->GetConsensus()); // nStartAuxPow == 1: premine then flat
 }
 
 BOOST_AUTO_TEST_CASE(subsidy_limit_test)
 {
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
     CAmount nSum = 0;
-    // DigiByte has much higher initial rewards than Bitcoin
-    // Check first 20 million blocks (much longer than Bitcoin due to 15 second blocks)
+    // arg: sample the schedule across 20 million heights. The per-block ceiling is the
+    // 200,000 ARG premine (height 1); every other height is at most 5 ARG.
     for (int nHeight = 0; nHeight < 20000000; nHeight += 1000) {
         CAmount nSubsidy = GetBlockSubsidy(nHeight, chainParams->GetConsensus());
-        // DigiByte's max per-block reward is 72000 DGB in the first period
-        BOOST_CHECK(nSubsidy <= 72000 * COIN);
+        BOOST_CHECK(nSubsidy <= 200000 * COIN);
         nSum += nSubsidy * 1000;
         BOOST_CHECK(MoneyRange(nSum));
     }
-    // DigiByte total supply is 21 billion, not 21 million
-    // The exact sum will be different due to DigiByte's unique reward schedule
     BOOST_CHECK(nSum < MAX_MONEY);
 }
 
@@ -175,12 +161,14 @@ BOOST_AUTO_TEST_CASE(test_assumeutxo)
         BOOST_CHECK(!out);
     }
 
+    // arg: values for ARG's regtest m_assumeutxo_data (kernel/chainparams.cpp),
+    // generated from a real 110-block regtest chain via dumptxoutset.
     const auto out110 = *params->AssumeutxoForHeight(110);
-    BOOST_CHECK_EQUAL(out110.hash_serialized.ToString(), "2da005f8e675e4c37ea7d7266d11d2d9c2485c095fff21692ef299fbba42f87c");
+    BOOST_CHECK_EQUAL(out110.hash_serialized.ToString(), "8fb9eaf6124615924e4f02605168679fcbd92075871a024e5889eb085b9043d6");
     BOOST_CHECK_EQUAL(out110.nChainTx, 111U);
 
-    const auto out110_2 = *params->AssumeutxoForBlockhash(uint256S("0x56b2d1cd24ac6d9c74d3f06867eb2d1b1ca1d455f635dac3e1a450da96ed6374"));
-    BOOST_CHECK_EQUAL(out110_2.hash_serialized.ToString(), "2da005f8e675e4c37ea7d7266d11d2d9c2485c095fff21692ef299fbba42f87c");
+    const auto out110_2 = *params->AssumeutxoForBlockhash(uint256S("0x9f4004d51b28fde84f4b4861bc47f44f54232bd88aeb302bd1dd01822cbf036e"));
+    BOOST_CHECK_EQUAL(out110_2.hash_serialized.ToString(), "8fb9eaf6124615924e4f02605168679fcbd92075871a024e5889eb085b9043d6");
     BOOST_CHECK_EQUAL(out110_2.nChainTx, 111U);
 }
 

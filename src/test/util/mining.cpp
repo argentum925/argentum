@@ -85,7 +85,10 @@ protected:
 
 COutPoint MineBlock(const NodeContext& node, std::shared_ptr<CBlock>& block)
 {
-    while (!CheckProofOfWork(block->GetHash(), block->nBits, Params().GetConsensus())) {
+    // arg: grind the algo-specific PoW hash, not the plain sha256d header hash --
+    // ARG validates GetPoWAlgoHash() <= target, so for any non-sha256d block this
+    // must match or ProcessNewBlock below rejects the block with high-hash.
+    while (!CheckProofOfWork(GetPoWAlgoHash(*block), block->nBits, Params().GetConsensus())) {
         ++block->nNonce;
         assert(block->nNonce);
     }

@@ -103,7 +103,13 @@ std::shared_ptr<CBlock> MinerTestingSetup::Block(const uint256& prev_hash)
     CMutableTransaction txCoinbase(*pblock->vtx[0]);
     txCoinbase.vout.resize(2);
     txCoinbase.vout[1].scriptPubKey = P2WSH_OP_TRUE;
-    txCoinbase.vout[1].nValue = txCoinbase.vout[0].nValue;
+    // arg: CreateNewBlock above runs against the active tip (genesis throughout
+    // BuildChain), so its coinbase carries the height-1 premine (200,000 COIN).
+    // The block is re-parented to prev_hash (real height nHeight+1), so recompute
+    // the subsidy for that height -- ARG's reward is height-dependent (premine at
+    // h==1, flat 3 COIN after nStartAuxPow), unlike Bitcoin's flat regtest reward,
+    // and a stale premine value trips ConnectBlock's bad-cb-amount check.
+    txCoinbase.vout[1].nValue = GetBlockSubsidy(nHeight + 1, Params().GetConsensus(), prev_hash);
     txCoinbase.vout[0].nValue = 0;
     txCoinbase.vin[0].scriptWitness.SetNull();
     // Always pad with OP_0 at the end to avoid bad-cb-length error

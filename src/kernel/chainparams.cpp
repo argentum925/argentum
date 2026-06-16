@@ -782,7 +782,20 @@ public:
             }
         };
 
-        m_assumeutxo_data = {}; // arg: regenerate for Argentum regtest in test commit
+        // arg: generated from an actual Argentum regtest chain --
+        //   digibyted -regtest; generatetoaddress 110 <addr>; dumptxoutset utxo.dat
+        // (nChainTx 111 = genesis + 110 coinbase-only blocks). Exercised by
+        // validation_tests/test_assumeutxo. The snapshot is not byte-reproducible
+        // here (mined to a fresh wallet address); regenerate these alongside the
+        // feature_assumeutxo.py port when a deterministic regtest chain is wired.
+        m_assumeutxo_data = {
+            {
+                .height = 110,
+                .hash_serialized = AssumeutxoHash{uint256S("0x8fb9eaf6124615924e4f02605168679fcbd92075871a024e5889eb085b9043d6")},
+                .nChainTx = 111,
+                .blockhash = uint256S("0x9f4004d51b28fde84f4b4861bc47f44f54232bd88aeb302bd1dd01822cbf036e")
+            }
+        };
 
         chainTxData = ChainTxData{
             0,
