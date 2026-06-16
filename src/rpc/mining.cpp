@@ -248,7 +248,7 @@ static RPCHelpMan generatetodescriptor()
             {"descriptor", RPCArg::Type::STR, RPCArg::Optional::NO, "The descriptor to send the newly generated digibyte to."},
             {"maxtries", RPCArg::Type::NUM, RPCArg::Default{DEFAULT_MAX_TRIES}, "How many iterations to try."},
             {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(ALGO_SCRYPT)}, 
-             "The mining algorithm to use (sha256d, scrypt, groestl, skein, qubit, odo)"},
+             "The mining algorithm to use (sha256d, scrypt, lyra2re2, groestl, argon2d, yescrypt)"},
         },
         RPCResult{
             RPCResult::Type::ARR, "", "hashes of blocks generated",
@@ -350,7 +350,7 @@ static RPCHelpMan generateblock()
                 },
             },
             {"submit", RPCArg::Type::BOOL, RPCArg::Default{true}, "Whether to submit the block before the RPC call returns or to return it as hex."},
-            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "The mining algorithm to use (sha256d, scrypt, groestl, skein, qubit, or odo)."},
+            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "The mining algorithm to use (sha256d, scrypt, lyra2re2, groestl, argon2d, or yescrypt)."},
         },
         RPCResult{
             RPCResult::Type::OBJ, "", "",

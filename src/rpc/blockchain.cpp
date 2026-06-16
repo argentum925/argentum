@@ -720,7 +720,7 @@ static RPCHelpMan getblock()
                     {RPCResult::Type::NUM, "version", "The block version"},
                     {RPCResult::Type::STR_HEX, "versionHex", "The block version formatted in hexadecimal"},
                     {RPCResult::Type::NUM, "pow_algo_id", "The mining algorithm ID used for this block"},
-                    {RPCResult::Type::STR, "pow_algo", "The mining algorithm name (sha256d, scrypt, groestl, skein, qubit, or odo)"},
+                    {RPCResult::Type::STR, "pow_algo", "The mining algorithm name (sha256d, scrypt, lyra2re2, groestl, argon2d, or yescrypt)"},
                     {RPCResult::Type::STR_HEX, "pow_hash", "The proof-of-work hash for this block's algorithm"},
                     {RPCResult::Type::STR_HEX, "merkleroot", "The merkle root"},
                     {RPCResult::Type::ARR, "tx", "The transaction ids",

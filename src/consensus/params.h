@@ -27,12 +27,10 @@ enum BuriedDeployment : int16_t {
     DEPLOYMENT_CSV, // Deployment of BIP68, BIP112, and BIP113.
     DEPLOYMENT_SEGWIT, // Deployment of BIP141, BIP143, and BIP147.
     DEPLOYMENT_NVERSIONBIPS, // Deployment of BIP34, BIP65, and BIP66.
-    DEPLOYMENT_RESERVEALGO,  // Reservation of version bits for future algos
-    DEPLOYMENT_ODO, // Odo hard fork
-    //DEPLOYMENT_EQUIHASH, // Equihash algo swap
-    //DEPLOYMENT_ETHASH, // Ethash algo swap
+    // arg: DEPLOYMENT_RESERVEALGO / DEPLOYMENT_ODO removed (DigiByte-only, never
+    // evaluated on Argentum -- no DeploymentActiveAt callers). See the deployment cleanup.
 };
-constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_ODO; }
+constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_NVERSIONBIPS; }
 
 enum DeploymentPos : uint16_t {
     DEPLOYMENT_TESTDUMMY,
@@ -78,7 +76,6 @@ struct BIP9Deployment {
  */
 struct Params {
     uint256 hashGenesisBlock;
-    int nSubsidyHalvingInterval;
     /**
      * Hashes of blocks that
      * - are known to be consensus valid, and
@@ -99,13 +96,6 @@ struct Params {
      * Note that segwit v0 script rules are enforced on all blocks except the
      * BIP 16 exception blocks. */
     int SegwitHeight;
-    /**
-     * Block height at which version bits were set to resolved
-     * to support future algo changes */
-    int ReserveAlgoBitsHeight;
-    /**
-     * Block height at which Odocrypt got activated */
-    int OdoHeight;
     /** Don't warn about unknown BIP 9 activations below this height.
      * This prevents us from warning about the CSV and segwit activations. */
     int MinBIP9WarningHeight;
@@ -134,53 +124,23 @@ struct Params {
     int64_t DifficultyAdjustmentInterval() const { return nPowTargetTimespan / nPowTargetSpacing; }
     
     // DigiByte-specific difficulty adjustment parameters
-    int64_t nTargetTimespan;
     int64_t nTargetSpacing;
-    int64_t nInterval;
-    int64_t nDiffChangeTarget;
-    int64_t nTargetTimespanRe;
-    int64_t nTargetSpacingRe;
-    int64_t nIntervalRe;
-    int64_t patchBlockRewardDuration;
-    int64_t patchBlockRewardDuration2;
 
     int64_t nAveragingInterval;
-    int64_t multiAlgoTargetSpacing;
-    int64_t multiAlgoTargetSpacingV4;
-    int64_t nAveragingTargetTimespan;
-    int64_t nAveragingTargetTimespanV4;
 
     int64_t nMaxAdjustDown;
     int64_t nMaxAdjustUp;
-    int64_t nMaxAdjustDownV3;
-    int64_t nMaxAdjustUpV3;
-    int64_t nMaxAdjustDownV4;
-    int64_t nMaxAdjustUpV4;
 
-    int64_t nMinActualTimespan;
-    int64_t nMaxActualTimespan;
-    int64_t nMinActualTimespanV3;
-    int64_t nMaxActualTimespanV3;
-    int64_t nMinActualTimespanV4;
-    int64_t nMaxActualTimespanV4;
-
-    int64_t nLocalTargetAdjustment;
     int64_t nLocalDifficultyAdjustment;
 
-    int64_t multiAlgoDiffChangeTarget;
-    int64_t alwaysUpdateDiffChangeTarget;
-    int64_t workComputationChangeTarget;
-    int64_t algoSwapChangeTarget;
-
     // arg: Argentum-specific consensus heights/params (v14 reference tree
-    // src/consensus/params.h + src/chainparams.cpp). The DGB difficulty fields
-    // above (multiAlgo*, nMaxAdjust*V3/V4, *ChangeTarget, Odo*, ReserveAlgo*) are
-    // now DEAD -- Argentum's retarget (pow.cpp) and chainwork (chain.cpp) use only
-    // the fields below + nMaxAdjustDown/Up + nLocalDifficultyAdjustment. Removing
-    // the dead fields and the DEPLOYMENT_ODO/RESERVEALGO slots is a cleanup follow-up.
+    // src/consensus/params.h + src/chainparams.cpp). Argentum's retarget (pow.cpp)
+    // and chainwork (chain.cpp) use the fields above (nTargetSpacing/
+    // nAveragingInterval/nMaxAdjustDown/Up/nLocalDifficultyAdjustment) plus the
+    // heights below. The DigiByte-only dead difficulty/Odo/ReserveAlgo fields + the
+    // DEPLOYMENT_ODO/RESERVEALGO slots were removed in the deployment cleanup.
     int nStartAuxPow;                   // subsidy boundary + AuxPoW start (main 1,825,000)
     int64_t nCoinbaseMaturityV2Start;   // coinbase maturity 10->100 gate (main 2,387,838)
-    int64_t nPowTargetSpacingV1;        // legacy spacing (32s main)
     int64_t nPowTargetSpacingV2;        // StabilX/DigiShield spacing (45s main)
     int nBlockDiffAdjustV2;             // DarkGravityWave3 dispatch height (1,635,000)
     int nMultiAlgoFork;                 // StabilX dispatch + spacing V1->V2 switch (1,930,000)
@@ -194,7 +154,6 @@ struct Params {
     int nAuxpowChainId;                 // auxpow chain ID (set now; logic follows)
     bool fStrictChainId;                // auxpow strict chain-ID (set now; logic follows)
 
-    uint32_t nOdoShapechangeInterval;
     /** The best chain should have at least this much work */
     uint256 nMinimumChainWork;
     /** By default assume that the signatures in ancestors of this block are valid */
@@ -225,10 +184,6 @@ struct Params {
             // In DigiByte DEPLOYMENT_CSV and DEPLOYMENT_NVERSIONBIPS
             // got activated simultaneously
             return CSVHeight;
-        case DEPLOYMENT_RESERVEALGO:
-            return ReserveAlgoBitsHeight;
-        case DEPLOYMENT_ODO:
-            return OdoHeight;
         } // no default case, so the compiler can warn about missing cases
         return std::numeric_limits<int>::max();
     }

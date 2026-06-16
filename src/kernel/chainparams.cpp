@@ -78,7 +78,6 @@ public:
         m_chain_type = ChainType::MAIN;
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
-        consensus.nSubsidyHalvingInterval = 8409600; // DigiByte halving interval
         // arg: no script_flag_exceptions on Argentum (v14 reference tree had none); the DGB
         // BIP16/Taproot exception block hashes were cleared.
 
@@ -104,7 +103,6 @@ public:
         consensus.fRbfEnabled = false;
 
         // DigiByte Specific Consensus Code
-        consensus.nOdoShapechangeInterval = 10*24*60*60; // 10 days
         consensus.nRuleChangeActivationThreshold = 28224; // 28224 - 70% of 40320 blocks
         consensus.nMinerConfirmationWindow = 40320; // nPowTargetTimespan / nPowTargetSpacing 40320 blocks main net - 1 week
 
@@ -112,17 +110,10 @@ public:
         consensus.MinBIP9WarningHeight = 9152640; // Odo height + miner confirmation window
 
         // DigiByte Hard Fork Block Heights
-        consensus.multiAlgoDiffChangeTarget = 145000; // Block 145,000 MultiAlgo Hard Fork
-        consensus.alwaysUpdateDiffChangeTarget = 400000; // Block 400,000 MultiShield Hard Fork
-        consensus.workComputationChangeTarget = 1430000; // Block 1,430,000 DigiSpeed Hard Fork
-        consensus.algoSwapChangeTarget = 9100000; // Block 9,100,000 Odo PoW Hard Fork
-        consensus.OdoHeight = 9112320; // 906b712a7b1f54f10b0faf86111e832ddb7b8ce86ac71a4edd2c61e5ccfe9428
-        consensus.ReserveAlgoBitsHeight = 8547840; // d2c03966aeef35f739b222c8332b68df2676204d49c390b3a2544b967c46163f
         // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
         consensus.nStartAuxPow = 1825000;
         consensus.nCoinbaseMaturityV2Start = 2387838;
         // arg: multi-algo / retarget / auxpow params (v14 reference tree chainparams.cpp:78-148)
-        consensus.nPowTargetSpacingV1 = 32;
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 1635000;
         consensus.nMultiAlgoFork = 1930000;
@@ -137,40 +128,13 @@ public:
         consensus.fStrictChainId = false;
 
         // DigiByte-specific difficulty adjustment parameters
-        consensus.nTargetTimespan = 0.10 * 24 * 60 * 60; // 2.4 hours
         consensus.nTargetSpacing = 60; // 60 seconds
-        consensus.nInterval = consensus.nTargetTimespan / consensus.nTargetSpacing;
-        consensus.nDiffChangeTarget = 67200; // DigiShield Hard Fork Block BIP34Height 67,200
-
-        // Old 1% monthly DGB Reward before 15 second block change
-        consensus.patchBlockRewardDuration = 10080; //10080; - No longer used
-        //4 blocks per min, x60 minutes x 24hours x 14 days = 80,160 blocks for 0.5% reduction in DGB reward supply - No longer used
-        consensus.patchBlockRewardDuration2 = 80160; //80160;
-        consensus.nTargetTimespanRe = 1*60; // 60 Seconds
-        consensus.nTargetSpacingRe = 1*60; // 60 seconds
-        consensus.nIntervalRe = consensus.nTargetTimespanRe / consensus.nTargetSpacingRe; // 1 block
 
         consensus.nAveragingInterval = 10; // 10 blocks
-        consensus.multiAlgoTargetSpacing = 30*5; // NUM_ALGOS * 30 seconds
-        consensus.multiAlgoTargetSpacingV4 = 15*5; // NUM_ALGOS * 15 seconds
-        consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing; // 10* NUM_ALGOS * 30
-        consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4; // 10 * NUM_ALGOS * 15
 
         consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree mainnet)
         consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree mainnet)
-        consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
-        consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
-        consensus.nMaxAdjustDownV4 = 16;
-        consensus.nMaxAdjustUpV4 = 8;
 
-        consensus.nMinActualTimespan = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUp) / 100;
-        consensus.nMaxActualTimespan = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustDown) / 100;
-        consensus.nMinActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMaxActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustDownV3) / 100;
-        consensus.nMinActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 - consensus.nMaxAdjustUpV4) / 100;
-        consensus.nMaxActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 + consensus.nMaxAdjustDownV4) / 100;
-
-        consensus.nLocalTargetAdjustment = 4; //target adjustment per algo
         consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree mainnet)
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
@@ -298,7 +262,6 @@ public:
         m_chain_type = ChainType::TESTNET;
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
-        consensus.nSubsidyHalvingInterval = 300;
         // arg: no script_flag_exceptions on Argentum testnet.
         // arg: BIP34/65/66 buried from genesis on Argentum testnet (v14 reference tree: 0/0/0).
         consensus.BIP34Height = 0;
@@ -319,44 +282,16 @@ public:
         consensus.fRbfEnabled = false;
         
         // DigiByte Specific Consensus Code from v8.22.2
-        consensus.nTargetTimespan =  0.10 * 24 * 60 * 60; // 2.4 hours
         consensus.nTargetSpacing = 60; // 60 seconds
-        consensus.nInterval = consensus.nTargetTimespan / consensus.nTargetSpacing;
-        consensus.nDiffChangeTarget = 67; // DigiShield Hard Fork Block BIP34Height 67,200
-        consensus.patchBlockRewardDuration = 10; // Old 1% monthly DGB Reward
-        consensus.patchBlockRewardDuration2 = 80; // 4 blocks per min
-        consensus.nTargetTimespanRe = 1*60; // 60 Seconds
-        consensus.nTargetSpacingRe = 1*60; // 60 seconds
-        consensus.nIntervalRe = consensus.nTargetTimespanRe / consensus.nTargetSpacingRe; // 1 block
         consensus.nAveragingInterval = 10; // 10 blocks
-        consensus.multiAlgoTargetSpacing = 30*5; // NUM_ALGOS * 30 seconds
-        consensus.multiAlgoTargetSpacingV4 = 15*5; // NUM_ALGOS * 15 seconds
-        consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing;
-        consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4;
         consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree)
         consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree)
-        consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
-        consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
-        consensus.nMaxAdjustDownV4 = 16;
-        consensus.nMaxAdjustUpV4 = 8;
-        consensus.nMinActualTimespan = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUp) / 100;
-        consensus.nMaxActualTimespan = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustDown) / 100;
-        consensus.nMinActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMaxActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMinActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 - consensus.nMaxAdjustUpV4) / 100;
-        consensus.nMaxActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 + consensus.nMaxAdjustUpV4) / 100;
-        consensus.nLocalTargetAdjustment = 4; // target adjustment per algo
         consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree)
 
         // DigiByte Hard Fork Block Heights for testnet
-        consensus.multiAlgoDiffChangeTarget = 100; // Block 145,000 MultiAlgo Hard Fork
-        consensus.alwaysUpdateDiffChangeTarget = 400; // Block 400,000 MultiShield Hard Fork
-        consensus.workComputationChangeTarget = 1430; // Block 1,430,000 DigiSpeed Hard Fork
-        consensus.algoSwapChangeTarget = 20000; // Block 9,000,000 Odo PoW Hard Fork
         consensus.nStartAuxPow = 1; // arg: v14 reference tree testnet (chainparams.cpp:238)
         consensus.nCoinbaseMaturityV2Start = 0; // arg: v14 reference tree testnet
         // arg: multi-algo / retarget / auxpow params (v14 reference tree testnet chainparams.cpp:233-302)
-        consensus.nPowTargetSpacingV1 = 32;
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 30;
         consensus.nMultiAlgoFork = 0;
@@ -369,9 +304,6 @@ public:
         consensus.nMaxAdjustUpV2 = 12;
         consensus.nAuxpowChainId = 0x004A3;
         consensus.fStrictChainId = false;
-        consensus.OdoHeight = 600;
-        consensus.ReserveAlgoBitsHeight = 0;
-        consensus.nOdoShapechangeInterval = 1*24*60*60; // 1 day
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
@@ -492,7 +424,6 @@ public:
         m_chain_type = ChainType::SIGNET;
         consensus.signet_blocks = true;
         consensus.signet_challenge.assign(bin.begin(), bin.end());
-        consensus.nSubsidyHalvingInterval = 300; // DigiByte halving interval for signet (same as testnet)
         consensus.BIP34Height = 1;
         consensus.BIP34Hash = uint256{};
         consensus.BIP65Height = 1;
@@ -507,45 +438,16 @@ public:
         consensus.fRbfEnabled = false; // DigiByte RBF disabled
         
         // DigiByte Specific Consensus Code for signet (same as testnet)
-        consensus.nOdoShapechangeInterval = 1*24*60*60; // 1 day
-        consensus.nTargetTimespan =  0.10 * 24 * 60 * 60; // 2.4 hours
         consensus.nTargetSpacing = 60; // 60 seconds
-        consensus.nInterval = consensus.nTargetTimespan / consensus.nTargetSpacing;
-        consensus.nDiffChangeTarget = 67; // DigiShield Hard Fork Block
-        consensus.patchBlockRewardDuration = 10; 
-        consensus.patchBlockRewardDuration2 = 80;
-        consensus.nTargetTimespanRe = 1*60; // 60 Seconds
-        consensus.nTargetSpacingRe = 1*60; // 60 seconds
-        consensus.nIntervalRe = consensus.nTargetTimespanRe / consensus.nTargetSpacingRe; // 1 block
         consensus.nAveragingInterval = 10; // 10 blocks
-        consensus.multiAlgoTargetSpacing = 30*5; // NUM_ALGOS * 30 seconds
-        consensus.multiAlgoTargetSpacingV4 = 15*5; // NUM_ALGOS * 15 seconds
-        consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing;
-        consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4;
         consensus.nMaxAdjustDown = 40; // 40% adjustment down
         consensus.nMaxAdjustUp = 20; // 20% adjustment up
-        consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
-        consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
-        consensus.nMaxAdjustDownV4 = 16;
-        consensus.nMaxAdjustUpV4 = 8;
-        consensus.nMinActualTimespan = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUp) / 100;
-        consensus.nMaxActualTimespan = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustDown) / 100;
-        consensus.nMinActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMaxActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMinActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 - consensus.nMaxAdjustUpV4) / 100;
-        consensus.nMaxActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 + consensus.nMaxAdjustUpV4) / 100;
-        consensus.nLocalTargetAdjustment = 4; // target adjustment per algo
         consensus.nLocalDifficultyAdjustment = 4; // difficulty adjustment per algo
         
         // DigiByte Hard Fork Block Heights for signet (same as testnet)
-        consensus.multiAlgoDiffChangeTarget = 100; // Block 100 MultiAlgo Hard Fork
-        consensus.alwaysUpdateDiffChangeTarget = 400; // Block 400 MultiShield Hard Fork
-        consensus.workComputationChangeTarget = 1430; // Block 1,430 DigiSpeed Hard Fork
-        consensus.algoSwapChangeTarget = 20000; // Block 20,000 Odo PoW Hard Fork
         consensus.nStartAuxPow = 1; // arg: signet unused by Argentum; safe defaults
         consensus.nCoinbaseMaturityV2Start = 0;
         // arg: multi-algo / retarget / auxpow params (signet sandbox; safe defaults)
-        consensus.nPowTargetSpacingV1 = 32;
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 0;
         consensus.nMultiAlgoFork = 0;
@@ -558,8 +460,6 @@ public:
         consensus.nMaxAdjustUpV2 = 12;
         consensus.nAuxpowChainId = 0x004A3;
         consensus.fStrictChainId = false;
-        consensus.OdoHeight = 600;
-        consensus.ReserveAlgoBitsHeight = 0;
         
         consensus.nRuleChangeActivationThreshold = 1815; // 90% of 2016
         consensus.nMinerConfirmationWindow = 2016; // nPowTargetTimespan / nPowTargetSpacing
@@ -630,15 +530,12 @@ public:
         m_chain_type = ChainType::REGTEST;
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
-        consensus.nSubsidyHalvingInterval = 300; // DigiByte halving interval for regtest
         consensus.BIP34Height = 1; // Always active unless overridden
         consensus.BIP34Hash = uint256();
         consensus.BIP65Height = 1;  // Always active unless overridden
         consensus.BIP66Height = 1;  // Always active unless overridden
         consensus.CSVHeight = 1;    // Always active unless overridden
         consensus.SegwitHeight = 0; // Always active unless overridden
-        consensus.ReserveAlgoBitsHeight = 0; // DigiByte ReserveAlgoBits
-        consensus.OdoHeight = 600; // DigiByte Odocrypt height
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
         // arg: no per-algo initialTarget map -- single shared powLimit (easy on regtest).
@@ -650,45 +547,16 @@ public:
         consensus.fRbfEnabled = false; // DigiByte RBF disabled
         
         // DigiByte Specific Consensus Code
-        consensus.nOdoShapechangeInterval = 10*24*60*60; // 10 days
-        consensus.nTargetTimespan = 0.10 * 48 * 60 * 60; // 4.8 hours
         consensus.nTargetSpacing = 60; // 60 seconds
-        consensus.nInterval = consensus.nTargetTimespan / consensus.nTargetSpacing;
-        consensus.nDiffChangeTarget = 334; // DigiShield Hard Fork Block
-        consensus.patchBlockRewardDuration = 10; // DigiByte reward duration
-        consensus.patchBlockRewardDuration2 = 80; // DigiByte reward duration 2
-        consensus.nTargetTimespanRe = 1*60; // 60 Seconds
-        consensus.nTargetSpacingRe = 1*60; // 60 seconds
-        consensus.nIntervalRe = consensus.nTargetTimespanRe / consensus.nTargetSpacingRe; // 1 block
         consensus.nAveragingInterval = 10; // 10 blocks
-        consensus.multiAlgoTargetSpacing = 30*5; // NUM_ALGOS * 30 seconds
-        consensus.multiAlgoTargetSpacingV4 = 15*5; // NUM_ALGOS * 15 seconds
-        consensus.nAveragingTargetTimespan = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacing; // 10* NUM_ALGOS * 30
-        consensus.nAveragingTargetTimespanV4 = consensus.nAveragingInterval * consensus.multiAlgoTargetSpacingV4; // 10 * NUM_ALGOS * 15
         consensus.nMaxAdjustDown = 4; // arg: 4% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
         consensus.nMaxAdjustUp = 2; // arg: 2% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
-        consensus.nMaxAdjustDownV3 = 16; // 16% adjustment down
-        consensus.nMaxAdjustUpV3 = 8; // 8% adjustment up
-        consensus.nMaxAdjustDownV4 = 16;
-        consensus.nMaxAdjustUpV4 = 8;
-        consensus.nMinActualTimespan = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUp) / 100;
-        consensus.nMaxActualTimespan = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustDown) / 100;
-        consensus.nMinActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 - consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMaxActualTimespanV3 = consensus.nAveragingTargetTimespan * (100 + consensus.nMaxAdjustUpV3) / 100;
-        consensus.nMinActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 - consensus.nMaxAdjustUpV4) / 100;
-        consensus.nMaxActualTimespanV4 = consensus.nAveragingTargetTimespanV4 * (100 + consensus.nMaxAdjustUpV4) / 100;
-        consensus.nLocalTargetAdjustment = 4; // target adjustment per algo
         consensus.nLocalDifficultyAdjustment = 4; // difficulty adjustment per algo
         
         // DigiByte Hard Fork Block Heights for regtest
-        consensus.multiAlgoDiffChangeTarget = 100; // Block 100 MultiAlgo Hard Fork
-        consensus.alwaysUpdateDiffChangeTarget = 200; // Block 200 MultiShield Hard Fork
-        consensus.workComputationChangeTarget = 400; // Block 400 DigiSpeed Hard Fork
-        consensus.algoSwapChangeTarget = 600; // Block 600 Odo PoW Hard Fork
         consensus.nStartAuxPow = 1; // arg: regtest (test reward impact handled separately)
         consensus.nCoinbaseMaturityV2Start = 0;
         // arg: multi-algo / retarget / auxpow params (v14 reference tree regtest chainparams.cpp:362-381)
-        consensus.nPowTargetSpacingV1 = 32;
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 150;
         consensus.nMultiAlgoFork = 0;
@@ -746,12 +614,6 @@ public:
                 break;
             case Consensus::BuriedDeployment::DEPLOYMENT_NVERSIONBIPS:
                 // Handle NVERSIONBIPS deployment
-                break;
-            case Consensus::BuriedDeployment::DEPLOYMENT_RESERVEALGO:
-                // Handle ReserveAlgo deployment
-                break;
-            case Consensus::BuriedDeployment::DEPLOYMENT_ODO:
-                // Handle Odo deployment
                 break;
             }
         }

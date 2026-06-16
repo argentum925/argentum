@@ -84,7 +84,7 @@ std::shared_ptr<CBlock> MinerTestingSetup::Block(const uint256& prev_hash)
             const auto& consensus = Params().GetConsensus();
             
             // Only use multi-algo after the activation height
-            if (nHeight >= consensus.multiAlgoDiffChangeTarget) {
+            if (nHeight >= consensus.nMultiAlgoFork) {
                 // Rotate through all algorithms based on height for deterministic behavior
                 static const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
                 algo = algos[(nHeight + 1) % 5];

@@ -331,17 +331,9 @@ CBlock TestChain100Setup::CreateBlock(
         const auto& consensus = chainstate.m_chainman.GetConsensus();
         
         // After multi-algo activation, rotate through all algorithms
-        if (nHeight >= consensus.multiAlgoDiffChangeTarget) {
-            // Check if we're before or after the algo swap (ODO activation)
-            if (nHeight < consensus.algoSwapChangeTarget) {
-                // Before block 600: use all 5 original algorithms
-                static const int algos_before[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
-                algo = algos_before[nHeight % 5];
-            } else {
-                // After block 600: GROESTL is replaced by ODO
-                static const int algos_after[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
-                algo = algos_after[nHeight % 5];
-            }
+        if (nHeight >= consensus.nMultiAlgoFork) {
+            static const int algos[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
+            algo = algos[nHeight % 5];
         }
     }
     

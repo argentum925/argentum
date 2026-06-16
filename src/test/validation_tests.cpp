@@ -22,7 +22,7 @@ BOOST_FIXTURE_TEST_SUITE(validation_tests, TestingSetup)
 
 // arg: Argentum does not use Bitcoin's halving model. GetBlockSubsidy is purely a
 // function of height (and, in the random window, of the previous block hash); it
-// ignores nSubsidyHalvingInterval entirely. Schedule (validation.cpp GetBlockSubsidy):
+// has no Bitcoin-style halving interval. Schedule (validation.cpp GetBlockSubsidy):
 //   h == 1                 -> 200,000 ARG premine
 //   2 <= h < 500           -> 0
 //   500 <= h < 1000        -> 1 ARG
