@@ -147,9 +147,10 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = 1799582438; // 10th January 2027
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
 
-        // arg: TODO set from a synced node near tip (~7.2M) — DigiByte ships 0x00
-        // and Argentum must not inherit that for the header-flood anti-DoS.
-        consensus.nMinimumChainWork = uint256S("0x00");
+        // arg: set from the headers-tip chainwork of a fully-synced original
+        // Argentum node (header 7,205,013, hash 7ec0ac3f…b2cb6744).
+        // DigiByte ships 0x00; Argentum must not inherit that header-flood anti-DoS hole.
+        consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000058ce950af1bd92676ec");
 
         // arg: v14 reference tree defaultAssumeValid (block 2,855,151). TODO refresh to a
         // recent (~7.2M) block. PoW is NOT skipped by this; survey-safe.
