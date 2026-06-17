@@ -432,7 +432,7 @@ static RPCHelpMan syncwithvalidationinterfacequeue()
 static RPCHelpMan getdifficulty()
 {
     return RPCHelpMan{"getdifficulty",
-                "\nReturns the proof-of-work difficulty for all active DigiByte mining algorithms.\n",
+                "\nReturns the proof-of-work difficulty for all active Argentum mining algorithms.\n",
                 {},
                 RPCResult{
                     RPCResult::Type::OBJ, "", "",
@@ -685,7 +685,7 @@ const RPCResult getblock_vin{
                     {RPCResult::Type::STR, "asm", "Disassembly of the public key script"},
                     {RPCResult::Type::STR, "desc", "Inferred descriptor for the output"},
                     {RPCResult::Type::STR_HEX, "hex", "The raw public key script bytes, hex-encoded"},
-                    {RPCResult::Type::STR, "address", /*optional=*/true, "The DigiByte address (only if a well-defined address exists)"},
+                    {RPCResult::Type::STR, "address", /*optional=*/true, "The Argentum address (only if a well-defined address exists)"},
                     {RPCResult::Type::STR, "type", "The type (one of: " + GetAllOutputTypes() + ")"},
                 }},
             }},
@@ -1091,7 +1091,7 @@ static RPCHelpMan gettxout()
                     {RPCResult::Type::STR, "desc", "Inferred descriptor for the output"},
                     {RPCResult::Type::STR_HEX, "hex", "The raw public key script bytes, hex-encoded"},
                     {RPCResult::Type::STR, "type", "The type, eg pubkeyhash"},
-                    {RPCResult::Type::STR, "address", /*optional=*/true, "The DigiByte address (only if a well-defined address exists)"},
+                    {RPCResult::Type::STR, "address", /*optional=*/true, "The Argentum address (only if a well-defined address exists)"},
                 }},
                 {RPCResult::Type::BOOL, "coinbase", "Coinbase or not"},
             }},
@@ -2375,7 +2375,7 @@ static RPCHelpMan scanblocks()
 {
     return RPCHelpMan{"scanblocks",
         "\nReturn relevant blockhashes for given descriptors (requires blockfilterindex).\n"
-        "This call may take several minutes. Make sure to use no RPC timeout (digibyte-cli -rpcclienttimeout=0)",
+        "This call may take several minutes. Make sure to use no RPC timeout (argentum-cli -rpcclienttimeout=0)",
         {
             scan_action_arg_desc,
             scan_objects_arg_desc,
@@ -2782,7 +2782,7 @@ static RPCHelpMan loadtxoutset()
         "Meanwhile, the original chainstate will complete the initial block download process in "
         "the background, eventually validating up to the block that the snapshot is based upon.\n\n"
 
-        "The result is a usable digibyted instance that is current with the network tip in a "
+        "The result is a usable argentumd instance that is current with the network tip in a "
         "matter of minutes rather than hours. UTXO snapshot are typically obtained from "
         "third-party sources (HTTP, torrent, etc.) which is reasonable since their "
         "contents are always checked by hash.\n\n"
@@ -2945,12 +2945,12 @@ return RPCHelpMan{
 static RPCHelpMan getblockreward()
 {
     return RPCHelpMan{"getblockreward",
-        "\nReturns the current DGB block reward.\n",
+        "\nReturns the current ARG block reward.\n",
         {},
         RPCResult{
             RPCResult::Type::OBJ, "", "Information about the current block reward",
             {
-                {RPCResult::Type::NUM, "blockreward", "The current block reward in DGB"},
+                {RPCResult::Type::NUM, "blockreward", "The current block reward in ARG"},
             }},
         RPCExamples{
             HelpExampleCli("getblockreward", "")

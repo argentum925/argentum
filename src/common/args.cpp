@@ -35,7 +35,7 @@
 #include <utility>
 #include <variant>
 
-const char * const DIGIBYTE_CONF_FILENAME = "digibyte.conf";
+const char * const DIGIBYTE_CONF_FILENAME = "argentum.conf";
 const char * const DIGIBYTE_SETTINGS_FILENAME = "settings.json";
 
 ArgsManager gArgs;
@@ -684,12 +684,12 @@ std::string HelpMessageOpt(const std::string &option, const std::string &message
 
 fs::path GetDefaultDataDir()
 {
-    // Windows: C:\Users\Username\AppData\Roaming\DigiByte
-    // macOS: ~/Library/Application Support/DigiByte
-    // Unix-like: ~/.digibyte
+    // Windows: C:\Users\Username\AppData\Roaming\Argentum
+    // macOS: ~/Library/Application Support/Argentum
+    // Unix-like: ~/.argentum
 #ifdef WIN32
     // Windows
-    return GetSpecialFolderPath(CSIDL_APPDATA) / "DigiByte";
+    return GetSpecialFolderPath(CSIDL_APPDATA) / "Argentum";
 #else
     fs::path pathRet;
     char* pszHome = getenv("HOME");
@@ -699,10 +699,10 @@ fs::path GetDefaultDataDir()
         pathRet = fs::path(pszHome);
 #ifdef MAC_OSX
     // macOS
-    return pathRet / "Library/Application Support/DigiByte";
+    return pathRet / "Library/Application Support/Argentum";
 #else
     // Unix-like
-    return pathRet / ".digibyte";
+    return pathRet / ".argentum";
 #endif
 #endif
 }

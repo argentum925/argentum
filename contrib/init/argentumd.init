@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+#
+#  argentumd The argentum core server.
+#
+#
+# chkconfig: 345 80 20
+# description: argentumd
+# processname: argentumd
+#
+
+# Source function library.
+. /etc/init.d/functions
+
+# you can override defaults in /etc/sysconfig/argentumd, see below
+if [ -f /etc/sysconfig/argentumd ]; then
+        . /etc/sysconfig/argentumd
+fi
+
+RETVAL=0
+
+prog=argentumd
+# you can override the lockfile via DIGIBYTED_LOCKFILE in /etc/sysconfig/argentumd
+lockfile=${DIGIBYTED_LOCKFILE-/var/lock/subsys/argentumd}
+
+# argentumd defaults to /usr/bin/argentumd, override with DIGIBYTED_BIN
+argentumd=${DIGIBYTED_BIN-/usr/bin/argentumd}
+
+# argentumd opts default to -disablewallet, override with DIGIBYTED_OPTS
+argentumd_opts=${DIGIBYTED_OPTS--disablewallet}
+
+start() {
+    echo -n $"Starting $prog: "
+    daemon $DAEMONOPTS $argentumd $argentumd_opts
+    RETVAL=$?
+    echo
+    [ $RETVAL -eq 0 ] && touch $lockfile
+    return $RETVAL
+}
+
+stop() {
+    echo -n $"Stopping $prog: "
+    killproc $prog -t600
+    RETVAL=$?
+    echo
+    [ $RETVAL -eq 0 ] && rm -f $lockfile
+    return $RETVAL
+}
+
+case "$1" in
+    start)
+        start
+        ;;
+    stop)
+        stop
+        ;;
+    status)
+        status $prog
+        ;;
+    restart)
+        stop
+        start
+        ;;
+    *)
+        echo "Usage: service $prog {start|stop|status|restart}"
+        exit 1
+        ;;
+esac

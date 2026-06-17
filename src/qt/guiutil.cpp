@@ -136,7 +136,7 @@ void setupAddressWidget(QValidatedLineEdit *widget, QWidget *parent)
     widget->setFont(fixedPitchFont());
     // We don't want translators to use own addresses in translations
     // and this is the only place, where this address is supplied.
-    widget->setPlaceholderText(QObject::tr("Enter a DigiByte address (e.g. %1)").arg(
+    widget->setPlaceholderText(QObject::tr("Enter an Argentum address (e.g. %1)").arg(
         QString::fromStdString(DummyAddress(Params()))));
     widget->setValidator(new DigiByteAddressEntryValidator(parent));
     widget->setCheckValidator(new DigiByteAddressCheckValidator(parent));
@@ -512,10 +512,10 @@ fs::path static StartupShortcutPath()
 {
     ChainType chain = gArgs.GetChainType();
     if (chain == ChainType::MAIN)
-        return GetSpecialFolderPath(CSIDL_STARTUP) / "DigiByte.lnk";
+        return GetSpecialFolderPath(CSIDL_STARTUP) / "Argentum.lnk";
     if (chain == ChainType::TESTNET) // Remove this special case when testnet CBaseChainParams::DataDir() is incremented to "testnet4"
-        return GetSpecialFolderPath(CSIDL_STARTUP) / "DigiByte (testnet).lnk";
-    return GetSpecialFolderPath(CSIDL_STARTUP) / fs::u8path(strprintf("DigiByte (%s).lnk", ChainTypeToString(chain)));
+        return GetSpecialFolderPath(CSIDL_STARTUP) / "Argentum (testnet).lnk";
+    return GetSpecialFolderPath(CSIDL_STARTUP) / fs::u8path(strprintf("Argentum (%s).lnk", ChainTypeToString(chain)));
 }
 
 bool GetStartOnSystemStartup()
@@ -595,8 +595,8 @@ fs::path static GetAutostartFilePath()
 {
     ChainType chain = gArgs.GetChainType();
     if (chain == ChainType::MAIN)
-        return GetAutostartDir() / "digibyte.desktop";
-    return GetAutostartDir() / fs::u8path(strprintf("digibyte-%s.desktop", ChainTypeToString(chain)));
+        return GetAutostartDir() / "argentum.desktop";
+    return GetAutostartDir() / fs::u8path(strprintf("argentum-%s.desktop", ChainTypeToString(chain)));
 }
 
 bool GetStartOnSystemStartup()
@@ -637,13 +637,13 @@ bool SetStartOnSystemStartup(bool fAutoStart)
         if (!optionFile.good())
             return false;
         ChainType chain = gArgs.GetChainType();
-        // Write a digibyte.desktop file to the autostart directory:
+        // Write an argentum.desktop file to the autostart directory:
         optionFile << "[Desktop Entry]\n";
         optionFile << "Type=Application\n";
         if (chain == ChainType::MAIN)
-            optionFile << "Name=DigiByte\n";
+            optionFile << "Name=Argentum\n";
         else
-            optionFile << strprintf("Name=DigiByte (%s)\n", ChainTypeToString(chain));
+            optionFile << strprintf("Name=Argentum (%s)\n", ChainTypeToString(chain));
         optionFile << "Exec=" << pszExePath << strprintf(" -min -chain=%s\n", ChainTypeToString(chain));
         optionFile << "Terminal=false\n";
         optionFile << "Hidden=false\n";

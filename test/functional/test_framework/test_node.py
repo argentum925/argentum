@@ -77,7 +77,7 @@ class TestNode():
         self.index = i
         self.p2p_conn_index = 1
         self.datadir_path = datadir_path
-        self.digibyteconf = self.datadir_path / "digibyte.conf"
+        self.digibyteconf = self.datadir_path / "argentum.conf"
         self.stdout_dir = self.datadir_path / "stdout"
         self.stderr_dir = self.datadir_path / "stderr"
         self.chain = chain
@@ -94,7 +94,7 @@ class TestNode():
         # Note that common args are set in the config file (see initialize_datadir)
         self.extra_args = extra_args
         self.version = version
-        # Configuration for logging is set as command-line args rather than in the digibyte.conf file.
+        # Configuration for logging is set as command-line args rather than in the argentum.conf file.
         # This means that starting a digibyted using the temp dir to debug a failed test won't
         # spam debug.log.
         self.args = [

@@ -86,33 +86,33 @@ EXTRA_LIBRARIES += \
   $(LIBDIGIBYTE_ZMQ)
 
 if BUILD_DIGIBYTED
-  bin_PROGRAMS += digibyted
+  bin_PROGRAMS += argentumd
 endif
 
 if BUILD_DIGIBYTE_NODE
-  bin_PROGRAMS += digibyte-node
+  bin_PROGRAMS += argentum-node
 endif
 
 if BUILD_DIGIBYTE_CLI
-  bin_PROGRAMS += digibyte-cli
+  bin_PROGRAMS += argentum-cli
 endif
 
 if BUILD_DIGIBYTE_TX
-  bin_PROGRAMS += digibyte-tx
+  bin_PROGRAMS += argentum-tx
 endif
 
 if ENABLE_WALLET
 if BUILD_DIGIBYTE_WALLET
-  bin_PROGRAMS += digibyte-wallet
+  bin_PROGRAMS += argentum-wallet
 endif
 endif
 
 if BUILD_DIGIBYTE_UTIL
-  bin_PROGRAMS += digibyte-util
+  bin_PROGRAMS += argentum-util
 endif
 
 if BUILD_DIGIBYTE_CHAINSTATE
-  bin_PROGRAMS += digibyte-chainstate
+  bin_PROGRAMS += argentum-chainstate
 endif
 
 .PHONY: FORCE check-symbols check-security
@@ -856,14 +856,14 @@ libdigibyte_cli_a_SOURCES = \
 nodist_libdigibyte_util_a_SOURCES = $(srcdir)/obj/build.h
 #
 
-# digibyted & digibyte-node binaries #
-digibyte_daemon_sources = digibyted.cpp
+# argentumd & argentum-node binaries #
+digibyte_daemon_sources = argentumd.cpp
 digibyte_bin_cppflags = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
 digibyte_bin_cxxflags = $(AM_CXXFLAGS) $(PIE_FLAGS)
 digibyte_bin_ldflags = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-digibyte_daemon_sources += digibyted-res.rc
+digibyte_daemon_sources += argentumd-res.rc
 endif
 
 digibyte_bin_ldadd = \
@@ -880,49 +880,49 @@ digibyte_bin_ldadd = \
 
 digibyte_bin_ldadd += $(BDB_LIBS) $(MINIUPNPC_LIBS) $(NATPMP_LIBS) $(EVENT_PTHREADS_LIBS) $(EVENT_LIBS) $(ZMQ_LIBS) $(SQLITE_LIBS)
 
-digibyted_SOURCES = $(digibyte_daemon_sources) init/digibyted.cpp
-digibyted_CPPFLAGS = $(digibyte_bin_cppflags)
-digibyted_CXXFLAGS = $(digibyte_bin_cxxflags)
-digibyted_LDFLAGS = $(digibyte_bin_ldflags)
-digibyted_LDADD = $(LIBDIGIBYTE_NODE) $(digibyte_bin_ldadd)
+argentumd_SOURCES = $(digibyte_daemon_sources) init/argentumd.cpp
+argentumd_CPPFLAGS = $(digibyte_bin_cppflags)
+argentumd_CXXFLAGS = $(digibyte_bin_cxxflags)
+argentumd_LDFLAGS = $(digibyte_bin_ldflags)
+argentumd_LDADD = $(LIBDIGIBYTE_NODE) $(digibyte_bin_ldadd)
 
-digibyte_node_SOURCES = $(digibyte_daemon_sources) init/digibyte-node.cpp
-digibyte_node_CPPFLAGS = $(digibyte_bin_cppflags)
-digibyte_node_CXXFLAGS = $(digibyte_bin_cxxflags)
-digibyte_node_LDFLAGS = $(digibyte_bin_ldflags)
-digibyte_node_LDADD = $(LIBDIGIBYTE_NODE) $(digibyte_bin_ldadd) $(LIBDIGIBYTE_IPC) $(LIBMULTIPROCESS_LIBS)
+argentum_node_SOURCES = $(digibyte_daemon_sources) init/argentum-node.cpp
+argentum_node_CPPFLAGS = $(digibyte_bin_cppflags)
+argentum_node_CXXFLAGS = $(digibyte_bin_cxxflags)
+argentum_node_LDFLAGS = $(digibyte_bin_ldflags)
+argentum_node_LDADD = $(LIBDIGIBYTE_NODE) $(digibyte_bin_ldadd) $(LIBDIGIBYTE_IPC) $(LIBMULTIPROCESS_LIBS)
 
-# digibyte-cli binary #
-digibyte_cli_SOURCES = digibyte-cli.cpp
-digibyte_cli_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) $(EVENT_CFLAGS)
-digibyte_cli_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-digibyte_cli_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+# argentum-cli binary #
+argentum_cli_SOURCES = argentum-cli.cpp
+argentum_cli_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) $(EVENT_CFLAGS)
+argentum_cli_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+argentum_cli_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-digibyte_cli_SOURCES += digibyte-cli-res.rc
+argentum_cli_SOURCES += argentum-cli-res.rc
 endif
 
-digibyte_cli_LDADD = \
+argentum_cli_LDADD = \
   $(LIBDIGIBYTE_CLI) \
   $(LIBUNIVALUE) \
   $(LIBDIGIBYTE_COMMON) \
   $(LIBDIGIBYTE_UTIL) \
   $(LIBDIGIBYTE_CRYPTO)
 
-digibyte_cli_LDADD += $(EVENT_LIBS)
+argentum_cli_LDADD += $(EVENT_LIBS)
 #
 
-# digibyte-tx binary #
-digibyte_tx_SOURCES = digibyte-tx.cpp
-digibyte_tx_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
-digibyte_tx_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-digibyte_tx_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+# argentum-tx binary #
+argentum_tx_SOURCES = argentum-tx.cpp
+argentum_tx_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
+argentum_tx_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+argentum_tx_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-digibyte_tx_SOURCES += digibyte-tx-res.rc
+argentum_tx_SOURCES += argentum-tx-res.rc
 endif
 
-digibyte_tx_LDADD = \
+argentum_tx_LDADD = \
   $(LIBUNIVALUE) \
   $(LIBDIGIBYTE_COMMON) \
   $(LIBDIGIBYTE_UTIL) \
@@ -931,13 +931,13 @@ digibyte_tx_LDADD = \
   $(LIBSECP256K1)
 #
 
-# digibyte-wallet binary #
-digibyte_wallet_SOURCES = digibyte-wallet.cpp
-digibyte_wallet_SOURCES += init/digibyte-wallet.cpp
-digibyte_wallet_CPPFLAGS = $(digibyte_bin_cppflags)
-digibyte_wallet_CXXFLAGS = $(digibyte_bin_cxxflags)
-digibyte_wallet_LDFLAGS = $(digibyte_bin_ldflags)
-digibyte_wallet_LDADD = \
+# argentum-wallet binary #
+argentum_wallet_SOURCES = argentum-wallet.cpp
+argentum_wallet_SOURCES += init/argentum-wallet.cpp
+argentum_wallet_CPPFLAGS = $(digibyte_bin_cppflags)
+argentum_wallet_CXXFLAGS = $(digibyte_bin_cxxflags)
+argentum_wallet_LDFLAGS = $(digibyte_bin_ldflags)
+argentum_wallet_LDADD = \
   $(LIBDIGIBYTE_WALLET_TOOL) \
   $(LIBDIGIBYTE_WALLET) \
   $(LIBDIGIBYTE_COMMON) \
@@ -950,21 +950,21 @@ digibyte_wallet_LDADD = \
   $(SQLITE_LIBS)
 
 if TARGET_WINDOWS
-digibyte_wallet_SOURCES += digibyte-wallet-res.rc
+argentum_wallet_SOURCES += argentum-wallet-res.rc
 endif
 #
 
-# digibyte-util binary #
-digibyte_util_SOURCES = digibyte-util.cpp
-digibyte_util_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
-digibyte_util_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
-digibyte_util_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+# argentum-util binary #
+argentum_util_SOURCES = argentum-util.cpp
+argentum_util_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
+argentum_util_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+argentum_util_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 
 if TARGET_WINDOWS
-digibyte_util_SOURCES += digibyte-util-res.rc
+argentum_util_SOURCES += argentum-util-res.rc
 endif
 
-digibyte_util_LDADD = \
+argentum_util_LDADD = \
   $(LIBDIGIBYTE_COMMON) \
   $(LIBDIGIBYTE_UTIL) \
   $(LIBUNIVALUE) \
@@ -973,17 +973,17 @@ digibyte_util_LDADD = \
   $(LIBSECP256K1)
 #
 
-# digibyte-chainstate binary #
-digibyte_chainstate_SOURCES = digibyte-chainstate.cpp
-digibyte_chainstate_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) $(BOOST_CPPFLAGS)
-digibyte_chainstate_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+# argentum-chainstate binary #
+argentum_chainstate_SOURCES = argentum-chainstate.cpp
+argentum_chainstate_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) $(BOOST_CPPFLAGS)
+argentum_chainstate_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
 
-digibyte_chainstate_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(PTHREAD_FLAGS) $(LIBTOOL_APP_LDFLAGS) -static
-digibyte_chainstate_LDADD = $(LIBDIGIBYTEKERNEL)
+argentum_chainstate_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(PTHREAD_FLAGS) $(LIBTOOL_APP_LDFLAGS) -static
+argentum_chainstate_LDADD = $(LIBDIGIBYTEKERNEL)
 
 # libtool is unable to calculate this indirect dependency, presumably because it's a subproject.
 # libsecp256k1 only needs to be linked in when libdigibytekernel is static.
-digibyte_chainstate_LDADD += $(LIBSECP256K1)
+argentum_chainstate_LDADD += $(LIBSECP256K1)
 #
 
 # digibytekernel library #

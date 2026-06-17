@@ -231,10 +231,12 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
         """Update self.options with the paths of all binaries from environment variables or their default values"""
 
         binaries = {
-            "digibyted": ("digibyted", "DIGIBYTED"),
-            "digibyte-cli": ("digibytecli", "DIGIBYTECLI"),
-            "digibyte-util": ("digibyteutil", "DIGIBYTEUTIL"),
-            "digibyte-wallet": ("digibytewallet", "DIGIBYTEWALLET"),
+            # arg: emitted binaries were renamed digibyte*->argentum*; the
+            # dict KEY is the filename under src/, so it must track the real names.
+            "argentumd": ("digibyted", "DIGIBYTED"),
+            "argentum-cli": ("digibytecli", "DIGIBYTECLI"),
+            "argentum-util": ("digibyteutil", "DIGIBYTEUTIL"),
+            "argentum-wallet": ("digibytewallet", "DIGIBYTEWALLET"),
         }
         for binary, [attribute_name, env_variable_name] in binaries.items():
             default_filename = os.path.join(
@@ -851,7 +853,7 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
             self.log.debug("Copy cache directory {} to node {}".format(cache_node_dir, i))
             to_dir = get_datadir_path(self.options.tmpdir, i)
             shutil.copytree(cache_node_dir, to_dir)
-            initialize_datadir(self.options.tmpdir, i, self.chain, self.disable_autoconnect)  # Overwrite port/rpcport in digibyte.conf
+            initialize_datadir(self.options.tmpdir, i, self.chain, self.disable_autoconnect)  # Overwrite port/rpcport in argentum.conf
 
     def _initialize_chain_clean(self):
         """Initialize empty blockchain for use by the test.

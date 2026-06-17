@@ -86,7 +86,7 @@ int main(int argc, char* argv[])
     // Don't remove this, it's needed to access
     // QApplication:: and QCoreApplication:: in the tests
     DigiByteApplication app;
-    app.setApplicationName("DigiByte-Qt-test");
+    app.setApplicationName("Argentum-Qt-test");
     app.createNode(*init);
 
     int num_test_failures{0};

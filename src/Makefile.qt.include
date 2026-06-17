@@ -3,10 +3,10 @@
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-bin_PROGRAMS += qt/digibyte-qt
+bin_PROGRAMS += qt/argentum-qt
 
 if BUILD_DIGIBYTE_GUI
-  bin_PROGRAMS += digibyte-gui
+  bin_PROGRAMS += argentum-gui
 endif
 
 EXTRA_LIBRARIES += qt/libdigibyteqt.a
@@ -291,7 +291,7 @@ endif # ENABLE_WALLET
 
 QT_RES_ANIMATION = $(wildcard $(srcdir)/qt/res/animation/spinner-*.png)
 
-DIGIBYTE_QT_RC = qt/res/digibyte-qt-res.rc
+DIGIBYTE_QT_RC = qt/res/argentum-qt-res.rc
 
 DIGIBYTE_QT_INCLUDES = -DQT_NO_KEYWORDS -DQT_USE_QSTRINGBUILDER
 
@@ -314,9 +314,9 @@ QT_FORMS_H=$(join $(dir $(QT_FORMS_UI)),$(addprefix ui_, $(notdir $(QT_FORMS_UI:
 # Most files will depend on the forms and moc files as includes. Generate them
 # before anything else.
 $(QT_MOC): $(QT_FORMS_H)
-$(qt_libdigibyteqt_a_OBJECTS) $(qt_digibyte_qt_OBJECTS) $(digibyte_gui_OBJECTS) : | $(QT_MOC)
+$(qt_libdigibyteqt_a_OBJECTS) $(qt_argentum_qt_OBJECTS) $(argentum_gui_OBJECTS) : | $(QT_MOC)
 
-# digibyte-qt and digibyte-gui binaries #
+# argentum-qt and argentum-gui binaries #
 digibyte_qt_cppflags = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) $(DIGIBYTE_QT_INCLUDES) \
   $(QT_INCLUDES) $(QR_CFLAGS)
 digibyte_qt_cxxflags = $(AM_CXXFLAGS) $(QT_PIE_FLAGS)
@@ -338,19 +338,19 @@ digibyte_qt_ldadd += $(LIBDIGIBYTE_CLI) $(LIBDIGIBYTE_COMMON) $(LIBDIGIBYTE_UTIL
 digibyte_qt_ldflags = $(RELDFLAGS) $(AM_LDFLAGS) $(QT_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
 digibyte_qt_libtoolflags = $(AM_LIBTOOLFLAGS) --tag CXX
 
-qt_digibyte_qt_CPPFLAGS = $(digibyte_qt_cppflags)
-qt_digibyte_qt_CXXFLAGS = $(digibyte_qt_cxxflags)
-qt_digibyte_qt_SOURCES = $(digibyte_qt_sources) init/digibyte-qt.cpp
-qt_digibyte_qt_LDADD = $(digibyte_qt_ldadd)
-qt_digibyte_qt_LDFLAGS = $(digibyte_qt_ldflags)
-qt_digibyte_qt_LIBTOOLFLAGS = $(digibyte_qt_libtoolflags)
+qt_argentum_qt_CPPFLAGS = $(digibyte_qt_cppflags)
+qt_argentum_qt_CXXFLAGS = $(digibyte_qt_cxxflags)
+qt_argentum_qt_SOURCES = $(digibyte_qt_sources) init/argentum-qt.cpp
+qt_argentum_qt_LDADD = $(digibyte_qt_ldadd)
+qt_argentum_qt_LDFLAGS = $(digibyte_qt_ldflags)
+qt_argentum_qt_LIBTOOLFLAGS = $(digibyte_qt_libtoolflags)
 
-digibyte_gui_CPPFLAGS = $(digibyte_qt_cppflags)
-digibyte_gui_CXXFLAGS = $(digibyte_qt_cxxflags)
-digibyte_gui_SOURCES = $(digibyte_qt_sources) init/digibyte-gui.cpp
-digibyte_gui_LDADD = $(digibyte_qt_ldadd) $(LIBDIGIBYTE_IPC) $(LIBDIGIBYTE_UTIL) $(LIBMULTIPROCESS_LIBS)
-digibyte_gui_LDFLAGS = $(digibyte_qt_ldflags)
-digibyte_gui_LIBTOOLFLAGS = $(digibyte_qt_libtoolflags)
+argentum_gui_CPPFLAGS = $(digibyte_qt_cppflags)
+argentum_gui_CXXFLAGS = $(digibyte_qt_cxxflags)
+argentum_gui_SOURCES = $(digibyte_qt_sources) init/argentum-gui.cpp
+argentum_gui_LDADD = $(digibyte_qt_ldadd) $(LIBDIGIBYTE_IPC) $(LIBDIGIBYTE_UTIL) $(LIBMULTIPROCESS_LIBS)
+argentum_gui_LDFLAGS = $(digibyte_qt_ldflags)
+argentum_gui_LIBTOOLFLAGS = $(digibyte_qt_libtoolflags)
 
 #locale/foo.ts -> locale/foo.qm
 QT_QM=$(QT_TS:.ts=.qm)
@@ -389,9 +389,9 @@ CLEAN_QT = $(nodist_qt_libdigibyteqt_a_SOURCES) $(QT_QM) $(QT_FORMS_H) qt/*.gcda
 CLEANFILES += $(CLEAN_QT)
 
 digibyte_qt_clean: FORCE
-	rm -f $(CLEAN_QT) $(qt_libdigibyteqt_a_OBJECTS) $(qt_digibyte_qt_OBJECTS) qt/digibyte-qt$(EXEEXT) $(LIBDIGIBYTEQT)
+	rm -f $(CLEAN_QT) $(qt_libdigibyteqt_a_OBJECTS) $(qt_argentum_qt_OBJECTS) qt/argentum-qt$(EXEEXT) $(LIBDIGIBYTEQT)
 
-digibyte_qt : qt/digibyte-qt$(EXEEXT)
+digibyte_qt : qt/argentum-qt$(EXEEXT)
 
 APK_LIB_DIR = qt/android/libs/$(ANDROID_ARCH)
 QT_BASE_VERSION = $(lastword $(shell $(MOC) --version))
@@ -403,7 +403,7 @@ digibyte_qt_apk: FORCE
 	cp $(dir $(lastword $(CC)))../sysroot/usr/lib/$(host_alias)/libc++_shared.so $(APK_LIB_DIR)
 	tar xf $(QT_BASE_PATH) -C qt/android/src/ $(QT_BASE_TLD)src/android/jar/src --strip-components=5
 	tar xf $(QT_BASE_PATH) -C qt/android/src/ $(QT_BASE_TLD)src/android/java/src --strip-components=5
-	cp qt/digibyte-qt $(APK_LIB_DIR)/libdigibyte-qt_$(ANDROID_ARCH).so
+	cp qt/argentum-qt $(APK_LIB_DIR)/libargentum-qt_$(ANDROID_ARCH).so
 	cd qt/android && gradle wrapper --gradle-version=6.6.1
 	cd qt/android && ./gradlew build
 

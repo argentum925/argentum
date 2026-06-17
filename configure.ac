@@ -6,8 +6,8 @@ define(_CLIENT_VERSION_RC, 0)
 define(_CLIENT_VERSION_IS_RELEASE, true)
 define(_COPYRIGHT_YEAR, 2025)
 define(_COPYRIGHT_HOLDERS,[The %s developers])
-define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[[DigiByte Core]])
-AC_INIT([DigiByte Core],m4_join([.], _CLIENT_VERSION_MAJOR, _CLIENT_VERSION_MINOR, _CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[https://github.com/digibyte/digibyte/issues],[digibyte],[https://digibyte.org/])
+define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[[Argentum]])
+AC_INIT([Argentum],m4_join([.], _CLIENT_VERSION_MAJOR, _CLIENT_VERSION_MINOR, _CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[https://github.com/argentumproject/argentum/issues],[argentum],[http://www.argentum.io/])
 AC_CONFIG_SRCDIR([src/validation.cpp])
 AC_CONFIG_HEADERS([src/config/digibyte-config.h])
 AC_CONFIG_AUX_DIR([build-aux])
@@ -29,17 +29,17 @@ if test -n "$PKG_CONFIG_LIBDIR"; then
   PKG_CONFIG="env PKG_CONFIG_LIBDIR=$PKG_CONFIG_LIBDIR $PKG_CONFIG"
 fi
 
-DIGIBYTE_DAEMON_NAME=digibyted
-DIGIBYTE_GUI_NAME=digibyte-qt
-DIGIBYTE_TEST_NAME=test_digibyte
-DIGIBYTE_CLI_NAME=digibyte-cli
-DIGIBYTE_TX_NAME=digibyte-tx
-DIGIBYTE_UTIL_NAME=digibyte-util
-DIGIBYTE_CHAINSTATE_NAME=digibyte-chainstate
-DIGIBYTE_WALLET_TOOL_NAME=digibyte-wallet
+DIGIBYTE_DAEMON_NAME=argentumd
+DIGIBYTE_GUI_NAME=argentum-qt
+DIGIBYTE_TEST_NAME=test_argentum
+DIGIBYTE_CLI_NAME=argentum-cli
+DIGIBYTE_TX_NAME=argentum-tx
+DIGIBYTE_UTIL_NAME=argentum-util
+DIGIBYTE_CHAINSTATE_NAME=argentum-chainstate
+DIGIBYTE_WALLET_TOOL_NAME=argentum-wallet
 dnl Multi Process
-DIGIBYTE_MP_NODE_NAME=digibyte-node
-DIGIBYTE_MP_GUI_NAME=digibyte-gui
+DIGIBYTE_MP_NODE_NAME=argentum-node
+DIGIBYTE_MP_GUI_NAME=argentum-gui
 
 dnl Unless the user specified ARFLAGS, force it to be cr
 dnl This is also the default as-of libtool 2.4.7
@@ -291,7 +291,7 @@ AC_ARG_WITH([mpgen],
 
 AC_ARG_ENABLE([multiprocess],
   [AS_HELP_STRING([--enable-multiprocess],
-  [build multiprocess digibyte-node, digibyte-wallet, and digibyte-gui executables in addition to monolithic digibyted and digibyte-qt executables. Requires libmultiprocess library. Experimental (default is no)])],
+  [build multiprocess argentum-node, argentum-wallet, and argentum-gui executables in addition to monolithic argentumd and argentum-qt executables. Requires libmultiprocess library. Experimental (default is no)])],
   [enable_multiprocess=$enableval],
   [enable_multiprocess=no])
 
@@ -630,37 +630,37 @@ CORE_CPPFLAGS="$CORE_CPPFLAGS -DHAVE_BUILD_INFO"
 
 AC_ARG_WITH([utils],
   [AS_HELP_STRING([--with-utils],
-  [build digibyte-cli digibyte-tx digibyte-util digibyte-wallet (default=yes)])],
+  [build argentum-cli argentum-tx argentum-util argentum-wallet (default=yes)])],
   [build_digibyte_utils=$withval],
   [build_digibyte_utils=yes])
 
 AC_ARG_ENABLE([util-cli],
   [AS_HELP_STRING([--enable-util-cli],
-  [build digibyte-cli])],
+  [build argentum-cli])],
   [build_digibyte_cli=$enableval],
   [build_digibyte_cli=$build_digibyte_utils])
 
 AC_ARG_ENABLE([util-tx],
   [AS_HELP_STRING([--enable-util-tx],
-  [build digibyte-tx])],
+  [build argentum-tx])],
   [build_digibyte_tx=$enableval],
   [build_digibyte_tx=$build_digibyte_utils])
 
 AC_ARG_ENABLE([util-wallet],
   [AS_HELP_STRING([--enable-util-wallet],
-  [build digibyte-wallet])],
+  [build argentum-wallet])],
   [build_digibyte_wallet=$enableval],
   [build_digibyte_wallet=$build_digibyte_utils])
 
 AC_ARG_ENABLE([util-util],
   [AS_HELP_STRING([--enable-util-util],
-  [build digibyte-util])],
+  [build argentum-util])],
   [build_digibyte_util=$enableval],
   [build_digibyte_util=$build_digibyte_utils])
 
 AC_ARG_ENABLE([experimental-util-chainstate],
   [AS_HELP_STRING([--enable-experimental-util-chainstate],
-  [build experimental digibyte-chainstate executable (default=no)])],
+  [build experimental argentum-chainstate executable (default=no)])],
   [build_digibyte_chainstate=$enableval],
   [build_digibyte_chainstate=no])
 
@@ -678,7 +678,7 @@ AC_ARG_WITH([experimental-kernel-lib],
 
 AC_ARG_WITH([daemon],
   [AS_HELP_STRING([--with-daemon],
-  [build digibyted daemon (default=yes)])],
+  [build argentumd daemon (default=yes)])],
   [build_digibyted=$withval],
   [build_digibyted=yes])
 
@@ -1020,7 +1020,7 @@ AC_CHECK_DECLS([getifaddrs, freeifaddrs],[CHECK_SOCKET],,
     #include <ifaddrs.h>]
 )
 
-dnl These are used for daemonization in digibyted
+dnl These are used for daemonization in argentumd
 AC_CHECK_DECLS([fork])
 AC_CHECK_DECLS([setsid])
 
@@ -1656,30 +1656,30 @@ if test "$build_multiprocess" != "no"; then
   AC_SUBST(MPGEN_PREFIX)
 fi
 
-AC_MSG_CHECKING([whether to build digibyted])
+AC_MSG_CHECKING([whether to build argentumd])
 AM_CONDITIONAL([BUILD_DIGIBYTED], [test $build_digibyted = "yes"])
 AC_MSG_RESULT($build_digibyted)
 
-AC_MSG_CHECKING([whether to build digibyte-cli])
+AC_MSG_CHECKING([whether to build argentum-cli])
 AM_CONDITIONAL([BUILD_DIGIBYTE_CLI], [test $build_digibyte_cli = "yes"])
 AC_MSG_RESULT($build_digibyte_cli)
 
-AC_MSG_CHECKING([whether to build digibyte-tx])
+AC_MSG_CHECKING([whether to build argentum-tx])
 AM_CONDITIONAL([BUILD_DIGIBYTE_TX], [test $build_digibyte_tx = "yes"])
 AC_MSG_RESULT($build_digibyte_tx)
 
-AC_MSG_CHECKING([whether to build digibyte-wallet])
+AC_MSG_CHECKING([whether to build argentum-wallet])
 AM_CONDITIONAL([BUILD_DIGIBYTE_WALLET], [test $build_digibyte_wallet = "yes"])
 AC_MSG_RESULT($build_digibyte_wallet)
 
-AC_MSG_CHECKING([whether to build digibyte-util])
+AC_MSG_CHECKING([whether to build argentum-util])
 AM_CONDITIONAL([BUILD_DIGIBYTE_UTIL], [test $build_digibyte_util = "yes"])
 AC_MSG_RESULT($build_digibyte_util)
 
-AC_MSG_CHECKING([whether to build experimental digibyte-chainstate])
+AC_MSG_CHECKING([whether to build experimental argentum-chainstate])
 if test "$build_digibyte_chainstate" = "yes"; then
   if test "$build_experimental_kernel_lib" = "no"; then
-    AC_MSG_ERROR([experimental digibyte-chainstate cannot be built without the experimental digibytekernel library. Use --with-experimental-kernel-lib]);
+    AC_MSG_ERROR([experimental argentum-chainstate cannot be built without the experimental digibytekernel library. Use --with-experimental-kernel-lib]);
   fi
 fi
 AM_CONDITIONAL([BUILD_DIGIBYTE_CHAINSTATE], [test $build_digibyte_chainstate = "yes"])
@@ -1801,7 +1801,7 @@ if test "$digibyte_enable_qt" != "no"; then
     AC_MSG_WARN([xgettext is required to update qt translations])
   fi
 
-  AC_MSG_CHECKING([whether to build test_digibyte-qt])
+  AC_MSG_CHECKING([whether to build test_argentum-qt])
   if test "$use_gui_tests$digibyte_enable_qt_test" = "yesyes"; then
     AC_MSG_RESULT([yes])
     BUILD_TEST_QT="yes"
@@ -1810,7 +1810,7 @@ if test "$digibyte_enable_qt" != "no"; then
   fi
 fi
 
-AC_MSG_CHECKING([whether to build test_digibyte])
+AC_MSG_CHECKING([whether to build test_argentum])
 if test "$use_tests" = "yes"; then
   if test "$enable_fuzz" = "yes"; then
     AC_MSG_RESULT([no, because fuzzing is enabled])
@@ -1994,7 +1994,7 @@ echo "  with zmq        = $use_zmq"
 if test $enable_fuzz = "no"; then
     echo "  with test       = $use_tests"
 else
-    echo "  with test       = not building test_digibyte because fuzzing is enabled"
+    echo "  with test       = not building test_argentum because fuzzing is enabled"
 fi
 echo "  with fuzz binary = $enable_fuzz_binary"
 echo "  with bench      = $use_bench"

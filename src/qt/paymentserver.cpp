@@ -47,7 +47,7 @@ const QString DIGIBYTE_IPC_PREFIX("digibyte:");
 //
 static QString ipcServerName()
 {
-    QString name("DigiByteQt");
+    QString name("ArgentumQt");
 
     // Append a simple hash of the datadir
     // Note that gArgs.GetDataDirNet() returns a different path
@@ -246,7 +246,7 @@ void PaymentServer::handleURIOrFile(const QString& s)
             }
             else
                 Q_EMIT message(tr("URI handling"),
-                    tr("URI cannot be parsed! This can be caused by an invalid DigiByte address or malformed URI parameters."),
+                    tr("URI cannot be parsed! This can be caused by an invalid Argentum address or malformed URI parameters."),
                     CClientUIInterface::ICON_WARNING);
 
             return;

@@ -1,0 +1,33 @@
+# /etc/conf.d/argentumd: config file for /etc/init.d/argentumd
+
+# Config file location
+#DIGIBYTED_CONFIGFILE="/etc/argentum/argentum.conf"
+
+# What directory to write pidfile to?  (created and owned by $DIGIBYTED_USER)
+#DIGIBYTED_PIDDIR="/var/run/argentumd"
+
+# What filename to give the pidfile
+#DIGIBYTED_PIDFILE="${DIGIBYTED_PIDDIR}/argentumd.pid"
+
+# Where to write argentumd data (be mindful that the blockchain is large)
+#DIGIBYTED_DATADIR="/var/lib/argentumd"
+
+# User and group to own argentumd process
+#DIGIBYTED_USER="argentum"
+#DIGIBYTED_GROUP="argentum"
+
+# Path to argentumd executable
+#DIGIBYTED_BIN="/usr/bin/argentumd"
+
+# Nice value to run argentumd under
+#DIGIBYTED_NICE=0
+
+# Additional options (avoid -conf and -datadir, use flags above)
+#DIGIBYTED_OPTS=""
+
+# The timeout in seconds OpenRC will wait for argentumd to terminate
+# after a SIGTERM has been raised.
+# Note that this will be mapped as argument to start-stop-daemon's
+# '--retry' option, which means you can specify a retry schedule
+# here. For more information see man 8 start-stop-daemon.
+DIGIBYTED_SIGTERM_TIMEOUT=600

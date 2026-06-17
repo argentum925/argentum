@@ -78,7 +78,7 @@ class InvalidAddressErrorMessageTest(DigiByteTestFramework):
         for addr in invalid_bech32_cases:
             self.check_invalid(addr)
 
-        # Use predefined valid DigiByte addresses
+        # Use predefined valid Argentum addresses
         self.check_valid(BECH32_VALID)
         # Note: Legacy address validation skipped as this test focuses on bech32 validation
 
@@ -104,7 +104,7 @@ class InvalidAddressErrorMessageTest(DigiByteTestFramework):
         node = self.nodes[0]
 
         # Missing arg returns the help text
-        assert_raises_rpc_error(-1, "Return information about the given digibyte address.", node.validateaddress)
+        assert_raises_rpc_error(-1, "Return information about the given argentum address.", node.validateaddress)
         # Explicit None is not allowed for required parameters
         assert_raises_rpc_error(-3, "JSON value of type null is not of expected type string", node.validateaddress, None)
 

@@ -26,7 +26,7 @@ namespace {
    createauxblock/submitauxblock engine (AuxpowMiner): it picks the coinbase
    payout from the wallet and defaults the parent algo to sha256d. A wallet RPC
    only holds a WalletContext and must not name node-lib symbols directly (it
-   would break the digibyte-wallet tool link), so the engine is reached through
+   would break the argentum-wallet tool link), so the engine is reached through
    the interfaces::Chain create/submitAuxBlock bridge (pwallet->chain()).
 
    The reserved coinbase destination must persist across the no-arg polls so

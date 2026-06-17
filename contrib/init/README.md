@@ -1,11 +1,11 @@
 Sample configuration files for:
 ```
-systemd: digibyted.service
-Upstart: digibyted.conf
-OpenRC:  digibyted.openrc
-         digibyted.openrcconf
-CentOS:  digibyted.init
-macOS:   org.digibyte.digibyted.plist
+systemd: argentumd.service
+Upstart: argentumd.conf
+OpenRC:  argentumd.openrc
+         argentumd.openrcconf
+CentOS:  argentumd.init
+macOS:   org.argentum.argentumd.plist
 ```
 have been made available to assist packagers in creating node packages here.
 

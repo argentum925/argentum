@@ -1,0 +1,25 @@
+# It is not recommended to modify this file in-place, because it will
+# be overwritten during package upgrades. If you want to add further
+# options or overwrite existing ones then use
+# $ systemctl edit argentumd.service
+# See "man systemd.service" for details.
+
+# Note that almost all daemon options could be specified in
+# /etc/argentum/argentum.conf
+
+[Unit]
+Description=Argentum daemon
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/argentumd -daemon -conf=/etc/argentum/argentum.conf -pid=/run/argentumd/argentumd.pid
+# Creates /run/argentumd owned by argentum
+RuntimeDirectory=argentumd
+User=argentum
+Type=forking
+PIDFile=/run/argentumd/argentumd.pid
+Restart=on-failure
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

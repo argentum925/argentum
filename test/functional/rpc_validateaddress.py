@@ -190,7 +190,7 @@ class ValidateAddressMainTest(DigiByteTestFramework):
         # Skip exact error message and error_locations matching since DigiByte has different validation logic
 
     def test_validateaddress(self):
-        # Test DigiByte address validation focusing on format rejection
+        # Test Argentum address validation focusing on format rejection
         # This test primarily validates that Bitcoin addresses are properly rejected
         # and that DigiByte-specific error handling works correctly
         

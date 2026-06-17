@@ -8,12 +8,12 @@ import sys
 import tempfile
 
 BINARIES = [
-'src/digibyted',
-'src/digibyte-cli',
-'src/digibyte-tx',
-'src/digibyte-wallet',
-'src/digibyte-util',
-'src/qt/digibyte-qt',
+'src/argentumd',
+'src/argentum-cli',
+'src/argentum-tx',
+'src/argentum-wallet',
+'src/argentum-util',
+'src/qt/argentum-qt',
 ]
 
 # Paths to external utilities.

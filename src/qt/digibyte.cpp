@@ -225,7 +225,7 @@ void DebugMessageHandler(QtMsgType type, const QMessageLogContext& context, cons
 }
 
 static int qt_argc = 1;
-static const char* qt_argv = "digibyte-qt";
+static const char* qt_argv = "argentum-qt";
 
 DigiByteApplication::DigiByteApplication()
     : QApplication(qt_argc, const_cast<char**>(&qt_argv))
@@ -743,7 +743,7 @@ int GuiMain(int argc, char* argv[])
         exit(EXIT_SUCCESS);
 
     // Start up the payment server early, too, so impatient users that click on
-    // digibyte: links repeatedly have their payment requests routed to this process:
+    // argentum: links repeatedly have their payment requests routed to this process:
     if (WalletModel::isWalletEnabled()) {
         app.createPaymentServer();
     }

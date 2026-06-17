@@ -87,7 +87,7 @@ DigiByteAddressCheckValidator::DigiByteAddressCheckValidator(QObject *parent) :
 QValidator::State DigiByteAddressCheckValidator::validate(QString &input, int &pos) const
 {
     Q_UNUSED(pos);
-    // Validate the passed DigiByte address
+    // Validate the passed Argentum address
     if (IsValidDestinationString(input.toStdString())) {
         return QValidator::Acceptable;
     }

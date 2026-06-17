@@ -20,7 +20,7 @@
  * Text used to signify that a signed message follows and to prevent
  * inadvertently signing a transaction.
  */
-const std::string MESSAGE_MAGIC = "DigiByte Signed Message:\n";
+const std::string MESSAGE_MAGIC = "Argentum Signed Message:\n";  // arg: matches v14 (validation.cpp:93) for signed-message compat
 
 MessageVerificationResult MessageVerify(
     const std::string& address,
