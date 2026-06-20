@@ -86,12 +86,10 @@ public:
         consensus.BIP34Hash = uint256S("0x85a6966de131c03e41884bb5062abc20a14227cb6e164dc5a6f55db9164222ce");
         consensus.BIP66Height = 1796159;
         consensus.BIP65Height = 2387838;
-        // arg: Argentum activated CSV via BIP9 signaling (~March 2018), NOT a buried
-        // height; Segwit/Taproot were never deployed. TODO: re-add DEPLOYMENT_CSV
-        // as a BIP9 versionbits deployment (bit 0, start 1521547200, timeout 1552996800)
-        // so the node re-derives the real activation height during IBD, and finalize the
-        // script-rule wiring. The interim buried values below keep the build coherent.
-        consensus.CSVHeight = 2977000;        // TODO placeholder (~CSV signaling era)
+        // arg: CSV (BIP68/112/113) activated at height 3,064,320 via BIP9 bit 0; confirmed
+        // from the synced original-ARG node (getblockchaininfo csv since:3064320). Modeled
+        // as a buried deployment. (Prior 2,977,000 placeholder was too early -> forks IBD.)
+        consensus.CSVHeight = 3064320;
         consensus.SegwitHeight = 0x7FFFFFFF;  // never active (segwit removed in Argentum)
         consensus.MinBIP9WarningHeight = 2387838;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 20);
