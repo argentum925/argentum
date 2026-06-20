@@ -139,11 +139,17 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
-        // Deployment of Taproot (BIPs 340-342)
+        // arg: Taproot was NEVER deployed on Argentum mainnet. nStartTime is a future
+        // PLACEHOLDER (2027-01-01 00:00:00 UTC, past the ~Apr-2026 chain tip) so the
+        // deployment cannot spuriously activate during IBD replay; NO_TIMEOUT leaves it
+        // open-ended. WARNING: bit 2 is the old legbit signaling bit, set on ~every
+        // historical block -- a REAL future Taproot deployment must move to a bit legacy
+        // blocks never set (or start strictly after legbit signaling ends), else it would
+        // lock in from stale legbit signaling.
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 2;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1736510438; // 10th January 2025
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = 1799582438; // 10th January 2027
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1798761600; // 2027-01-01 00:00:00 UTC (placeholder)
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
 
         // arg: set from the headers-tip chainwork of a fully-synced original
         // Argentum node (header 7,205,013, hash 7ec0ac3f…b2cb6744).
