@@ -3888,9 +3888,13 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
 
 static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true)
 {
-    // Check proof of work matches claimed amount (auxpow-aware: native blocks
-    // check their own multi-algo hash, merge-mined blocks check the parent chain).
-    if (fCheckPOW && !CheckAuxPowProofOfWork(block, consensusParams))
+    // arg: auxpow STRUCTURE check only (chain ID / flag-pointer guards / merkle / algo
+    // restriction). hash<=target is intentionally NOT enforced here -- it is height-GATED
+    // and lives in ContextualCheckBlockHeader, which runs on every accepted header. This
+    // context-free site has no block height, so it grandfathers the hash check by passing
+    // fCheckHash=false (matches the IBD-validated behavior: historical blocks below
+    // nCoinbaseMaturityV2Start may not meet target).
+    if (fCheckPOW && !CheckAuxPowProofOfWork(block, consensusParams, /*fCheckHash=*/false))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
     return true;
@@ -4083,8 +4087,11 @@ std::vector<unsigned char> ChainstateManager::GenerateCoinbaseCommitment(CBlock&
 
 bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams)
 {
+    // arg: anti-DoS pre-filter during headers (pre)sync -- auxpow STRUCTURE only. There
+    // is no block height here, so hash<=target is grandfathered (fCheckHash=false); the
+    // authoritative height-gated hash check is in ContextualCheckBlockHeader at accept time.
     return std::all_of(headers.cbegin(), headers.cend(),
-            [&](const auto& header) { return CheckAuxPowProofOfWork(header, consensusParams);});
+            [&](const auto& header) { return CheckAuxPowProofOfWork(header, consensusParams, /*fCheckHash=*/false);});
 }
 
 bool IsBlockMutated(const CBlock& block, bool check_witness_root)
@@ -4137,7 +4144,7 @@ arith_uint256 CalculateHeadersWork(const std::vector<CBlockHeader>& headers)
  *  in ConnectBlock().
  *  Note that -reindex-chainstate skips the validation that happens here!
  */
-static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, BlockManager& blockman, const ChainstateManager& chainman, const CBlockIndex* pindexPrev, NodeClock::time_point now) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
+static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, BlockManager& blockman, const ChainstateManager& chainman, const CBlockIndex* pindexPrev, NodeClock::time_point now, bool fCheckPOW = true) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
 {
     AssertLockHeld(::cs_main);
     assert(pindexPrev != nullptr);
@@ -4147,15 +4154,35 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     const Consensus::Params& consensusParams = chainman.GetConsensus();
     int algo = block.GetAlgo();
     unsigned int nBitsExpected = GetNextWorkRequired(pindexPrev, &block, consensusParams, algo);
-    
-    // Debug logging for early blocks
-    if (nHeight < 145000) {
-        LogPrintf("Block %d: version=0x%08x, algo=%d, nBits=%08x, expected=%08x\n", 
-                  nHeight, block.nVersion, algo, block.nBits, nBitsExpected);
-    }
-    
+
     if (block.nBits != nBitsExpected)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-diffbits", "incorrect proof of work");
+
+    // arg: AUTHORITATIVE proof-of-work hash<=target enforcement. This is the one site
+    // that knows the block height, so it owns the Argentum height-gate: enforce only at
+    // nHeight > nCoinbaseMaturityV2Start (mainnet: first enforced block 2,387,839);
+    // grandfather at or below 2,387,838. The strict ">" is byte-faithful to v14
+    // pow.cpp:380 ("if (nHeight > params.nCoinbaseMaturityV2Start)"), so block 2,387,838
+    // itself is grandfathered, not checked. v14 normally enforced hash<=target, but a
+    // rebase error left it unenforced for a window of historical blocks below the gate
+    // (reinstated above 2,387,838) -- a faithful replay must accept those. Full-tip IBD
+    // (genesis->7,205,554) found that window bounded: 32,088 sub-gate blocks grandfathered
+    // (heights 1,796,711..2,387,742, all well below the gate), ZERO hash failures at/above
+    // the gate -- so block 2,387,838's own hash is in fact valid, making the ">" vs ">="
+    // choice behavior-equivalent on the real chain; ">" is the faithful one.
+    // CheckAuxPowProofOfWork (default fCheckHash=true) selects the auxpow-aware hash
+    // (native own hash vs merge-mined parent hash) and runs the strict leaf. The auxpow
+    // STRUCTURE was already validated context-free in CheckBlockHeader (fCheckHash=false),
+    // which runs before this. fCheckPOW=false (template assembly via TestBlockValidity /
+    // CreateNewBlock) skips the hash check because the block is not mined yet (nNonce=0);
+    // the real paths (AcceptBlockHeader, disk-read) take the default true. On regtest/
+    // testnet nCoinbaseMaturityV2Start=0 and nHeight is always >=1, so "nHeight > 0" stays
+    // true for every block => the gate is effectively always-on there (the ">" fix changes
+    // only mainnet block 2,387,838, which is grandfathered to match v14 pow.cpp:380).
+    if (fCheckPOW && nHeight > consensusParams.nCoinbaseMaturityV2Start) {
+        if (!CheckAuxPowProofOfWork(block, consensusParams))
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+    }
 
     // arg: auxpow (merge-mined) blocks are only allowed at/after nStartAuxPow
     // (mainnet 1,825,000). Ported from v14 validation.cpp:2905. Below that
@@ -4625,7 +4652,9 @@ bool TestBlockValidity(BlockValidationState& state,
     indexDummy.phashBlock = &block_hash;
 
     // NOTE: CheckBlockHeader is called by CheckBlock
-    if (!ContextualCheckBlockHeader(block, state, chainstate.m_blockman, chainstate.m_chainman, pindexPrev, adjusted_time_callback()))
+    // arg: thread fCheckPOW so template assembly (fCheckPOW=false) skips the height-gated
+    // hash check in ContextualCheckBlockHeader -- the block is not mined yet.
+    if (!ContextualCheckBlockHeader(block, state, chainstate.m_blockman, chainstate.m_chainman, pindexPrev, adjusted_time_callback(), fCheckPOW))
         return error("%s: Consensus::ContextualCheckBlockHeader: %s", __func__, state.ToString());
     if (!CheckBlock(block, state, chainparams.GetConsensus(), fCheckPOW, fCheckMerkleRoot))
         return error("%s: Consensus::CheckBlock: %s", __func__, state.ToString());

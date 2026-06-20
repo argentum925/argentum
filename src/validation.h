@@ -392,7 +392,8 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
  * comparison. Context-free callers (CheckBlockHeader / HasValidProofOfWork / disk-read)
  * pass fCheckHash=false because the hash<=target enforcement is height-GATED and lives
  * in ContextualCheckBlockHeader (the one site that knows the block height), which calls
- * this with the default fCheckHash=true only at height >= nCoinbaseMaturityV2Start.
+ * this with the default fCheckHash=true only at height > nCoinbaseMaturityV2Start
+ * (mainnet first enforced block 2,387,839; ">" is byte-faithful to v14 pow.cpp:380).
  */
 bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true);
 

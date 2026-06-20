@@ -1181,9 +1181,12 @@ bool BlockManager::ReadBlockFromDisk(CBlock& block, const FlatFilePos& pos) cons
         return error("%s: Deserialize or I/O error - %s at %s", __func__, e.what(), pos.ToString());
     }
 
-    // Check the header (auxpow-aware: the full block incl. auxpow is on disk, so
-    // merge-mined blocks get the parent-chain PoW check here too).
-    if (!CheckAuxPowProofOfWork(block, GetConsensus())) {
+    // Check the header (auxpow-aware) -- STRUCTURE only. This is a re-read of a block we
+    // already accepted, and there is no height context here, so hash<=target is
+    // grandfathered (fCheckHash=false); it was authoritatively height-gated at accept time
+    // in ContextualCheckBlockHeader. (Enforcing hash here would reject historical blocks
+    // below nCoinbaseMaturityV2Start on disk-read.)
+    if (!CheckAuxPowProofOfWork(block, GetConsensus(), /*fCheckHash=*/false)) {
         return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
     }
 
