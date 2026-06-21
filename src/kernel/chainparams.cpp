@@ -134,19 +134,37 @@ public:
         consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree mainnet)
 
         consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree mainnet)
+
+        // arg: nVersion bit map -- where versionbits/BIP9 deployment bits may live and what
+        // each bit already carries. BIP9 signaling bits are 0-28; bits 29-31 are the top
+        // bits (fixed to 001). Prevalence from a FULL-CHAIN parse (7,206,087 blocks):
+        //   bit 0      : 33.8% -- early v1/v3 blocks + CSV signaling window -- avoid reuse
+        //   bit 1      :  8.2% -- early v2/v3 blocks -- avoid reuse
+        //   bit 2      : 66.9% chain-wide, but 100% from legbit lock-in (h3,010,560) to the
+        //                live tip and STILL mined (LEGBIT) -- NEVER reuse
+        //   bits 3-7   : 0.00% -- FREE (never set anywhere on the chain)
+        //   bit 8      : AUXPOW flag (CPureBlockHeader::VERSION_AUXPOW = 1<<8)
+        //   bits 9-11  : ALGO selector (BLOCK_VERSION_ALGO = 7<<9)
+        //   bits 12-15 : 0.00% -- FREE
+        //   bits 16-28 : CHAIN ID field (0x24A3) -- reserved; touching it corrupts chain ID
+        //   bits 29-31 : BIP9 top bits (001)
+        // => genuinely FREE for future deployments: bits 3-7, 12-15 (NOT 0/1). The Taproot
+        // placeholder below uses bit 3; bits 4-7,12-15 remain.
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
-        // arg: Taproot was NEVER deployed on Argentum mainnet. nStartTime is a future
-        // PLACEHOLDER (2027-01-01 00:00:00 UTC, past the ~Apr-2026 chain tip) so the
-        // deployment cannot spuriously activate during IBD replay; NO_TIMEOUT leaves it
-        // open-ended. WARNING: bit 2 is the old legbit signaling bit, set on ~every
-        // historical block -- a REAL future Taproot deployment must move to a bit legacy
-        // blocks never set (or start strictly after legbit signaling ends), else it would
-        // lock in from stale legbit signaling.
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 2;
+        // arg: Taproot was NEVER deployed on Argentum. This is a future PLACEHOLDER for a
+        // possible later deployment, configured so it can never mis-activate:
+        //   - bit 3: legbit (bit 2) is set on 100% of recent/live blocks and STILL mined,
+        //     bit 8 is the auxpow flag, bits 9-11 the algo selector; bit 3 is the lowest
+        //     bit never set anywhere on-chain (full 7.2M-block chain parse; bits 4-7,
+        //     12-15 are equally free). Do NOT use bit 2.
+        //   - nStartTime 2027-01-01 UTC: future (past the ~Apr-2026 tip) so it stays
+        //     DEFINED through IBD replay; NO_TIMEOUT leaves it open-ended.
+        // A real activation later just needs a real start time (bit 3 is already safe).
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 3;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1798761600; // 2027-01-01 00:00:00 UTC (placeholder)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
