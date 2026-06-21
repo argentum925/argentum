@@ -180,9 +180,10 @@ public:
         // DigiByte ships 0x00; Argentum must not inherit that header-flood anti-DoS hole.
         consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000058ce950af1bd92676ec");
 
-        // arg: v14 reference tree defaultAssumeValid (block 2,855,151). TODO refresh to a
-        // recent (~7.2M) block. PoW is NOT skipped by this; survey-safe.
-        consensus.defaultAssumeValid = uint256S("0x43964064d8605d2bb89972f07919dc5b1a00457b3919eb6010003c8d0b242c93");
+        // arg: defaultAssumeValid = block 7,100,000 (hash from a synced v14 node;
+        // ~106k buried, newer than the last checkpoint). Sig-skip optimization only -- PoW
+        // and every non-signature rule are still fully checked, so it cannot weaken validity.
+        consensus.defaultAssumeValid = uint256S("0x463a4c43eaf378431c7b8979d1a3fbe98be4c3f67d1657dc7dbbfff9bd2c048b");
 
         /**
          * The message start string is designed to be unlikely to occur in normal data.
@@ -265,6 +266,15 @@ public:
                 {2400814, uint256S("0x6b5b226b0f896a286c0768f51c128fa4d9be6bb985c264b19ecb180e8b81e4b4")},
                 {2855151, uint256S("0x43964064d8605d2bb89972f07919dc5b1a00457b3919eb6010003c8d0b242c93")},
                 {3056860, uint256S("0x5c05ff869078b2e545f0d927307b0ba3f20b0aaaebdb4eb19f37e1e6f94b74c2")},
+                // arg: extended toward tip from a synced v14 node (500k cadence).
+                {3500000, uint256S("0x20c0780bb4ec852aa4f966f12d3ac817d69abe087652a1307f19596e582b027e")},
+                {4000000, uint256S("0x16540477f62cf29e5ea02edf6d90a9e3931e6f25064da2259afeebfea54d33b2")},
+                {4500000, uint256S("0x17260f10b53942b6a31871ed3999a6e1ffa32a89a45a55f1954d0ee171b384ea")},
+                {5000000, uint256S("0x55282d1805fc054b57b1072e0e5a332b55177a0de573e36b6e17f67913f4a853")},
+                {5500000, uint256S("0x3afc0c4da7acde9fa3676f113cbb6cad83cda11db34785068c26172f1216cf1c")},
+                {6000000, uint256S("0x067380d61048cf1f951a9772509c8def31598be46070f990fae3fd44ff1b0274")},
+                {6500000, uint256S("0x4ed97ff85b8d3240c5f72473e066338aa469b8decb753aed63ad14319e877e0b")},
+                {7000000, uint256S("0x03f3d9df99bfecae16ca89d6741c106c6116636bb7fc21966ade1651eaf4738e")},
             }
         };
 
@@ -272,8 +282,10 @@ public:
         // node (loadtxoutset) if assumeUTXO fast-sync is wanted.
         m_assumeutxo_data = {};
 
-        // arg: chainTxData traced to v14 reference tree src/chainparams.cpp:209-212 (block
-        // 2,210,002). TODO: refresh from a synced node near tip.
+        // arg: chainTxData = tx-rate estimate for the IBD progress % only (NON-consensus).
+        // Still the v14 reference tree placeholder (block 2,210,002). A synced v14 4.14.5 node has
+        // no getchaintxstats, so refresh from OUR node's getchaintxstats once it has connected
+        // blocks near tip. TODO: chainTxData refresh -- DEFERRED, pairs with the IBD.
         chainTxData = ChainTxData{
             .nTime    = 1524701122,
             .nTxCount = 3364024,
