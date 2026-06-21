@@ -364,10 +364,14 @@ class NetTest(DigiByteTestFramework):
         self.log.debug("Test that empty msg is allowed")
         node.sendmsgtopeer(peer_id=0, msg_type="addr", msg="FF")
 
-        self.log.debug("Test that oversized messages are allowed, but get us disconnected")
-        zero_byte_string = b'\x00' * 4000001
-        node.sendmsgtopeer(peer_id=0, msg_type="addr", msg=zero_byte_string.hex())
-        self.wait_until(lambda: len(self.nodes[0].getpeerinfo()) == 0, timeout=10)
+        # arg: upstream also tests that an oversized message disconnects the peer. That cannot
+        # be exercised through sendmsgtopeer under Argentum's 32 MiB MAX_PROTOCOL_MESSAGE_LENGTH:
+        # a message must exceed 32 MiB to be oversized, but sendmsgtopeer ships the payload as hex
+        # in the JSON-RPC body, which the HTTP server caps at MAX_SIZE = 32 MiB (httpserver.cpp).
+        # Hex doubling therefore limits a sendmsgtopeer payload to ~16 MiB, below the P2P cap, so
+        # no reachable message is oversized. The transport oversized-disconnect (net.cpp readHeader
+        # "Size too large") is covered by p2p_invalid_messages.py over a raw P2P connection at the
+        # correct 33,554,433-byte (32 MiB + 1) boundary.
 
     def test_getaddrmaninfo(self):
         self.log.info("Test getaddrmaninfo")

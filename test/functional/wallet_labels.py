@@ -77,13 +77,15 @@ class WalletLabelsTest(DigiByteTestFramework):
         assert_raises_rpc_error(-8, "Invalid 'purpose' argument, must be a known purpose string, typically 'send', or 'receive'.", node.listlabels, "unknown")
 
         # Note each time we call generate, all generated coins go into
-        # the same address, so we call twice to get two addresses w/72000 each
+        # the same address, so we call twice to get two coinbase addresses.
+        # Argentum: the first matures block 1 (200000 premine), the second
+        # matures block 2 (3 ARG flat subsidy).
         self.generatetoaddress(node, nblocks=1, address=node.getnewaddress(label='coinbase'))
         self.generatetoaddress(node, nblocks=COINBASE_MATURITY_2 + 1, address=node.getnewaddress(label='coinbase'))
-        assert_equal(node.getbalance(), 144000)
+        assert_equal(node.getbalance(), 200003)
 
         # there should be 2 address groups
-        # each with 1 address with a balance of 72000 DigiBytes
+        # Argentum: one holds the 200000 premine, the other the 3 ARG subsidy
         address_groups = node.listaddressgroupings()
         assert_equal(len(address_groups), 2)
         # the addresses aren't linked now, but will be after we send to the
@@ -92,14 +94,14 @@ class WalletLabelsTest(DigiByteTestFramework):
         for address_group in address_groups:
             assert_equal(len(address_group), 1)
             assert_equal(len(address_group[0]), 3)
-            assert_equal(address_group[0][1], 72000)
+            assert address_group[0][1] in (200000, 3)  # Argentum: premine vs flat subsidy
             assert_equal(address_group[0][2], 'coinbase')
             linked_addresses.add(address_group[0][0])
 
-        # send 72000 from each address to a third address not in this wallet
-        common_address = "smGXzdWyDk9UDriWWFG3PVyLgpw7USPJNh"
+        # send the whole balance from both addresses to a third address not in this wallet
+        common_address = "mjCVE13ea3CKxMdD8xGG7ctYFG4xjy6ARA"
         node.sendmany(
-            amounts={common_address: 144000},
+            amounts={common_address: 200003},
             subtractfeefrom=[common_address],
             minconf=1,
         )
@@ -195,13 +197,13 @@ class WalletLabelsTest(DigiByteTestFramework):
             node.createwallet(wallet_name='watch_only', disable_private_keys=True)
             wallet_watch_only = node.get_wallet_rpc('watch_only')
             BECH32_VALID = {
-                '✔️_VER15_PROG40': 'dgbrt10qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4jx8ac',
-                '✔️_VER16_PROG03': 'dgbrt1sqqqqqg80qk9',
-                '✔️_VER16_PROB02': 'dgbrt1sqqqqgczfwf',
+                '✔️_VER15_PROG40': 'agrt10qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrlkzgs',
+                '✔️_VER16_PROG03': 'agrt1sqqqqqfaxt3t',
+                '✔️_VER16_PROB02': 'agrt1sqqqqsjdv39',
             }
             BECH32_INVALID = {
-                '❌_VER15_PROG41': 'dgbrt1sqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqajlxj8',
-                '❌_VER16_PROB01': 'dgbrt1sqq5r4036',
+                '❌_VER15_PROG41': 'agrt1sqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6754lk',
+                '❌_VER16_PROB01': 'agrt1sqqhjf2ph',
             }
             for l in BECH32_VALID:
                 ad = BECH32_VALID[l]

@@ -35,6 +35,12 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
         self.supports_cli = False
         self.extra_args = [["-dandelion=0"], ["-dandelion=0"], ["-dandelion=0"]]
 
+    def skip_test_if_missing_module(self):
+        # node0 needs a funded default wallet (sendtoaddress); this also creates
+        # the deterministic coinbase wallet in setup and skips the legacy variant
+        # when BDB is unavailable.
+        self.skip_if_no_wallet()
+
     def get_keys(self):
         self.pub = []
         self.priv = []
@@ -52,7 +58,6 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
         node0, node1, node2 = self.nodes
 
         if self.is_bdb_compiled():
-            self.import_deterministic_coinbase_privkeys()
             self.check_addmultisigaddress_errors()
 
         self.log.info('Generating blocks ...')
@@ -145,7 +150,10 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
 
         height = node0.getblockchaininfo()["blocks"]
         assert 150 < height < 350
-        total = (height - COINBASE_MATURITY_2) * 72000  # DigiByte rewards: 72000 DGB per block
+        # Argentum regtest subsidy: height 1 = 200000 premine, height >= 2 = flat 3 ARG.
+        # Mature coinbases are heights 1..(height - COINBASE_MATURITY_2).
+        mature_height = height - COINBASE_MATURITY_2
+        total = 200000 + 3 * (mature_height - 1)  # block 1 premine + 3 ARG for blocks 2..mature_height
         assert bal1 == 0
         assert bal2 == self.moved
         assert_approx(bal0 + bal1 + bal2, total, vspan=1.0)  # Allow for transaction fees
@@ -181,7 +189,7 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
         mredeem = msig["redeemScript"]
         assert_equal(desc, msig['descriptor'])
         if self.output_type == 'bech32':
-            assert madd[0:5] == "dgbrt"  # actually a bech32 address
+            assert madd[0:4] == "agrt"  # actually a bech32 address (Argentum regtest HRP)
 
         if self.is_bdb_compiled():
             # compare against addmultisigaddress

@@ -144,10 +144,10 @@ MESSAGEMAP = {
 }
 
 MAGIC_BYTES = {
-    "mainnet": b"\xf9\xbe\xb4\xd9",   # mainnet
-    "testnet3": b"\x0b\x11\x09\x07",  # testnet3
-    "regtest": b"\xfa\xbf\xb5\xda",   # regtest
-    "signet": b"\x0a\x03\xcf\x40",    # signet
+    "mainnet": b"\xfb\xc1\xb8\xdc",   # arg: Argentum mainnet pchMessageStart
+    "testnet3": b"\xfc\xc1\xb7\xdc",  # arg: Argentum testnet
+    "regtest": b"\xfa\xbf\xb5\xdb",   # arg: Argentum regtest
+    "signet": b"\xfa\xbf\xb5\xdb",    # arg: matches chainparams (signet==regtest there; verify)
 }
 
 

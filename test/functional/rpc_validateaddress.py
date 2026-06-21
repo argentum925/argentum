@@ -201,9 +201,9 @@ class ValidateAddressMainTest(DigiByteTestFramework):
             ("invalid_address_format", "Basic invalid format"),
             ("bcrt1qtmp74ayg7p24uslctssvjm06q5phz4yrrhkqgv", "Bitcoin regtest bech32"),
             ("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "Bitcoin mainnet P2PKH"),
-            ("mpLQjfK79b7CCV4VMJWEWAj5Mpx8Up5zxB", "Bitcoin regtest P2PKH"),
-            ("dgb1qtmp74ayg7p24uslctssvjm06q5phz4yr0123456", "Wrong DigiByte HRP"),
-            ("dgbrt1invalid_checksum", "Invalid bech32 checksum"),
+            ("t1HLHCmYY7YBZyNGYETdaWDFyjHppENiUT", "Base58 invalid checksum"),
+            ("dgb1qtmp74ayg7p24uslctssvjm06q5phz4yr0123456", "Wrong HRP"),
+            ("agrt1invalid_checksum", "Invalid bech32 checksum"),
             ("", "Empty string"),
             ("123", "Too short"),
         ]

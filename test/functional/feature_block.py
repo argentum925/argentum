@@ -79,7 +79,7 @@ class CBrokenBlock(CBlock):
         return super().serialize()
 
 
-DUPLICATE_COINBASE_SCRIPT_SIG = b'\x01\x78'  # Valid for block at height 120
+DUPLICATE_COINBASE_SCRIPT_SIG = b'\x01\x79'  # arg: valid for block at height 121 (height 120 + the premine-shift block, see run_test)
 
 
 class FullBlockTest(DigiByteTestFramework):
@@ -88,7 +88,10 @@ class FullBlockTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.extra_args = [[
             '-acceptnonstdtxn=1',  # This is a consensus block test, we don't care about tx policy
-            '-testactivationheight=bip34@2',
+            # arg: BIP34 at height 3 (upstream uses 2). Argentum pays the 200,000 premine at height 1,
+            # so the BIP30 duplicate-coinbase pair must sit at steady-subsidy heights; with BIP34 at 3,
+            # heights 1 (premine) and 2 (b_dup_cb) are BIP34-free while b61 stays post-BIP34 -- see run_test.
+            '-testactivationheight=bip34@3',
             '-dandelion=0',  # Disable Dandelion++ to prevent transaction propagation delays
         ]]
 
@@ -104,6 +107,14 @@ class FullBlockTest(DigiByteTestFramework):
         self.genesis_hash = int(self.nodes[0].getbestblockhash(), 16)
         self.block_heights[self.genesis_hash] = 0
         self.spendable_outputs = []
+
+        # arg: height 1 pays the 200,000 ARG premine (get_coinbase_value), so it can never be a
+        # byte-identical "duplicate" of a later flat-3-ARG coinbase. Mine the premine block first so
+        # the BIP30 duplicate coinbase below lands at height 2 (also 3 ARG, like b61) and the two can
+        # be made identical. BIP34 is at height 3 (set_test_params), so height 2 is still BIP34-free
+        # and b_dup_cb can carry b61's (faked) height-121 scriptSig; b61 stays post-BIP34.
+        b_premine = self.next_block('premine')
+        self.send_blocks([b_premine])
 
         # Create a new block
         b_dup_cb = self.next_block('dup_cb')
@@ -468,19 +479,26 @@ class FullBlockTest(DigiByteTestFramework):
         #   13 (4) -> b15 (5) -> b23 (6) -> b30 (7) -> b31 (8) -> b33 (9) -> b35 (10) -> b39 (11) -> b41 (12)
         #                                                                                        \-> b40 (12)
         #
-        # b39 - create some P2SH outputs that will require 6 sigops to spend:
+        # b39 - create some P2SH outputs that will require 50 sigops to spend:
         #
-        #           redeem_script = COINBASE_PUBKEY, (OP_2DUP+OP_CHECKSIGVERIFY) * 5, OP_CHECKSIG
+        #           redeem_script = COINBASE_PUBKEY, (OP_2DUP+OP_CHECKSIGVERIFY) * 49, OP_CHECKSIG
         #           p2sh_script = OP_HASH160, ripemd160(sha256(script)), OP_EQUAL
+        #
+        # arg: upstream uses 6 sigops/output. Argentum keeps the raw block sigop limit at
+        # MAX_BLOCK_SIGOPS (1,000,000) while MAX_BLOCK_WEIGHT is 40 MB (10 MB base), so reaching the sigop
+        # limit at 6 sigops/output would need ~166k P2SH spends -- far more than fit in one block,
+        # and the spending block (b40) would itself exceed the weight cap. Raising the redeem
+        # script to 50 sigops/output cuts that to ~20k spends, which fit one block with margin
+        # (99 opcodes / 133 bytes, well under the 201-op and 520-byte script limits).
         #
         self.log.info("Check P2SH SIGOPS are correctly counted")
         self.move_tip(35)
         self.next_block(39)
         b39_outputs = 0
-        b39_sigops_per_output = 6
+        b39_sigops_per_output = 50
 
         # Build the redeem script, hash it, use hash to create the p2sh script
-        redeem_script = CScript([self.coinbase_pubkey] + [OP_2DUP, OP_CHECKSIGVERIFY] * 5 + [OP_CHECKSIG])
+        redeem_script = CScript([self.coinbase_pubkey] + [OP_2DUP, OP_CHECKSIGVERIFY] * 49 + [OP_CHECKSIG])
         p2sh_script = script_to_p2sh_script(redeem_script)
 
         # Create a transaction that spends one satoshi to the p2sh_script, the rest to OP_TRUE
@@ -522,10 +540,12 @@ class FullBlockTest(DigiByteTestFramework):
 
         # Test sigops in P2SH redeem scripts
         #
-        # b40 creates 3333 tx's spending the 6-sigop P2SH outputs from b39 for a total of 19998 sigops.
-        # The first tx has one sigop and then at the end we add 2 more to put us just over the max.
+        # b40 creates ~20k tx's spending the 50-sigop P2SH outputs from b39, just over the block
+        # sigop limit (MAX_BLOCK_SIGOPS). The first tx has one sigop and a final tx tops it up to
+        # one over the max.
         #
         # b41 does the same, less one, so it has the maximum sigops permitted.
+        # (arg: counts/sizes differ from upstream because of the sigop:weight ratio -- see b39.)
         #
         self.log.info("Reject a block with too many P2SH sigops")
         self.move_tip(39)
@@ -1162,20 +1182,23 @@ class FullBlockTest(DigiByteTestFramework):
         #    spend to OP_TRUE.  If the standard-ness rules change, this test would need to be
         #    updated.  (Perhaps to spend to a P2SH OP_TRUE script)
         self.log.info("Test transaction resurrection during a re-org")
+        # arg: out[24] is a regtest coinbase worth a flat 3 ARG (not ~50 like Bitcoin), so the
+        # resurrection chain spends 2 -> 1 -> 0.5 ARG instead of 10 -> 9 -> 8; each output stays
+        # below its input with a wide fee margin, which is all this re-org test needs.
         self.move_tip(76)
         self.next_block(77)
-        tx77 = self.create_and_sign_transaction(out[24], 10 * COIN)
+        tx77 = self.create_and_sign_transaction(out[24], 2 * COIN)
         b77 = self.update_block(77, [tx77])
         self.send_blocks([b77], True)
         self.save_spendable_output()
 
         self.next_block(78)
-        tx78 = self.create_tx(tx77, 0, 9 * COIN)
+        tx78 = self.create_tx(tx77, 0, 1 * COIN)
         b78 = self.update_block(78, [tx78])
         self.send_blocks([b78], True)
 
         self.next_block(79)
-        tx79 = self.create_tx(tx78, 0, 8 * COIN)
+        tx79 = self.create_tx(tx78, 0, COIN // 2)
         b79 = self.update_block(79, [tx79])
         self.send_blocks([b79], True)
 

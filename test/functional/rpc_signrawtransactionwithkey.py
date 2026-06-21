@@ -35,13 +35,13 @@ from decimal import (
 )
 
 INPUTS = [
-    # Valid pay-to-pubkey scripts for DigiByte private keys
+    # Valid pay-to-pubkey scripts for Argentum private keys
     {'txid': '9b907ef1e3c26fc71fe4a4b3580bc75264112f95050014157059c736f0202e71', 'vout': 0,
-     'scriptPubKey': '76a9149e0fba4896c9771390bf1c931e368cf3494a24da88ac'},  # swzkfmbaZb4KARFXeNvtECxhggYJnho4ud
+     'scriptPubKey': '76a9149e0fba4896c9771390bf1c931e368cf3494a24da88ac'},  # muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be
     {'txid': '83a4f6a6b73660e13ee6cb3c6063fa3759c50c9b7521d0536022961898f4fb02', 'vout': 0,
-     'scriptPubKey': '76a9142ebba095e53b855b6ccb9ee969769eca5a90cd4f88ac'},  # smr6v5Zfys8DMCbWXGtzmsJn2WgyqbxFvb
+     'scriptPubKey': '76a9142ebba095e53b855b6ccb9ee969769eca5a90cd4f88ac'},  # mjn49T6MLAB55hWD9yuDVzDyawpqB2Ejzx
 ]
-OUTPUTS = {'swzkfmbaZb4KARFXeNvtECxhggYJnho4ud': 0.1}
+OUTPUTS = {'muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be': 0.1}
 
 class SignRawTransactionWithKeyTest(DigiByteTestFramework):
     def set_test_params(self):
@@ -70,7 +70,7 @@ class SignRawTransactionWithKeyTest(DigiByteTestFramework):
         1) The transaction has a complete set of signatures
         2) No script verification error occurred"""
         self.log.info("Test valid raw transaction with one input")
-        privKeys = ['ebJ1XYGDYWLtzRvUkXXoVFCcfsgfH5SDyT1ahyJQaseF7eN4RB2s', 'egy4VKXfsrHAy4NB2YDnfBE7cfwuR7puyMoCZbqhXcoSL3bsrhf4']
+        privKeys = ['cNbYx7rivCbqNfixTPcQYdnJwMfskoNKXpfdKA6zDhLZtgQBQwHb', 'cUGbuu8BFYY7MJAejQJPiZoot9w7tqm1XjTFAneHASVm75eqcEv3']
         rawTx = self.nodes[0].createrawtransaction(INPUTS, OUTPUTS)
         rawTxSigned = self.nodes[0].signrawtransactionwithkey(rawTx, privKeys, INPUTS)
 
@@ -111,13 +111,13 @@ class SignRawTransactionWithKeyTest(DigiByteTestFramework):
         redeem_script = script_to_p2wsh_script(witness_script).hex()
         addr = script_to_p2sh(redeem_script)
         script_pub_key = address_to_scriptpubkey(addr).hex()
-        # Fund that address
-        txid = self.send_to_address(addr, 10)
+        # Fund that address (Argentum regtest flat coinbase reward is 3 ARG)
+        txid = self.send_to_address(addr, 2)
         vout = find_vout_for_address(self.nodes[0], txid, addr)
         self.generate(self.nodes[0], 1)
         # Now create and sign a transaction spending that output on node[0], which doesn't know the scripts or keys
-        spending_tx = self.nodes[0].createrawtransaction([{'txid': txid, 'vout': vout}], {getnewdestination()[2]: Decimal("9.999")})
-        spending_tx_signed = self.nodes[0].signrawtransactionwithkey(spending_tx, [embedded_privkey], [{'txid': txid, 'vout': vout, 'scriptPubKey': script_pub_key, 'redeemScript': redeem_script, 'witnessScript': witness_script, 'amount': 10}])
+        spending_tx = self.nodes[0].createrawtransaction([{'txid': txid, 'vout': vout}], {getnewdestination()[2]: Decimal("1.999")})
+        spending_tx_signed = self.nodes[0].signrawtransactionwithkey(spending_tx, [embedded_privkey], [{'txid': txid, 'vout': vout, 'scriptPubKey': script_pub_key, 'redeemScript': redeem_script, 'witnessScript': witness_script, 'amount': 2}])
         self.assert_signing_completed_successfully(spending_tx_signed)
         self.nodes[0].sendrawtransaction(spending_tx_signed['hex'])
 

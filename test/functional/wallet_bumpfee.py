@@ -36,11 +36,13 @@ from test_framework.wallet import MiniWallet
 WALLET_PASSPHRASE = "test"
 WALLET_PASSPHRASE_TIMEOUT = 3600
 
-# Fee rates (sat/kB for DigiByte) - reduced for smaller transaction amounts
+# Fee rates (sat/vB). Tuned for Argentum: spend_one_input pays a fixed 0.002 ARG fee
+# (~1418 sat/vB), so successful bumps must clear that, while the low v14 -maxtxfee
+# (0.01 COIN) caps how high a single bump can go before the change drops to fee.
 INSUFFICIENT =      100
 ECONOMICAL   =     1000
 NORMAL       =     2000
-HIGH         =     5000
+HIGH         =     3000
 TOO_HIGH     = 10000000
 
 def get_change_address(tx, node):
@@ -136,7 +138,10 @@ class BumpFeeTest(DigiByteTestFramework):
         assert_raises_rpc_error(-8, "Insufficient total fee", rbf_node.bumpfee, rbfid, fee_rate=INSUFFICIENT)
 
         self.log.info("Test invalid fee rate settings")
-        assert_raises_rpc_error(-4, "Unable to create transaction", # DigiByte throws insufficient funds for high fees
+        # Argentum enforces the low v14 -maxtxfee (0.01 COIN); a TOO_HIGH fee_rate
+        # is rejected for exceeding it (faithful upstream behavior, not DGB's "Unable to
+        # create transaction" which only differs because DGB ships an inflated maxtxfee).
+        assert_raises_rpc_error(-4, "is too high (cannot be higher than -maxtxfee 0.01)",
             rbf_node.bumpfee, rbfid, fee_rate=TOO_HIGH)
         # Test fee_rate with zero values.
         msg = "Insufficient total fee 0.00"
@@ -523,18 +528,21 @@ def test_dust_to_fee(self, rbf_node, dest_address):
     self.log.info('Test that bumped output that is dust is dropped to fee')
     rbfid = spend_one_input(rbf_node, dest_address)
     fulltx = rbf_node.getrawtransaction(rbfid, 1)
-    # DigiByte transaction size may vary more due to different input/output structure 
-    # Expected range is expanded to accommodate additional inputs/outputs from fee handling
-    if not 140 <= fulltx["vsize"] <= 200:  # Expanded range for DigiByte
-        raise AssertionError("Invalid tx vsize of {} (140-200 expected for DigiByte), full tx: {}".format(fulltx["vsize"], fulltx))
-    # Bump with higher fee rate for DigiByte to meet incremental fee requirements
-    # Use HIGH fee rate to ensure it exceeds incremental fee requirements
-    bumped_tx = rbf_node.bumpfee(rbfid, fee_rate=HIGH)
+    # spend_one_input builds a 1-in (bech32) / 2-out (bech32) tx -> 140-144 vbytes
+    # (the spread is signature-size variation).
+    if not 140 <= fulltx["vsize"] <= 144:
+        raise AssertionError("Invalid tx vsize of {} (140-144 expected), full tx: {}".format(fulltx["vsize"], fulltx))
+    # Bump at a fee rate high enough that the recomputed change (input 0.01 - dest
+    # 0.005 - fee) falls below the dust threshold and is dropped to the fee. At
+    # 4000 sat/vB the change drops out across the vsize spread: the tx becomes
+    # 1-out (110 vbytes) and the whole non-destination value (0.005 ARG) becomes
+    # the fee. (Argentum: derived from the low v14 -maxtxfee 0.01 headroom;
+    # DGB's HIGH=5000 here would exceed -maxtxfee before the change can be dropped.)
+    bumped_tx = rbf_node.bumpfee(rbfid, fee_rate=4000)
     full_bumped_tx = rbf_node.getrawtransaction(bumped_tx["txid"], 1)
-    # Don't assert specific fee amount as it will vary with DigiByte's fee structure
-    assert bumped_tx["fee"] > 0  # Just ensure fee is positive
-    # Transaction structure may differ in DigiByte due to different fee handling
-    self.log.info(f"Original tx outputs: {len(fulltx['vout'])}, Bumped tx outputs: {len(full_bumped_tx['vout'])}")
+    assert_equal(bumped_tx["fee"], Decimal("0.00500000"))
+    assert_equal(len(fulltx["vout"]), 2)
+    assert_equal(len(full_bumped_tx["vout"]), 1)  # change output dropped
     self.clear_mempool()
 
 
@@ -750,9 +758,15 @@ def test_unconfirmed_not_spendable(self, rbf_node, rbf_node_address):
 
 def test_bumpfee_metadata(self, rbf_node, dest_address):
     self.log.info('Test that bumped txn metadata persists to new txn record')
-    assert rbf_node.getbalance() < 49
-    self.generatetoaddress(rbf_node, 101, rbf_node.getnewaddress())
-    rbfid = rbf_node.sendtoaddress(dest_address, 49, "comment value", "to value")
+    # Argentum: block reward is a flat 3 ARG and coinbase maturity is 100, so a
+    # 49 (BTC-coinbase-sized) send is unfundable here. Mine enough blocks that a
+    # handful of 3-ARG coinbases mature (>= 100 blocks past the new tip), then
+    # send an amount that exceeds the small leftover balance (forcing use of the
+    # fresh coinbase) but is well within the matured total. Intent (metadata
+    # persists across a bump) is preserved.
+    assert rbf_node.getbalance() < 5
+    self.generatetoaddress(rbf_node, 110, rbf_node.getnewaddress())
+    rbfid = rbf_node.sendtoaddress(dest_address, 5, "comment value", "to value")
     bumped_tx = rbf_node.bumpfee(rbfid)
     bumped_wtx = rbf_node.gettransaction(bumped_tx["txid"])
     assert_equal(bumped_wtx["comment"], "comment value")
@@ -788,23 +802,21 @@ def test_change_script_match(self, rbf_node, dest_address):
 
 
 def spend_one_input(node, dest_address, change_size=Decimal("0.003000"), data=None):
-    # Use send RPC with proper fee handling for DigiByte
-    utxo = next(u for u in node.listunspent() if u["amount"] == Decimal("0.01000000"))
-    destinations = {dest_address: Decimal("0.005000")}  # Increased proportionally
+    # Build the tx explicitly with createrawtransaction so it has exactly one
+    # input and the specified outputs (dest + true change). The fee is then the
+    # fixed remainder (input - outputs), which gives the original tx a known,
+    # high feerate that the bump tests can reliably exceed. (Argentum: scaled to
+    # the 0.01 ARG MiniWallet/funding UTXOs; input 0.01 - dest 0.005 -
+    # change 0.003 = 0.002 ARG fee.)
+    tx_input = dict(sequence=MAX_BIP125_RBF_SEQUENCE, **next(u for u in node.listunspent() if u["amount"] == Decimal("0.01000000")))
+    destinations = {dest_address: Decimal("0.005000")}
     if change_size > 0:
         destinations[node.getrawchangeaddress()] = change_size
     if data:
         destinations['data'] = data
-    
-    # Use send with specific input and fee_rate, allowing additional inputs
-    txid = node.send(
-        outputs=destinations,
-        options={
-            "inputs": [{"txid": utxo["txid"], "vout": utxo["vout"], "sequence": MAX_BIP125_RBF_SEQUENCE}],
-            "fee_rate": 250,  # 250 sat/vB is higher than the minimum of 200 sat/vB
-            "add_inputs": True  # Allow adding more inputs if needed
-        }
-    )["txid"]
+    rawtx = node.createrawtransaction([tx_input], destinations)
+    signedtx = node.signrawtransactionwithwallet(rawtx)
+    txid = node.sendrawtransaction(signedtx["hex"])
     return txid
 
 

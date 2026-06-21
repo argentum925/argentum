@@ -32,10 +32,10 @@ from test_framework.segwit_addr import (
 )
 
 
-ADDRESS_BCRT1_UNSPENDABLE = 'dgbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqn5txr0'
-ADDRESS_BCRT1_UNSPENDABLE_DESCRIPTOR = 'addr(dgbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqn5txr0)#s2wufnt8'  # DigiByte checksum
+ADDRESS_BCRT1_UNSPENDABLE = 'agrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6f5e8v'
+ADDRESS_BCRT1_UNSPENDABLE_DESCRIPTOR = 'addr(agrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6f5e8v)#d294akne'  # Argentum checksum
 # Coins sent to this address can be spent with a witness stack of just OP_TRUE
-ADDRESS_BCRT1_P2WSH_OP_TRUE = 'dgbrt1qft5p2uhsdcdc3l2ua4ap5qqfg4pjaqlp250x7us7a8qqhrxrxfsqjt28qf'
+ADDRESS_BCRT1_P2WSH_OP_TRUE = 'agrt1qft5p2uhsdcdc3l2ua4ap5qqfg4pjaqlp250x7us7a8qqhrxrxfsqmk4cy2'
 
 
 class AddressType(enum.Enum):
@@ -47,7 +47,7 @@ class AddressType(enum.Enum):
 b58chars = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
 
-def create_deterministic_address_bcrt1_p2tr_op_true():  # DigiByte: Uses dgbrt1 prefix
+def create_deterministic_address_bcrt1_p2tr_op_true():  # arg: uses agrt1 prefix
     """
     Generates a deterministic bech32m address (segwit v1 output) that
     can be spent with a witness stack of OP_TRUE and the control block
@@ -57,8 +57,8 @@ def create_deterministic_address_bcrt1_p2tr_op_true():  # DigiByte: Uses dgbrt1 
     """
     internal_key = (1).to_bytes(32, 'big')
     address = output_key_to_p2tr(taproot_construct(internal_key, [(None, CScript([OP_TRUE]))]).output_pubkey)
-    # DigiByte: Address should now be dgbrt1 directly
-    assert address.startswith('dgbrt1')
+    # arg: address should now be agrt1 directly
+    assert address.startswith('agrt1')
     return (address, internal_key)
 
 
@@ -108,12 +108,12 @@ def base58_to_byte(s):
 
 def keyhash_to_p2pkh(hash, main=False):
     assert len(hash) == 20
-    version = 30 if main else 126  # DigiByte mainnet P2PKH is 30, testnet is 126
+    version = 23 if main else 111  # arg: mainnet P2PKH 23, regtest/testnet 111
     return byte_to_base58(hash, version)
 
 def scripthash_to_p2sh(hash, main=False):
     assert len(hash) == 20
-    version = 63 if main else 140  # DigiByte mainnet P2SH is 63, testnet is 140
+    version = 5 if main else 196  # arg: mainnet P2SH 5, regtest/testnet 196
     return byte_to_base58(hash, version)
 
 def key_to_p2pkh(key, main=False):
@@ -135,7 +135,7 @@ def program_to_witness(version, program, main=False):
     assert 0 <= version <= 16
     assert 2 <= len(program) <= 40
     assert version > 0 or len(program) in [20, 32]
-    return encode_segwit_address("dgb" if main else "dgbrt", version, program)  # DigiByte prefixes
+    return encode_segwit_address("ag" if main else "agrt", version, program)  # arg: bech32 HRP
 
 def script_to_p2wsh(script, main=False):
     script = check_script(script)
@@ -171,8 +171,8 @@ def check_script(script):
 
 def bech32_to_bytes(address):
     hrp = address.split('1')[0]
-    # DigiByte: Updated to use DigiByte HRPs
-    if hrp not in ['dgb', 'dgbt', 'dgbrt']:
+    # arg: Argentum bech32 HRPs (main / testnet / regtest)
+    if hrp not in ['ag', 'tag', 'agrt']:
         return (None, None)
     version, payload = decode_segwit_address(hrp, address)
     if version is None:
@@ -186,13 +186,9 @@ def address_to_scriptpubkey(address):
     if version is not None:
         return program_to_witness_script(version, payload) # testnet segwit scriptpubkey
     payload, version = base58_to_byte(address)
-    if version == 111:  # bitcoin testnet pubkey hash
+    if version == 111 or version == 23:  # arg regtest/testnet (111) or mainnet (23) P2PKH
         return keyhash_to_p2pkh_script(payload)
-    elif version == 196:  # bitcoin testnet script hash
-        return scripthash_to_p2sh_script(payload)
-    elif version == 126:  # digibyte testnet/regtest pubkey hash  
-        return keyhash_to_p2pkh_script(payload)
-    elif version == 140:  # digibyte testnet/regtest script hash
+    elif version == 196 or version == 5:  # arg regtest/testnet (196) or mainnet (5) P2SH
         return scripthash_to_p2sh_script(payload)
     # TODO: also support other address formats
     else:
@@ -220,7 +216,7 @@ class TestFrameworkScript(unittest.TestCase):
 
     def test_bech32_decode(self):
         def check_bech32_decode(payload, version):
-            hrp = "dgbt"  # DigiByte testnet
+            hrp = "tag"  # arg: Argentum testnet
             self.assertEqual(bech32_to_bytes(encode_segwit_address(hrp, version, payload)), (version, payload))
 
         check_bech32_decode(bytes.fromhex('36e3e2a33f328de12e4b43c515a75fba2632ecc3'), 0)

@@ -104,8 +104,45 @@ class ReplaceByFeeTest(DigiByteTestFramework):
 
         confirmed - txout created will be confirmed in the blockchain;
                     unconfirmed otherwise.
+
+        Argentum: the regtest coinbase subsidy is a flat 3 ARG, so a single
+        MiniWallet UTXO (one coinbase output) cannot fund the larger amounts
+        the original test carves from a single big DigiByte/Bitcoin coinbase.
+        We therefore consolidate as many mature MiniWallet UTXOs as needed to
+        cover ``amount`` + fee into one transaction, with a change output back
+        to the wallet and the requested ``amount`` output to the target
+        scriptPubKey. This preserves the test's intent (a confirmed UTXO of
+        exactly ``amount``).
         """
-        tx = self.wallet.send_to(from_node=node, scriptPubKey=scriptPubKey or self.wallet.get_scriptPubKey(), amount=amount)
+        fee = 100000
+        scriptPubKey = scriptPubKey or self.wallet.get_scriptPubKey()
+
+        # Re-sync the wallet's UTXO set with actual chain/mempool state. Prior
+        # subtests may have consumed UTXOs without broadcasting (e.g. test_rpc)
+        # or had txs mined/evicted, so the wallet's view can drift; rescanning
+        # guarantees the inputs we pick are really spendable on the node.
+        self.wallet.rescan_utxos()
+
+        # Gather enough confirmed inputs to cover amount + fee.
+        inputs = []
+        inputs_value = 0
+        while inputs_value < amount + fee:
+            utxo = self.wallet.get_utxo(confirmed_only=True)
+            inputs.append(utxo)
+            inputs_value += int(utxo["value"] * COIN)
+
+        change_value = inputs_value - amount - fee
+
+        tx = CTransaction()
+        tx.vin = [CTxIn(COutPoint(int(u["txid"], 16), u["vout"])) for u in inputs]
+        # vout[0] = change back to the wallet; vout[1] = the requested output.
+        tx.vout = [
+            CTxOut(change_value, bytearray(self.wallet.get_scriptPubKey())),
+            CTxOut(amount, scriptPubKey),
+        ]
+        self.wallet.sign_tx(tx)
+        tx_hex = tx.serialize().hex()
+        txid = self.wallet.sendrawtransaction(from_node=node, tx_hex=tx_hex)
 
         if confirmed:
             mempool_size = len(node.getrawmempool())
@@ -117,7 +154,7 @@ class ReplaceByFeeTest(DigiByteTestFramework):
                 assert new_size < mempool_size
                 mempool_size = new_size
 
-        return self.wallet.get_utxo(txid=tx["txid"], vout=tx["sent_vout"])
+        return self.wallet.get_utxo(txid=txid, vout=1)
 
     def test_simple_doublespend(self):
         """Simple doublespend"""
@@ -701,8 +738,10 @@ class ReplaceByFeeTest(DigiByteTestFramework):
 
         # Higher fee, higher feerate, different txid, but the replacement does not provide a relay
         # fee conforming to node's `incrementalrelayfee` policy.
-        # DigiByte: Uses 10x higher incremental relay fee than Bitcoin (0.0001 vs 0.00001)
-        assert_equal(self.nodes[0].getmempoolinfo()["incrementalrelayfee"], Decimal("0.0001"))
+        # Argentum: fees reverted to the low v14 values (1000 sat/kvB), so the
+        # incremental relay fee is 0.00001 ARG/kvB (the Bitcoin default), not the
+        # inflated DigiByte 0.0001.
+        assert_equal(self.nodes[0].getmempoolinfo()["incrementalrelayfee"], Decimal("0.00001"))
         tx.vout[0].nValue -= 1
         assert_raises_rpc_error(-26, "insufficient fee", self.nodes[0].sendrawtransaction, tx.serialize().hex())
 

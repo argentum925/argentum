@@ -73,9 +73,11 @@ class TransactionTimeRescanTest(DigiByteTestFramework):
         # check blockcount
         assert_equal(minernode.getblockcount(), 200)
 
-        # generate some dgb to create transactions and check blockcount
-        # Use COINBASE_MATURITY_2 since we're already at height 200
-        initial_mine = COINBASE_MATURITY_2 + 1
+        # generate some ARG to create transactions and check blockcount
+        # arg: Argentum regtest reward is a flat 3 ARG/block (vs DGB's 72000), so the miner
+        # must mature enough coinbases (>=4) to fund the 10-ARG send below. Mining
+        # COINBASE_MATURITY_2 + 10 blocks matures 10 coinbases (30 ARG) before the first send.
+        initial_mine = COINBASE_MATURITY_2 + 10
         self.generatetoaddress(minernode, initial_mine, m1)
         assert_equal(minernode.getblockcount(), initial_mine + 200)
 

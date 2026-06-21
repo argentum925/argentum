@@ -96,7 +96,7 @@ class NULLDUMMYTest(DigiByteTestFramework):
                                                 privkey=self.privkey))
         txid2 = self.nodes[0].sendrawtransaction(test1txs[1].serialize_with_witness().hex(), 0)
         test1txs.append(self.create_transaction(txid=coinbase_txid[1],
-                                                addr=self.wit_ms_address, amount=71999,
+                                                addr=self.wit_ms_address, amount=2,
                                                 privkey=self.nodes[0].get_deterministic_priv_key().key))
         txid3 = self.nodes[0].sendrawtransaction(test1txs[2].serialize_with_witness().hex(), 0)
         self.block_submit(self.nodes[0], test1txs, accept=True)
@@ -122,8 +122,8 @@ class NULLDUMMYTest(DigiByteTestFramework):
 
         self.log.info("Test 5: Non-NULLDUMMY P2WSH multisig transaction invalid after activation")
         test5tx = self.create_transaction(txid=txid3, input_details={"scriptPubKey": test1txs[2].vout[0].scriptPubKey.hex(),
-                                          "amount": 71999, "witnessScript": wms["redeemScript"]},
-                                          addr=getnewdestination(address_type='p2sh-segwit')[2], amount=71998,
+                                          "amount": 2, "witnessScript": wms["redeemScript"]},
+                                          addr=getnewdestination(address_type='p2sh-segwit')[2], amount=1,
                                           privkey=self.privkey)
         test6txs.append(CTransaction(test5tx))
         test5tx.wit.vtxinwit[0].scriptWitness.stack[0] = b'\x01'

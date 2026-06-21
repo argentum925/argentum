@@ -20,6 +20,12 @@ from test_framework.util import (
 )
 
 
+# arg: minrelaytxfee high enough to evict these txs (~0.05-0.09 ARG/kvB) necessarily
+# exceeds Argentum's HIGH_TX_FEE_PER_KB (0.01 ARG/kvB) warning threshold, so the node
+# emits this warning to stderr on shutdown. Pass it as expected_stderr.
+MINRELAY_HIGH_WARNING = "Warning: -minrelaytxfee is set very high! The wallet will avoid paying less than the minimum relay fee."
+
+
 class AbandonConflictTest(DigiByteTestFramework):
     def add_options(self, parser):
         self.add_wallet_options(parser)
@@ -54,7 +60,7 @@ class AbandonConflictTest(DigiByteTestFramework):
         assert_raises_rpc_error(-5, 'Transaction not eligible for abandonment', lambda: alice.abandontransaction(txid=txA))
 
         newbalance = alice.getbalance()
-        assert balance - newbalance < Decimal("0.001")  #no more than fees lost
+        assert balance - newbalance < Decimal("0.01")  # arg: no more than fees lost (3 self-sends ~0.002 ARG at Argentum fee rate)
         balance = newbalance
 
         # Disconnect nodes so node0's transactions don't get into node1's mempool
@@ -140,8 +146,9 @@ class AbandonConflictTest(DigiByteTestFramework):
             assert_equal(tx['trusted'], False)
 
         # Verify that even with a low min relay fee, the tx is not reaccepted from wallet on startup once abandoned
-        # DigiByte: Use very low fee like v8.22.2, but ensure mempool doesn't persist
-        self.restart_node(0, extra_args=["-minrelaytxfee=0.00001", "-persistmempool=0", "-dandelion=0"])
+        # arg: stop the high-minrelaytxfee node expecting its stderr warning, then start low.
+        self.stop_node(0, expected_stderr=MINRELAY_HIGH_WARNING)
+        self.start_node(0, extra_args=["-minrelaytxfee=0.00001", "-persistmempool=0", "-dandelion=0"])
         alice = self.nodes[0].get_wallet_rpc(self.default_wallet_name)
         assert self.nodes[0].getmempoolinfo()['loaded']
 
@@ -231,16 +238,22 @@ class AbandonConflictTest(DigiByteTestFramework):
         # Verify that B and C's 10 DGB outputs are available for spending again because AB1 is now conflicted
         assert_equal(alice.gettransaction(txAB1)["confirmations"], -1)
         newbalance = alice.getbalance()
-        # DigiByte: Balance calculation includes block reward difference (72000 DGB vs 50 BTC)
-        assert_equal(newbalance, balance + Decimal("20") + Decimal("72000"))
+        # arg: B and C's 10 ARG outputs become spendable again (AB1 conflicted) -> +20.
+        # node1 (not node0) mines the double spend, so alice receives no coinbase reward.
+        assert_equal(newbalance, balance + Decimal("20"))
         balance = newbalance
 
-        # Invalidate the block with the double spend. B & C's 10 DGB outputs should no longer be available
+        # Invalidate the block with the double spend. B & C's 10 ARG outputs should no longer be available
         self.nodes[0].invalidateblock(self.nodes[0].getbestblockhash())
         assert_equal(alice.gettransaction(txAB1)["confirmations"], 0)
         newbalance = alice.getbalance()
-        # DigiByte: Balance calculation includes block reward difference (72000 DGB vs 50 BTC)
-        assert_equal(newbalance, balance - Decimal("20") - Decimal("72000"))
+        # arg: reverting the double-spend block removes B & C's freed 10 ARG outputs -> -20.
+        assert_equal(newbalance, balance - Decimal("20"))
+
+        # arg: node0 is still running with -minrelaytxfee=1.0 (set above for eviction),
+        # which emits a warning to stderr on shutdown. Stop it explicitly here so the
+        # framework teardown's empty-stderr assertion is not tripped.
+        self.stop_node(0, expected_stderr=MINRELAY_HIGH_WARNING)
 
 if __name__ == '__main__':
     AbandonConflictTest().main()

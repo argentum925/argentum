@@ -29,15 +29,15 @@ class SignMessagesWithPrivTest(DigiByteTestFramework):
         message = 'This is just a test message'
 
         self.log.info('test signing with priv_key')
-        # Use proper DigiByte regtest compressed private key (SECRET_KEY prefix 254)
-        priv_key = 'eaK7rZGvJVRGyS1hfQ1fzJztgrmN4okjo3zcXBrLU4peQQMHzB7V'
+        # Use proper Argentum regtest compressed private key (SECRET_KEY prefix 239)
+        priv_key = 'cMceqPhHedrhbcR9eXgzmfWy7kRqLyAxMYwFT6ABDWsiwUp9Nsq9'
         signature = self.nodes[0].signmessagewithprivkey(priv_key, message)
 
         self.log.info('test that verifying with P2PKH address succeeds')
         addresses = self.addresses_from_privkey(priv_key)
-        # DigiByte regtest P2PKH addresses start with 's' (prefix 126)
+        # Argentum regtest P2PKH addresses start with 'm' or 'n' (prefix 111)
         expected_addr = addresses[0]
-        assert expected_addr.startswith('s'), f"DigiByte regtest P2PKH should start with 's', got: {expected_addr}"
+        assert expected_addr[0] in ('m', 'n'), f"Argentum regtest P2PKH should start with 'm' or 'n', got: {expected_addr}"
         assert self.nodes[0].verifymessage(expected_addr, signature, message)
 
         self.log.info('test that verifying with non-P2PKH addresses throws error')

@@ -46,7 +46,7 @@ from .script_util import (
 from .util import assert_equal
 
 WITNESS_SCALE_FACTOR = 4
-MAX_BLOCK_SIGOPS = 20000
+MAX_BLOCK_SIGOPS = 1000000  # arg: Argentum raw sigop limit = MAX_BLOCK_SIGOPS_COST 4000000 / WITNESS_SCALE_FACTOR (src/consensus/consensus.h); DGB/Bitcoin used 20000
 MAX_BLOCK_SIGOPS_WEIGHT = MAX_BLOCK_SIGOPS * WITNESS_SCALE_FACTOR
 
 # Genesis block time (regtest) - DigiByte specific
@@ -56,7 +56,7 @@ MAX_FUTURE_BLOCK_TIME = 2 * 60 * 60
 
 # Coinbase transaction outputs can only be spent after this number of new blocks (network rule)
 # DigiByte: Two maturity values
-COINBASE_MATURITY = 8      # Default for most operations
+COINBASE_MATURITY = 100    # arg: Argentum regtest matures at 100 (nCoinbaseMaturityV2Start=0); DGB used 8
 COINBASE_MATURITY_2 = 100  # After certain height, for some operations
 
 # From BIP141
@@ -133,55 +133,16 @@ def script_BIP34_coinbase_height(height):
 
 
 def get_coinbase_value(height):
-    # DigiByte regtest reward schedule matching consensus rules
-    # These values must match src/validation.cpp GetBlockSubsidy()
-    
-    # Regtest consensus parameters (from chainparams.cpp regtest section)
-    nDiffChangeTarget = 334           # DigiShield activation
-    alwaysUpdateDiffChangeTarget = 200  # MultiShield activation  
-    workComputationChangeTarget = 400  # DigiSpeed activation (regtest)
-    patchBlockRewardDuration = 10      # For Period IV reductions (regtest)
-    patchBlockRewardDuration2 = 80     # For Period V reductions (regtest)
-    
-    if height < nDiffChangeTarget:  # < 334
-        if height < 1440:
-            return 72000  # Period I
-        elif height < 5760:
-            return 16000  # Period II  
-        else:
-            return 8000   # Period III
-    elif height < alwaysUpdateDiffChangeTarget:  # 334 <= height < 200 (impossible)
-        # Period IV - this range is impossible in regtest since 334 > 200
-        nSubsidy = 8000
-        blocks = height - nDiffChangeTarget
-        weeks = (blocks // patchBlockRewardDuration) + 1
-        # Decrease reward by 0.5% every 10 blocks (regtest)
-        for i in range(weeks):
-            nSubsidy -= (nSubsidy / 200)
-        return int(nSubsidy)
-    elif height < workComputationChangeTarget:  # 334 <= height < 400
-        # Period V - Complex decay formula
-        nSubsidy = 2459
-        blocks = height - alwaysUpdateDiffChangeTarget  # height - 200
-        weeks = (blocks // patchBlockRewardDuration2) + 1
-        # Decrease reward by 1% every 80 blocks (regtest)
-        for i in range(weeks):
-            nSubsidy -= (nSubsidy / 100)
-        return max(int(nSubsidy), 1)  # Minimum 1 DGB
-    else:  # height >= 400 (Period VI)
-        # Period VI - Monthly decay with 98884/100000 factor
-        nSubsidy = 2157 / 2  # = 1078.5
-        BLOCK_TIME_SECONDS = 15  # DigiByte block time
-        SECONDS_PER_MONTH = 30 * 24 * 60 * 60  # ~2592000
-        
-        blocks = height - workComputationChangeTarget
-        months = blocks * BLOCK_TIME_SECONDS // SECONDS_PER_MONTH
-        
-        for i in range(months):
-            nSubsidy *= 98884
-            nSubsidy /= 100000
-            
-        return max(int(nSubsidy), 1)  # Minimum 1 DGB
+    # arg: Argentum regtest block subsidy in whole ARG -- mirrors
+    # src/validation.cpp GetBlockSubsidy() with regtest consensus.nStartAuxPow = 1
+    # (kernel/chainparams.cpp CRegTestParams). At nStartAuxPow == 1 only the
+    # height == 1 premine override fires; every block at height >= 2 pays a flat
+    # 3 ARG. (The random 1-5 era and the height<500/1000/1500 ramps all require
+    # height <= nStartAuxPow, so they never occur on regtest.) Verified empirically
+    # via `getblockstats <h> ["subsidy"]`: h1 = 200000, h>=2 = 3.
+    if height == 1:
+        return 200000  # premine
+    return 3
 
 
 def create_coinbase(height, pubkey=None, *, script_pubkey=None, extra_output_script=None, fees=0, nValue=None):

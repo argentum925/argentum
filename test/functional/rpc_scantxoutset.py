@@ -35,6 +35,12 @@ class ScantxoutsetTest(DigiByteTestFramework):
         self.log.info("Test if we find coinbase outputs.")
         assert_equal(sum(u["coinbase"] for u in self.nodes[0].scantxoutset("start", [self.wallet.get_descriptor()])["unspents"]), 49)
 
+        # Argentum coinbase outputs are small (3 ARG); consolidate the MiniWallet's
+        # UTXOs into one large output so the destination sends below have enough funds.
+        all_utxos = self.wallet.get_utxos(mark_as_spent=True, confirmed_only=True)
+        self.wallet.send_self_transfer_multi(from_node=self.nodes[0], utxos_to_spend=all_utxos, num_outputs=1)
+        self.generate(self.nodes[0], 1)
+
         self.log.info("Create UTXOs...")
         pubk1, spk_P2SH_SEGWIT, addr_P2SH_SEGWIT = getnewdestination("p2sh-segwit")
         pubk2, spk_LEGACY, addr_LEGACY = getnewdestination("legacy")

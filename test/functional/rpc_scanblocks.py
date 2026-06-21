@@ -89,9 +89,9 @@ class ScanblocksTest(DigiByteTestFramework):
         assert_equal(len(genesis_spks), 1)
         genesis_coinbase_spk = list(genesis_spks)[0]
         
-        # Calculate BIP158 false positive using DigiByte genesis coinbase
-        # The DigiByte genesis coinbase scriptPubKey is: OP_0 OP_CHECKSIG (scriptPubKey=0x00ac)
-        expected_genesis_spk_hex = "00ac"  # OP_0 OP_CHECKSIG (DigiByte specific)
+        # Calculate BIP158 false positive using Argentum genesis coinbase
+        # The Argentum genesis coinbase scriptPubKey is a P2PK script: <65-byte pubkey> OP_CHECKSIG
+        expected_genesis_spk_hex = "41040184710fa589ad5023690c80f3a49c8f13f8d45b8c857fbcbc8bc4a8e4d3eb4b10f4d4604fa08dce601aaf0f470216fe1b51850b4acf21b179c45070ac7b03a9ac"  # Argentum genesis P2PK
         assert genesis_coinbase_spk.hex() == expected_genesis_spk_hex, f"Expected {expected_genesis_spk_hex}, got {genesis_coinbase_spk.hex()}"
         
         # Create a false positive scriptPubKey that collides with DigiByte genesis

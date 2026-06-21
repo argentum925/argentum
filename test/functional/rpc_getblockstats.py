@@ -13,6 +13,7 @@ from test_framework.util import (
     assert_equal,
     assert_raises_rpc_error,
 )
+from decimal import Decimal
 import json
 import os
 
@@ -41,24 +42,31 @@ class GetblockstatsTest(DigiByteTestFramework):
         return [self.nodes[0].getblockstats(hash_or_height=self.start_height + i) for i in range(self.max_stat_pos+1)]
 
     def generate_test_data(self, filename):
+        # Use MiniWallet so this works without a node wallet (Argentum builds may
+        # lack BDB). MiniWallet builds and broadcasts raw transactions directly.
+        from test_framework.wallet import MiniWallet
+        from test_framework.messages import CTxOut, COIN
+        from test_framework.script import CScript, OP_RETURN
+
         mocktime = 1525107225
         self.nodes[0].setmocktime(mocktime)
-        self.nodes[0].createwallet(wallet_name='test')
-        privkey = self.nodes[0].get_deterministic_priv_key().key
-        self.nodes[0].importprivkey(privkey)
 
-        self.generate(self.nodes[0], COINBASE_MATURITY + 1)
+        wallet = MiniWallet(self.nodes[0])
+        # Mine to the MiniWallet so it has mature spendable coinbase outputs
+        self.generate(wallet, COINBASE_MATURITY + 1)
+        wallet.rescan_utxos()
 
-        address = self.nodes[0].get_deterministic_priv_key().address
-        self.nodes[0].sendtoaddress(address=address, amount=10, subtractfeefromamount=True)
+        # A few self-transfers to populate block transaction statistics
+        wallet.send_self_transfer(from_node=self.nodes[0])
         self.generate(self.nodes[0], 1)
 
-        self.nodes[0].sendtoaddress(address=address, amount=10, subtractfeefromamount=True)
-        self.nodes[0].sendtoaddress(address=address, amount=10, subtractfeefromamount=False)
-        self.nodes[0].settxfee(amount=0.003)
-        self.nodes[0].sendtoaddress(address=address, amount=1, subtractfeefromamount=True)
-        # Send to OP_RETURN output to test its exclusion from statistics
-        self.nodes[0].send(outputs={"data": "21"})
+        wallet.send_self_transfer(from_node=self.nodes[0])
+        wallet.send_self_transfer(from_node=self.nodes[0])
+        wallet.send_self_transfer(from_node=self.nodes[0], fee_rate=Decimal("0.01"))
+        # Send to an OP_RETURN output to test its exclusion from statistics
+        op_return_tx = wallet.create_self_transfer()
+        op_return_tx["tx"].vout.append(CTxOut(0, CScript([OP_RETURN, b'\x21'])))
+        self.nodes[0].sendrawtransaction(op_return_tx["tx"].serialize().hex())
         self.sync_all()
         self.generate(self.nodes[0], 1)
 
@@ -169,16 +177,16 @@ class GetblockstatsTest(DigiByteTestFramework):
 
         self.log.info('Test block height 0')
         genesis_stats = self.nodes[0].getblockstats(0)
-        assert_equal(genesis_stats["blockhash"], "4598a0f2b823aaf9e77ee6d5e46f1edb824191dcd48b08437b7cec17e6ae6e26")
+        assert_equal(genesis_stats["blockhash"], "0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882")
         assert_equal(genesis_stats["utxo_increase"], 1)
-        assert_equal(genesis_stats["utxo_size_inc"], 52)
+        assert_equal(genesis_stats["utxo_size_inc"], 117)
         assert_equal(genesis_stats["utxo_increase_actual"], 0)
         assert_equal(genesis_stats["utxo_size_inc_actual"], 0)
 
         self.log.info('Test tip including OP_RETURN')
         tip_stats = self.nodes[0].getblockstats(tip)
-        assert_equal(tip_stats["utxo_increase"], 2)
-        assert_equal(tip_stats["utxo_size_inc"], 163)
+        assert_equal(tip_stats["utxo_increase"], 3)
+        assert_equal(tip_stats["utxo_size_inc"], 216)
         assert_equal(tip_stats["utxo_increase_actual"], 1)
         assert_equal(tip_stats["utxo_size_inc_actual"], 75)
 

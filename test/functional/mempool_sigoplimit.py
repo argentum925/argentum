@@ -146,7 +146,7 @@ class BytesPerSigOpTest(DigiByteTestFramework):
         def create_bare_multisig_tx(utxo_to_spend=None):
             _, pubkey = generate_keypair()
             amount_for_bare = 50000
-            tx_dict = self.wallet.create_self_transfer(fee=Decimal("3"), utxo_to_spend=utxo_to_spend)
+            tx_dict = self.wallet.create_self_transfer(fee=Decimal("0.001"), utxo_to_spend=utxo_to_spend)  # Argentum: 3-ARG MiniWallet UTXOs can't cover DGB's 3 fee
             tx_utxo = tx_dict["new_utxo"]
             tx = tx_dict["tx"]
             tx.vout.append(CTxOut(amount_for_bare, keys_to_multisig_script([pubkey], k=1)))

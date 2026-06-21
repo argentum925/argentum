@@ -21,16 +21,27 @@ from test_framework.p2p import P2PInterface, msg_getheaders
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 
-# 2 hashes required per regtest block (with no difficulty adjustment)
-REGTEST_WORK_PER_BLOCK = 2
+# arg: regtest chainwork per block. Bitcoin/DigiByte regtest yield 2 (powLimit
+# 7fff..ff). Argentum's multi-algo chainwork (chain.cpp GetGeometricMeanPrevWork2,
+# active at every regtest height since nBIP146Height=0) ends with `bnRes <<= 8`,
+# scaling each block's work by 256. So work-per-block on ARG regtest is 256
+# (genesis chainwork = 0x100, confirmed via getblockheader). The threshold and
+# block count below are re-derived from this scale; the test's intent (mine just
+# below node1's minchainwork so blocks don't relay, then one more block to exceed
+# it) is preserved.
+REGTEST_WORK_PER_BLOCK = 256
 
 class MinimumChainWorkTest(DigiByteTestFramework):
     def set_test_params(self):
         self.setup_clean_chain = True
         self.num_nodes = 3
 
-        self.extra_args = [[], ["-minimumchainwork=0x65"], ["-minimumchainwork=0x65"]]
-        self.node_min_work = [0, 101, 101]
+        # arg: minimumchainwork re-scaled for 256 work/block (see
+        # REGTEST_WORK_PER_BLOCK). 0x3201 = 12801, which sits between the cumulative
+        # work after 49 blocks (genesis 256 + 49*256 = 12800, below threshold ->
+        # stays in IBD) and after 50 blocks (13056, above threshold -> relays).
+        self.extra_args = [[], ["-minimumchainwork=0x3201"], ["-minimumchainwork=0x3201"]]
+        self.node_min_work = [0, 12801, 12801]
 
     def setup_network(self):
         # This test relies on the chain setup being:

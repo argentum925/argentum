@@ -332,7 +332,7 @@ class BlockchainTest(DigiByteTestFramework):
         node = self.nodes[0]
         res = node.gettxoutsetinfo()
 
-        assert_equal(res['total_amount'], Decimal('14400000.00000000'))  # DigiByte: 200 blocks × 72000 DGB
+        assert_equal(res['total_amount'], Decimal('200597.00000000'))  # Argentum: 200000 premine (block 1) + 199 blocks × 3 ARG
         assert_equal(res['transactions'], HEIGHT)
         assert_equal(res['height'], HEIGHT)
         assert_equal(res['txouts'], HEIGHT)

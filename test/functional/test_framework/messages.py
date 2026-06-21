@@ -57,18 +57,18 @@ BLOCK_VERSION_ARGON2D  = (4 << 9)
 BLOCK_VERSION_YESCRYPT = (5 << 9)
 
 MAX_LOCATOR_SZ = 101
-MAX_BLOCK_WEIGHT = 4000000
+MAX_BLOCK_WEIGHT = 40000000  # arg: Argentum consensus (src/consensus/consensus.h), 10 MB base * WITNESS_SCALE_FACTOR; DGB/Bitcoin used 4000000
 MAX_BLOOM_FILTER_SIZE = 36000
 MAX_BLOOM_HASH_FUNCS = 50
 
-COIN = 100000000  # 1 dgb in satoshis
-MAX_MONEY = 21000000000 * COIN  # 21 billion DGB
+COIN = 100000000  # 1 arg in satoshis
+MAX_MONEY = 64000000 * COIN  # arg: 64 million ARG (src/consensus/amount.h); DGB used 21 billion
 
 MAX_BIP125_RBF_SEQUENCE = 0xfffffffd  # Sequence number that is rbf-opt-in (BIP 125) and csv-opt-out (BIP 68)
 SEQUENCE_FINAL = 0xffffffff  # Sequence number that disables nLockTime if set for every input of a tx
 
-MAX_PROTOCOL_MESSAGE_LENGTH = 4000000  # Maximum length of incoming protocol messages
-MAX_HEADERS_RESULTS = 20000  # Number of headers sent in one getheaders result
+MAX_PROTOCOL_MESSAGE_LENGTH = 32 * 1024 * 1024  # arg: Argentum raised to 32 MiB (src/net.h); was 4000000. Maximum length of incoming protocol messages
+MAX_HEADERS_RESULTS = 8000  # arg: Argentum/v14 reference tree value (src/net_processing.cpp); was 20000. Number of headers sent in one getheaders result
 MAX_INV_SIZE = 50000  # Maximum number of entries in an 'inv' protocol message
 
 NODE_NETWORK = (1 << 0)

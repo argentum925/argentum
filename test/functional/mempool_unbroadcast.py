@@ -20,7 +20,7 @@ class MempoolUnbroadcastTest(DigiByteTestFramework):
 
     def set_test_params(self):
         self.num_nodes = 2
-        self.extra_args = [["-dandelion=0", "-maxtxfee=1000"], ["-dandelion=0", "-maxtxfee=1000"]]
+        self.extra_args = [["-dandelion=0", "-maxtxfee=10"], ["-dandelion=0", "-maxtxfee=10"]]  # Argentum: maxtxfee <= HIGH_MAX_TX_FEE (10 ARG) to avoid "set very high" stderr warning
 
     def run_test(self):
         self.wallet = MiniWallet(self.nodes[0])

@@ -23,12 +23,12 @@ class DisableWalletTest (DigiByteTestFramework):
         assert_raises_rpc_error(-32601, 'Method not found', self.nodes[0].getwalletinfo)
         x = self.nodes[0].validateaddress('3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy')
         assert x['isvalid'] == False
-        x = self.nodes[0].validateaddress('t4Au1qr9aBPfNpBRE1vLqvXhe4YAFD3iGn')
+        x = self.nodes[0].validateaddress('myStFfL8eUR5kSCDikvscEXnSx7M8PDbFU')
         assert x['isvalid'] == True
 
         # Checking mining to an address without a wallet. Generating to a valid address should succeed
         # but generating to an invalid address will fail.
-        self.generatetoaddress(self.nodes[0], 1, 't4Au1qr9aBPfNpBRE1vLqvXhe4YAFD3iGn')
+        self.generatetoaddress(self.nodes[0], 1, 'myStFfL8eUR5kSCDikvscEXnSx7M8PDbFU')
         assert_raises_rpc_error(-5, "Invalid address", self.generatetoaddress, self.nodes[0], 1, '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy')
 
 

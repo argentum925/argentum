@@ -182,8 +182,22 @@ class PrioritiseTransactionTest(DigiByteTestFramework):
         self.txouts = gen_return_txouts()
         self.relayfee = self.nodes[0].getnetworkinfo()['relayfee']
 
-        utxo_count = 90
-        utxos = self.wallet.send_self_transfer_multi(from_node=self.nodes[0], num_outputs=utxo_count)['new_utxos']
+        # Argentum: MAX_BLOCK_WEIGHT is 40000000 (40 MB weight / 10 MB base, 10x Bitcoin's 4000000), so
+        # each batch must exceed MAX_BLOCK_WEIGHT // 4 == 10MB. Each big tx is ~67.5KB
+        # vsize, so 90 utxos (30/batch ~= 2MB) is far too small; scale up 10x to
+        # 900 (300/batch ~= 20MB) to keep a ~2x margin as upstream.
+        utxo_count = 900
+        # Argentum coinbase is only 3 ARG (vs Bitcoin regtest 25-50). One coinbase
+        # cannot fund 900 outputs each large enough to pay the batch-3 fee
+        # (3 * base_fee). Spend a handful of mature coinbase utxos so every funded
+        # output comfortably covers the highest batch fee. Use get_utxo() (singular)
+        # so the wallet keeps spare utxos for the free-tx subtest further below.
+        funding_utxos = [self.wallet.get_utxo() for _ in range(4)]
+        utxos = self.wallet.send_self_transfer_multi(
+            from_node=self.nodes[0],
+            utxos_to_spend=funding_utxos,
+            num_outputs=utxo_count,
+        )['new_utxos']
         self.generate(self.wallet, 1)
         assert_equal(len(self.nodes[0].getrawmempool()), 0)
 

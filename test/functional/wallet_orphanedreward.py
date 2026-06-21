@@ -27,7 +27,7 @@ class OrphanedBlockRewardTest(DigiByteTestFramework):
         # Generate some blocks and obtain some coins on node 0.  We send
         # some balance to node 1, which will hold it as a single coin.
         self.generate(self.nodes[0], COINBASE_MATURITY_2 + 50)
-        self.nodes[0].sendtoaddress(self.nodes[1].getnewaddress(), 10)
+        self.nodes[0].sendtoaddress(self.nodes[1].getnewaddress(), 1)
         self.generate(self.nodes[0], 1)
 
         # Get a block reward with node 1 and remember the block so we can orphan
@@ -38,9 +38,9 @@ class OrphanedBlockRewardTest(DigiByteTestFramework):
         # Let the block reward mature and send coins including both
         # the existing balance and the block reward.
         self.generate(self.nodes[0], COINBASE_MATURITY_2 + 50)
-        assert_equal(self.nodes[1].getbalance(), 72010)  # 10 DGB initial + 72000 DGB block reward
+        assert_equal(self.nodes[1].getbalance(), 4)  # 1 ARG initial + 3 ARG block reward (Argentum flat subsidy)
         pre_reorg_conf_bals = self.nodes[1].getbalances()
-        txid = self.nodes[1].sendtoaddress(self.nodes[0].getnewaddress(), 30)
+        txid = self.nodes[1].sendtoaddress(self.nodes[0].getnewaddress(), 2)  # Argentum: forces spending the 3-ARG reward coin, leaving the 1-ARG initial coin
         orig_chain_tip = self.nodes[0].getbestblockhash()
         self.sync_mempools()
 
@@ -52,7 +52,7 @@ class OrphanedBlockRewardTest(DigiByteTestFramework):
         conflict_block = blocks[0]
         # We expect the descendants of orphaned rewards to no longer be considered
         assert_equal(self.nodes[1].getbalances()["mine"], {
-          "trusted": 10,  # Original 10 DGB should remain after orphaning the block reward
+          "trusted": 1,  # Original 1 ARG should remain after orphaning the block reward
           "untrusted_pending": 0,
           "immature": 0,
         })

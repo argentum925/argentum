@@ -147,19 +147,22 @@ class TestNode():
 
     AddressKeyPair = collections.namedtuple('AddressKeyPair', ['address', 'key'])
     PRIV_KEYS = [
-            # DigiByte regtest address, privkey (from v8.22.2 reference)
-            AddressKeyPair('swzkfmbaZb4KARFXeNvtECxhggYJnho4ud', 'ebJ1XYGDYWLtzRvUkXXoVFCcfsgfH5SDyT1ahyJQaseF7eN4RB2s'),
-            AddressKeyPair('smr6v5Zfys8DMCbWXGtzmsJn2WgyqbxFvb', 'egy4VKXfsrHAy4NB2YDnfBE7cfwuR7puyMoCZbqhXcoSL3bsrhf4'),
-            AddressKeyPair('sjoR4T9LXTdx6352sJiNTMZW4hM99AALwM', 'ebzhSCHYjnFfotoEfc1dRT9jwRvvMAYBJXndyQ8E33o6LEvKKAJH'),
-            AddressKeyPair('svDv5zBt7k5fGKLFZNX8HYs96zf2Qa4rT7', 'efSNnvBkevzVZ7DY3yeNRqH9kjpHBwaJHJp9d9oHQ1apk4zXe9kb'),
-            AddressKeyPair('sw6fu7YJV3pVxnDrf3PwmQj6xV2KRfewt3', 'efoQEaM6i1MbPyVoYWaG1aRBdT8n26h5BQHy8JXfkw58JYKzKgaM'),
-            AddressKeyPair('siu4mrtJ1s3PRpnPfUGfWUzGLH8Ha8jPSB', 'eeJV8QWm7pbQhqBTQJ45in3b9KPpLjkCJLXWatBcJtWZvXvUzzbr'),
-            AddressKeyPair('sojDzyNvpZu5FHZrcirbvJgkDbeDakJXbA', 'eieY3v9rthahVvmHuGwkK5JFa79ZFmPJvKvKZvv5jLUGFahBkjZG'),
-            AddressKeyPair('sngmoogLVKzgjtBUAfd5xk4Pv2iUWLaJJh', 'eir2ZUgmUm7R2374dUy2xsmFh6qbxFusmHNnHN8xVL9t6SzACLkC'),
-            AddressKeyPair('t4Lmd1a1uiBfaJj7BqH8BcpGMZ3fTBHN52', 'edGutstbXmSjCNGAUVdmMJyLNdFuUjPJdRvqXr68u1uPiUXkb1W2'),
-            AddressKeyPair('sxmyVSnZgxVnS1tfVrBp2swg9ABb5uooyq', 'eiBf98cYKcTchU219z3JwoBod1raipyYc7ceRrCQDBpeQzCfQX7g'),
-            AddressKeyPair('t6tULMwojEsj1szf725TEUuPRWZ5rVJnUD', 'ehLo5wRN6N7QW4yza6U5P6YJSfgmRWuxNCGDG48Dp2gN4Bx71QKq'),
-            AddressKeyPair('snKJKqCfqSxuGMHH7FBMxP5xQRASiLdyEi', 'ec3GmNWcQaXrbJhxhhyyNAhVUCFNcCzJt8RtVzhmm2VyJCJPa8qg'),
+            # arg: Argentum regtest address (P2PKH version 111) + privkey WIF (version 239).
+            # Entries 0-10 re-encode the inherited deterministic privkeys for Argentum (same
+            # keys, ARG prefixes); entry 11's upstream WIF was corrupt, so it uses a fresh
+            # deterministic key.
+            AddressKeyPair('muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be', 'cNbYx7rivCbqNfixTPcQYdnJwMfskoNKXpfdKA6zDhLZtgQBQwHb'),
+            AddressKeyPair('mjn49T6MLAB55hWD9yuDVzDyawpqB2Ejzx', 'cUGbuu8BFYY7MJAejQJPiZoot9w7tqm1XjTFAneHASVm75eqcEv3'),
+            AddressKeyPair('mhjNHpg1skgopXyjW1ibBUUhd8UzTfDr42', 'cPJErmt47UWcC8biNU6EUqjSCuv8ptUGruSgaavofsVR7H1kcBU5'),
+            AddressKeyPair('mt9sKMiZU38WzpExC5XM1fnLfRnsjE3cav', 'cSjvDVnG2dFRwM21kqiyVDrr2DoVffWPqgUCELbs2qH9X711jYGQ'),
+            AddressKeyPair('mu2d8V4yqLsMhH8ZHkQAVXeJWvAApu1FgH', 'cT6wf9wc5hcXnDJHFNes4xzstw7zVpdAjmx1jVLFPkmT5aMKYSkb'),
+            AddressKeyPair('mgq21EQyNA6FAKh6JBGtEbuTtiG8t69FJh', 'cRc2Yz7GVWrM64yw7A8gnAdHQoP2pTgHriBZC4zBwiCthZtbSeAn'),
+            AddressKeyPair('mmfBELucArwvynUZFRrpeRbwn2n4zjWi9y', 'cVx5UVkNGPqdtAZmc92MNTswqb8mjVKQUhaNB7ifNAAb2cjJBVSY'),
+            AddressKeyPair('mkcj3BD1qd3YUP6AoNdJgrybUTrKt1SCKh', 'cW9Zz4HGrTNMQGuYLM3e2GLwxappRyqyKf2ptYwY89rCsUzPeaye'),
+            AddressKeyPair('n2GirP6hG1EXJodopYHLujjTuzBWoRKGBH', 'cQaTKTV6uThfac4eBMiNQhZ2e7F7xTKQBoat92tiXqbiVWbUYm8R'),
+            AddressKeyPair('mvhvipKF3FYeAWoN8ZC2kzrshbKSUp2rkx', 'cVVCZiD3hJiZ5hpUrr7v1BmVtVqoCYueAVGh32zyr1WyC2EVsmtH'),
+            AddressKeyPair('n4pRZjUV5XvakNuMjj5fxbpaywgwBoAt4N', 'cUeLWX1sU4NLtJnUGxYgSV7zi9fyuEr3vZvFsEvoSrNgqDwiEoM5'),
+            AddressKeyPair('n397QGExZFL2GczYtcJbeB87JhjYmReLSx', 'cTDspDf1YBzWbGjGghpC979YJNCpyamCCFXAvHwXgPYaUSDLfNnX'),
     ]
 
     def get_deterministic_priv_key(self):

@@ -180,7 +180,7 @@ class ReceivedByTest(DigiByteTestFramework):
         label = "label"
         address = self.nodes[0].getnewaddress(label)
 
-        reward = Decimal("72000")
+        reward = Decimal("3")  # Argentum flat block subsidy (was DGB 72000)
         self.generatetoaddress(self.nodes[0], 1, address)
         hash = self.nodes[0].getbestblockhash()
 

@@ -366,9 +366,14 @@ class AvoidReuseTest(DigiByteTestFramework):
         new_addr = self.nodes[1].getnewaddress()
         ret_addr = self.nodes[0].getnewaddress()
 
-        # Send 202 outputs of 1 DGB to the same, reused address in the wallet
-        for _ in range(202):
+        # Send 202 outputs of 1 ARG to the same, reused address in the wallet.
+        # arg: Argentum regtest gives node0 few large spendable UTXOs (the 200000
+        # premine + small flat rewards), so 202 sequential sends chain change past
+        # the 25-deep mempool limit. Mine periodically to confirm and break the chain.
+        for i in range(202):
             self.nodes[0].sendtoaddress(new_addr, 1)
+            if (i + 1) % 20 == 0:
+                self.generate(self.nodes[0], 1)
 
         self.generate(self.nodes[0], 1)
 

@@ -138,7 +138,7 @@ class InvalidMessagesTest(DigiByteTestFramework):
     def test_size(self):
         self.log.info("Test message with oversized payload disconnects peer")
         conn = self.nodes[0].add_p2p_connection(P2PDataStore())
-        with self.nodes[0].assert_debug_log(['Header error: Size too large (badmsg, 4000001 bytes)']):
+        with self.nodes[0].assert_debug_log(['Header error: Size too large (badmsg, 33554433 bytes)']):
             msg = msg_unrecognized(str_data="d" * (VALID_DATA_LIMIT + 1))
             msg = conn.build_message(msg)
             conn.send_raw_message(msg)
@@ -280,12 +280,20 @@ class InvalidMessagesTest(DigiByteTestFramework):
         assert_equal(chaintips[0]['status'], 'headers-only')
         assert_equal(chaintips[0]['hash'], blockheader.hash)
 
-        # invalidate PoW - ensure powHash > target  
+        # invalidate PoW - ensure powHash > target
         target = uint256_from_compact(blockheader.nBits)
         while blockheader.powHash <= target:
             blockheader.nNonce += 1
             blockheader.rehash()
-        with self.nodes[0].assert_debug_log(['Misbehaving', 'header with invalid proof of work']):
+        # arg: Argentum's hash<=target check is height-gated and runs at accept time
+        # (ContextualCheckBlockHeader -> "high-hash, proof of work failed"), not in the
+        # early presync anti-DoS prefilter HasValidProofOfWork (which is fCheckHash=false,
+        # auxpow-STRUCTURE only, since no height is available there). So a high-hash header
+        # is rejected via the contextual accept path: "invalid header received" + Misbehaving
+        # (100 -> DISCOURAGE THRESHOLD EXCEEDED) + disconnect, rather than upstream Bitcoin's
+        # "header with invalid proof of work". The test INTENT (misbehaving + disconnect on a
+        # bad-PoW header) is preserved.
+        with self.nodes[0].assert_debug_log(['Misbehaving', 'high-hash', 'invalid header received']):
             peer.send_message(msg_headers([blockheader]))
             peer.wait_for_disconnect()
 
@@ -315,7 +323,7 @@ class InvalidMessagesTest(DigiByteTestFramework):
         msg_at_size = msg_unrecognized(str_data="b" * VALID_DATA_LIMIT)
         assert len(msg_at_size.serialize()) == MAX_PROTOCOL_MESSAGE_LENGTH
 
-        self.log.info("(a) Send 80 messages, each of maximum valid data size (4MB)")
+        self.log.info("(a) Send 80 messages, each of maximum valid data size (32 MiB)")
         for _ in range(80):
             conn.send_message(msg_at_size)
 

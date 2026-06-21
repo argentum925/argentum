@@ -45,7 +45,14 @@ class MaxUploadTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.num_nodes = 1
         self.extra_args = [[
-            "-maxuploadtarget=800M",
+            # arg: scaled 10x from upstream 800M. Argentum's daemon reserves a
+            # daily upload buffer of 144 * MAX_BLOCK_SERIALIZED_SIZE (net.cpp),
+            # and MAX_BLOCK_SERIALIZED_SIZE is 40000000 (40 MB) on Argentum vs
+            # 4000000 on DigiByte/Bitcoin. With an 800M target the ~5.76GB buffer
+            # alone exceeds the whole target, so the throttle trips before any
+            # block is sent. 8000M keeps the test's intent (buffer reserves room
+            # for new blocks, the remainder allows many old-block downloads).
+            "-maxuploadtarget=8000M",
             "-datacarriersize=100000",
         ]]
         self.supports_cli = False
@@ -93,21 +100,30 @@ class MaxUploadTest(DigiByteTestFramework):
         getdata_request = msg_getdata()
         getdata_request.inv.append(CInv(MSG_BLOCK, big_old_block))
 
-        max_bytes_per_day = 800*1024*1024
-        daily_buffer = 144 * 4000000
+        # arg: scaled 10x from upstream. max_bytes_per_day mirrors the
+        # -maxuploadtarget above (8000M); daily_buffer mirrors the daemon's
+        # 144 * MAX_BLOCK_SERIALIZED_SIZE reservation (net.cpp), and
+        # MAX_BLOCK_SERIALIZED_SIZE is 40000000 (40 MB) on Argentum (4000000 on DGB/BTC).
+        max_bytes_per_day = 8000*1024*1024
+        daily_buffer = 144 * 40000000
         max_bytes_available = max_bytes_per_day - daily_buffer
         success_count = max_bytes_available // old_block_size
 
-        # 576MB will be reserved for relaying new blocks, so expect this to
-        # succeed for ~235 tries.
+        # ~5.76GB (144 * MAX_BLOCK_SERIALIZED_SIZE) is reserved for relaying new
+        # blocks, so expect this to succeed for ~success_count tries
+        # (old_block_size ~= 0.95 MB).
         for i in range(success_count):
             p2p_conns[0].send_and_ping(getdata_request)
             assert_equal(p2p_conns[0].block_receive_map[big_old_block], i+1)
 
         assert_equal(len(self.nodes[0].getpeerinfo()), 3)
-        # At most a couple more tries should succeed (depending on how long
-        # the test has been running so far).
-        for _ in range(3):
+        # arg: the daemon's reserved buffer SHRINKS as the daily cycle elapses,
+        # so a handful of downloads beyond success_count can still succeed before
+        # the throttle trips -- how many depends on how long the loop above took
+        # (and Argentum's larger success_count makes that drift bigger than the
+        # upstream fixed margin of 3 allowed). Send a generous batch; the node
+        # disconnects once it is over the upload target.
+        for _ in range(50):
             p2p_conns[0].send_message(getdata_request)
         p2p_conns[0].wait_for_disconnect()
         assert_equal(len(self.nodes[0].getpeerinfo()), 2)

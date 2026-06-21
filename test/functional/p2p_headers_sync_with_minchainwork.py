@@ -31,7 +31,11 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.num_nodes = 4
         # Node0 has no required chainwork; node1 requires 15 blocks on top of the genesis block; node2 requires 2047
-        self.extra_args = [["-minimumchainwork=0x0", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x1f", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x1000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x1000", "-checkblockindex=0", "-whitelist=noban@127.0.0.1", "-dandelion=0", "-easypow", "-peertimeout=600"]]
+        # arg: ARG regtest chainwork is 0x100 (256) per block (incl. genesis), so chainwork
+        # at height N == (N+1)*0x100. Thresholds are re-derived from this (DGB used 2/block):
+        #   node1 requires height>=15  -> chainwork(15)=0x1000  (height 14=0xf00 rejected)
+        #   node2/3 require height>=2047 -> chainwork(2047)=2048*0x100=0x80000 (height 2046=0x7ff00 rejected)
+        self.extra_args = [["-minimumchainwork=0x0", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x1000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x80000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x80000", "-checkblockindex=0", "-whitelist=noban@127.0.0.1", "-dandelion=0", "-easypow", "-peertimeout=600"]]
 
     def setup_network(self):
         self.setup_nodes()
@@ -73,7 +77,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
             assert len(chaintips) == 1
             assert {
                 'height': 0,
-                'hash': '4598a0f2b823aaf9e77ee6d5e46f1edb824191dcd48b08437b7cec17e6ae6e26',
+                'hash': '0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882',
                 'branchlen': 0,
                 'status': 'active',
             } in chaintips
@@ -85,7 +89,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
 
         assert {
             'height': 0,
-            'hash': '4598a0f2b823aaf9e77ee6d5e46f1edb824191dcd48b08437b7cec17e6ae6e26',
+            'hash': '0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882',
             'branchlen': 0,
             'status': 'active',
         } in self.nodes[2].getchaintips()

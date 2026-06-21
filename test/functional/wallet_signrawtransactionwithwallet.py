@@ -73,7 +73,7 @@ class SignRawTransactionWithWalletTest(DigiByteTestFramework):
         5) Script verification errors have certain properties ("txid", "vout", "scriptSig", "sequence", "error")
         6) The verification errors refer to the invalid (vin 1) and missing input (vin 2)"""
         self.log.info("Test script verification errors")
-        privKeys = ['ebJ1XYGDYWLtzRvUkXXoVFCcfsgfH5SDyT1ahyJQaseF7eN4RB2s']
+        privKeys = ['cNbYx7rivCbqNfixTPcQYdnJwMfskoNKXpfdKA6zDhLZtgQBQwHb']  # Argentum regtest WIF (same key, re-encoded from DGB version byte)
 
         inputs = [
             # Valid pay-to-pubkey script
@@ -85,15 +85,15 @@ class SignRawTransactionWithWalletTest(DigiByteTestFramework):
         ]
 
         scripts = [
-            # Valid pay-to-pubkey script for DigiByte private key
+            # Valid pay-to-pubkey script for Argentum private key
             {'txid': '9b907ef1e3c26fc71fe4a4b3580bc75264112f95050014157059c736f0202e71', 'vout': 0,
-             'scriptPubKey': '76a9149e0fba4896c9771390bf1c931e368cf3494a24da88ac'},  # swzkfmbaZb4KARFXeNvtECxhggYJnho4ud
+             'scriptPubKey': '76a9149e0fba4896c9771390bf1c931e368cf3494a24da88ac'},  # muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be
             # Invalid script
             {'txid': '5b8673686910442c644b1f4993d8f7753c7c8fcb5c87ee40d56eaeef25204547', 'vout': 7,
              'scriptPubKey': 'badbadbadbad'}
         ]
 
-        outputs = {'swzkfmbaZb4KARFXeNvtECxhggYJnho4ud': 0.1}
+        outputs = {'muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be': 0.1}
 
         rawTx = self.nodes[0].createrawtransaction(inputs, outputs)
 
@@ -205,8 +205,10 @@ class SignRawTransactionWithWalletTest(DigiByteTestFramework):
         txid = self.nodes[0].sendtoaddress(address, 1)
         vout = find_vout_for_address(self.nodes[0], txid, address)
         self.generate(self.nodes[0], 1)
-        utxo = self.nodes[0].listunspent()[0]
-        amt = Decimal(1) + utxo["amount"] - Decimal(0.001)  # DigiByte minimum relay fee
+        # arg: pick a small utxo (flat 3-ARG subsidy) so the prec=8 Decimal math
+        # below keeps the 0.001 fee; the 200000-ARG premine utxo would overflow 8 sig figs.
+        utxo = min(self.nodes[0].listunspent(), key=lambda u: u["amount"])
+        amt = Decimal(1) + utxo["amount"] - Decimal(0.001)  # arg minimum relay fee
         tx = self.nodes[0].createrawtransaction(
             [{"txid": txid, "vout": vout, "sequence": 1},{"txid": utxo["txid"], "vout": utxo["vout"]}],
             [{self.nodes[0].getnewaddress(): amt}],
@@ -240,8 +242,10 @@ class SignRawTransactionWithWalletTest(DigiByteTestFramework):
         txid = self.nodes[0].sendtoaddress(address, 1)
         vout = find_vout_for_address(self.nodes[0], txid, address)
         self.generate(self.nodes[0], 1)
-        utxo = self.nodes[0].listunspent()[0]
-        amt = Decimal(1) + utxo["amount"] - Decimal(0.001)  # DigiByte minimum relay fee
+        # arg: pick a small utxo (flat 3-ARG subsidy) so the prec=8 Decimal math
+        # below keeps the 0.001 fee; the 200000-ARG premine utxo would overflow 8 sig figs.
+        utxo = min(self.nodes[0].listunspent(), key=lambda u: u["amount"])
+        amt = Decimal(1) + utxo["amount"] - Decimal(0.001)  # arg minimum relay fee
         tx = self.nodes[0].createrawtransaction(
             [{"txid": txid, "vout": vout},{"txid": utxo["txid"], "vout": utxo["vout"]}],
             [{self.nodes[0].getnewaddress(): amt}],

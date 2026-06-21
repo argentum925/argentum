@@ -21,7 +21,7 @@ Miner then generates 101 more blocks, so any
 transaction fees paid mature.
 
 Sanity check:
-  Sum(1,2,3,4 balances) == 114*50
+  Sum(1,2,3,4 balances) == 200339 (1 premine block of 200000 + 113 blocks of 3)
 
 1/2/3 are shutdown, and their wallets erased.
 Then restore using wallet.dat backup. And
@@ -146,9 +146,11 @@ class WalletBackupTest(DigiByteTestFramework):
         self.generate(self.nodes[2], 1)
         self.generate(self.nodes[3], COINBASE_MATURITY_2)
 
-        assert_equal(self.nodes[0].getbalance(), 72000)
-        assert_equal(self.nodes[1].getbalance(), 72000)
-        assert_equal(self.nodes[2].getbalance(), 72000)
+        # arg: Argentum regtest subsidy is height1=200000 (premine), height>=2=3.
+        # node0 mined block 1 (200000), node1 block 2 (3), node2 block 3 (3).
+        assert_equal(self.nodes[0].getbalance(), 200000)
+        assert_equal(self.nodes[1].getbalance(), 3)
+        assert_equal(self.nodes[2].getbalance(), 3)
         assert_equal(self.nodes[3].getbalance(), 0)
 
         self.log.info("Creating transactions")
@@ -179,8 +181,9 @@ class WalletBackupTest(DigiByteTestFramework):
         total = balance0 + balance1 + balance2 + balance3
 
         # At this point, there are 214 blocks (103 for setup, then 10 rounds, then 101.)
-        # 114 are mature, so the sum of all wallets should be 114 * 72000 = 8208000.
-        assert_equal(total, 8208000)
+        # arg: 114 are mature: 1 premine block (200000) + 113 flat blocks (3 each) =
+        # 200000 + 339 = 200339.
+        assert_equal(total, 200339)
 
         ##
         # Test restoring spender wallets from backups

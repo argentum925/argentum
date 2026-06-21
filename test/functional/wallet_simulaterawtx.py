@@ -41,8 +41,8 @@ class SimulateTxTest(DigiByteTestFramework):
         w1 = node.get_wallet_rpc('w1')
         w2 = node.get_wallet_rpc('w2')
 
-        self.generatetoaddress(node, COINBASE_MATURITY_2 + 1, w0.getnewaddress())
-        assert_equal(w0.getbalance(), 72000.0)
+        self.generatetoaddress(node, COINBASE_MATURITY_2 + 20, w0.getnewaddress())
+        assert_equal(w0.getbalance(), 60.0)
         assert_equal(w1.getbalance(), 0.0)
 
         address1 = w1.getnewaddress()

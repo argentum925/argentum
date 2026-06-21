@@ -392,17 +392,18 @@ class SendallTest(DigiByteTestFramework):
         self.log.info("Test that sendall fails if resulting transaction is too large")
 
         # Force the wallet to bulk-generate the addresses we'll need
-        self.wallet.keypoolrefill(100)
+        self.wallet.keypoolrefill(1600)
 
-        # create many inputs (reduced to 100 to work within DigiByte's fee limits while still creating a large transaction)
-        outputs = {self.wallet.getnewaddress(): 0.000055 for _ in range(100)}
+        # create many inputs (each amply funded so the failure is the tx size, not an
+        # insufficient-funds error) until the resulting sweep tx exceeds the standard
+        # max tx weight; arg fees are low enough that 1600 inputs is affordable.
+        outputs = {self.wallet.getnewaddress(): 0.0001 for _ in range(1600)}
         self.def_wallet.sendmany(amounts=outputs)
         self.generate(self.nodes[0], 1)
 
-        # DigiByte: With higher fee structure, many small UTXOs fail due to insufficient funds rather than tx size
         assert_raises_rpc_error(
-                -6,
-                "Total value of UTXO pool too low to pay for transaction",
+                -4,
+                "Transaction too large",
                 self.wallet.sendall,
                 recipients=[self.remainder_target])
 

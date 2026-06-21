@@ -30,12 +30,12 @@ class MempoolSpendCoinbaseTest(DigiByteTestFramework):
         self.nodes[0].invalidateblock(self.nodes[0].getblockhash(chain_height + 1))
         assert_equal(chain_height, self.nodes[0].getblockcount())
 
-        # Coinbase at height chain_height-8+1 ok in mempool, should
-        # get mined. Coinbase at height chain_height-8+2 is
+        # Coinbase at height chain_height-100+1 ok in mempool, should
+        # get mined. Coinbase at height chain_height-100+2 is
         # too immature to spend.
         coinbase_txid = lambda h: self.nodes[0].getblock(self.nodes[0].getblockhash(h))['tx'][0]
-        utxo_mature = wallet.get_utxo(txid=coinbase_txid(chain_height - 8 + 1))  # DigiByte: 8 block maturity
-        utxo_immature = wallet.get_utxo(txid=coinbase_txid(chain_height - 8 + 2))  # DigiByte: 8 block maturity
+        utxo_mature = wallet.get_utxo(txid=coinbase_txid(chain_height - 100 + 1))    # Argentum: regtest consensus coinbase maturity = 100 (daemon CheckTxInputs threads per-net nCoinbaseMaturityV2Start=0 -> v2 maturity 100; mainnet keeps by-height 10/100)
+        utxo_immature = wallet.get_utxo(txid=coinbase_txid(chain_height - 100 + 2))  # one block too young (depth 99 < 100)
 
         spend_mature_id = wallet.send_self_transfer(from_node=self.nodes[0], utxo_to_spend=utxo_mature)["txid"]
 

@@ -37,7 +37,13 @@ from test_framework.wallet import MiniWallet
 VERSIONBITS_TOP_BITS = 0x20000000
 VERSIONBITS_DEPLOYMENT_TESTDUMMY_BIT = 27
 VERSIONBITS_DEPLOYMENT_TAPROOT_BIT = 0x02  # DigiByte taproot bit
-DEFAULT_BLOCK_MIN_TX_FEE = 100000  # default `-blockmintxfee` setting [sat/kvB] - DigiByte uses higher fees
+# arg: Argentum folds the registered auxpow chain ID into nVersion bits 16+ (regtest 0x5A),
+# and bit 8 is the auxpow flag (never set on a native template). A mined template's version
+# is therefore (base bits 0-15, no bit 8) | (chain ID << 16) | BIP9 top bit, not the raw
+# value upstream expects.
+REGTEST_AUXPOW_CHAINID = 0x5A
+VERSION_AUXPOW_FLAG = 1 << 8
+DEFAULT_BLOCK_MIN_TX_FEE = 1000  # arg: matches the node default in policy.h (v14 low fee, reverted from DGB's 100000)
 
 
 def assert_template(node, block, expect, rehash=True):
@@ -73,12 +79,21 @@ class MiningTest(DigiByteTestFramework):
 
         self.log.info('test blockversion')
         mock_time = TIME_GENESIS_BLOCK + block_count * 15
+        # arg: -blockversion=N overrides the BASE (bits 0-15) but the node keeps the auxpow
+        # chain ID (bits 16+) and clears the auxpow flag (bit 8, never set on a native
+        # template). So 1337 -> (1337 & ~0x100) base + chain ID, not the raw 1337 upstream expects.
         self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-blockversion=1337', '-dandelion=0'])
         self.connect_nodes(0, 1)
-        assert_equal(1337, self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version'])
+        gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
+        assert_equal(gbt_version & 0xffff, 1337 & ~VERSION_AUXPOW_FLAG)
+        assert_equal((gbt_version >> 16) & 0xff, REGTEST_AUXPOW_CHAINID)
         self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-dandelion=0'])
         self.connect_nodes(0, 1)
-        assert_equal(VERSIONBITS_TOP_BITS + (1 << VERSIONBITS_DEPLOYMENT_TESTDUMMY_BIT) + VERSIONBITS_DEPLOYMENT_TAPROOT_BIT, self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version'])
+        # arg: default template version = BIP9 top bit | chain ID (bits 16+) | BLOCK_VERSION_DEFAULT (4).
+        gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
+        assert gbt_version & VERSIONBITS_TOP_BITS
+        assert_equal((gbt_version >> 16) & 0xff, REGTEST_AUXPOW_CHAINID)
+        assert_equal(gbt_version & 0xff, 4)
         self.restart_node(0)
         self.connect_nodes(0, 1)
 
@@ -141,7 +156,9 @@ class MiningTest(DigiByteTestFramework):
         assert 'currentblocktx' not in mining_info
         assert 'currentblockweight' not in mining_info
         assert_equal(mining_info['difficulty'], Decimal('4.656542373906925E-10'))
-        assert_equal(mining_info['networkhashps'], Decimal('459.6844444444445'))
+        # arg: consistent with the difficulty above over the 120-block/15s-mocktime window
+        # (120 * difficulty * 2**32 / 1800s); the prior 459.68 was a stale pre-adaptation value.
+        assert_equal(mining_info['networkhashps'], Decimal('0.1344444444444444'))
         assert_equal(mining_info['pooledtx'], 0)
         
         # Fund the wallet by generating blocks to its address and wait for maturity

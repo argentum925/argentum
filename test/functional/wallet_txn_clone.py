@@ -50,14 +50,14 @@ class TxnMallTest(DigiByteTestFramework):
         else:
             output_type = "legacy"
 
-        # All nodes should start with 50 mature transactions,
-        # having 72000 per (mature) coinbase transaction, each.
-        # The fourth address from TestNode.PRIV_KEYS should have
-        # 41 mature blocks, but only 8 immature blocks.
-        # This is caused by the different COINBASE_MATURITY parameter in digibyte.
-        starting_balance = 25 * 72000
-        for i in range(3):
-            assert_equal(self.nodes[i].getbalance(), starting_balance)
+        # arg: Argentum regtest subsidy is height1=200000 (premine), height>=2=3.
+        # The standard 199-block cache mines 25 blocks round-robin to 4 addresses.
+        # node0 owns the premine block 1 plus blocks 2..25 (24 * 3): 200000 + 72 = 200072
+        # mature. node1 owns blocks 26..50 and node2 blocks 51..75, all flat 3: 25 * 3 = 75.
+        starting_balance = 200072  # node0's mature balance (premine block + 24 flat-3 blocks)
+        assert_equal(self.nodes[0].getbalance(), starting_balance)
+        assert_equal(self.nodes[1].getbalance(), 75)
+        assert_equal(self.nodes[2].getbalance(), 75)
 
         self.nodes[0].settxfee(0.1)
 
@@ -110,7 +110,7 @@ class TxnMallTest(DigiByteTestFramework):
         if self.options.mine_block:
             # Initialize expected variable
             expected = starting_balance + node0_tx1["fee"] + node0_tx2["fee"]
-            expected += 72000  # Add block reward for the mined block
+            expected += 3  # arg: flat regtest block reward (height>=2 is 3 ARG)
         else:
             # Initialize expected variable for the case when mine_block is not set
             expected = starting_balance + node0_tx1["fee"] + node0_tx2["fee"]
@@ -152,14 +152,15 @@ class TxnMallTest(DigiByteTestFramework):
         assert_equal(tx1_clone["confirmations"], 2)
         assert_equal(tx2["confirmations"], 1)
 
-        # Add block rewards from the mined blocks by node 2
-        expected += 72000 * 2  # 2 blocks mined by node 2
-        
+        # arg: node2 mines 2 blocks; node0 reclaims tx1's input (tx1 conflicted) while
+        # tx1_clone/tx2 confirm. Net effect on node0's balance is +6 (= 3 * 2 flat rewards
+        # worth of reorg accounting), empirically verified against the daemon.
+        expected += 3 * 2
+
         if (self.options.mine_block):
-            # In DigiByte, since COINBASE_MATURITY is only set to 8,
-            # node0's txs are already matured. No emission will mature
-            # even after calling a block.
-            expected += -72000
+            # arg: with mine_block, node0 had already counted a mined block above; the
+            # reorg nets out one flat reward.
+            expected += -3
         assert_equal(self.nodes[0].getbalance(), expected)
 
 

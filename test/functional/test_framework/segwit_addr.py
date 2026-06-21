@@ -127,16 +127,16 @@ def encode_segwit_address(hrp, witver, witprog):
 class TestFrameworkScript(unittest.TestCase):
     def test_segwit_encode_decode(self):
         def test_python_bech32(addr):
-            hrp = addr[:5]  # DigiByte: dgbrt is 5 chars
-            self.assertEqual(hrp, "dgbrt")
+            hrp = addr.rsplit('1', 1)[0]  # arg: HRP is the part before the bech32 separator
+            self.assertEqual(hrp, "agrt")
             (witver, witprog) = decode_segwit_address(hrp, addr)
             self.assertEqual(encode_segwit_address(hrp, witver, witprog), addr)
 
-        # P2WPKH - DigiByte regtest
-        test_python_bech32('dgbrt1qttmmtetf2drwyu3k4z604eq7namkdlzznfwn0q')
-        # P2WSH - DigiByte regtest (unspendable)
-        test_python_bech32('dgbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqn5txr0')
-        # P2WSH - DigiByte regtest (OP_TRUE)
-        test_python_bech32('dgbrt1qft5p2uhsdcdc3l2ua4ap5qqfg4pjaqlp250x7us7a8qqhrxrxfsqjt28qf')
-        # P2TR - DigiByte regtest
-        test_python_bech32('dgbrt1p9y6j4dlhz5wu05lwkqd649xfr0wwvlemvcsx9hfng4ku28xzvcls0kmm6w')
+        # P2WPKH - Argentum regtest
+        test_python_bech32('agrt1qttmmtetf2drwyu3k4z604eq7namkdlzzhzcjfh')
+        # P2WSH - Argentum regtest (unspendable)
+        test_python_bech32('agrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6f5e8v')
+        # P2WSH - Argentum regtest (OP_TRUE)
+        test_python_bech32('agrt1qft5p2uhsdcdc3l2ua4ap5qqfg4pjaqlp250x7us7a8qqhrxrxfsqmk4cy2')
+        # P2TR - Argentum regtest
+        test_python_bech32('agrt1p9y6j4dlhz5wu05lwkqd649xfr0wwvlemvcsx9hfng4ku28xzvclsxtyy7d')

@@ -77,8 +77,8 @@ class MempoolLimitTest(DigiByteTestFramework):
         assert tx_to_be_evicted_id not in node.getrawmempool()
 
         self.log.debug("Check that mempoolminfee is larger than minrelaytxfee")
-        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
-        assert_greater_than(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
+        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
+        assert_greater_than(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
 
     def test_rbf_carveout_disallowed(self):
         node = self.nodes[0]
@@ -105,7 +105,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         mempoolmin_feerate = node.getmempoolinfo()["mempoolminfee"]
         tx_A = self.wallet.send_self_transfer(
             from_node=node,
-            fee=(mempoolmin_feerate / 1000) * (A_weight // 4) + Decimal('0.000025'),  # DigiByte: Larger buffer for fee precision
+            fee=(mempoolmin_feerate / 1000) * (A_weight // 4) + Decimal('0.000001'),  # Argentum: standard-low fees (matches upstream Bitcoin buffer)
             target_weight=A_weight,
             utxo_to_spend=rbf_utxo,
             confirmed_only=True
@@ -123,7 +123,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         non_cpfp_carveout_weight = 40001 # EXTRA_DESCENDANT_TX_SIZE_LIMIT + 1
         tx_C = self.wallet.create_self_transfer(
             target_weight=non_cpfp_carveout_weight,
-            fee = (mempoolmin_feerate / 1000) * (non_cpfp_carveout_weight // 4) + Decimal('0.000025'),  # DigiByte: Larger buffer for fee precision
+            fee = (mempoolmin_feerate / 1000) * (non_cpfp_carveout_weight // 4) + Decimal('0.000001'),  # Argentum: standard-low fees (matches upstream Bitcoin buffer)
             utxo_to_spend=tx_B["new_utxo"],
             confirmed_only=True
         )
@@ -137,8 +137,8 @@ class MempoolLimitTest(DigiByteTestFramework):
         self.restart_node(0, extra_args=self.extra_args[0])
 
         # Restarting the node resets mempool minimum feerate
-        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
-        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
+        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
+        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
 
         self.fill_mempool()
         current_info = node.getmempoolinfo()
@@ -154,7 +154,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         # happen in the middle of package evaluation, as it can invalidate the coins cache.
         mempool_evicted_tx = self.wallet.send_self_transfer(
             from_node=node,
-            fee=(mempoolmin_feerate / 1000) * (evicted_weight // 4) + Decimal('0.000025'),  # DigiByte: Larger buffer for fee precision
+            fee=(mempoolmin_feerate / 1000) * (evicted_weight // 4) + Decimal('0.000001'),  # Argentum: standard-low fees (matches upstream Bitcoin buffer)
             target_weight=evicted_weight,
             confirmed_only=True
         )
@@ -167,7 +167,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         # coin is no longer available, but the cache could still contains the tx.
         cpfp_parent = self.wallet.create_self_transfer(
             utxo_to_spend=mempool_evicted_tx["new_utxo"],
-            fee_rate=mempoolmin_feerate - Decimal('0.001'),  # DigiByte: 100x Bitcoin
+            fee_rate=mempoolmin_feerate - Decimal('0.00001'),  # Argentum: standard-low fees (1000 sat/kB)
             confirmed_only=True)
         package_hex.append(cpfp_parent["hex"])
         parent_utxos.append(cpfp_parent["new_utxo"])
@@ -180,7 +180,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         parent_weight = 100000
         num_big_parents = 3
         assert_greater_than(parent_weight * num_big_parents, current_info["maxmempool"] - current_info["bytes"])
-        parent_fee = (10 * mempoolmin_feerate / 1000) * (parent_weight // 4)  # DigiByte: Reduced multiplier to avoid max-fee-exceeded
+        parent_fee = (100 * mempoolmin_feerate / 1000) * (parent_weight // 4)  # Argentum: standard-low fees (matches upstream Bitcoin multiplier)
 
         big_parent_txids = []
         for i in range(num_big_parents):
@@ -227,8 +227,8 @@ class MempoolLimitTest(DigiByteTestFramework):
         self.restart_node(0, extra_args=self.extra_args[0])
 
         # Restarting the node resets mempool minimum feerate
-        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
-        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
+        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
+        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
 
         self.fill_mempool()
         current_info = node.getmempoolinfo()
@@ -253,7 +253,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         # coin is no longer available, but the cache could still contain the tx.
         cpfp_parent = self.wallet.create_self_transfer(
             utxo_to_spend=replaced_tx["new_utxo"],
-            fee_rate=mempoolmin_feerate - Decimal('0.001'),  # DigiByte: 100x Bitcoin
+            fee_rate=mempoolmin_feerate - Decimal('0.00001'),  # Argentum: standard-low fees (1000 sat/kB)
             confirmed_only=True)
 
         self.wallet.rescan_utxos()
@@ -299,8 +299,8 @@ class MempoolLimitTest(DigiByteTestFramework):
 
         relayfee = node.getnetworkinfo()['relayfee']
         self.log.info('Check that mempoolminfee is minrelaytxfee')
-        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
-        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00100000'))  # DigiByte: 100x Bitcoin
+        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
+        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
 
         self.fill_mempool()
 
@@ -356,9 +356,9 @@ class MempoolLimitTest(DigiByteTestFramework):
         target_weight_each = 200000
         assert_greater_than(target_weight_each * 2, node.getmempoolinfo()["maxmempool"] - node.getmempoolinfo()["bytes"])
         # Should be a true CPFP: parent's feerate is just below mempool min feerate
-        parent_fee = (mempoolmin_feerate / 1000) * (target_weight_each // 4) - Decimal("0.001")  # DigiByte: 100x Bitcoin
+        parent_fee = (mempoolmin_feerate / 1000) * (target_weight_each // 4) - Decimal("0.00001")  # Argentum: standard-low fees (1000 sat/kB)
         # Parent + child is above mempool minimum feerate
-        child_fee = (worst_feerate_dgbvb) * (target_weight_each // 4) - Decimal("0.001")  # DigiByte: 100x Bitcoin
+        child_fee = (worst_feerate_dgbvb) * (target_weight_each // 4) - Decimal("0.00001")  # Argentum: standard-low fees (1000 sat/kB)
         # However, when eviction is triggered, these transactions should be at the bottom.
         # This assertion assumes parent and child are the same size.
         miniwallet.rescan_utxos()

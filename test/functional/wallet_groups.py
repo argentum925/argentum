@@ -26,8 +26,8 @@ class WalletGroupTest(DigiByteTestFramework):
             ["-dandelion=0", "-maxtxfee=10000.0"],  # 10000 DGB for massive 2000-output transactions
             ["-dandelion=0", "-maxtxfee=10000.0"],
             ["-avoidpartialspends", "-dandelion=0", "-maxtxfee=10000.0"],
-            ["-maxapsfee=0.01", "-dandelion=0", "-maxtxfee=10000.0"],
-            ["-maxapsfee=0.022", "-dandelion=0", "-maxtxfee=10000.0"],
+            ["-maxapsfee=0.00002", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: between tx4 delta (1340 sat) and tx5/6 delta (2720 sat)
+            ["-maxapsfee=0.00003", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: above tx5/6 grouped-vs-nongrouped delta (2720 sat)
         ]
         self.rpc_timeout = 480
 
@@ -118,11 +118,11 @@ class WalletGroupTest(DigiByteTestFramework):
         assert_equal(input_addrs[0], input_addrs[1])
         # Node 2 enforces avoidpartialspends so needs no checking here
 
-        # DigiByte fee expectations (actual calculated values from DigiByte fee structure)
-        tx4_ungrouped_fee = 1410000  # ~0.0141 DGB (DigiByte actual calculation)
-        tx4_grouped_fee = 2080000    # ~0.0208 DGB (DigiByte actual calculation)
-        tx5_6_ungrouped_fee = 2760000  # ~0.0276 DGB (actual DigiByte calculation)
-        tx5_6_grouped_fee = 4120000    # ~0.0412 DGB (actual DigiByte calculation)
+        # arg fee expectations (actual calculated values from Argentum fee structure)
+        tx4_ungrouped_fee = 2820
+        tx4_grouped_fee = 4160
+        tx5_6_ungrouped_fee = 5520
+        tx5_6_grouped_fee = 8240
 
         self.log.info("Test wallet option maxapsfee")
         addr_aps = self.nodes[3].getnewaddress()

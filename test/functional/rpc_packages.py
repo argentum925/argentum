@@ -80,7 +80,10 @@ class RPCPackagesTest(DigiByteTestFramework):
             }
 
         self.wallet = MiniWallet(self.nodes[0])
-        self.generate(self.wallet, COINBASE_MATURITY + 100)  # blocks generated for inputs
+        # Argentum coinbase outputs are small (3 ARG), so extra blocks are mined to
+        # provide enough UTXOs for both the high-fee consolidation below and the
+        # later package subtests.
+        self.generate(self.wallet, COINBASE_MATURITY + 150)  # blocks generated for inputs
 
         self.log.info("Create some transactions")
         # Create some transactions that can be reused throughout the test. Never submit these to mempool.
@@ -136,7 +139,13 @@ class RPCPackagesTest(DigiByteTestFramework):
         }])
 
         self.log.info("Check testmempoolaccept reports txns in packages that exceed max feerate")
-        tx_high_fee = self.wallet.create_self_transfer(fee=Decimal("99.999"))  # High fee to exceed DEFAULT_MAX_RAW_TX_FEE_RATE (100 DGB/kB)
+        # Argentum coinbase outputs are small (3 ARG); consolidate enough of the
+        # MiniWallet's UTXOs into one output to afford the high absolute fee below.
+        consolidate_utxos = [self.wallet.get_utxo(confirmed_only=True) for _ in range(40)]
+        self.wallet.send_self_transfer_multi(from_node=node, utxos_to_spend=consolidate_utxos, num_outputs=1)
+        self.generate(node, 1)
+        big_utxo = self.wallet.get_utxo()
+        tx_high_fee = self.wallet.create_self_transfer(fee=Decimal("99.999"), utxo_to_spend=big_utxo)  # High fee to exceed DEFAULT_MAX_RAW_TX_FEE_RATE (100 ARG/kB)
         testres_high_fee = node.testmempoolaccept([tx_high_fee["hex"]])
         assert_equal(testres_high_fee, [
             {"txid": tx_high_fee["txid"], "wtxid": tx_high_fee["wtxid"], "allowed": False, "reject-reason": "max-fee-exceeded"}

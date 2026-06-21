@@ -28,7 +28,14 @@ def serialize_addrman(
     new = []
     tried = []
     INCOMPATIBILITY_BASE = 32
-    r = MAGIC_BYTES[net_magic]
+    # arg: the shared test_framework MAGIC_BYTES table sets "signet" equal to the
+    # regtest magic, which would NOT be rejected by a regtest node (the "Invalid
+    # network magic number" subtest would then hang/timeout instead of erroring).
+    # Use the daemon's actual signet magic (sha256d of the default signet challenge,
+    # = 0a 03 cf 40, identical to upstream Bitcoin/DigiByte) so the foreign-magic
+    # rejection path is genuinely exercised.
+    magic = b"\x0a\x03\xcf\x40" if net_magic == "signet" else MAGIC_BYTES[net_magic]
+    r = magic
     r += struct.pack("B", format)
     r += struct.pack("B", INCOMPATIBILITY_BASE + lowest_compatible)
     r += ser_uint256(bucket_key)

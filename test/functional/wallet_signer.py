@@ -102,28 +102,28 @@ class WalletSignerTest(DigiByteTestFramework):
         assert_equal(hww.getwalletinfo()["keypoolsize"], 40)
 
         address1 = hww.getnewaddress(address_type="bech32")
-        assert address1.startswith("dgbrt1")  # DigiByte regtest bech32 addresses
+        assert address1.startswith("agrt1")  # arg: Argentum regtest bech32 addresses
         address_info = hww.getaddressinfo(address1)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)
         assert_equal(address_info['hdkeypath'], "m/84h/1h/0h/0/0")
 
         address2 = hww.getnewaddress(address_type="p2sh-segwit")
-        assert address2.startswith("y")  # DigiByte regtest P2SH addresses
+        assert address2.startswith("2")  # arg: Argentum regtest P2SH addresses (version 196)
         address_info = hww.getaddressinfo(address2)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)
         assert_equal(address_info['hdkeypath'], "m/49h/1h/0h/0/0")
 
         address3 = hww.getnewaddress(address_type="legacy")
-        assert address3.startswith(("s", "t"))  # DigiByte regtest P2PKH addresses
+        assert address3.startswith(("m", "n"))  # arg: Argentum regtest P2PKH addresses (version 111)
         address_info = hww.getaddressinfo(address3)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)
         assert_equal(address_info['hdkeypath'], "m/44h/1h/0h/0/0")
 
         address4 = hww.getnewaddress(address_type="bech32m")
-        assert address4.startswith("dgbrt1")  # DigiByte regtest bech32m addresses
+        assert address4.startswith("agrt1")  # arg: Argentum regtest bech32m addresses
         address_info = hww.getaddressinfo(address4)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)

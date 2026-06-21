@@ -54,8 +54,9 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         self._test_index_rejects_hash_serialized()
         self._test_init_index_after_reorg()
 
-    def block_sanity_check(self, block_info):
-        block_subsidy = 72000
+    def block_sanity_check(self, block_info, block_subsidy=3):
+        # arg: Argentum regtest subsidy is 0 for the genesis block and a flat 3 ARG
+        # for every block at height >= 2 (the premine at height 1 is not exercised here).
         assert_equal(
             block_info['prevout_spent'] + block_subsidy,
             block_info['new_outputs_ex_coinbase'] + block_info['coinbase'] + block_info['unspendable']
@@ -96,8 +97,8 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         self.generate(node, 5)
 
         for hash_option in index_hash_options:
-            # Fetch old stats by height
-            res2 = index_node.gettxoutsetinfo(hash_option, 10)
+            # Fetch old stats by height (arg: tip before the +5 above is COINBASE_MATURITY+2 = 102)
+            res2 = index_node.gettxoutsetinfo(hash_option, COINBASE_MATURITY + 2)
             del res2['block_info'], res2['total_unspendable_amount']
             res2.pop('muhash', None)
             assert_equal(res0, res2)
@@ -114,31 +115,33 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         self.log.info("Test gettxoutsetinfo() with index and verbose flag")
 
         for hash_option in index_hash_options:
-            # Genesis block is unspendable
+            # Genesis block is unspendable (arg: regtest genesis output is unspendable=0)
             res4 = index_node.gettxoutsetinfo(hash_option, 0)
-            assert_equal(res4['total_unspendable_amount'], 72000)
+            assert_equal(res4['total_unspendable_amount'], 0)
             assert_equal(res4['block_info'], {
-                'unspendable': 72000,
+                'unspendable': Decimal('0E-8'),
                 'prevout_spent': 0,
                 'new_outputs_ex_coinbase': 0,
                 'coinbase': 0,
                 'unspendables': {
-                    'genesis_block': 72000,
+                    'genesis_block': Decimal('0E-8'),
                     'bip30': 0,
                     'scripts': 0,
                     'unclaimed_rewards': 0
                 }
             })
-            self.block_sanity_check(res4['block_info'])
+            self.block_sanity_check(res4['block_info'], block_subsidy=0)
 
             # Test an older block height that included a normal tx
-            res5 = index_node.gettxoutsetinfo(hash_option, 10)
-            assert_equal(res5['total_unspendable_amount'], 72000)
+            # arg: the normal tx is mined at COINBASE_MATURITY+2 = 102 (after maturity), and
+            # it spends the 200000-ARG premine coinbase.
+            res5 = index_node.gettxoutsetinfo(hash_option, COINBASE_MATURITY + 2)
+            assert_equal(res5['total_unspendable_amount'], 0)
             assert_equal(res5['block_info'], {
                 'unspendable': Decimal('0E-8'),
-                'prevout_spent': Decimal('72000.00000000'),
-                'new_outputs_ex_coinbase': Decimal('71999.99688000'),  # DigiByte: Corrected fees
-                'coinbase': Decimal('72000.00312000'),  # DigiByte: Corrected fees
+                'prevout_spent': Decimal('200000.00000000'),
+                'new_outputs_ex_coinbase': Decimal('199999.99688000'),
+                'coinbase': Decimal('3.00312000'),
                 'unspendables': {
                     'genesis_block': Decimal('0E-8'),
                     'bip30': Decimal('0E-8'),
@@ -169,27 +172,29 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         self.generate(self.nodes[0], 1)
 
         for hash_option in index_hash_options:
-            # Check all amounts were registered correctly
-            res6 = index_node.gettxoutsetinfo(hash_option, 16)
-            assert_equal(res6['total_unspendable_amount'], Decimal('72020.99000000'))
+            # Check all amounts were registered correctly. arg: the tx1/tx2 block is the
+            # current tip; genesis is unspendable=0 so cumulative unspendable is just the OP_RETURN.
+            res6 = index_node.gettxoutsetinfo(hash_option, node.getblockcount())
+            assert_equal(res6['total_unspendable_amount'], Decimal('20.99000000'))
             assert_equal(res6['block_info'], {
                 'unspendable': Decimal('20.99000000'),
-                'prevout_spent': Decimal('72021.00000000'),  # DigiByte: Decimal format consistency
-                'new_outputs_ex_coinbase': Decimal('71999.99900000'),  # DigiByte: Adjusted for actual fees
-                'coinbase': Decimal('72000.01100000'),  # DigiByte: Adjusted for actual fees
+                'prevout_spent': Decimal('200020.99688000'),
+                'new_outputs_ex_coinbase': Decimal('199999.99588000'),
+                'coinbase': Decimal('3.01100000'),
                 'unspendables': {
-                    'genesis_block': Decimal('0E-8'),  # DigiByte: Decimal format consistency
-                    'bip30': Decimal('0E-8'),  # DigiByte: Decimal format consistency
+                    'genesis_block': Decimal('0E-8'),
+                    'bip30': Decimal('0E-8'),
                     'scripts': Decimal('20.99000000'),
-                    'unclaimed_rewards': Decimal('0E-8'),  # DigiByte: Decimal format consistency
+                    'unclaimed_rewards': Decimal('0E-8'),
                 }
             })
             self.block_sanity_check(res6['block_info'])
 
         # Create a coinbase that does not claim full subsidy and also
-        # has two outputs
-        cb = create_coinbase(17, nValue=35)
-        cb.vout.append(CTxOut(5 * COIN, CScript([OP_FALSE])))
+        # has two outputs. arg: regtest subsidy is only 3 ARG, so claim 1 + 0.5 = 1.5
+        # and leave 1.5 ARG unclaimed.
+        cb = create_coinbase(node.getblockcount() + 1, nValue=1)
+        cb.vout.append(CTxOut(5 * COIN // 10, CScript([OP_FALSE])))
         cb.rehash()
 
         # Generate a block that includes previous coinbase
@@ -201,18 +206,18 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         self.sync_all()
 
         for hash_option in index_hash_options:
-            res7 = index_node.gettxoutsetinfo(hash_option, 17)
-            assert_equal(res7['total_unspendable_amount'], Decimal('143980.99000000'))
+            res7 = index_node.gettxoutsetinfo(hash_option, node.getblockcount())
+            assert_equal(res7['total_unspendable_amount'], Decimal('22.49000000'))
             assert_equal(res7['block_info'], {
-                'unspendable': 71960,
+                'unspendable': Decimal('1.50000000'),
                 'prevout_spent': 0,
                 'new_outputs_ex_coinbase': 0,
-                'coinbase': 40,
+                'coinbase': Decimal('1.50000000'),
                 'unspendables': {
                     'genesis_block': 0,
                     'bip30': 0,
                     'scripts': 0,
-                    'unclaimed_rewards': 71960
+                    'unclaimed_rewards': Decimal('1.50000000')
                 }
             })
             self.block_sanity_check(res7['block_info'])
@@ -257,19 +262,21 @@ class CoinStatsIndexTest(DigiByteTestFramework):
 
         # Generate two block, let the index catch up, then invalidate the blocks
         index_node = self.nodes[1]
+        # arg: heights are relative to the current tip (maturity=100 makes the chain longer than DGB's)
+        base_height = index_node.getblockcount()
         reorg_blocks = self.generatetoaddress(index_node, 2, getnewdestination()[2])
         reorg_block = reorg_blocks[1]
         self.sync_index_node()
         res_invalid = index_node.gettxoutsetinfo('muhash')
         index_node.invalidateblock(reorg_blocks[0])
-        assert_equal(index_node.gettxoutsetinfo('muhash')['height'], 18)
+        assert_equal(index_node.gettxoutsetinfo('muhash')['height'], base_height)
 
         # Add two new blocks
         block = self.generate(index_node, 2, sync_fun=self.no_op)[1]
         res = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=None, use_index=False)
 
         # Test that the result of the reorged block is not returned for its old block height
-        res2 = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=20)
+        res2 = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=base_height + 2)
         assert_equal(res["bestblock"], block)
         assert_equal(res["muhash"], res2["muhash"])
         assert res["muhash"] != res_invalid["muhash"]
@@ -284,10 +291,10 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         self.generate(index_node, 1)
 
         # Ensure that removing and re-adding blocks yields consistent results
-        block = index_node.getblockhash(17)
+        block = index_node.getblockhash(base_height - 1)
         index_node.invalidateblock(block)
         index_node.reconsiderblock(block)
-        res3 = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=20)
+        res3 = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=base_height + 2)
         assert_equal(res2, res3)
 
     def _test_index_rejects_hash_serialized(self):

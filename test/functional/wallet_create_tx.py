@@ -53,10 +53,14 @@ class CreateTxWalletTest(DigiByteTestFramework):
         outputs = {self.nodes[0].getnewaddress(address_type='bech32'): 0.00025 for _ in range(400)}
         raw_tx = self.nodes[0].createrawtransaction(inputs=[], outputs=outputs)
 
-        for fee_setting in ['-minrelaytxfee=1', '-mintxfee=1', '-paytxfee=1']:
+        # arg: Argentum wallet maxtxfee is 0.01 ARG total and the high-fee warning /
+        # settxfee cap is 0.01 ARG/kvB. A 0.01 ARG/kvB feerate on this ~14 kvB tx is
+        # ~0.14 ARG, which exceeds maxtxfee -> still exercises the guard. Using exactly
+        # 0.01 avoids the "is set very high" stderr warning (threshold is > 0.01).
+        for fee_setting in ['-minrelaytxfee=0.01', '-mintxfee=0.01', '-paytxfee=0.01']:
             self.log.info('Check maxtxfee in combination with {}'.format(fee_setting))
             self.restart_node(0, extra_args=[fee_setting])
-            self.nodes[0].settxfee(100.00)
+            self.nodes[0].settxfee(0.01)
             assert_raises_rpc_error(
                 -6,
                 "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)",
@@ -70,7 +74,7 @@ class CreateTxWalletTest(DigiByteTestFramework):
 
         self.log.info('Check maxtxfee in combination with settxfee')
         self.restart_node(0)
-        self.nodes[0].settxfee(100.00)
+        self.nodes[0].settxfee(0.01)  # arg: 0.01 ARG/kvB cap; 0.14 ARG on this tx > maxtxfee
         assert_raises_rpc_error(
             -6,
             "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)",

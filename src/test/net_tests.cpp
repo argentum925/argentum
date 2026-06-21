@@ -1414,7 +1414,9 @@ BOOST_AUTO_TEST_CASE(v2transport_test)
         BOOST_CHECK((*ret)[1] && (*ret)[1]->m_type == "pong" && Span{(*ret)[1]->m_recv} == MakeByteSpan(msg_data_2));
 
         // Then send a too-large message.
-        auto msg_data_3 = g_insecure_rand_ctx.randbytes<uint8_t>(4005000);
+        // arg: must exceed V2 MAX_CONTENTS_LEN = 1 + 12 + min(MAX_SIZE, MAX_PROTOCOL_MESSAGE_LENGTH)
+        // = 13 + 32 MiB (net.cpp). BTC/DGB capped at ~4 MB (used 4005000). 32 MiB + 5000 clears it.
+        auto msg_data_3 = g_insecure_rand_ctx.randbytes<uint8_t>(32 * 1024 * 1024 + 5000);
         tester.SendMessage(uint8_t(11), msg_data_3); // getdata short id
         ret = tester.Interact();
         BOOST_CHECK(!ret);

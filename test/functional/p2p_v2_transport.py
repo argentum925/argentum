@@ -142,7 +142,14 @@ class V2TransportTest(DigiByteTestFramework):
             self.wait_until(lambda: self.nodes[0].getpeerinfo()[-1]["transport_protocol_type"] == "v1")
 
         # Check wrong network prefix detection (hits if the next 12 bytes correspond to a v1 version message)
-        wrong_network_magic_prefix = MAGIC_BYTES["signet"] + V1_PREFIX[4:]
+        # arg: the framework's MAGIC_BYTES["signet"] is currently overridden to the regtest magic
+        # (fa bf b5 db), which would MATCH node 0's own regtest MessageStart and be (mis)detected as a
+        # v1-prefix match instead of a wrong-network peer. Use Argentum's actual signet magic
+        # (0a 03 cf 40, derived from the standard signet challenge) so the first 4 bytes differ from
+        # the regtest magic, exercising the "V1 peer with wrong MessageStart" path as intended.
+        signet_magic = b"\x0a\x03\xcf\x40"
+        assert signet_magic != MAGIC_BYTES["regtest"]
+        wrong_network_magic_prefix = signet_magic + V1_PREFIX[4:]
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.connect(("127.0.0.1", p2p_port(0)))
             with self.nodes[0].assert_debug_log(["V2 transport error: V1 peer with wrong MessageStart"]):

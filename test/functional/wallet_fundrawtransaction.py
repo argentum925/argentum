@@ -97,9 +97,11 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.min_relay_tx_fee = self.nodes[0].getnetworkinfo()['relayfee']
         # This test is not meant to test fee estimation and we'd like
         # to be sure all txs are sent at a consistent desired feerate
-        # DigiByte: Use the minimum wallet fee (0.1 DGB/kvB) as settxfee cannot be lower
+        # arg: Argentum reverted the wallet min fee back to the Bitcoin-low value, so use the
+        # min relay fee as the consistent settxfee (the DGB 0.1 override is no longer needed and
+        # made the fee-comparison tests non-deterministic).
         for node in self.nodes:
-            node.settxfee(Decimal('0.1'))
+            node.settxfee(self.min_relay_tx_fee)
 
         # if the fee's positive delta is higher than this value tests will fail,
         # neg. delta always fail the tests.
@@ -109,8 +111,17 @@ class RawTransactionsTest(DigiByteTestFramework):
         #            = 2 bytes * minRelayTxFeePerByte
         self.fee_tolerance = 2 * self.min_relay_tx_fee / 1000
 
+        # arg: node2 mines all setup blocks (it gets the height-1 premine). node0's own
+        # coinbases would be a flat 3 ARG each -- too small to fund the watchonly_amount (200)
+        # sends below, and so numerous that coin selection would flip between 1 and 2 inputs and
+        # break the fee-comparison tests. Instead node0 is funded entirely with a set of equal,
+        # comfortably-large UTXOs from node2's premine, so small sends deterministically pick a
+        # single input (matching upstream, where node0's coinbases are all equal-sized).
+        self.generate(self.nodes[2], 122)
+        for _ in range(10):
+            self.nodes[2].sendtoaddress(self.nodes[0].getnewaddress(), 100)
         self.generate(self.nodes[2], 1)
-        self.generate(self.nodes[0], 121)
+        self.sync_all()
 
         self.test_add_inputs_default_value()
         self.test_preset_inputs_selection()
@@ -642,9 +653,8 @@ class RawTransactionsTest(DigiByteTestFramework):
             wallet.sendrawtransaction(signedTx['hex'])
             self.generate(self.nodes[1], 1)
 
-            # Make sure funds are received at node1.
-            # DigiByte: Block reward is 72000 DGB, not 50 BTC, so total is 72000 + 1.1 = 72001.1
-            assert_equal(oldBalance+Decimal('72001.10000000'), self.nodes[0].getbalance())
+            # Make sure funds are received at node0 (node1 mined the confirming block).
+            assert_equal(oldBalance+Decimal('1.10000000'), self.nodes[0].getbalance())
 
             # Restore pre-test wallet state
             wallet.sendall(recipients=[df_wallet.getnewaddress(), df_wallet.getnewaddress(), df_wallet.getnewaddress()])
@@ -699,7 +709,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         fundedAndSignedTx = self.nodes[1].signrawtransactionwithwallet(fundedTx['hex'])
         self.nodes[1].sendrawtransaction(fundedAndSignedTx['hex'])
         self.generate(self.nodes[1], 1)
-        assert_equal(oldBalance+Decimal('72008.00000000'), self.nodes[0].getbalance()) #8.0+block reward
+        assert_equal(oldBalance+Decimal('8.00000000'), self.nodes[0].getbalance()) # 8.0 received (node1 mined the confirming block)
 
     def test_op_return(self):
         self.log.info("Test fundrawtxn with OP_RETURN and no vin")
@@ -790,12 +800,13 @@ class RawTransactionsTest(DigiByteTestFramework):
         rawtx = node.createrawtransaction(inputs, outputs)
 
         result = node.fundrawtransaction(rawtx)  # uses self.min_relay_tx_fee (set by settxfee)
-        dgb_kvb_to_sat_vb = 100000  # (1e5)
-        # DigiByte: Use 0.1 DGB/kvB baseline to match settxfee, not min_relay_tx_fee
-        baseline_fee_rate = Decimal('0.1')  # DGB/kvB
-        result1 = node.fundrawtransaction(rawtx, fee_rate=str(2 * dgb_kvb_to_sat_vb * baseline_fee_rate))
+        btc_kvb_to_sat_vb = 100000  # (1e5)
+        # arg: baseline back to the min relay fee (settxfee was reverted to it), so the explicit
+        # fee rates stay consistent with the no-argument funding result.
+        baseline_fee_rate = self.min_relay_tx_fee
+        result1 = node.fundrawtransaction(rawtx, fee_rate=str(2 * btc_kvb_to_sat_vb * baseline_fee_rate))
         result2 = node.fundrawtransaction(rawtx, feeRate=2 * baseline_fee_rate)
-        result3 = node.fundrawtransaction(rawtx, fee_rate=10 * dgb_kvb_to_sat_vb * baseline_fee_rate)
+        result3 = node.fundrawtransaction(rawtx, fee_rate=10 * btc_kvb_to_sat_vb * baseline_fee_rate)
         result4 = node.fundrawtransaction(rawtx, feeRate=str(10 * baseline_fee_rate))
 
         result_fee_rate = result['fee'] * 1000 / count_bytes(result['hex'])
@@ -808,12 +819,12 @@ class RawTransactionsTest(DigiByteTestFramework):
         for param, zero_value in product(["fee_rate", "feeRate"], [0, 0.000, 0.00000000, "0", "0.000", "0.00000000"]):
             assert_equal(self.nodes[3].fundrawtransaction(rawtx, {param: zero_value})["fee"], 0)
 
-        # DigiByte: With no arguments passed, expect fee based on 0.1 DGB/kvB (much higher than Bitcoin)
-        # For ~141 byte tx: 0.1 × 141/1000 = 0.0141 DGB
-        assert_approx(node.fundrawtransaction(rawtx)["fee"], vexp=0.0141, vspan=0.0001)
+        # arg: with no arguments passed, fee is based on the min relay rate (~1 sat/vB) for a
+        # ~141-vbyte tx -> ~0.00000141 ARG.
+        assert_approx(node.fundrawtransaction(rawtx)["fee"], vexp=0.00000141, vspan=0.00000010)
         # Expect fee to be 10,000x higher when an explicit fee rate 10,000x greater is specified.
         result = node.fundrawtransaction(rawtx, fee_rate=10000)
-        assert_approx(result["fee"], vexp=0.0141, vspan=0.0001)  # 10000 sat/vB × 141 bytes = 0.0141 DGB
+        assert_approx(result["fee"], vexp=0.0141, vspan=0.0001)  # 10000 sat/vB × ~141 vbytes = 0.0141 ARG
 
         self.log.info("Test fundrawtxn with invalid estimate_mode settings")
         for k, v in {"number": 42, "object": {"foo": "bar"}}.items():
@@ -1322,6 +1333,11 @@ class RawTransactionsTest(DigiByteTestFramework):
 
         self.nodes[0].createwallet("unsafe")
         wallet = self.nodes[0].get_wallet_rpc("unsafe")
+        # arg: pin a non-trivial feerate so ApproximateBestSubset deterministically prefers the
+        # single sufficient input. At Argentum's min relay feerate the extra-input "waste" is ~0,
+        # which lets the random SRD pick a 2-input solution and intermittently consume both unsafe
+        # UTXOs, breaking the later "txid2 was used" assertion.
+        wallet.settxfee(Decimal("0.001"))
 
         # We receive unconfirmed funds from external keys (unsafe outputs).
         addr = wallet.getnewaddress()
@@ -1363,7 +1379,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # Make sure the default wallet will not be loaded when restarted with a high minrelaytxfee
         self.nodes[0].unloadwallet(self.default_wallet_name, False)
         feerate = Decimal("0.1")
-        self.restart_node(0, [f"-minrelaytxfee={feerate}", "-discardfee=0"]) # Set high minrelayfee, set discardfee to 0 for easier calculation
+        self.restart_node(0, [f"-minrelaytxfee={feerate}", "-discardfee=0", "-maxtxfee=10.0"]) # Set high minrelayfee, set discardfee to 0 for easier calculation; keep maxtxfee high (arg default cap is only 0.01 COIN)
 
         self.nodes[0].loadwallet(self.default_wallet_name, True)
         funds = self.nodes[0].get_wallet_rpc(self.default_wallet_name)

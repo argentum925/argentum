@@ -5,7 +5,7 @@
 """Test processing of unrequested blocks.
 
 Setup: two nodes, node0 + node1, not connected to each other. Node1 will have
-nMinimumChainWork set to 0x10, so it won't process low-work unrequested blocks.
+nMinimumChainWork set to 0x400, so it won't process low-work unrequested blocks.
 
 We have one P2PInterface connection to node0 called test_node, and one to node1
 called min_work_node.
@@ -67,7 +67,13 @@ class AcceptBlockTest(DigiByteTestFramework):
     def set_test_params(self):
         self.setup_clean_chain = True
         self.num_nodes = 2
-        self.extra_args = [[], ["-minimumchainwork=0x10"]]
+        # arg: ARG regtest per-block chainwork is 0x100 (multi-algo geomean path,
+        # active from height 0 since nBIP146Height/nGeoAvgWork_Start/nMultiAlgoFork
+        # are all 0), so genesis=0x100, height1=0x200, height2=0x300. DigiByte's
+        # 0x10 threshold (calibrated for ~2 work/block) would be exceeded already
+        # at genesis. Use 0x400 so node1 still rejects the unrequested height-2
+        # block (work 0x300) yet can sync the full ~290-block chain in test 9.
+        self.extra_args = [[], ["-minimumchainwork=0x400"]]
 
     def setup_network(self):
         self.setup_nodes()

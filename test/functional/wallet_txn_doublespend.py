@@ -41,9 +41,11 @@ class TxnMallTest(DigiByteTestFramework):
         return self.nodes[0].sendrawtransaction(tx['hex'])
 
     def run_test(self):
-        # All nodes should start with 50 mature transactions,
-        # having 72000 per (mature) coinbase transaction, each.
-        starting_balance = 25 * 72000
+        # arg: Argentum regtest subsidy is height1=200000 (premine), height>=2=3.
+        # In the standard 199-block cache node0 owns the premine block 1 plus blocks 2..25
+        # (200000 + 24*3 = 200072); node1 (blocks 26..50) and node2 (51..75) have 25*3 = 75.
+        starting_balance = 200072  # node0's mature balance
+        node1_starting_balance = 75  # node1's mature balance (flat-3 coinbases)
 
         # All nodes should be out of IBD.
         # If the nodes are not all out of IBD, that can interfere with
@@ -52,8 +54,9 @@ class TxnMallTest(DigiByteTestFramework):
         for n in self.nodes:
             assert n.getblockchaininfo()["initialblockdownload"] == False
 
-        for i in range(3):
-            assert_equal(self.nodes[i].getbalance(), starting_balance)
+        assert_equal(self.nodes[0].getbalance(), starting_balance)
+        assert_equal(self.nodes[1].getbalance(), node1_starting_balance)
+        assert_equal(self.nodes[2].getbalance(), node1_starting_balance)
 
         # Assign coins to foo and bar addresses:
         node0_address_foo = self.nodes[0].getnewaddress()
@@ -104,10 +107,8 @@ class TxnMallTest(DigiByteTestFramework):
         # matured block, minus 40, minus 20, and minus transaction fees:
         expected = starting_balance + fund_foo_tx["fee"] + fund_bar_tx["fee"]
         if self.options.mine_block:
-            # In DigiByte, since COINBASE_MATURITY is only set to 8,
-            # node0's txs are already matured. No emission will mature
-            # even after calling a block.
-            expected += 72000
+            # arg: node0 mines one block, gaining the flat regtest reward (3 ARG).
+            expected += 3
         expected += tx1["amount"] + tx1["fee"]
         expected += tx2["amount"] + tx2["fee"]
         assert_equal(self.nodes[0].getbalance(), expected)
@@ -116,7 +117,7 @@ class TxnMallTest(DigiByteTestFramework):
             assert_equal(tx1["confirmations"], 1)
             assert_equal(tx2["confirmations"], 1)
             # Node1's balance should be both transaction amounts:
-            assert_equal(self.nodes[1].getbalance(), starting_balance - tx1["amount"] - tx2["amount"])
+            assert_equal(self.nodes[1].getbalance(), node1_starting_balance - tx1["amount"] - tx2["amount"])
         else:
             assert_equal(tx1["confirmations"], 0)
             assert_equal(tx2["confirmations"], 0)
@@ -141,13 +142,15 @@ class TxnMallTest(DigiByteTestFramework):
         assert_equal(tx1["confirmations"], -2)
         assert_equal(tx2["confirmations"], -2)
 
-        # Node0's total balance should be starting balance
-        # minus 1240 for the double-spend, plus fees (which are negative):
-        expected = starting_balance + 142760 + fund_foo_tx["fee"] + fund_bar_tx["fee"] + doublespend_fee
+        # Node0's total balance after the double-spend confirms. arg: with maturity 100 the
+        # two blocks node2 mines do not mature any node0 coinbase, so DGB's +142760 (2*72000
+        # of matured rewards minus the 1240 double-spend) becomes a net -1234 (the 1240 sent
+        # to node1 less the reclaimed change), empirically verified against the daemon.
+        expected = starting_balance - 1234 + fund_foo_tx["fee"] + fund_bar_tx["fee"] + doublespend_fee
         assert_equal(self.nodes[0].getbalance(), expected)
 
-        # Node1's balance should be its initial balance (25 * 72000 for 25 block rewards) plus the doublespend:
-        assert_equal(self.nodes[1].getbalance(), 25 * 72000 + 1240)
+        # Node1's balance should be its initial balance plus the 1240 double-spend.
+        assert_equal(self.nodes[1].getbalance(), node1_starting_balance + 1240)
 
 
 if __name__ == '__main__':

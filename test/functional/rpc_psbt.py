@@ -160,7 +160,10 @@ class PSBTTest(DigiByteTestFramework):
         assert_raises_rpc_error(-26, "bad-txns-spends-conflicting-tx", self.nodes[0].sendrawtransaction, signed_invalid['hex'])
 
         self.log.info("Craft a replacement adding inputs with highest confs possible")
-        psbtx2 = wallet.walletcreatefundedpsbt([{'txid': utxo1['txid'], 'vout': utxo1['vout']}], {target_address: 1}, 0, {'add_inputs': True, 'minconf': 2, 'fee_rate': 1100})['psbt']
+        # The replacement adds inputs (larger tx), so it needs a clearly higher
+        # fee rate than the original (fee_rate=1000) to satisfy BIP125 replacement
+        # rules on Argentum's fee structure (DigiByte used 1100, too small a margin).
+        psbtx2 = wallet.walletcreatefundedpsbt([{'txid': utxo1['txid'], 'vout': utxo1['vout']}], {target_address: 1}, 0, {'add_inputs': True, 'minconf': 2, 'fee_rate': 2000})['psbt']
         tx2_inputs = self.nodes[0].decodepsbt(psbtx2)['tx']['vin']
         assert_greater_than_or_equal(len(tx2_inputs), 2)
         for vin in tx2_inputs:
@@ -320,8 +323,18 @@ class PSBTTest(DigiByteTestFramework):
         for param, zero_value in product(["fee_rate", "feeRate"], [0, 0.000, 0.00000000, "0", "0.000", "0.00000000"]):
             assert_equal(0, self.nodes[1].walletcreatefundedpsbt(inputs, outputs, 0, {param: zero_value, "add_inputs": True})["fee"])
 
+        # Argentum coinbase outputs are small; fund node1 with a single large UTXO
+        # so the high-fee-rate checks below hit the -maxtxfee limit (rather than
+        # failing earlier with insufficient funds).
+        big_fund_addr = self.nodes[1].getnewaddress()
+        self.nodes[0].sendtoaddress(big_fund_addr, 5000)
+        self.generate(self.nodes[0], 1)
+
         self.log.info("Test invalid fee rate settings")
-        for param, value in {("fee_rate", 100000000), ("feeRate", 10000)}:
+        # The feeRate (ARG/kvB) value is reduced from DigiByte's 10000 to 300 so
+        # that node1's (smaller) Argentum wallet can fund a tx whose fee still
+        # exceeds -maxtxfee, rather than failing earlier with insufficient funds.
+        for param, value in {("fee_rate", 100000000), ("feeRate", 300)}:
             assert_raises_rpc_error(-4, "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)",
                 self.nodes[1].walletcreatefundedpsbt, inputs, outputs, 0, {param: value, "add_inputs": True})
             assert_raises_rpc_error(-3, "Amount out of range",
@@ -379,9 +392,9 @@ class PSBTTest(DigiByteTestFramework):
         msg_fee = "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)"
         assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"fee_rate": 100000000, "add_inputs": True})
         assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, outputs, 0, {"fee_rate": 100000000, "add_inputs": True})
-        assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"feeRate": 10000, "add_inputs": True})
-        assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, outputs, 0, {"feeRate": 10000, "add_inputs": True})
-        
+        assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"feeRate": 300, "add_inputs": True})
+        assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, outputs, 0, {"feeRate": 300, "add_inputs": True})
+
         # Cases without add_inputs produce insufficient funds error
         msg_funds = "does not cover the transaction target"
         assert_raises_rpc_error(-4, msg_funds, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"fee_rate": 100000000, "add_inputs": False})

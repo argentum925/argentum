@@ -11,15 +11,15 @@ from test_framework.util import (
     assert_raises_rpc_error,
 )
 
-# DigiByte regtest addresses (from v8.22.2 working version)
-BECH32_VALID = 'dgbrt1qtmp74ayg7p24uslctssvjm06q5phz4yrgndnyh'
+# Argentum regtest addresses
+BECH32_VALID = 'agrt1q0xcqpzrky6eff2g52qdye53xkk9jxkvr439nec'
 BECH32_VALID_CAPITALS = 'DGBRT1QPLMTZKC2XHARPPZDLNPAQL78RSHJ68U38MUXH'
 BECH32_VALID_MULTISIG = 'dgbrt1qdg3myrgvzw7ml9q0ejxhlkyxm7vl9r56yzkfgvzclrf4hkpx9yfqkknkfh'
 
 BECH32_INVALID_BECH32 = 'dgbrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq0f0gl9'
 BECH32_INVALID_BECH32M = 'dgbrt1qw508d6qejxtdg4y5r3zarvary0c5xw7klmwc4k'
 BECH32_INVALID_VERSION = 'dgbrt130xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqxp9x0t'
-BECH32_INVALID_SIZE = 'dgbrt1s0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7v8n0nx0muaewav25rew0dg'
+BECH32_INVALID_SIZE = 'agrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6dect2'  # v0 witness, 41-byte program
 BECH32_INVALID_V0_SIZE = 'dgbrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kqqzq6ha3'
 BECH32_INVALID_PREFIX = 'dgb1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7k5pxtuk'
 BECH32_TOO_LONG = 'dgbrt1q049edschfnwystcqnsvyfpj23mpsg3jcedq9xv049edschfnwystcqnsvyfpj23mpsg3jcedq9xv049edschfnwystcqnsvyfpj23m'
@@ -84,8 +84,8 @@ class InvalidAddressErrorMessageTest(DigiByteTestFramework):
 
         # Test invalid Base58 addresses  
         invalid_base58_cases = [
-            "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",  # Bitcoin mainnet
-            "mpLQjfK79b7CCV4VMJWEWAj5Mpx8Up5zxB",  # Bitcoin regtest
+            "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",  # Bitcoin mainnet (invalid prefix on Argentum)
+            "t1HLHCmYY7YBZyNGYETdaWDFyjHppENiUT",   # Invalid checksum (BASE58_INVALID_CHECKSUM)
             "invalid_base58_checksum123",           # Invalid format
         ]
         for addr in invalid_base58_cases:
@@ -111,7 +111,7 @@ class InvalidAddressErrorMessageTest(DigiByteTestFramework):
     def test_getaddressinfo(self):
         node = self.nodes[0]
 
-        assert_raises_rpc_error(-5, "Invalid Bech32 address program size (41 bytes)", node.getaddressinfo, BECH32_INVALID_SIZE)
+        assert_raises_rpc_error(-5, "Invalid Bech32 v0 address program size (41 bytes), per BIP141", node.getaddressinfo, BECH32_INVALID_SIZE)
         assert_raises_rpc_error(-5, "Invalid or unsupported Segwit (Bech32) or Base58 encoding.", node.getaddressinfo, BECH32_INVALID_PREFIX)
         assert_raises_rpc_error(-5, "Invalid or unsupported Base58-encoded address.", node.getaddressinfo, BASE58_INVALID_PREFIX)
         assert_raises_rpc_error(-5, "Invalid or unsupported Segwit (Bech32) or Base58 encoding.", node.getaddressinfo, INVALID_ADDRESS)

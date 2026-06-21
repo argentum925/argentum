@@ -5,6 +5,7 @@
 """Test logic for limiting mempool and package ancestors/descendants."""
 from test_framework.blocktools import COINBASE_MATURITY
 from test_framework.messages import (
+    COIN,
     WITNESS_SCALE_FACTOR,
 )
 from test_framework.test_framework import DigiByteTestFramework
@@ -48,6 +49,20 @@ class MempoolPackageLimitsTest(DigiByteTestFramework):
         self.wallet = MiniWallet(self.nodes[0])
         # Add enough mature utxos to the wallet so that all txs spend confirmed coins.
         self.generate(self.wallet, COINBASE_MATURITY + 35)
+
+        # Argentum: the regtest reward schedule is asymmetric -- block 1 mints the
+        # 200,000 ARG premine while every other block pays a flat 3 ARG. MiniWallet's
+        # get_utxo() always returns the *largest* UTXO, so without this step every
+        # auto-selected spend would draw from the single oversized premine lineage,
+        # and two independent no-arg chains would re-pick the same UTXO and build
+        # byte-identical (colliding) transactions ("txn-already-in-mempool"). Spend
+        # the premine into many equal 3 ARG outputs so the funding pool is uniform,
+        # restoring the equal-value coinbase invariant the upstream test assumes.
+        premine_utxo = self.wallet.get_utxo()  # largest UTXO == the block-1 premine
+        fanout = self.wallet.create_self_transfer_multi(
+            utxos_to_spend=[premine_utxo], num_outputs=200, amount_per_output=int(3 * COIN))
+        self.wallet.sendrawtransaction(from_node=self.nodes[0], tx_hex=fanout["hex"])
+        self.generate(self.nodes[0], 1)
 
         self.test_chain_limits()
         self.test_desc_count_limits()
