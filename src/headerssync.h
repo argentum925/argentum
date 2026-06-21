@@ -24,6 +24,12 @@ struct CompressedHeader {
     uint32_t nTime{0};
     uint32_t nBits{0};
     uint32_t nNonce{0};
+    // arg: carry the auxpow payload through presync reconstruction so merge-mined
+    // headers (>= nStartAuxPow) survive the redownload phase with their data intact --
+    // else acceptance hits CheckAuxPowProofOfWork "flag set but no auxpow data". Mirrors
+    // modern Namecoin's CompressedHeader. Null for native headers (~zero cost); only
+    // populated for auxpow headers in the bounded redownload window, so the memory bound holds.
+    std::shared_ptr<CAuxPow> auxpow;
 
     CompressedHeader()
     {
@@ -37,6 +43,7 @@ struct CompressedHeader {
         nTime = header.nTime;
         nBits = header.nBits;
         nNonce = header.nNonce;
+        auxpow = header.auxpow;
     }
 
     CBlockHeader GetFullHeader(const uint256& hash_prev_block) {
@@ -47,6 +54,7 @@ struct CompressedHeader {
         ret.nTime = nTime;
         ret.nBits = nBits;
         ret.nNonce = nNonce;
+        ret.auxpow = auxpow;
         return ret;
     };
 };

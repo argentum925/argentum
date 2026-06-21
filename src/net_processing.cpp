@@ -111,7 +111,18 @@ static constexpr auto BLOCK_STALLING_TIMEOUT_DEFAULT{2s};
 static constexpr auto BLOCK_STALLING_TIMEOUT_MAX{64s};
 /** Number of headers sent in one getheaders result. We rely on the assumption that if a peer sends
  *  less than this number, we reached its tip. Changing this value is a protocol upgrade. */
-static const unsigned int MAX_HEADERS_RESULTS = 20000;
+// arg: MUST equal v14's value (8000) so the "peer sent a full batch => it has more, keep
+// asking" heuristic (nCount == MAX_HEADERS_RESULTS, see ProcessHeaders) fires when syncing the
+// legacy 4.14.5 chain. The DGB base shipped 20000 (DGB's own net); 20000 made us treat every
+// 8000-batch as the peer's last => header sync stalled after one batch.
+// PATH BACK TO 20000 (deferred to the upgrade): v14 protocolversion is 1090000 = ours, so a
+// client can't tell old from new by version alone. The robust path is to bump the new client's
+// PROTOCOL_VERSION above 1090000 and make the batch size peer-aware -- GetMaxHeaders(peer.proto)
+// = 8000 for ==1090000 (legacy) / 20000 for the new version -- at the may-have-more heuristic
+// (ProcessHeaders ~nCount==, IsContinuationOfLowWorkHeadersSync, TryLowWorkHeadersSync) and the
+// send cap (~nLimit), while raising the receive DoS cap to 20000. Then new<->new use 20000 yet
+// we still sync 8000 from remaining legacy peers. See doc/argentum-version-bits.md.
+static const unsigned int MAX_HEADERS_RESULTS = 8000;
 /** Maximum depth of blocks we're willing to serve as compact blocks to peers
  *  when requested. For older blocks, a regular BLOCK response will be sent. */
 static const int MAX_CMPCTBLOCK_DEPTH = 5;

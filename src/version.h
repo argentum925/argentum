@@ -9,7 +9,11 @@
  * network protocol versioning
  */
 
-static const int PROTOCOL_VERSION = 70019;
+// arg: match v14 4.14.5's on-wire protocolversion (1090000, confirmed via a live legacy
+// node's getnetworkinfo) so the legacy P2P network accepts us and version-gated handshake
+// behaviour lines up. MIN_PEER_PROTO_VERSION stays 70017 (v14 advertises 1090000 >=
+// 70017, so it is accepted). NON-consensus (networking only).
+static const int PROTOCOL_VERSION = 1090000;
 
 //! initial proto version, to be increased after version/verack negotiation
 static const int INIT_PROTO_VERSION = 209;

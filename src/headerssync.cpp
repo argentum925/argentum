@@ -19,8 +19,12 @@ constexpr size_t HEADER_COMMITMENT_PERIOD{606};
 constexpr size_t REDOWNLOAD_BUFFER_SIZE{14441}; // 14441/606 = ~23.8 commitments
 
 // Our memory analysis assumes 48 bytes for a CompressedHeader (so we should
-// re-calculate parameters if we compress further)
-static_assert(sizeof(CompressedHeader) == 48);
+// re-calculate parameters if we compress further).
+// arg: disabled -- CompressedHeader is no longer 48 bytes now that it carries the auxpow
+// shared_ptr (merge-mining payload, mirrors modern Namecoin). The memory bound still holds:
+// PRESYNC stores only commitments; the bounded REDOWNLOAD buffer is the only place that now
+// also holds the auxpow ptr, and only for the auxpow headers actually buffered there.
+//static_assert(sizeof(CompressedHeader) == 48);
 
 HeadersSyncState::HeadersSyncState(NodeId id, const Consensus::Params& consensus_params,
         const CBlockIndex* chain_start, const arith_uint256& minimum_required_work) :
