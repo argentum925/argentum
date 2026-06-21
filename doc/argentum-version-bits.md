@@ -114,13 +114,19 @@ blocks report `0x24A3`, not the seed `0x004A3`, so a strict equality check would
 entire live chain. The auxpow chain ID is still enforced where it matters — via the merkle
 position (`getExpectedIndex`), independent of `fStrictChainId`.
 
-## Known items under review
+## Soft-fork script-flag handling
 
-- `GetBlockScriptFlags` currently enables `P2SH | WITNESS | TAPROOT` script verification for
-  **all** blocks (inherited from the DigiByte base). Argentum never deployed segwit or taproot;
-  whether applying these flags to historical blocks is correct is being verified during the
-  full-block IBD acceptance test.
-- The bare scalar `difficulty` field in `getblockchaininfo` / `getmininginfo` currently
-  defaults to algo 2 (lyra2re2) via `GetDifficulty(... int algo = 2)`, instead of scrypt as on
-  the original chain. The per-algo `difficulties{}` object is correct. Pending fix (RPC-parity
-  pass): default the bare field to scrypt so it matches the original node.
+- **Segwit and Taproot are not yet activated on Argentum** (planned for the upgrade). The
+  historical chain validated every block *without* witness/taproot script rules, so
+  `GetBlockScriptFlags` gates `SCRIPT_VERIFY_WITNESS` on `DEPLOYMENT_SEGWIT` (buried,
+  `SegwitHeight`) and `SCRIPT_VERIFY_TAPROOT` on `DEPLOYMENT_TAPROOT` (versionbits) — upstream
+  Bitcoin behaviour. They are **off through the historical/replay phase** and switch on
+  automatically when the upgrade sets the segwit height / taproot activation. The base flag
+  set is `P2SH` only (matching v14 `validation.cpp:1813`). DGB shipped `P2SH|WITNESS|TAPROOT`
+  always-on because DigiByte had activated both; that hardcode was removed for Argentum.
+  (Segwit is buried in v26 per BIP90 — *not* a versionbits deployment — so its upgrade
+  activation is a future `SegwitHeight`, set above the upgrade tip and at/before taproot.)
+  Validate end-to-end in the full block-connect IBD.
+- The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
+  **scrypt** (`ALGO_SCRYPT`), Argentum's primary algo — fixed (was a DGB-inherited literal `2`,
+  which is lyra2re2 in Argentum's algo enum). The per-algo `difficulties{}` object is unchanged.

@@ -2298,15 +2298,15 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
 {
     const Consensus::Params& consensusparams = chainman.GetConsensus();
 
-    // BIP16 didn't become active until Apr 1 2012 (on mainnet, and
-    // retroactively applied to testnet)
-    // However, only one historical block violated the P2SH rules (on both
-    // mainnet and testnet).
-    // Similarly, only one historical block violated the TAPROOT rules on
-    // mainnet.
-    // For simplicity, always leave P2SH+WITNESS+TAPROOT on except for the two
-    // violating blocks.
-    uint32_t flags{SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS | SCRIPT_VERIFY_TAPROOT};
+    // arg: base = P2SH only, matching v14 (its validation.cpp:1813 in 4.14.5 starts at
+    // SCRIPT_VERIFY_P2SH) and the historical chain (P2SH active from genesis, never violated).
+    // DGB shipped P2SH|WITNESS|TAPROOT always-on because DigiByte ACTIVATED segwit + taproot.
+    // Argentum has NOT YET activated either, so applying their script rules to historical
+    // blocks would diverge from how the real chain validated them. WITNESS and TAPROOT are
+    // therefore gated on their deployments below (upstream Bitcoin behaviour): off through the
+    // historical/replay phase, and they switch on automatically when the upgrade sets the
+    // segwit height / taproot activation. (No script_flag_exceptions on Argentum.)
+    uint32_t flags{SCRIPT_VERIFY_P2SH};
     const auto it{consensusparams.script_flag_exceptions.find(*Assert(block_index.phashBlock))};
     if (it != consensusparams.script_flag_exceptions.end()) {
         flags = it->second;
@@ -2327,9 +2327,18 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_VERIFY_CHECKSEQUENCEVERIFY;
     }
 
-    // Enforce BIP147 NULLDUMMY (activated simultaneously with segwit)
+    // arg: SEGWIT script rules (BIP141/143 WITNESS) + BIP147 NULLDUMMY activate together.
+    // Gated on DEPLOYMENT_SEGWIT (buried, SegwitHeight) -> OFF through the historical/replay
+    // phase (not yet activated), ON automatically once the upgrade sets the segwit height.
     if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_SEGWIT)) {
+        flags |= SCRIPT_VERIFY_WITNESS;
         flags |= SCRIPT_VERIFY_NULLDUMMY;
+    }
+
+    // arg: TAPROOT (BIP340-342) gated on DEPLOYMENT_TAPROOT (versionbits, future placeholder)
+    // -> OFF until activated. Taproot requires segwit, so activate segwit at/before taproot.
+    if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_TAPROOT)) {
+        flags |= SCRIPT_VERIFY_TAPROOT;
     }
 
     // arg: BIP146 (low-S signatures + NULLFAIL) became a CONSENSUS rule on

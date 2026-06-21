@@ -90,7 +90,7 @@ public:
         // from the synced original-ARG node (getblockchaininfo csv since:3064320). Modeled
         // as a buried deployment. (Prior 2,977,000 placeholder was too early -> forks IBD.)
         consensus.CSVHeight = 3064320;
-        consensus.SegwitHeight = 0x7FFFFFFF;  // never active (segwit removed in Argentum)
+        consensus.SegwitHeight = 0x7FFFFFFF;  // not yet activated -- planned for a future (upgrade) activation; kept buried (BIP90/upstream)
         consensus.MinBIP9WarningHeight = 2387838;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 20);
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
@@ -161,8 +161,8 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
-        // arg: Taproot was NEVER deployed on Argentum. This is a future PLACEHOLDER for a
-        // possible later deployment, configured so it can never mis-activate:
+        // arg: Taproot is NOT YET activated on Argentum. This is a future PLACEHOLDER for its
+        // planned activation, configured so it cannot mis-activate before then:
         //   - bit 3: legbit (bit 2) is set on 100% of recent/live blocks and STILL mined,
         //     bit 8 is the auxpow flag, bits 9-11 the algo selector (12-13 reserved for algo
         //     expansion); bit 3 is the lowest bit never set anywhere on-chain (full 7.2M-block
@@ -298,7 +298,7 @@ public:
         consensus.BIP65Height = 0;
         consensus.BIP66Height = 0;
         consensus.CSVHeight = 0;               // TODO: align with BIP9 CSV wiring
-        consensus.SegwitHeight = 0x7FFFFFFF;   // never active (segwit removed)
+        consensus.SegwitHeight = 0x7FFFFFFF;   // not yet activated (planned for future activation)
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 16); // arg: testnet (v14 reference tree)
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
@@ -339,7 +339,7 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
         // Deployment of Taproot (BIPs 340-342)
-        // arg: Taproot never deployed on Argentum -> NEVER_ACTIVE.
+        // arg: Taproot not yet activated on Argentum -> NEVER_ACTIVE on this net.
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 2;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NEVER_ACTIVE;
