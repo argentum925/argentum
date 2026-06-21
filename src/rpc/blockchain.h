@@ -35,12 +35,16 @@ static constexpr int NUM_GETBLOCKSTATS_PERCENTILES = 5;
  * @return A floating point number that is a multiple of the main net minimum
  * difficulty (4295032833 hashes).
  *
- * arg: TODO(rpc-parity) -- the default algo=2 (ALGO_LYRA2RE2) is a KNOWN bug. The bare
- * scalar "difficulty" field (getblockchaininfo / chain data) should default to scrypt
- * (ALGO_SCRYPT=1) to match the original chain. Fix deferred to the RPC-parity pass.
+ * arg: default algo = ALGO_SCRYPT, so the bare scalar "difficulty" field
+ * (getblockchaininfo / chain data) reports Argentum's primary algo -- scrypt -- matching
+ * the (scrypt) genesis, the default miningAlgo (init.cpp), and v14. The DGB base
+ * shipped a raw literal `2` here, which is ALGO_LYRA2RE2 in Argentum's algo enum (a latent
+ * magic-number bug -- it showed lyra2re2's difficulty, not scrypt's). Use the NAMED
+ * constant so it can't silently break again if the enum changes. NB the enum value (1) is
+ * NOT the nVersion algo-field value (scrypt=0 there); GetDifficulty uses the enum.
  * See doc/argentum-version-bits.md.
  */
-double GetDifficulty(const CBlockIndex* tip = NULL, const CBlockIndex* blockindex = nullptr, int algo = 2);
+double GetDifficulty(const CBlockIndex* tip = NULL, const CBlockIndex* blockindex = nullptr, int algo = ALGO_SCRYPT);
 
 /** Callback for when block tip changed. */
 void RPCNotifyBlockChange(const CBlockIndex*);
