@@ -1,3 +1,8 @@
+> ⚠️ **ARGENTUM: DGB-REFERENCE — addresses/ports/algos below are DigiByte's, stale for Argentum.**
+> The `digibyte-scrypt` install steps are valid (ARG scrypt == DGB scrypt_1024_1_1_256), but any address/port/algo
+> values are DigiByte's. The ARG-correct constants are bech32 `agrt`, base58 111/196/239,
+> p2p regtest magic `fabfb5db`, and 6 algos at nVersion bits 9-11.
+
 # DigiByte Python Functional Tests - Setup Guide
 
 ## Prerequisites

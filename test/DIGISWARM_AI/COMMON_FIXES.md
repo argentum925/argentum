@@ -1,3 +1,10 @@
+> ⚠️ **ARGENTUM: DGB-REFERENCE ONLY — the constants/values below are DigiByte's and are STALE/WRONG for Argentum.**
+> Kept for its methodology and notes, NOT its numbers. Do not use these values verbatim. ARG-correct equivalents:
+> regtest bech32 HRP `agrt` (not `dgbrt`); base58 P2PKH/P2SH/WIF = 111/196/239 (not the `s`/`t`/`y`/`e` DGB prefixes);
+> p2p regtest magic `fa bf b5 db`; the 6 algos are sha256d/scrypt/lyra2re2/groestl/argon2d/yescrypt at nVersion
+> **bits 9-11** (NO skein/qubit/odo; NOT `15<<8`); regtest reward **200000@h1 then 3/blk**; coinbase maturity **100**.
+> The METHODOLOGY still applies (e.g. `-dandelion=0` for tx-propagation tests; the fix categories).
+
 # DigiByte Test Suite - Common Fixes
 
 ## Quick Reference
