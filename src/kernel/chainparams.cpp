@@ -283,13 +283,12 @@ public:
         m_assumeutxo_data = {};
 
         // arg: chainTxData = tx-rate estimate for the IBD progress % only (NON-consensus).
-        // Still the v14 reference tree placeholder (block 2,210,002). A synced v14 4.14.5 node has
-        // no getchaintxstats, so refresh from OUR node's getchaintxstats once it has connected
-        // blocks near tip. TODO: chainTxData refresh -- DEFERRED, pairs with the IBD.
+        // From OUR fully-synced node's getchaintxstats at block 7,200,000 (IBD
+        // acceptance run; v14 4.14.5 has no getchaintxstats).
         chainTxData = ChainTxData{
-            .nTime    = 1524701122,
-            .nTxCount = 3364024,
-            .dTxRate  = 0.0347,
+            .nTime    = 1777397865,  // block 7,200,000 (bf2da027...061bd9)
+            .nTxCount = 7876740,
+            .dTxRate  = 0.0123,
         };
     }
 };
