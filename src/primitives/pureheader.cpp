@@ -98,23 +98,26 @@ uint256 CPureBlockHeader::GetPoWHash(int algo, const Consensus::Params& params) 
     return GetHash();
 }
 
-// arg: display names ported from v14 reference tree chain.cpp GetAlgoName (CamelCase).
+// arg: lowercase algo display names, matching DGB's GetAlgoName convention
+// (upstream-fidelity: keep DGB's RPC format, don't chase v14's CamelCase).
+// RPC-display only (pow_algo + difficulties{}/networkhashesps{} keys); never
+// serialized/consensus, and GetAlgoByName parses case-insensitively.
 std::string GetAlgoName(int Algo)
 {
     switch (Algo)
     {
         case ALGO_SHA256D:
-            return std::string("Sha256d");
+            return std::string("sha256d");
         case ALGO_SCRYPT:
-            return std::string("Scrypt");
+            return std::string("scrypt");
         case ALGO_LYRA2RE2:
-            return std::string("Lyra2RE2");
+            return std::string("lyra2re2");
         case ALGO_GROESTL:
-            return std::string("Groestl");
+            return std::string("groestl");
         case ALGO_ARGON2D:
-            return std::string("Argon2d");
+            return std::string("argon2d");
         case ALGO_YESCRYPT:
-            return std::string("Yescrypt");
+            return std::string("yescrypt");
     }
     return std::string("unknown");
 }

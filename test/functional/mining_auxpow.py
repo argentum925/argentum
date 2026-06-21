@@ -167,7 +167,7 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert_equal(node.getbestblockhash(), aux_s["hash"])
         assert_equal(node.getblockcount(), height + 1)
         accepted = node.getblock(aux_s["hash"])
-        assert_equal(accepted["pow_algo"], "Scrypt")          # aux block mined on scrypt
+        assert_equal(accepted["pow_algo"], "scrypt")          # aux block mined on scrypt
         assert (accepted["version"] & (1 << 8)) != 0          # auxpow version flag set
 
 

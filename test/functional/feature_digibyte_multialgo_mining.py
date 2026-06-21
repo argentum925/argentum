@@ -37,12 +37,12 @@ from test_framework.messages import (
 # GetAlgoName, version algo bits). Mirrors src/primitives/pureheader.{h,cpp}.
 # scrypt has NO algo bits set (value 0).
 ALGOS = {
-    "sha256d":  (0, "Sha256d",  BLOCK_VERSION_SHA256D),
-    "scrypt":   (1, "Scrypt",   0),
-    "lyra2re2": (2, "Lyra2RE2", BLOCK_VERSION_LYRA2RE2),
-    "groestl":  (3, "Groestl",  BLOCK_VERSION_GROESTL),
-    "argon2d":  (4, "Argon2d",  BLOCK_VERSION_ARGON2D),
-    "yescrypt": (5, "Yescrypt", BLOCK_VERSION_YESCRYPT),
+    "sha256d":  (0, "sha256d",  BLOCK_VERSION_SHA256D),
+    "scrypt":   (1, "scrypt",   0),
+    "lyra2re2": (2, "lyra2re2", BLOCK_VERSION_LYRA2RE2),
+    "groestl":  (3, "groestl",  BLOCK_VERSION_GROESTL),
+    "argon2d":  (4, "argon2d",  BLOCK_VERSION_ARGON2D),
+    "yescrypt": (5, "yescrypt", BLOCK_VERSION_YESCRYPT),
 }
 DISPLAY_NAMES = sorted(display for (_id, display, _bits) in ALGOS.values())
 
@@ -105,7 +105,7 @@ class MultiAlgoMiningTest(DigiByteTestFramework):
                       "difficulties", "networkhashesps"):
             assert field in info, f"getmininginfo missing '{field}'"
         # default mining algo on Argentum is scrypt (id 1)
-        assert_equal(info["pow_algo"], "Scrypt")
+        assert_equal(info["pow_algo"], "scrypt")
         assert_equal(info["pow_algo_id"], 1)
         # the scalar difficulty is the default algo's entry (DGB issue #346 shape)
         assert_equal(info["difficulty"], info["difficulties"][info["pow_algo"]])
