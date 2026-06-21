@@ -140,18 +140,22 @@ public:
         // bits (fixed to 001). Prevalence from a FULL-CHAIN parse (7,206,087 blocks):
         //   bit 0      : 33.8% -- early v1/v3 blocks + CSV signaling window -- avoid reuse
         //   bit 1      :  8.2% -- early v2/v3 blocks -- avoid reuse
-        //   bit 2      : 66.9% chain-wide, but 100% from legbit lock-in (h3,010,560) to the
-        //                live tip and STILL mined (LEGBIT) -- NEVER reuse
-        //   bits 3-7   : 0.00% -- FREE (never set anywhere on the chain)
+        //   bit 2      : set on EVERY block we mine (BLOCK_VERSION_DEFAULT=4 via
+        //                ComputeBlockVersion) + historically by LEGBIT -- NEVER reuse
+        //   bits 3-7   : 0.00% -- FREE for BIP9 deployments (PREFERRED -- see below)
         //   bit 8      : AUXPOW flag (CPureBlockHeader::VERSION_AUXPOW = 1<<8)
-        //   bits 9-11  : ALGO selector (BLOCK_VERSION_ALGO = 7<<9)
-        //   bits 12-15 : 0.00% -- FREE
-        //   bits 16-28 : CHAIN ID field (0x24A3) -- reserved; touching it corrupts chain ID
+        //   bits 9-11  : ALGO selector (BLOCK_VERSION_ALGO = 7<<9). Values 0-5 used; 6-7
+        //                free for the next two algos. NB the nVersion algo VALUE differs
+        //                from the ALGO_* enum (nVersion: scrypt=0/sha256d=1; enum:
+        //                sha256d=0/scrypt=1); GetAlgo() bridges. See doc/argentum-version-bits.md.
+        //   bits 12-13 : RESERVED for future algo-field expansion (widen 9-11 -> 9-13 only
+        //                if a 9th+ algo is ever added) -- do NOT use for deployments
+        //   bits 14-15 : 0.00% -- free but version-roll-EXPOSED (inside 0x1fffe000)
+        //   bits 16-28 : CHAIN ID field (on-wire 0x24A3) -- reserved; touching it corrupts it
         //   bits 29-31 : BIP9 top bits (001)
-        // => genuinely FREE for future deployments: bits 3-7, 12-15 (NOT 0/1). PREFER bits
-        // 3-7: they sit BELOW the BIP320 version-rolling mask 0x1fffe000 (bits 13-28), so
-        // miner version-rolling cannot randomize their signaling; bits 13-15 are free but
-        // roll-exposed. The Taproot placeholder below uses bit 3; bits 4-7 (+12) remain.
+        // => FREE for future deployments: bits 3-7 (PREFERRED -- below the BIP320 roll mask
+        // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit), NOT 12-13
+        // (algo-reserved). The Taproot placeholder below uses bit 3.
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
@@ -160,9 +164,9 @@ public:
         // arg: Taproot was NEVER deployed on Argentum. This is a future PLACEHOLDER for a
         // possible later deployment, configured so it can never mis-activate:
         //   - bit 3: legbit (bit 2) is set on 100% of recent/live blocks and STILL mined,
-        //     bit 8 is the auxpow flag, bits 9-11 the algo selector; bit 3 is the lowest
-        //     bit never set anywhere on-chain (full 7.2M-block chain parse; bits 4-7,
-        //     12-15 are equally free). Do NOT use bit 2.
+        //     bit 8 is the auxpow flag, bits 9-11 the algo selector (12-13 reserved for algo
+        //     expansion); bit 3 is the lowest bit never set anywhere on-chain (full 7.2M-block
+        //     chain parse; bits 4-7 are equally free). Do NOT use bit 2.
         //   - nStartTime 2027-01-01 UTC: future (past the ~Apr-2026 tip) so it stays
         //     DEFINED through IBD replay; NO_TIMEOUT leaves it open-ended.
         // A real activation later just needs a real start time (bit 3 is already safe).

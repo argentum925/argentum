@@ -39,8 +39,13 @@ enum {
     // primary version
     BLOCK_VERSION_DEFAULT        = 4,
 
-    // algo -- bits 9-11 (mask 7<<9). Bit 8 (1<<8) is the auxpow flag; chain ID
-    // is bits 16+. SCRYPT has NO algo bits set (value 0).
+    // algo -- bits 9-11 (mask 7<<9 = an 8-value field). Bit 8 (1<<8) is the auxpow
+    // flag; chain ID is bits 16+. SCRYPT has NO algo bits set (value 0). Values 0-5
+    // are used (below); 6-7 are FREE for the next two algos. To go beyond 8 algos,
+    // widen the field into the RESERVED bits 12-13 (9-11 -> 9-13). NB: this nVersion
+    // algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/SHA256D=1, but in
+    // the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum.
+    // Full bit map + mining/deployment rules: doc/argentum-version-bits.md.
     BLOCK_VERSION_ALGO           = (7 << 9),
     BLOCK_VERSION_SHA256D        = (1 << 9),
     BLOCK_VERSION_LYRA2RE2       = (2 << 9),
