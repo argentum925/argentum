@@ -148,8 +148,10 @@ public:
         //   bits 12-15 : 0.00% -- FREE
         //   bits 16-28 : CHAIN ID field (0x24A3) -- reserved; touching it corrupts chain ID
         //   bits 29-31 : BIP9 top bits (001)
-        // => genuinely FREE for future deployments: bits 3-7, 12-15 (NOT 0/1). The Taproot
-        // placeholder below uses bit 3; bits 4-7,12-15 remain.
+        // => genuinely FREE for future deployments: bits 3-7, 12-15 (NOT 0/1). PREFER bits
+        // 3-7: they sit BELOW the BIP320 version-rolling mask 0x1fffe000 (bits 13-28), so
+        // miner version-rolling cannot randomize their signaling; bits 13-15 are free but
+        // roll-exposed. The Taproot placeholder below uses bit 3; bits 4-7 (+12) remain.
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
