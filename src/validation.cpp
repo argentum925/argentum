@@ -1829,15 +1829,22 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo)
 {
-    // arg: Argentum semantics -- SCRYPT-only before the multi-algo fork; all 6
-    // algos at/after it. Argentum never swaps or removes an algo (unlike DGB's
-    // Groestl->Odo swap), so there is no algoSwap tier.
+    // arg: Argentum algo-activation timeline -- the MINING/RPC guide that mirrors the
+    // authoritative "early-algo" consensus rule in ContextualCheckBlockHeader (v14 reference tree
+    // validation.cpp:2922). SCRYPT-only at/below nMultiAlgoFork (1,930,000); SCRYPT+SHA256D
+    // in the window (nMultiAlgoFork, nBIP146Height); all 6 algos at/after nBIP146Height
+    // (2,977,000). Compares the block's OWN height (pindexPrev->nHeight + 1) with the SAME
+    // operators as the consensus check, so the two never disagree at a boundary (the
+    // pprev-vs-own-height off-by-one trap). Argentum never swaps or removes an algo (unlike
+    // DGB's Groestl->Odo swap), so there is no algoSwap tier.
     if (!pindexPrev)
         return algo == ALGO_SCRYPT;
 
-    if (pindexPrev->nHeight < consensus.nMultiAlgoFork) {
+    const int nHeight = pindexPrev->nHeight + 1; // height of the block being built
+    if (nHeight <= consensus.nMultiAlgoFork)
         return algo == ALGO_SCRYPT;
-    }
+    if (nHeight < consensus.nBIP146Height)
+        return algo == ALGO_SHA256D || algo == ALGO_SCRYPT;
     return algo == ALGO_SHA256D
         || algo == ALGO_SCRYPT
         || algo == ALGO_LYRA2RE2
@@ -4199,6 +4206,19 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // in CheckAuxPowProofOfWork; this is the height-context companion rule.)
     if (block.IsAuxpow() && nHeight < consensusParams.nStartAuxPow)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-auxpow-block", "auxpow blocks are not allowed at this height");
+
+    // arg: early-algo rule (v14 reference tree validation.cpp:2922). The 4 "extended" algos
+    // (Lyra2RE2/Groestl/Argon2d/Yescrypt) are not valid until nBIP146Height; only
+    // SHA256D/SCRYPT are allowed in the window (nMultiAlgoFork, nBIP146Height). Uses the
+    // block's OWN height, byte-faithful to v14 (the helper IsAlgoActive mirrors this for
+    // mining/RPC). INERT on the live chain (tip far past nBIP146Height=2,977,000) and on
+    // regtest/signet (nBIP146Height=0 => the window is empty); on testnet it restricts
+    // heights 1..nBIP146Height-1 to SHA256D/SCRYPT. algo (= block.GetAlgo()) is a header
+    // property, so this is a BLOCK_INVALID_HEADER rule like the auxpow gate above.
+    if (nHeight > consensusParams.nMultiAlgoFork && nHeight < consensusParams.nBIP146Height) {
+        if (!(algo == ALGO_SHA256D || algo == ALGO_SCRYPT))
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-algo", "additional algorithms are not allowed yet");
+    }
 
     // Check against checkpoints
     if (chainman.m_options.checkpoints_enabled) {
