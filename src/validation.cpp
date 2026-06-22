@@ -1853,6 +1853,42 @@ bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consen
         || algo == ALGO_YESCRYPT;
 }
 
+// arg: early-algo consensus rule (v14 reference tree validation.cpp:2922), extracted as a pure predicate so
+// the rejection logic is unit-testable (it cannot be provoked on regtest -- the window is empty).
+// The 4 extended algos are not valid until nBIP146Height; only SHA256D/SCRYPT are allowed in the
+// window (nMultiAlgoFork, nBIP146Height). Block's OWN height. Behavior identical to the prior inline
+// check in ContextualCheckBlockHeader.
+bool IsEarlyAlgoViolation(int algo, int nHeight, const Consensus::Params& params)
+{
+    if (nHeight > params.nMultiAlgoFork && nHeight < params.nBIP146Height)
+        return !(algo == ALGO_SHA256D || algo == ALGO_SCRYPT);
+    return false;
+}
+
+// arg: sequential-algo rule (v14 reference tree validation.cpp:3009-3042), extracted as a pure predicate for
+// unit-testing (the reject is swallowed by MineBlocksOnDemand on regtest). True if a block of `algo`
+// at nHeight on top of pindexPrev would be the (nMaxSeqCount+1)th consecutive same-algo block. Max is
+// nBlockSequentialAlgoMaxCount1 from height > RuleStart1, MaxCount2 from > RuleStart2. The
+// MineBlocksOnDemand() bypass stays with the CALLER. Behavior identical to the prior inline check.
+bool IsSequentialAlgoViolation(int algo, int nHeight, const CBlockIndex* pindexPrev, const Consensus::Params& params)
+{
+    if (nHeight <= params.nBlockSequentialAlgoRuleStart1)
+        return false;
+    int nMaxSeqCount = params.nBlockSequentialAlgoMaxCount1;
+    if (nHeight > params.nBlockSequentialAlgoRuleStart2)
+        nMaxSeqCount = params.nBlockSequentialAlgoMaxCount2;
+
+    int nAlgoCount = 1; // counts the block being checked
+    const CBlockIndex* piPrev = pindexPrev;
+    while (piPrev != nullptr && nAlgoCount <= nMaxSeqCount) {
+        if (piPrev->GetAlgo() != algo)
+            break;
+        nAlgoCount++;
+        piPrev = piPrev->pprev;
+    }
+    return nAlgoCount > nMaxSeqCount;
+}
+
 CoinsViews::CoinsViews(DBParams db_params, CoinsViewOptions options)
     : m_dbview{std::move(db_params), std::move(options)},
       m_catcherview(&m_dbview) {}
@@ -4215,9 +4251,8 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // regtest/signet (nBIP146Height=0 => the window is empty); on testnet it restricts
     // heights 1..nBIP146Height-1 to SHA256D/SCRYPT. algo (= block.GetAlgo()) is a header
     // property, so this is a BLOCK_INVALID_HEADER rule like the auxpow gate above.
-    if (nHeight > consensusParams.nMultiAlgoFork && nHeight < consensusParams.nBIP146Height) {
-        if (!(algo == ALGO_SHA256D || algo == ALGO_SCRYPT))
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-algo", "additional algorithms are not allowed yet");
+    if (IsEarlyAlgoViolation(algo, nHeight, consensusParams)) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-algo", "additional algorithms are not allowed yet");
     }
 
     // Check against checkpoints
@@ -4255,27 +4290,11 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // The block that would make the (N+1)th consecutive same-algo block is rejected.
     // (DGB had NO such rule; this is Argentum/Myriadcoin heritage.) Historical values
     // are kept; MineBlocksOnDemand() (regtest/no-retarget chains) bypasses, as v14.
-    if (nHeight > consensusParams.nBlockSequentialAlgoRuleStart1)
-    {
-        int nMaxSeqCount = consensusParams.nBlockSequentialAlgoMaxCount1;
-        if (nHeight > consensusParams.nBlockSequentialAlgoRuleStart2)
-            nMaxSeqCount = consensusParams.nBlockSequentialAlgoMaxCount2;
-
-        int nAlgoCount = 1; // counts the block being checked
-        const CBlockIndex* piPrev = pindexPrev;
-        while (piPrev != nullptr && nAlgoCount <= nMaxSeqCount) {
-            if (piPrev->GetAlgo() != algo)
-                break;
-            nAlgoCount++;
-            piPrev = piPrev->pprev;
-        }
-
-        if (nAlgoCount > nMaxSeqCount) {
-            if (chainman.GetParams().MineBlocksOnDemand()) {
-                LogPrintf("WARNING: REGTEST/no-retarget ONLY: max sequential-algo count reached, allowed via MineBlocksOnDemand()\n");
-            } else {
-                return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "algo-toomany", "too many blocks from same algo");
-            }
+    if (IsSequentialAlgoViolation(algo, nHeight, pindexPrev, consensusParams)) {
+        if (chainman.GetParams().MineBlocksOnDemand()) {
+            LogPrintf("WARNING: REGTEST/no-retarget ONLY: max sequential-algo count reached, allowed via MineBlocksOnDemand()\n");
+        } else {
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "algo-toomany", "too many blocks from same algo");
         }
     }
 

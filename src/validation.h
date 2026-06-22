@@ -118,6 +118,20 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo);
 
+/** arg: true if a block of `algo` at height nHeight violates the early-algo rule -- the 4 extended
+ *  algos (Lyra2RE2/Groestl/Argon2d/Yescrypt) are invalid in the window (nMultiAlgoFork, nBIP146Height);
+ *  only SHA256D/SCRYPT are allowed there. Block's OWN height. Pure predicate extracted from
+ *  ContextualCheckBlockHeader so the rejection logic is unit-testable (the rule cannot be provoked on
+ *  regtest -- its window is empty). */
+bool IsEarlyAlgoViolation(int algo, int nHeight, const Consensus::Params& params);
+
+/** arg: true if a block of `algo` at height nHeight on top of pindexPrev would be the (max+1)th
+ *  consecutive same-algo block (the "algo-toomany" violation). Max = nBlockSequentialAlgoMaxCount1 from
+ *  height > RuleStart1, MaxCount2 from > RuleStart2. The MineBlocksOnDemand() bypass is applied by the
+ *  CALLER, not here. Pure predicate extracted from ContextualCheckBlockHeader for unit-testing (the
+ *  reject is swallowed by MineBlocksOnDemand on regtest). */
+bool IsSequentialAlgoViolation(int algo, int nHeight, const CBlockIndex* pindexPrev, const Consensus::Params& params);
+
 bool FatalError(kernel::Notifications& notifications, BlockValidationState& state, const std::string& strMessage, const bilingual_str& userMessage = {});
 
 /** Guess verification progress (as a fraction between 0.0=genesis and 1.0=current tip). */
