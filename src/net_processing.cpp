@@ -115,14 +115,18 @@ static constexpr auto BLOCK_STALLING_TIMEOUT_MAX{64s};
 // asking" heuristic (nCount == MAX_HEADERS_RESULTS, see ProcessHeaders) fires when syncing the
 // legacy 4.14.5 chain. The DGB base shipped 20000 (DGB's own net); 20000 made us treat every
 // 8000-batch as the peer's last => header sync stalled after one batch.
-// PATH BACK TO 20000 (deferred to the upgrade): v14 protocolversion is 1090000 = ours, so a
-// client can't tell old from new by version alone. The robust path is to bump the new client's
-// PROTOCOL_VERSION above 1090000 and make the batch size peer-aware -- GetMaxHeaders(peer.proto)
-// = 8000 for ==1090000 (legacy) / 20000 for the new version -- at the may-have-more heuristic
-// (ProcessHeaders ~nCount==, IsContinuationOfLowWorkHeadersSync, TryLowWorkHeadersSync) and the
-// send cap (~nLimit), while raising the receive DoS cap to 20000. Then new<->new use 20000 yet
-// we still sync 8000 from remaining legacy peers. See doc/argentum-version-bits.md.
+// This is a flat COUNT cap for every peer (legacy and new alike). NEW peers
+// (nVersion >= SIZE_HEADERS_LIMIT_VERSION) get an ADDITIONAL byte-size bound
+// (THRESHOLD_HEADERS_SIZE soft / MAX_HEADERS_SIZE hard) so that a run of large auxpow
+// (merge-mined) headers can't push a single 'headers' message past the 32 MiB
+// MAX_PROTOCOL_MESSAGE_LENGTH ceiling -- for merge-mined headers it is bytes, not count, that is
+// the real bound. The size bound only ever SHRINKS a batch below 8000; it never raises the count,
+// so the 8000-count "may-have-more" heuristic stays valid for legacy peers. (Supersedes the old
+// "bump count to 20000" idea.) See doc/argentum-version-bits.md.
 static const unsigned int MAX_HEADERS_RESULTS = 8000;
+// MAX_HEADERS_SIZE (32 MiB hard) and THRESHOLD_HEADERS_SIZE (30 MiB soft) live in net_processing.h
+// so PeerManager::Options can default its (test-only overridable) m_opts.max_headers_size /
+// m_opts.threshold_headers_size to them; the code below reads the m_opts fields, not the constants.
 /** Maximum depth of blocks we're willing to serve as compact blocks to peers
  *  when requested. For older blocks, a regular BLOCK response will be sent. */
 static const int MAX_CMPCTBLOCK_DEPTH = 5;
@@ -628,6 +632,10 @@ private:
     /** Various helpers for headers processing, invoked by ProcessHeadersMessage() */
     /** Return true if headers are continuous and have valid proof-of-work (DoS points assigned on failure) */
     bool CheckHeadersPoW(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, Peer& peer);
+    /** True if a served/received 'headers' batch should be treated as "full" (the peer likely has
+     *  more): count == MAX_HEADERS_RESULTS for any peer, OR (new peer AND bytes >= THRESHOLD_HEADERS_SIZE).
+     *  Used so a NEW peer whose batch was size-limited below 8000 is still asked for more. */
+    bool IsHeadersListMax(const CNode& pfrom, const std::vector<CBlockHeader>& headers) const;
     /** Calculate an anti-DoS work threshold for headers chains */
     arith_uint256 GetAntiDoSWorkThreshold();
     /** Deal with state tracking and headers sync for peers that send the
@@ -2838,10 +2846,26 @@ bool PeerManagerImpl::CheckHeadersAreContinuous(const std::vector<CBlockHeader>&
     return true;
 }
 
+bool PeerManagerImpl::IsHeadersListMax(const CNode& pfrom, const std::vector<CBlockHeader>& headers) const
+{
+    if (headers.size() == MAX_HEADERS_RESULTS)
+        return true;
+
+    // Only NEW peers are size-aware; for a legacy peer a sub-8000 batch always means "no more".
+    if (pfrom.nVersion < SIZE_HEADERS_LIMIT_VERSION)
+        return false;
+
+    size_t nSize = 0;
+    for (const auto& header : headers) {
+        nSize += GetSerializeSize(header);
+    }
+    return nSize >= m_opts.threshold_headers_size;
+}
+
 bool PeerManagerImpl::IsContinuationOfLowWorkHeadersSync(Peer& peer, CNode& pfrom, std::vector<CBlockHeader>& headers)
 {
     if (peer.m_headers_sync) {
-        auto result = peer.m_headers_sync->ProcessNextHeaders(headers, headers.size() == MAX_HEADERS_RESULTS);
+        auto result = peer.m_headers_sync->ProcessNextHeaders(headers, IsHeadersListMax(pfrom, headers));
         if (result.request_more) {
             auto locator = peer.m_headers_sync->NextHeadersRequestLocator();
             // If we were instructed to ask for a locator, it should not be empty.
@@ -2939,7 +2963,9 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
         // Only try to sync with this peer if their headers message was full;
         // otherwise they don't have more headers after this so no point in
         // trying to sync their too-little-work chain.
-        if (headers.size() == MAX_HEADERS_RESULTS) {
+        // arg: size-aware -- a new peer's batch can hit the byte cap below 8000 headers; that still
+        // means "may have more", so use IsHeadersListMax, not an exact 8000-count compare.
+        if (IsHeadersListMax(pfrom, headers)) {
             // Note: we could advance to the last header in this set that is
             // known to us, rather than starting at the first header (which we
             // may already have); however this is unlikely to matter much since
@@ -3158,6 +3184,20 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
         return;
     }
 
+    // arg/auxpow: reject an over-large 'headers' message from a NEW peer (one advertising the
+    // size-limit protocol). Per-header running sum so we bail on the first header past the cap.
+    // LEGACY peers are bounded only by the receive COUNT ceiling (see the HEADERS msg handler).
+    if (pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION) {
+        size_t nSize = 0;
+        for (const auto& header : headers) {
+            nSize += GetSerializeSize(header);
+            if (nSize > m_opts.max_headers_size) {
+                Misbehaving(peer, 20, strprintf("headers message size = %u bytes", nSize));
+                return;
+            }
+        }
+    }
+
     const CBlockIndex *pindexLast = nullptr;
 
     // We'll set already_validated_work to true if these headers are
@@ -3256,7 +3296,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     assert(pindexLast);
 
     // Consider fetching more headers if we are not using our headers-sync mechanism.
-    if (nCount == MAX_HEADERS_RESULTS && !have_headers_sync) {
+    if (!have_headers_sync && IsHeadersListMax(pfrom, headers)) {
         // Headers message had its maximum size; the peer may have more headers.
         if (MaybeSendGetHeaders(pfrom, GetLocator(pindexLast), peer)) {
             LogPrint(BCLog::NET, "more getheaders (%d) to end to peer=%d (startheight:%d)\n",
@@ -3264,7 +3304,10 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
         }
     }
 
-    UpdatePeerStateForReceivedHeaders(pfrom, peer, *pindexLast, received_new_header, nCount == MAX_HEADERS_RESULTS);
+    // arg: size-aware "may have more headers" -- matches the IsHeadersListMax check at the
+    // MaybeSendGetHeaders sibling above. A byte-capped (sub-8000) batch from a new peer must not read
+    // as "peer reached its tip", or it feeds a spurious no-more-headers signal to the anti-DoS path.
+    UpdatePeerStateForReceivedHeaders(pfrom, peer, *pindexLast, received_new_header, IsHeadersListMax(pfrom, headers));
 
     // Consider immediately downloading blocks.
     HeadersDirectFetchBlocks(pfrom, peer, *pindexLast);
@@ -4458,6 +4501,7 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // we must use CBlocks, as CBlockHeaders won't include the 0x00 nTx count at the end
         std::vector<CBlock> vHeaders;
         int nLimit = MAX_HEADERS_RESULTS;
+        unsigned int nSize = 0;
         LogPrint(BCLog::NET, "getheaders %d to %s from peer=%d\n", (pindex ? pindex->nHeight : -1), hashStop.IsNull() ? "end" : hashStop.ToString(), pfrom.GetId());
         for (; pindex; pindex = m_chainman.ActiveChain().Next(pindex))
         {
@@ -4471,9 +4515,23 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 LogPrint(BCLog::NET, "ignoring getheaders from peer=%d for a block not on disk yet\n", pfrom.GetId());
                 return;
             }
+            nSize += GetSerializeSize(header);
             vHeaders.emplace_back(header);
             if (--nLimit <= 0 || pindex->GetBlockHash() == hashStop)
                 break;
+            // arg/auxpow: a NEW peer also stops at the soft byte threshold so a run of large
+            // merge-mined headers can't exceed the hard size cap below. LEGACY peers ignore size
+            // and stop only on the 8000 count cap above (preserves v14 batch behaviour).
+            if (pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION
+                  && nSize >= m_opts.threshold_headers_size)
+                break;
+        }
+        // arg/auxpow belt-and-suspenders: if (against a NEW peer) the batch somehow exceeded the
+        // hard cap -- only possible if a single header is larger than
+        // (max_headers_size - threshold_headers_size) -- don't push the oversized message at all.
+        if (pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION && nSize > m_opts.max_headers_size) {
+            LogPrint(BCLog::NET, "not pushing oversized 'headers' (%u bytes) to peer=%d\n", nSize, pfrom.GetId());
+            return;
         }
         // pindex can be nullptr either if we sent m_chainman.ActiveChain().Tip() OR
         // if our peer has m_chainman.ActiveChain().Tip() (and thus we are sending an empty

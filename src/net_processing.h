@@ -29,6 +29,16 @@ static const bool DEFAULT_PEERBLOCKFILTERS = false;
 static const int DISCOURAGEMENT_THRESHOLD{100};
 /** Maximum number of outstanding CMPCTBLOCK requests for the same block. */
 static const unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
+/** Maximum byte size of a 'headers' message. Enforced (send + receive) only against peers at
+ *  nVersion >= SIZE_HEADERS_LIMIT_VERSION; bounds very large auxpow headers. A full batch of 8000
+ *  honest auxpow headers can reach ~23 MiB (measured serving v14 history), so this hard cap is
+ *  set to the 32 MiB MAX_PROTOCOL_MESSAGE_LENGTH wire ceiling -- any headers message that fits in a
+ *  protocol message is accepted; a larger one is already rejected at the wire layer. */
+static const unsigned int MAX_HEADERS_SIZE = (32 << 20); // 32 MiB = MAX_PROTOCOL_MESSAGE_LENGTH
+/** Soft byte-size "has-more" target: a NEW peer whose served batch reaches this is assumed to have
+ *  more headers even with < MAX_HEADERS_RESULTS of them, and the send loop stops here. Must be
+ *  < MAX_HEADERS_SIZE so a batch that stops at the soft target never trips the hard receive reject. */
+static const unsigned int THRESHOLD_HEADERS_SIZE = (30 << 20); // 30 MiB soft
 
 struct CNodeStateStats {
     int nSyncHeight = -1;
@@ -63,6 +73,12 @@ public:
         //! Whether or not the internal RNG behaves deterministically (this is
         //! a test-only option).
         bool deterministic_rng{false};
+        //! Maximum byte size of a 'headers' message enforced against size-limit
+        //! peers, i.e. the hard receive cap (this is a test-only option).
+        uint32_t max_headers_size{MAX_HEADERS_SIZE};
+        //! Byte-size threshold at which a size-limit peer's served 'headers' batch
+        //! is assumed to have more, i.e. the soft send-stop (this is a test-only option).
+        uint32_t threshold_headers_size{THRESHOLD_HEADERS_SIZE};
     };
 
     static std::unique_ptr<PeerManager> make(CConnman& connman, AddrMan& addrman,
