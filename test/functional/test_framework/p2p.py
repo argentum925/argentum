@@ -87,8 +87,9 @@ logger = logging.getLogger("TestFramework.p2p")
 MIN_P2P_VERSION_SUPPORTED = 60001
 # The P2P version that this test framework implements and sends in its `version` message
 # Version 70016 supports wtxid relay
-# DigiByte requires minimum version 70017
-P2P_VERSION = 70019  # Use latest DigiByte protocol version
+# arg: Argentum floors peers at MIN_PEER_PROTO_VERSION=1090000; v5 advertises 1100000. The
+# framework must send >= the floor or the node disconnects it at handshake (net_processing.cpp).
+P2P_VERSION = 1100000  # Argentum protocol version (must be >= MIN_PEER_PROTO_VERSION to handshake)
 # The services that this test framework offers in its `version` message
 P2P_SERVICES = NODE_NETWORK | NODE_WITNESS
 # The P2P user agent string that this test framework sends in its `version` message

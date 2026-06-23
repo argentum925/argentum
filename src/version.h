@@ -9,20 +9,31 @@
  * network protocol versioning
  */
 
-// arg: match v14 4.14.5's on-wire protocolversion (1090000, confirmed via a live legacy
-// node's getnetworkinfo) so the legacy P2P network accepts us and version-gated handshake
-// behaviour lines up. MIN_PEER_PROTO_VERSION stays 70017 (v14 advertises 1090000 >=
-// 70017, so it is accepted). NON-consensus (networking only).
-static const int PROTOCOL_VERSION = 1090000;
+// arg: v5 advertises 1100000, one tier above v14 4.14.5's on-wire protocolversion
+// (1090000 -- verified against v14's src/version.h and a live legacy node's
+// getnetworkinfo). The bump lets a peer distinguish a v5 node (>=1100000) from a legacy
+// v14 node (==1090000) so size-based "headers" can be enabled only between new nodes (see
+// SIZE_HEADERS_LIMIT_VERSION) while still syncing count-limited 8000-header batches from legacy
+// peers. NON-consensus (networking only).
+static const int PROTOCOL_VERSION = 1100000;
 
 //! initial proto version, to be increased after version/verack negotiation
 static const int INIT_PROTO_VERSION = 209;
 
-//! disconnect from peers older than this proto version
-static const int MIN_PEER_PROTO_VERSION = 70017;
+//! disconnect from peers older than this proto version.
+// arg: floored at v14's protocolversion (1090000) so sub-v14 peers are rejected at
+// handshake, exactly mirroring v14's own floor (verified: v14's src/version.h
+// also has MIN_PEER_PROTO_VERSION == 1090000). v14 (==1090000) and v5 (==1100000) both pass.
+static const int MIN_PEER_PROTO_VERSION = 1090000;
 
 //! BIP 0031, pong message, is enabled for all versions AFTER this one
 static const int BIP0031_VERSION = 60000;
+
+//! Version when we switched to a size-based "headers" limit.
+// arg: v5 only. Peers >= this (other v5 nodes) use the size-based headers cap; legacy
+// v14 peers (==1090000) keep the count-only MAX_HEADERS_RESULTS=8000 path. The gate is wired
+// into net_processing.cpp by a later commit -- defining the constant here is inert until then.
+static const int SIZE_HEADERS_LIMIT_VERSION = 1100000;
 
 //! "sendheaders" command and announcing blocks with headers starts with this version
 static const int SENDHEADERS_VERSION = 70012;
@@ -38,9 +49,6 @@ static const int INVALID_CB_NO_BAN_VERSION = 70015;
 
 //! "wtxidrelay" command for wtxid-based relay starts with this version
 static const int WTXID_RELAY_VERSION = 70018;
-
-//! Support for larger headers messages (20000 vs 10000) starts with this version
-static const int LARGE_HEADERS_VERSION = 70019;
 
 // Make sure that none of the values above collide with
 // `SERIALIZE_TRANSACTION_NO_WITNESS` or `ADDRV2_FORMAT`.
