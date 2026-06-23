@@ -364,6 +364,11 @@ public:
     bool ReadBlockFromDisk(CBlock& block, const CBlockIndex& index) const;
     bool ReadRawBlockFromDisk(std::vector<uint8_t>& block, const FlatFilePos& pos) const;
 
+    //! arg/auxpow: read just the (auxpow-complete) header for an index entry back
+    //! from disk -- needed because a CBlockIndex carries no auxpow. Header-only
+    //! (does NOT read vtx). Backs CBlockIndex::GetBlockHeader(blockman).
+    bool ReadBlockHeader(CBlockHeader& block, const CBlockIndex& index) const;
+
     bool UndoReadFromDisk(CBlockUndo& blockundo, const CBlockIndex& index) const;
 
     void CleanupBlockRevFiles() const;

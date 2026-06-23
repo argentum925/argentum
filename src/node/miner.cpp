@@ -141,8 +141,19 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     pblock->SetBaseVersion(pblock->nVersion, chainparams.GetConsensus().nAuxpowChainId);
     // -regtest only: allow overriding block.nVersion with
     // -blockversion=N to test forking scenarios
-    if (chainparams.MineBlocksOnDemand()) {
-        pblock->nVersion = gArgs.GetIntArg("-blockversion", pblock->nVersion);
+    if (chainparams.MineBlocksOnDemand() && gArgs.IsArgSet("-blockversion")) {
+        // arg/auxpow: override only the BASE version, preserving the auxpow chain ID
+        // (and algo bits) -- a raw nVersion override would wipe bits 9+ (Namecoin).
+        // Guard on IsArgSet so the DEFAULT path (no -blockversion) leaves the
+        // ComputeBlockVersion+chainID value set above untouched; without the guard,
+        // GetBaseVersion()'s 16-bit mask drops the BIP9 top/signaling bits on every
+        // regtest block (e.g. 0x205A0004 -> 0x005A0004), breaking versionbits.
+        pblock->SetBaseVersion(gArgs.GetIntArg("-blockversion", pblock->GetBaseVersion()),
+                               chainparams.GetConsensus().nAuxpowChainId);
+        // A freshly-assembled template is always native (auxpow is attached later by
+        // submitauxblock). Never let -blockversion leave the auxpow flag (bit 8) set with
+        // no payload -- a bit-8 header with a null auxpow aborts the serializer (block.h).
+        pblock->SetAuxpowVersion(false);
     }
 
     pblock->nTime = TicksSinceEpoch<std::chrono::seconds>(GetAdjustedTime());

@@ -55,6 +55,12 @@ BLOCK_VERSION_LYRA2RE2 = (2 << 9)
 BLOCK_VERSION_GROESTL  = (3 << 9)
 BLOCK_VERSION_ARGON2D  = (4 << 9)
 BLOCK_VERSION_YESCRYPT = (5 << 9)
+# arg/auxpow: bit 8 of nVersion flags a merge-mined (auxpow) block. Mirrors
+# CPureBlockHeader::VERSION_AUXPOW (src/primitives/pureheader.h) and the bit-8-keyed
+# (de)serialization in CBlockHeader (src/primitives/block.h). When set, a CAuxPow blob
+# follows the 80-byte header on the wire. Bits 16+ are the auxpow chain ID (regtest
+# 0x005A), set daemon-side; the test never builds the chain ID in Python.
+BLOCK_VERSION_AUXPOW = (1 << 8)
 
 MAX_LOCATOR_SZ = 101
 MAX_BLOCK_WEIGHT = 40000000  # arg: Argentum consensus (src/consensus/consensus.h), 10 MB base * WITNESS_SCALE_FACTOR; DGB/Bitcoin used 4000000
@@ -701,9 +707,66 @@ class CTransaction:
             % (self.nVersion, repr(self.vin), repr(self.vout), repr(self.wit), self.nLockTime)
 
 
+class CAuxPow:
+    """arg/auxpow: the merge-mining proof attached to a CBlockHeader when nVersion bit 8
+    is set. Layout mirrors src/auxpow.h CAuxPow::SERIALIZE_METHODS (composition --
+    "standalone, no CMerkleTx"):
+
+        coinbaseTx          (CTransaction, no witness for v14 parents)
+        hashBlock           (uint256; never verified, zero on the wire)
+        vMerkleBranch       (vector<uint256>)
+        nIndex              (int32 LE; 0 for the coinbase)
+        vChainMerkleBranch  (vector<uint256>)
+        nChainIndex         (int32 LE)
+        parentBlock         (80-byte CPureBlockHeader -- bit 8 NEVER set)
+
+    Only used to PARSE what a serving node emits and assert it is non-empty; the test
+    mines via the daemon (createauxblock/submitauxblock), so Python never BUILDs an auxpow.
+    """
+    __slots__ = ("coinbaseTx", "hashBlock", "vMerkleBranch", "nIndex",
+                 "vChainMerkleBranch", "nChainIndex", "parentBlock")
+
+    def __init__(self):
+        self.coinbaseTx = CTransaction()
+        self.hashBlock = 0
+        self.vMerkleBranch = []
+        self.nIndex = 0
+        self.vChainMerkleBranch = []
+        self.nChainIndex = 0
+        self.parentBlock = CBlockHeader()
+
+    def deserialize(self, f):
+        self.coinbaseTx = CTransaction()
+        self.coinbaseTx.deserialize(f)              # witness flag auto-detected
+        self.hashBlock = deser_uint256(f)
+        self.vMerkleBranch = deser_uint256_vector(f)
+        self.nIndex = struct.unpack("<i", f.read(4))[0]
+        self.vChainMerkleBranch = deser_uint256_vector(f)
+        self.nChainIndex = struct.unpack("<i", f.read(4))[0]
+        # parentBlock is a CPureBlockHeader -- exactly 80 bytes, never auxpow-keyed.
+        self.parentBlock = CBlockHeader()
+        self.parentBlock.deserialize(f, pure=True)
+
+    def serialize(self):
+        r = b""
+        r += self.coinbaseTx.serialize_without_witness()
+        r += ser_uint256(self.hashBlock)
+        r += ser_uint256_vector(self.vMerkleBranch)
+        r += struct.pack("<i", self.nIndex)
+        r += ser_uint256_vector(self.vChainMerkleBranch)
+        r += struct.pack("<i", self.nChainIndex)
+        r += self.parentBlock.serialize()
+        return r
+
+    def __repr__(self):
+        return ("CAuxPow(coinbaseTx=%s hashBlock=%064x nIndex=%i nChainIndex=%i "
+                "parentBlock=%s)") % (repr(self.coinbaseTx), self.hashBlock,
+                                      self.nIndex, self.nChainIndex, repr(self.parentBlock))
+
+
 class CBlockHeader:
     __slots__ = ("hash", "hashMerkleRoot", "hashPrevBlock", "nBits", "nNonce",
-                 "nTime", "nVersion", "sha256", "powHash")
+                 "nTime", "nVersion", "sha256", "powHash", "auxpow")
 
     def __init__(self, header=None):
         if header is None:
@@ -717,6 +780,7 @@ class CBlockHeader:
             self.nNonce = header.nNonce
             self.sha256 = header.sha256
             self.hash = header.hash
+            self.auxpow = getattr(header, "auxpow", None)
             self.calc_sha256()
 
     def set_null(self):
@@ -729,14 +793,26 @@ class CBlockHeader:
         self.sha256 = None
         self.hash = None
         self.powHash = None
+        self.auxpow = None
 
-    def deserialize(self, f):
+    def deserialize(self, f, *, pure=False):
         self.nVersion = struct.unpack("<i", f.read(4))[0]
         self.hashPrevBlock = deser_uint256(f)
         self.hashMerkleRoot = deser_uint256(f)
         self.nTime = struct.unpack("<I", f.read(4))[0]
         self.nBits = struct.unpack("<I", f.read(4))[0]
         self.nNonce = struct.unpack("<I", f.read(4))[0]
+        # arg/auxpow: when the bit-8 auxpow flag is set, a CAuxPow blob follows the
+        # 80-byte header (mirrors CBlockHeader's bit-8-keyed serializer,
+        # src/primitives/block.h). It MUST be consumed here -- before any caller
+        # (CBlock / msg_headers) reads the vtx count. `pure=True` forces the plain
+        # 80-byte CPureBlockHeader read, used for an auxpow PARENT block (which is
+        # never itself auxpow-keyed, so its version bits must not be interpreted).
+        if (not pure) and self.is_auxpow():
+            self.auxpow = CAuxPow()
+            self.auxpow.deserialize(f)
+        else:
+            self.auxpow = None
         self.sha256 = None
         self.hash = None
 
@@ -748,6 +824,11 @@ class CBlockHeader:
         r += struct.pack("<I", self.nTime)
         r += struct.pack("<I", self.nBits)
         r += struct.pack("<I", self.nNonce)
+        # arg/auxpow: append the CAuxPow blob iff the flag is set and one is attached
+        # (mirrors src/primitives/block.h). A non-auxpow header stays exactly 80 bytes,
+        # so calc_sha256() (over the 80 bytes only) and BLOCK_HEADER_SIZE are unaffected.
+        if self.is_auxpow() and getattr(self, "auxpow", None) is not None:
+            r += self.auxpow.serialize()
         return r
 
     def calc_sha256(self):
@@ -798,6 +879,14 @@ class CBlockHeader:
         self.sha256 = None
         self.calc_sha256()
         return self.sha256
+
+    def is_auxpow(self):
+        # arg/auxpow: nVersion bit 8 set => a CAuxPow blob trails the 80-byte header.
+        return (self.nVersion & BLOCK_VERSION_AUXPOW) != 0
+
+    def mark_auxpow(self):
+        # arg/auxpow: set the bit-8 flag (attach the CAuxPow payload separately).
+        self.nVersion |= BLOCK_VERSION_AUXPOW
 
     def __repr__(self):
         return "CBlockHeader(nVersion=%i hashPrevBlock=%064x hashMerkleRoot=%064x nTime=%s nBits=%08x nNonce=%08x)" \

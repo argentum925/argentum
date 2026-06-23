@@ -243,8 +243,10 @@ private:
      * memory bound on m_header_commitments. */
     uint64_t m_max_commitments{0};
 
-    /** Store the latest header received while in PRESYNC (initialized to m_chain_start) */
-    CBlockHeader m_last_header_received;
+    /** Store the latest header received while in PRESYNC (initialized to m_chain_start).
+     *  arg/auxpow: pure 80-byte header -- only GetHash()/nBits/nTime are read here, never
+     *  the auxpow, so this avoids dragging the (index-less) auxpow through presync. */
+    CPureBlockHeader m_last_header_received;
 
     /** Height of m_last_header_received */
     int64_t m_current_height{0};

@@ -179,6 +179,14 @@ public:
         nVersion |= chainId * VERSION_CHAIN_START;
     }
 
+    /** Extract the base version (the bits below the chain ID) -- inverse of
+     *  SetBaseVersion. Lets the regtest -blockversion override change only the base
+     *  while preserving the auxpow chain ID + algo bits. */
+    inline int32_t GetBaseVersion() const
+    {
+        return nVersion % VERSION_CHAIN_START;
+    }
+
     /**
      * Set the base version, OR-ing the chain ID into bits 16+ while keeping the
      * base version's other bits (the BIP9 top / signaling bits). Mirrors

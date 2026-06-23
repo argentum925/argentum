@@ -32,7 +32,11 @@ FUZZ_TARGET(chain)
         (void)disk_block_index->IsValid();
     }
 
-    const CBlockHeader block_header = disk_block_index->GetBlockHeader();
+    // arg/auxpow: the no-arg CBlockIndex header accessor was removed (it produced
+    // null-auxpow headers). The index carries no auxpow, so build the pure header and
+    // slice it into a CBlockHeader for the CBlockIndex-from-header exercise below.
+    CBlockHeader block_header;
+    static_cast<CPureBlockHeader&>(block_header) = disk_block_index->GetPureHeader();
     (void)CDiskBlockIndex{*disk_block_index};
     (void)disk_block_index->BuildSkip();
 

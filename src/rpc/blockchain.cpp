@@ -194,7 +194,12 @@ UniValue blockToJSON(node::BlockManager& blockman, const CBlock& block, const CB
     int algo = block.GetAlgo();
     result.pushKV("pow_algo_id", algo);
     result.pushKV("pow_algo", GetAlgoName(algo));
-    result.pushKV("pow_hash", block.GetPoWAlgoHash(Params().GetConsensus()).GetHex());
+    // arg/auxpow: for a merge-mined block the REAL PoW is the parent's hash (the aux
+    // header's own hash can't meet target); mirror v14 and report the parent's.
+    const uint256 pow_hash = block.auxpow
+        ? block.auxpow->getParentBlockPoWHash(block.GetAlgo(), Params().GetConsensus())
+        : block.GetPoWAlgoHash(Params().GetConsensus());
+    result.pushKV("pow_hash", pow_hash.GetHex());
     UniValue txs(UniValue::VARR);
 
     switch (verbosity) {
@@ -617,8 +622,9 @@ static RPCHelpMan getblockheader()
 
     if (!fVerbose)
     {
+        ChainstateManager& chainman = EnsureAnyChainman(request.context);
         DataStream ssBlock{};
-        ssBlock << pblockindex->GetBlockHeader();
+        ssBlock << pblockindex->GetBlockHeader(chainman.m_blockman);
         std::string strHex = HexStr(ssBlock);
         return strHex;
     }

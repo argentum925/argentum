@@ -1132,6 +1132,43 @@ bool BlockManager::ReadBlockFromDisk(CBlock& block, const CBlockIndex& index) co
     return true;
 }
 
+bool BlockManager::ReadBlockHeader(CBlockHeader& block, const CBlockIndex& index) const
+{
+    const FlatFilePos block_pos{WITH_LOCK(cs_main, return index.GetBlockPos())};
+
+    block.SetNull();
+
+    // Open history file to read
+    CAutoFile filein{OpenBlockFile(block_pos, true)};
+    if (filein.IsNull()) {
+        return error("%s: OpenBlockFile failed for %s", __func__, block_pos.ToString());
+    }
+
+    // Read ONLY the header: the bit-8-keyed CBlockHeader serializer consumes the
+    // 80-byte header plus the auxpow blob (if present) and stops before vtx.
+    try {
+        filein >> block;
+    } catch (const std::exception& e) {
+        return error("%s: Deserialize or I/O error - %s at %s", __func__, e.what(), block_pos.ToString());
+    }
+
+    // The on-disk header must hash to the index entry (integrity of the 80 bytes).
+    if (block.GetHash() != index.GetBlockHash()) {
+        return error("%s: GetHash() doesn't match index for %s at %s",
+                     __func__, index.ToString(), block_pos.ToString());
+    }
+
+    // Auxpow STRUCTURE check only (chain-ID / merkle branches / algo allow-list) --
+    // fCheckHash=false, exactly like ReadBlockFromDisk: there is no height context
+    // here and hash<=target is height-gated (grandfathered below
+    // nCoinbaseMaturityV2Start) at accept time in ContextualCheckBlockHeader.
+    if (!CheckAuxPowProofOfWork(block, GetConsensus(), /*fCheckHash=*/false)) {
+        return error("%s: Errors in block header at %s", __func__, block_pos.ToString());
+    }
+
+    return true;
+}
+
 bool BlockManager::ReadRawBlockFromDisk(std::vector<uint8_t>& block, const FlatFilePos& pos) const
 {
     FlatFilePos hpos = pos;

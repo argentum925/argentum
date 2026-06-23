@@ -4461,7 +4461,17 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         LogPrint(BCLog::NET, "getheaders %d to %s from peer=%d\n", (pindex ? pindex->nHeight : -1), hashStop.IsNull() ? "end" : hashStop.ToString(), pfrom.GetId());
         for (; pindex; pindex = m_chainman.ActiveChain().Next(pindex))
         {
-            vHeaders.emplace_back(pindex->GetBlockHeader());
+            // arg/auxpow: serving a merge-mined header requires reading its auxpow
+            // back from disk (the index has none). On a pruned / not-yet-on-disk
+            // block this returns a null header; ignore the whole request rather than
+            // emit a null-auxpow header that would assert on serialize. (Namecoin
+            // guards only the getheaders site.)
+            const CBlockHeader header = pindex->GetBlockHeader(m_chainman.m_blockman);
+            if (header.IsNull()) {
+                LogPrint(BCLog::NET, "ignoring getheaders from peer=%d for a block not on disk yet\n", pfrom.GetId());
+                return;
+            }
+            vHeaders.emplace_back(header);
             if (--nLimit <= 0 || pindex->GetBlockHash() == hashStop)
                 break;
         }
@@ -6014,14 +6024,22 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                     pBestIndex = pindex;
                     if (fFoundStartingHeader) {
                         // add this to the headers message
-                        vHeaders.emplace_back(pindex->GetBlockHeader());
+                        // arg/auxpow: a merge-mined header whose auxpow can't be read back from
+                        // disk returns null; don't announce an all-zero header -- revert to inv
+                        // (the block is then fetched via getdata). Mirrors the getheaders serve
+                        // and REST/RPC IsNull guards.
+                        const CBlockHeader header = pindex->GetBlockHeader(m_chainman.m_blockman);
+                        if (header.IsNull()) { fRevertToInv = true; break; }
+                        vHeaders.emplace_back(header);
                     } else if (PeerHasHeader(&state, pindex)) {
                         continue; // keep looking for the first new block
                     } else if (pindex->pprev == nullptr || PeerHasHeader(&state, pindex->pprev)) {
                         // Peer doesn't have this header but they do have the prior one.
                         // Start sending headers.
+                        const CBlockHeader header = pindex->GetBlockHeader(m_chainman.m_blockman); // arg/auxpow: see above
+                        if (header.IsNull()) { fRevertToInv = true; break; }
                         fFoundStartingHeader = true;
-                        vHeaders.emplace_back(pindex->GetBlockHeader());
+                        vHeaders.emplace_back(header);
                     } else {
                         // Peer doesn't have this header or the prior one -- nothing will
                         // connect, so bail out.

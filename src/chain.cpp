@@ -4,6 +4,7 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 #include <chain.h>
+#include <node/blockstorage.h>
 #include <chainparams.h>
 #include <validation.h>
 #include <tinyformat.h>
@@ -56,6 +57,40 @@ std::string CBlockIndex::ToString() const
 {
     return strprintf("CBlockIndex(pprev=%p, nHeight=%d, merkle=%s, hashBlock=%s)",
                      pprev, nHeight, hashMerkleRoot.ToString(), GetBlockHash().ToString());
+}
+
+/* Out-of-line (needs node::BlockManager + auxpow). A CBlockIndex stores no auxpow
+   payload, so for a merge-mined block we read the actual header (80 bytes + auxpow)
+   back from disk; non-auxpow blocks keep the cheap in-memory path. On disk-read
+   failure (pruned / not on disk yet) the header is returned null -- serving callers
+   check IsNull() and drop the request. Ported from Namecoin (chain.cpp). */
+CBlockHeader CBlockIndex::GetBlockHeader(const node::BlockManager& blockman) const
+{
+    CBlockHeader block;
+    block.nVersion = nVersion;
+
+    if (block.IsAuxpow()) {
+        if (!blockman.ReadBlockHeader(block, *this)) {
+            block.SetNull();
+        }
+        return block;
+    }
+
+    if (pprev)
+        block.hashPrevBlock = pprev->GetBlockHash();
+    block.hashMerkleRoot = hashMerkleRoot;
+    block.nTime = nTime;
+    block.nBits = nBits;
+    block.nNonce = nNonce;
+    return block;
+}
+
+/* arg: multi-algo PoW hash over this block's own 80-byte header (out-of-line so we
+   can reach Params()). Used by the index-load PoW re-check (blockstorage). */
+uint256 CBlockIndex::GetBlockPoWHash() const
+{
+    const CPureBlockHeader header = GetPureHeader();
+    return header.GetPoWHash(header.GetAlgo(), Params().GetConsensus());
 }
 
 void CChain::SetTip(CBlockIndex& block) {

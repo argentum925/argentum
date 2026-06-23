@@ -19,6 +19,10 @@
 
 #include <vector>
 
+namespace node {
+class BlockManager;
+} // namespace node
+
 /**
  * Maximum amount of time that a block timestamp is allowed to exceed the
  * current network-adjusted time before the block will be accepted.
@@ -240,9 +244,13 @@ public:
         return ret;
     }
 
-    CBlockHeader GetBlockHeader() const
+    //! In-memory pure 80-byte header (NO auxpow). For PoW hashing, the version-bit
+    //! check, and chain continuity. NEVER serialize this to a peer -- an auxpow
+    //! block's wire header must carry its auxpow, which the index does not hold; use
+    //! GetBlockHeader(blockman) for any serve path. (Matches Namecoin's GetPureHeader.)
+    CPureBlockHeader GetPureHeader() const
     {
-        CBlockHeader block;
+        CPureBlockHeader block;
         block.nVersion = nVersion;
         if (pprev)
             block.hashPrevBlock = pprev->GetBlockHash();
@@ -253,18 +261,23 @@ public:
         return block;
     }
 
+    //! Full wire header INCLUDING auxpow, for serving headers to peers. For a
+    //! merge-mined block the auxpow payload is read back from disk (the index holds
+    //! none); non-auxpow blocks use the cheap in-memory path. Returns a null header
+    //! (IsNull()) if the auxpow could not be read (pruned / not yet on disk) --
+    //! serving callers MUST check IsNull(). Out-of-line in chain.cpp (needs the
+    //! BlockManager). (Ported from Namecoin.)
+    CBlockHeader GetBlockHeader(const node::BlockManager& blockman) const;
+
     uint256 GetBlockHash() const
     {
         assert(phashBlock != nullptr);
         return *phashBlock;
     }
 
-    //! DigiByte: Get block PoW hash based on algorithm
-    uint256 GetBlockPoWHash() const
-    {
-        CBlockHeader block = GetBlockHeader();
-        return GetPoWAlgoHash(block);
-    }
+    //! arg: multi-algo PoW hash over this block's own 80-byte header. Definition is
+    //! out-of-line in chain.cpp (needs Params()); used by the index-load PoW recheck.
+    uint256 GetBlockPoWHash() const;
 
     //! arg: whether this index entry's nVersion flags a merge-mined (auxpow)
     //! block. A CBlockIndex carries no auxpow data, so GetBlockPoWHash() above
@@ -272,7 +285,7 @@ public:
     //! index-load PoW re-check must skip such blocks (see LoadBlockIndex).
     bool IsAuxpow() const
     {
-        return GetBlockHeader().IsAuxpow();
+        return GetPureHeader().IsAuxpow();
     }
 
 
