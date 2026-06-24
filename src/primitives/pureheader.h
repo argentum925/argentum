@@ -98,10 +98,11 @@ inline int GetVersionForAlgo(int algo)
 class CPureBlockHeader
 {
 private:
-    /* Modifiers to the version. */
+
+    /* Modifiers to the version.  */
     static const int32_t VERSION_AUXPOW = (1 << 8);
 
-    /** Bits above are reserved for the auxpow chain ID. */
+    /** Bits above are reserved for the auxpow chain ID.  */
     static const int32_t VERSION_CHAIN_START = (1 << 16);
 
 public:
@@ -207,7 +208,7 @@ public:
     }
 
     /** Set or clear the auxpow flag. (Creation/test helper.) */
-    inline void SetAuxpowVersion(bool auxpow)
+    inline void SetAuxpowVersion (bool auxpow)
     {
         if (auxpow)
             nVersion |= VERSION_AUXPOW;

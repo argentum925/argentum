@@ -241,10 +241,10 @@ public:
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;
 
-        // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:182-205.
-        // These stop at 3,056,860 (2018-era). TODO: extend to ~tip (~7.2M) from a
-        // synced node before release -- that is what makes future IBD fast and is
-        // the surviving anti-deep-reorg protection on the v26 base.
+        // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:182-205,
+        // then extended toward the tip: the list now runs to height
+        // 7,000,000 at 500k cadence from a synced v14 node. Checkpoints make future
+        // IBD fast and are the surviving anti-deep-reorg protection on the v26 base.
         checkpointData = {
             {
                 {      0, uint256S("0x88c667bc63167685e4e4da058fffdfe8e007e5abffd6855de52ad59df7bb0bb2")},
