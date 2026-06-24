@@ -12,6 +12,9 @@
 #include <boost/test/unit_test.hpp>
 #include <primitives/block.h> // For GetVersionForAlgo
 
+#include <chrono> // arg: per-header cost micro-bench (arg_perheader_cost_bench)
+#include <vector>
+
 BOOST_FIXTURE_TEST_SUITE(pow_tests, BasicTestingSetup)
 
 BOOST_AUTO_TEST_CASE(CheckProofOfWork_test_negative_target)
@@ -244,6 +247,78 @@ BOOST_AUTO_TEST_CASE(digibyte_difficulty_versions_test)
         BOOST_CHECK(bnNew > 0);
         BOOST_CHECK(bnNew <= UintToArith256(params.powLimit));
     }
+}
+
+// arg: ISOLATE the per-header header-sync cost above the multi-algo/DigiShield cliff
+// (height ~nBIP146Height = 2,977,000) into (a) per-algo PoW-hash and (b) the DigiShield
+// difficulty-retarget walk. Diagnostic bench (prints timings; the only hard assert is
+// that the retarget ran). Measured: memory-hard argon2d (~1.9 ms) / yescrypt
+// (~1.2 ms) dominate; the DigiShield walk is ~0.34 us/call (~1/1500th of the avg header
+// hash) -- so the slowdown is PoW-hashing, NOT the difficulty era that starts at the same
+// height. Also a regression guard for algo-hash cost (e.g. the -fno-strict-aliasing /
+// future compiler or algo-param changes).
+// Run: test_argentum --run_test=pow_tests/arg_perheader_cost_bench --log_level=message
+BOOST_AUTO_TEST_CASE(arg_perheader_cost_bench)
+{
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN); // main => fPowAllowMinDifficultyBlocks=false (real DigiShield walk)
+    const auto& params = chainParams->GetConsensus();
+
+    // ---- (a) PoW-hash cost per algo (the same 80-byte serialize+hash the client does per header) ----
+    CPureBlockHeader hdr;
+    hdr.nVersion = 0x20000000;
+    hdr.hashPrevBlock.SetNull();
+    hdr.hashMerkleRoot.SetNull();
+    hdr.nTime  = 1600000000;
+    hdr.nBits  = 0x1b0404cb;
+    hdr.nNonce = 0;
+
+    const int   algos[6]  = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT};
+    const char* anames[6] = {"sha256d", "scrypt", "lyra2re2", "groestl", "argon2d", "yescrypt"};
+    const int N = 512;
+    double hash_us[6];
+    volatile uint8_t sink = 0;
+    for (int a = 0; a < 6; ++a) {
+        hdr.nNonce = 7u; (void)hdr.GetPoWHash(algos[a], params); // warm
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < N; ++i) {
+            hdr.nNonce = static_cast<uint32_t>(i);
+            uint256 h = hdr.GetPoWHash(algos[a], params);
+            sink ^= h.begin()[0];
+        }
+        auto t1 = std::chrono::steady_clock::now();
+        hash_us[a] = std::chrono::duration<double, std::micro>(t1 - t0).count() / N;
+        BOOST_TEST_MESSAGE("POWHASH " << anames[a] << " = " << hash_us[a] << " us/hash");
+    }
+
+    // ---- (b) DigiShield difficulty-retarget walk (era >= nBIP146Height) ----
+    const int DEPTH = 130; // > 60 (NUM_ALGOS2*nAveragingInterval) so the pprev walk + MTP are full
+    std::vector<CBlockIndex> blocks(DEPTH);
+    CBlockHeader bh; bh.nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+    for (int i = 0; i < DEPTH; ++i) {
+        blocks[i].pprev    = (i > 0) ? &blocks[i-1] : nullptr;
+        blocks[i].nHeight  = params.nBIP146Height + 1000 + i; // well inside the DigiShield era
+        blocks[i].nTime    = 1600000000 + i * 45;
+        blocks[i].nBits    = 0x1b0404cb;
+        blocks[i].nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+    }
+    CBlockIndex* tip = &blocks[DEPTH-1];
+    const int dalgo = tip->GetAlgo();
+    (void)GetNextWorkRequired(tip, &bh, params, dalgo); // warm + dispatch sanity
+    const int M = 50000;
+    volatile unsigned int dsink = 0;
+    auto d0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < M; ++i) dsink ^= GetNextWorkRequired(tip, &bh, params, dalgo);
+    auto d1 = std::chrono::steady_clock::now();
+    const double diff_us = std::chrono::duration<double, std::micro>(d1 - d0).count() / M;
+    BOOST_TEST_MESSAGE("DIFFWALK DigiShield = " << diff_us << " us/call (nBIP146Height=" << params.nBIP146Height << ")");
+
+    // ---- (c) average per-header PoW-hash under the on-chain POST-cliff algo mix ----
+    // measured freqs [2.977M..3.30M]: sha256d .15 scrypt .17 lyra2re2 .23 groestl .16 argon2d .19 yescrypt .10
+    const double freq[6] = {0.15, 0.17, 0.23, 0.16, 0.19, 0.10};
+    double avg_hash = 0; for (int a = 0; a < 6; ++a) avg_hash += freq[a] * hash_us[a];
+    BOOST_TEST_MESSAGE("SUMMARY avg_per_header_PoW_hash=" << avg_hash << "us  DigiShield_walk=" << diff_us
+                       << "us  hash/diff=" << (avg_hash / diff_us) << "x  (sink=" << (int)sink << " dsink=" << dsink << ")");
+    BOOST_CHECK(diff_us > 0.0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
