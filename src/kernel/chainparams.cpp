@@ -197,7 +197,9 @@ public:
         pchMessageStart[3] = 0xdc;
         nDefaultPort = 13580;
         nPruneAfterHeight = 100000;
-        m_assumed_blockchain_size = 32;
+        // arg: actual mainnet chain ~6.1 GB at tip 7,209,038 (v14 node 6.6 GB); was the
+        // Bitcoin/DGB-inherited 32 GB over-estimate. 10 GB = real size + headroom.
+        m_assumed_blockchain_size = 10;
         m_assumed_chain_state_size = 1;
 
         // arg: genesis traced to v14 reference tree src/chainparams.cpp:162-166
@@ -366,7 +368,9 @@ public:
         pchMessageStart[3] = 0xdc;
         nDefaultPort = 13555;
         nPruneAfterHeight = 1000;
-        m_assumed_blockchain_size = 40;
+        // arg: testnet is a FRESH launch (re-mined genesis, no inherited history) -> near-empty
+        // chain; was the Bitcoin/DGB-inherited 40 GB over-estimate. 1 GB with headroom.
+        m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 2;
 
         // arg: testnet genesis traced to v14 reference tree src/chainparams.cpp:312-314
