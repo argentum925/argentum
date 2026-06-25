@@ -182,6 +182,77 @@ UniValue blockheaderToJSON(const CBlockIndex* tip, const CBlockIndex* blockindex
     return result;
 }
 
+// arg/auxpow: minimal JSON for a parent-chain block header. Unlike the
+// chain-aware blockheaderToJSON(tip, index), a foreign parent header has no
+// confirmations/height/chainwork/next, so emit only the intrinsic header fields.
+static UniValue blockheaderToJSON(const CPureBlockHeader& h)
+{
+    UniValue result(UniValue::VOBJ);
+    result.pushKV("hash", h.GetHash().GetHex());
+    result.pushKV("version", h.nVersion);
+    result.pushKV("versionHex", strprintf("%08x", h.nVersion));
+    result.pushKV("merkleroot", h.hashMerkleRoot.GetHex());
+    result.pushKV("time", (int64_t)h.nTime);
+    result.pushKV("nonce", (uint64_t)h.nNonce);
+    result.pushKV("bits", strprintf("%08x", h.nBits));
+    return result;
+}
+
+// arg/auxpow: emit the merge-mining proof object (Namecoin AUXPOW schema).
+// Friend of CAuxPow (auxpow.h) for private-field access. `verbose` controls whether
+// the parent header is a nested object (true) or a raw hex string (false).
+UniValue AuxpowToJSON(const CAuxPow& auxpow, bool verbose)
+{
+    UniValue result(UniValue::VOBJ);
+
+    UniValue tx(UniValue::VOBJ);
+    TxToUniv(*auxpow.coinbaseTx, /*block_hash=*/auxpow.parentBlock.GetHash(), tx, /*include_hex=*/true, RPCSerializationFlags());
+    result.pushKV("tx", std::move(tx));
+
+    UniValue mb(UniValue::VARR);
+    for (const uint256& h : auxpow.vMerkleBranch) mb.push_back(h.GetHex());
+    result.pushKV("merklebranch", std::move(mb));
+
+    result.pushKV("chainindex", auxpow.nChainIndex);
+
+    UniValue cmb(UniValue::VARR);
+    for (const uint256& h : auxpow.vChainMerkleBranch) cmb.push_back(h.GetHex());
+    result.pushKV("chainmerklebranch", std::move(cmb));
+
+    if (verbose) {
+        result.pushKV("parentblock", blockheaderToJSON(auxpow.parentBlock));
+    } else {
+        DataStream ss{};
+        ss << auxpow.parentBlock;
+        result.pushKV("parentblock", HexStr(ss));
+    }
+
+    return result;
+}
+
+// arg/auxpow: shared schema for the `auxpow` object on getblock/getblockheader
+// (present only for merge-mined blocks, height >= nStartAuxPow).
+const RPCResult AUXPOW_RESULT{
+    RPCResult::Type::OBJ, "auxpow", /*optional=*/true,
+    "The merge-mining (auxpow) proof; present only for merge-mined blocks",
+    {
+        {RPCResult::Type::OBJ, "tx", "The parent block's coinbase transaction, in getrawtransaction format",
+        {
+            {RPCResult::Type::ELISION, "", ""},
+        }},
+        {RPCResult::Type::ARR, "merklebranch", "Merkle branch of the parent coinbase to the parent block's merkle root",
+        {
+            {RPCResult::Type::STR_HEX, "", "A branch hash"},
+        }},
+        {RPCResult::Type::NUM, "chainindex", "Index of this chain in the merge-mining merkle tree"},
+        {RPCResult::Type::ARR, "chainmerklebranch", "Merkle branch linking this block to the parent coinbase",
+        {
+            {RPCResult::Type::STR_HEX, "", "A branch hash"},
+        }},
+        {RPCResult::Type::ELISION, "parentblock", "The parent block header: a hex string, or an object (getblock verbosity>=2 / getblockheader verbose)"},
+    }
+};
+
 UniValue blockToJSON(node::BlockManager& blockman, const CBlock& block, const CBlockIndex* tip, const CBlockIndex* blockindex, TxVerbosity verbosity)
 {
     UniValue result = blockheaderToJSON(tip, blockindex);
@@ -227,6 +298,11 @@ UniValue blockToJSON(node::BlockManager& blockman, const CBlock& block, const CB
     }
 
     result.pushKV("tx", std::move(txs));
+
+    // arg/auxpow: emit the merge-mining proof for auxpow blocks (absent for native blocks).
+    if (block.auxpow) {
+        result.pushKV("auxpow", AuxpowToJSON(*block.auxpow, verbosity >= TxVerbosity::SHOW_DETAILS));
+    }
 
     return result;
 }
@@ -591,6 +667,7 @@ static RPCHelpMan getblockheader()
                             {RPCResult::Type::NUM, "nTx", "The number of transactions in the block"},
                             {RPCResult::Type::STR_HEX, "previousblockhash", /*optional=*/true, "The hash of the previous block (if available)"},
                             {RPCResult::Type::STR_HEX, "nextblockhash", /*optional=*/true, "The hash of the next block (if available)"},
+                            AUXPOW_RESULT,
                         }},
                     RPCResult{"for verbose=false",
                         RPCResult::Type::STR_HEX, "", "A string that is serialized, hex-encoded data for block 'hash'"},
@@ -629,7 +706,17 @@ static RPCHelpMan getblockheader()
         return strHex;
     }
 
-    return blockheaderToJSON(tip, pblockindex);
+    UniValue result = blockheaderToJSON(tip, pblockindex);
+    // arg/auxpow: the verbose path builds from a bare CBlockIndex (no auxpow);
+    // read the auxpow-complete header from disk via the disk-backed accessor (as !fVerbose does).
+    {
+        ChainstateManager& chainman = EnsureAnyChainman(request.context);
+        const CBlockHeader hdr = pblockindex->GetBlockHeader(chainman.m_blockman);
+        if (hdr.auxpow) {
+            result.pushKV("auxpow", AuxpowToJSON(*hdr.auxpow, /*verbose=*/true));
+        }
+    }
+    return result;
 },
     };
 }
@@ -740,6 +827,7 @@ static RPCHelpMan getblock()
                     {RPCResult::Type::NUM, "nTx", "The number of transactions in the block"},
                     {RPCResult::Type::STR_HEX, "previousblockhash", /*optional=*/true, "The hash of the previous block (if available)"},
                     {RPCResult::Type::STR_HEX, "nextblockhash", /*optional=*/true, "The hash of the next block (if available)"},
+                    AUXPOW_RESULT,
                 }},
                     RPCResult{"for verbosity = 2",
                 RPCResult::Type::OBJ, "", "",

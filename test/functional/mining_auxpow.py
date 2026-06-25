@@ -170,6 +170,35 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert_equal(accepted["pow_algo"], "scrypt")          # aux block mined on scrypt
         assert (accepted["version"] & (1 << 8)) != 0          # auxpow version flag set
 
+        # getblock / getblockheader emit the auxpow proof object for merge-mined
+        # blocks (and NOT for native blocks). aux["hash"] is a sha256d auxpow block.
+        self.log.info("getblock/getblockheader emit the auxpow object")
+        AUXPOW_KEYS = {"tx", "merklebranch", "chainindex", "chainmerklebranch", "parentblock"}
+        # getblock verbosity 2 -> auxpow object, parentblock as a nested header object.
+        b2 = node.getblock(aux["hash"], 2)
+        assert "auxpow" in b2, "getblock v2 dropped auxpow on a merge-mined block"
+        assert AUXPOW_KEYS.issubset(b2["auxpow"].keys()), f"auxpow keys: {set(b2['auxpow'].keys())}"
+        pb = b2["auxpow"]["parentblock"]
+        assert isinstance(pb, dict), "parentblock must be an object at verbosity 2"
+        for k in ("hash", "version", "versionHex", "merkleroot", "time", "nonce", "bits"):
+            assert k in pb, f"parentblock missing {k}"
+        assert isinstance(b2["auxpow"]["tx"], dict) and "txid" in b2["auxpow"]["tx"]
+        # getblock verbosity 1 -> parentblock is a raw hex string.
+        b1 = node.getblock(aux["hash"], 1)
+        assert "auxpow" in b1
+        assert isinstance(b1["auxpow"]["parentblock"], str), "parentblock must be hex at verbosity 1"
+        # getblockheader verbose -> same auxpow object (exercises the disk-backed header read).
+        bh = node.getblockheader(aux["hash"], True)
+        assert "auxpow" in bh, "getblockheader dropped auxpow"
+        assert AUXPOW_KEYS.issubset(bh["auxpow"].keys())
+        assert_equal(bh["auxpow"]["parentblock"]["hash"], pb["hash"])   # cross-check consistency
+        # The scrypt auxpow block also carries the object.
+        assert "auxpow" in node.getblock(aux_s["hash"], 2)
+        # Negative: a NATIVE (non-merge-mined) block emits NO auxpow key, on both RPCs.
+        native_hash = node.getblockhash(3)   # mined via generatetoaddress (native sha256d)
+        assert "auxpow" not in node.getblock(native_hash, 2), "native block must not emit auxpow"
+        assert "auxpow" not in node.getblockheader(native_hash, True), "native header must not emit auxpow"
+
 
 if __name__ == "__main__":
     AuxpowMiningTest().main()

@@ -20,6 +20,7 @@ namespace Consensus { struct Params; }
 
 class CBlock;
 class CBlockHeader;
+class UniValue;
 
 /* The auxpow unit tests live in the Boost suite namespace auxpow_tests; the
    builder there is befriended below (src/test/auxpow_tests.cpp). */
@@ -47,6 +48,10 @@ private:
        merkle branches to exercise check(); give it access to the private fields.
        Defined in src/test/auxpow_tests.cpp; test-only, not built into the node. */
     friend class auxpow_tests::CAuxpowBuilder;
+
+    /* arg/auxpow: the RPC serializer (rpc/blockchain.cpp) reads the private
+       proof fields to emit the `auxpow` JSON object on getblock/getblockheader. */
+    friend UniValue AuxpowToJSON(const CAuxPow&, bool);
 
     /** The parent block's coinbase transaction. */
     CTransactionRef coinbaseTx;
