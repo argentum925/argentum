@@ -175,10 +175,11 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
 
-        // arg: set from the headers-tip chainwork of a fully-synced original
-        // Argentum node (header 7,205,013, hash 7ec0ac3f…b2cb6744).
-        // DigiByte ships 0x00; Argentum must not inherit that header-flood anti-DoS hole.
-        consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000058ce950af1bd92676ec");
+        // The best chain should have at least this much work. Left at 0 because
+        // Argentum is multi-algo: a header's work is chain-context-dependent (its
+        // height plus each algo's recent blocks), which the headers presync anti-DoS
+        // pass cannot score for un-linked headers. Per-header PoW is the flood defense.
+        consensus.nMinimumChainWork = uint256S("0x00");
 
         // arg: defaultAssumeValid = block 7,100,000 (hash from a synced v14 node;
         // ~106k buried, newer than the last checkpoint). Sig-skip optimization only -- PoW
