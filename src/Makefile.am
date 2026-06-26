@@ -562,7 +562,6 @@ crypto_libdigibyte_crypto_base_la_LDFLAGS = $(AM_LDFLAGS) -static
 crypto_libdigibyte_crypto_base_la_SOURCES = \
   crypto/aes.cpp \
   crypto/aes.h \
-  crypto/aes_helper.h \
   crypto/chacha_poly_aead.h \
   crypto/chacha20.h \
   crypto/chacha20.cpp \
@@ -656,19 +655,11 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/blake.cpp \
   crypto/bmw.cpp \
   crypto/cubehash.cpp \
-  crypto/echo.cpp \
   crypto/groestl.cpp \
-  crypto/jh.cpp \
   crypto/keccak.cpp \
-  crypto/luffa.cpp \
-  crypto/shavite.cpp \
-  crypto/simd.cpp \
   crypto/skein.cpp \
   crypto/hashargon2d.h \
   crypto/hashgroestl.h \
-  crypto/hashodo.h \
-  crypto/hashqubit.h \
-  crypto/hashskein.h \
   crypto/odocrypt.cpp \
   crypto/odocrypt.h \
   crypto/KeccakP-800-reference.cpp \
@@ -705,13 +696,8 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/sph_blake.h \
   crypto/sph_bmw.h \
   crypto/sph_cubehash.h \
-  crypto/sph_echo.h \
   crypto/sph_groestl.h \
-  crypto/sph_jh.h \
   crypto/sph_keccak.h \
-  crypto/sph_luffa.h \
-  crypto/sph_shavite.h \
-  crypto/sph_simd.h \
   crypto/sph_skein.h \
   crypto/sph_types.h \
   crypto/scrypt.h \
