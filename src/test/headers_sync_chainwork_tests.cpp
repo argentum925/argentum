@@ -17,6 +17,10 @@
 struct HeadersGeneratorSetup : public RegTestingSetup {
     /** Search for a nonce to meet (regtest) proof of work */
     void FindProofOfWork(CBlockHeader& starting_header);
+    /** arg: search for a nonce that FAILS proof of work -- a header that
+     *  claims its nBits target but whose hash does NOT meet it (no real work
+     *  done). Used to exercise the height-gated presync hash<=target check. */
+    void FindBadProofOfWork(CBlockHeader& header);
     /**
      * Generate headers in a chain that build off a given starting hash, using
      * the given nVersion, advancing time by 1 second from the starting
@@ -31,6 +35,15 @@ void HeadersGeneratorSetup::FindProofOfWork(CBlockHeader& starting_header)
 {
     while (!CheckProofOfWork(GetPoWAlgoHash(starting_header), starting_header.nBits, Params().GetConsensus())) {
         ++(starting_header.nNonce);
+    }
+}
+
+void HeadersGeneratorSetup::FindBadProofOfWork(CBlockHeader& header)
+{
+    // On regtest (easy powLimit ~ top bit clear) roughly half of all nonces yield
+    // a hash ABOVE target, so a failing header is found in a couple of tries.
+    while (CheckProofOfWork(GetPoWAlgoHash(header), header.nBits, Params().GetConsensus())) {
+        ++(header.nNonce);
     }
 }
 
@@ -263,6 +276,64 @@ BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
     for (const CBlockHeader& got : result2.pow_validated_headers) {
         BOOST_CHECK(got.auxpow == nullptr);
         BOOST_CHECK(!got.IsAuxpow());
+    }
+}
+
+// arg (negative control): the PRESYNC phase must apply the SAME height-gated
+// hash<=target rule as block acceptance (ContextualCheckBlockHeader) -- enforce
+// strictly ABOVE nCoinbaseMaturityV2Start, and GRANDFATHER (accept) headers at/below
+// it. We drive HeadersSyncState directly with a small custom gate so a short regtest
+// chain spans both sides, and make the chain's LAST header a forged "bad" header:
+// valid nBits, but a hash that does not meet target (no real PoW). Below the gate it
+// must be accepted (grandfathered, faithful to the bounded set of early blocks the gate
+// grandfathers -- the inherited PoW-enforcement defect explained at the
+// ContextualCheckBlockHeader gate, not the whole sub-gate range). Above
+// the gate it must be rejected. PRE-FIX (presync does no hash check) the above-gate
+// case is WRONGLY accepted -- that is exactly the DoS hole this case catches.
+BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
+{
+    // Custom params with a low PoW gate (real regtest default is 0 => gate is always
+    // on, so nothing is ever grandfathered there). HeadersSyncState reads this copy.
+    Consensus::Params params = Params().GetConsensus();
+    params.nCoinbaseMaturityV2Start = 5;
+
+    const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+
+    // Keep the work target unreachable so we never leave PRESYNC; then the ONLY thing
+    // that can end the sync is a failed per-header check (isolating the PoW gate).
+    arith_uint256 unreachable_work{1};
+    unreachable_work <<= 128;
+
+    // Build a valid regtest chain off genesis, then forge ONLY the last header to fail
+    // PoW. Nothing builds on the last header, so the chain linkage stays intact.
+    auto make_chain_with_bad_tip = [&](size_t count) {
+        std::vector<CBlockHeader> chain;
+        GenerateHeaders(chain, count, Params().GenesisBlock().GetHash(),
+                Params().GenesisBlock().nVersion, Params().GenesisBlock().nTime,
+                ArithToUint256(0), Params().GenesisBlock().nBits);
+        FindBadProofOfWork(chain.back());
+        return chain;
+    };
+
+    // (a) BELOW the gate: bad header at height 3 (<= gate 5) must be GRANDFATHERED.
+    {
+        auto chain = make_chain_with_bad_tip(3); // heights 1,2,3
+        HeadersSyncState hss(0, params, chain_start, unreachable_work);
+        auto result = hss.ProcessNextHeaders(chain, true);
+        BOOST_CHECK_MESSAGE(result.success,
+            "below-gate bad-PoW header must be grandfathered (accepted in presync)");
+        BOOST_CHECK(hss.GetState() == HeadersSyncState::State::PRESYNC);
+    }
+
+    // (b) ABOVE the gate: bad header at height 11 (> gate 5) must be REJECTED.
+    //     PRE-FIX this assertion FAILS (presync accepts it) -- the bug, demonstrated.
+    {
+        auto chain = make_chain_with_bad_tip(11); // heights 1..11
+        HeadersSyncState hss(0, params, chain_start, unreachable_work);
+        auto result = hss.ProcessNextHeaders(chain, true);
+        BOOST_CHECK_MESSAGE(!result.success,
+            "above-gate bad-PoW header must be rejected by the presync hash<=target check");
+        BOOST_CHECK(hss.GetState() == HeadersSyncState::State::FINAL);
     }
 }
 

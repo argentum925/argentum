@@ -7,6 +7,7 @@
 #include <timedata.h>
 #include <util/check.h>
 #include <util/vector.h>
+#include <validation.h> // arg: CheckAuxPowProofOfWork (height-gated presync PoW check)
 
 // The two constants below are computed using the simulation script in
 // contrib/devtools/headerssync-params.py.
@@ -193,6 +194,24 @@ bool HeadersSyncState::ValidateAndProcessSingleHeader(const CBlockHeader& curren
     if (!PermittedDifficultyTransition(m_consensus_params, next_height,
                 m_last_header_received.nBits, current.nBits)) {
         LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: invalid difficulty transition at height=%i (presync phase)\n", m_id, next_height);
+        return false;
+    }
+
+    // arg: restore the per-header hash<=target guarantee that DGB enforces in
+    // HasValidProofOfWork but ARG cannot. ARG grandfathers a bounded, inherited
+    // PoW-enforcement defect -- a fixed set of early blocks that fail hash<=target (the
+    // full-chain IBD measured 32,088 of them, at heights 1,796,711..2,387,742; NOT the whole
+    // sub-gate range, and 0 failures at/above the gate -- full rationale + figures at the
+    // ContextualCheckBlockHeader gate). HasValidProofOfWork is height-blind, so enforcing
+    // hash<=target there would ban honest peers serving that history. PRESYNC is the one sync
+    // stage that tracks height, so it applies the SAME rule as block acceptance
+    // (ContextualCheckBlockHeader): enforce strictly ABOVE nCoinbaseMaturityV2Start, and
+    // grandfather (skip) at/below it. Without this, presync banks chain work for forged
+    // headers whose PoW was never verified -- a memory/bandwidth DoS. fCheckHash defaults
+    // to true; the auxpow-aware wrapper selects the native own-hash vs merge-mined parent.
+    if (next_height > m_consensus_params.nCoinbaseMaturityV2Start &&
+            !CheckAuxPowProofOfWork(current, m_consensus_params)) {
+        LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: invalid proof of work at height=%i (presync phase)\n", m_id, next_height);
         return false;
     }
 
