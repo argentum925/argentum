@@ -1,6 +1,7 @@
 // Copyright (c) 2014-2025 The DigiByte Core developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+#include <auxpow.h>
 #include <chain.h>
 #include <chainparams.h>
 #include <consensus/params.h>
@@ -8,6 +9,7 @@
 #include <pow.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
+#include <memory>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -72,7 +74,6 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     std::unique_ptr<HeadersSyncState> hss;
 
     const int target_blocks = 15000;
-    arith_uint256 chain_work = target_blocks*2;
 
     // Generate headers for two different chains (using differing merkle roots
     // to ensure the headers are different).
@@ -83,6 +84,17 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     GenerateHeaders(second_chain, target_blocks-2, Params().GenesisBlock().GetHash(),
             Params().GenesisBlock().nVersion, Params().GenesisBlock().nTime,
             ArithToUint256(1), Params().GenesisBlock().nBits);
+
+    // arg: derive the work threshold from the SAME GetBlockProof the sync accumulates
+    // (headerssync.cpp). ARG does NOT carry Bitcoin's 2-work-per-block: GetBlockProof routes
+    // even a height-0 header through the multi-algo geometric-mean path, so per-header work is
+    // ~0x100, not 2. The upstream literal `target_blocks*2` assumed 2/block, which on ARG
+    // tripped the threshold ~100 blocks in -- skipping commitment checks and mis-reading the
+    // short chain as high-work (this left headers_sync_state failing on ARG). Scaling by the
+    // real per-block work keeps the original intent: the (target_blocks-1)-header first_chain
+    // just meets it; the (target_blocks-2)-header second_chain falls one short.
+    arith_uint256 chain_work = GetBlockProof(CBlockIndex(first_chain[0]));
+    chain_work *= target_blocks;
 
     const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
     std::vector<CBlockHeader> headers_batch;
@@ -140,6 +152,118 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     // Nevertheless, no validation errors should have been detected with the
     // chain:
     BOOST_CHECK(result.success);
+}
+
+// arg/auxpow (carry coverage): a low-work headers sync that spans the merge-mined era must
+// preserve each header's auxpow payload across the PRESYNC -> REDOWNLOAD reconstruction.
+// During REDOWNLOAD, HeadersSyncState buffers headers as a CompressedHeader; the auxpow
+// std::shared_ptr is carried through its constructor and restored by GetFullHeader
+// (headerssync.h). Without that carry, headers released for acceptance keep the auxpow
+// version FLAG but lose their data -- which in production trips CheckAuxPowProofOfWork's
+// "flag set but no auxpow data" rejection, silently breaking a low-work sync of the
+// auxpow-era chain. This is the one carry path that the rest of the unit suite,
+// p2p_auxpow_serve.py (serving), and mining_auxpow.py (acceptance) all leave uncovered, and
+// that the mainnet IBD does not reach (presync is dormant under nMinimumChainWork=0).
+//
+// NEGATIVE CONTROL (manual): comment out `auxpow = header.auxpow;` in CompressedHeader's
+// constructor (headerssync.h) and rebuild -- this case then FAILS at the "lost its auxpow
+// payload" check (while IsAuxpow() still passes, because the flag lives in nVersion),
+// confirming it exercises the carry itself and not merely the redownload path.
+BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
+{
+    // PRESYNC inside HeadersSyncState validates only the difficulty transition and header
+    // commitments -- it does no per-header PoW -- so the minimal unmined auxpow we attach to
+    // each header below rides through untouched. We are testing payload SURVIVAL through the
+    // presync->redownload reconstruction, not auxpow PoW (that is auxpow_tests /
+    // mining_auxpow.py). As a forward guard we also raise nCoinbaseMaturityV2Start above the
+    // whole chain, so the test stays correct even if a height-gated presync PoW check is added
+    // (the dummy auxpow would then be grandfathered, not rejected). HeadersSyncState stores
+    // this params copy by reference, so it must outlive every HeadersSyncState below.
+    Consensus::Params params = Params().GetConsensus();
+    const size_t target_blocks = 1000;
+    params.nCoinbaseMaturityV2Start = target_blocks + 100;
+
+    const uint32_t nBits = Params().GenesisBlock().nBits;
+    const int nVersion = Params().GenesisBlock().nVersion;
+
+    // Build a continuous chain off genesis. With attach_auxpow, every header gets a minimal
+    // (non-null but unmined) auxpow via initAuxPow, which also sets the auxpow version flag.
+    // No PoW grind is needed (presync does no per-header PoW), so this is fast. Each chain
+    // uses a distinct fixed merkle root so the two chains' header hashes never collide.
+    auto build_chain = [&](bool attach_auxpow, const uint256& merkle_root) {
+        std::vector<CBlockHeader> chain;
+        uint256 prev_hash = Params().GenesisBlock().GetHash();
+        uint32_t prev_time = Params().GenesisBlock().nTime;
+        while (chain.size() < target_blocks) {
+            CBlockHeader hdr;
+            hdr.nVersion = nVersion;
+            hdr.hashPrevBlock = prev_hash;
+            hdr.hashMerkleRoot = merkle_root;
+            hdr.nTime = prev_time + 1;
+            hdr.nBits = nBits;
+            if (attach_auxpow) {
+                CAuxPow::initAuxPow(hdr); // sets the auxpow flag + attaches a minimal auxpow
+            }
+            prev_hash = hdr.GetHash();
+            prev_time = hdr.nTime;
+            chain.push_back(std::move(hdr));
+        }
+        return chain;
+    };
+
+    std::vector<CBlockHeader> chain = build_chain(/*attach_auxpow=*/true, ArithToUint256(0));
+
+    // Precondition: every generated header really carries an auxpow now.
+    for (const auto& h : chain) {
+        BOOST_CHECK(h.auxpow != nullptr);
+        BOOST_CHECK(h.IsAuxpow());
+    }
+
+    // Work threshold derived from the SAME GetBlockProof the sync accumulates, scaled so
+    // feeding the whole chain crosses into REDOWNLOAD.
+    arith_uint256 chain_work = GetBlockProof(CBlockIndex(chain[0]));
+    chain_work *= target_blocks;
+
+    const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+
+    // Phase 1: PRESYNC the full chain -> reach sufficient work -> REDOWNLOAD.
+    auto hss = std::make_unique<HeadersSyncState>(0, params, chain_start, chain_work);
+    (void)hss->ProcessNextHeaders(chain, true);
+    BOOST_CHECK(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
+
+    // Phase 2: REDOWNLOAD the same chain -> all headers released for acceptance.
+    auto result = hss->ProcessNextHeaders(chain, true);
+    BOOST_CHECK(result.success);
+    BOOST_CHECK(hss->GetState() == HeadersSyncState::State::FINAL);
+    BOOST_REQUIRE_EQUAL(result.pow_validated_headers.size(), chain.size());
+
+    // THE CARRY: every released header still carries its auxpow payload, and it is the very
+    // same payload we fed in (pointer identity through the CompressedHeader round-trip).
+    // Released headers come off the redownload buffer front-first, so index i lines up with
+    // chain[i].
+    for (size_t i = 0; i < result.pow_validated_headers.size(); ++i) {
+        const CBlockHeader& got = result.pow_validated_headers[i];
+        BOOST_CHECK_MESSAGE(got.auxpow != nullptr,
+            "redownloaded auxpow header lost its auxpow payload at index " << i);
+        BOOST_CHECK(got.IsAuxpow());
+        BOOST_CHECK_MESSAGE(got.auxpow == chain[i].auxpow,
+            "redownloaded auxpow payload is not the one served at index " << i);
+    }
+
+    // Control: a NATIVE (non-auxpow) chain must round-trip with NO auxpow fabricated -- the
+    // carry only carries what was actually present (headerssync.h: "Null for native headers").
+    // Guards against a test that would pass by always reporting an auxpow.
+    std::vector<CBlockHeader> native = build_chain(/*attach_auxpow=*/false, ArithToUint256(1));
+    auto hss2 = std::make_unique<HeadersSyncState>(0, params, chain_start, chain_work);
+    (void)hss2->ProcessNextHeaders(native, true);
+    BOOST_CHECK(hss2->GetState() == HeadersSyncState::State::REDOWNLOAD);
+    auto result2 = hss2->ProcessNextHeaders(native, true);
+    BOOST_CHECK(result2.success);
+    BOOST_REQUIRE_EQUAL(result2.pow_validated_headers.size(), native.size());
+    for (const CBlockHeader& got : result2.pow_validated_headers) {
+        BOOST_CHECK(got.auxpow == nullptr);
+        BOOST_CHECK(!got.IsAuxpow());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
