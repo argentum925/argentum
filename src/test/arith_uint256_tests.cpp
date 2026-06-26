@@ -396,7 +396,12 @@ void CheckNthRoot(arith_uint256 x, int n)
 
 BOOST_AUTO_TEST_CASE( root )
 {
-    for (int n = 2; n <= 5; n++)
+    // arg: cover n up to 6. ARG's chainwork (chain.cpp GetBlockProof) takes
+    // ApproxNthRoot(NUM_ALGOS=2) in the StabilX era and ApproxNthRoot(NUM_ALGOS2=6) in the
+    // DigiShield era (>= nBIP146Height, i.e. the live chain). DGB's upstream test stops at
+    // n<=5 (its max algo count); ARG's 6th algo makes ApproxNthRoot(6) a consensus exponent,
+    // so it must be exercised here too.
+    for (int n = 2; n <= 6; n++)
     {
         BOOST_CHECK(ZeroL.ApproxNthRoot(n) == ZeroL);
         for (int shift = 0; shift < 2*n; shift++)
