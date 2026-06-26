@@ -178,7 +178,10 @@ BOOST_AUTO_TEST_CASE(ChainParams_SIGNET_sanity)
 
 BOOST_AUTO_TEST_CASE(digibyte_multialgo_test)
 {
-    // Test DigiByte's multi-algorithm mining system
+    // arg: regtest smoke check -- confirms GetNextWorkRequired accepts all six algos
+    // without crashing. On regtest fEasyPow short-circuits it to PowLimit, so this does
+    // NOT verify difficulty values; real per-era correctness is in
+    // arg_difficulty_retarget_mainnet_vectors below.
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
     const auto& params = chainParams->GetConsensus();
     
@@ -209,46 +212,10 @@ BOOST_AUTO_TEST_CASE(digibyte_multialgo_test)
         BOOST_CHECK(bnNew <= UintToArith256(params.powLimit));
     }
 }
-
-BOOST_AUTO_TEST_CASE(digibyte_difficulty_versions_test)
-{
-    // Test DigiByte's different difficulty algorithm versions at various heights
-    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
-    const auto& params = chainParams->GetConsensus();
-    
-    // Heights to test each difficulty version
-    const int test_heights[] = {
-        100,      // V1 (< 145000)
-        200000,   // V2 (< 400000)
-        500000,   // V3 (< 1430000)
-        1500000   // V4 (>= 1430000)
-    };
-    
-    for (int height : test_heights) {
-        CBlockHeader blockHeader;
-        blockHeader.nVersion = GetVersionForAlgo(ALGO_SCRYPT);
-        blockHeader.nTime = 1500000000 + (height * 15);
-        
-        // Create a proper chain of blocks
-        int chain_length = std::min(height, 2016);
-        std::vector<CBlockIndex> blocks(chain_length);
-        for (int i = 0; i < chain_length; i++) {
-            blocks[i].pprev = (i > 0) ? &blocks[i-1] : nullptr;
-            blocks[i].nHeight = height - chain_length + i + 1;
-            blocks[i].nTime = blockHeader.nTime - ((chain_length - i) * 15);
-            blocks[i].nBits = 0x207fffff; // regtest difficulty
-            blocks[i].nVersion = GetVersionForAlgo(ALGO_SCRYPT);
-        }
-        
-        // This should not crash and should return valid difficulty
-        unsigned int nBits = GetNextWorkRequired(&blocks[chain_length-1], &blockHeader, params, ALGO_SCRYPT);
-        
-        arith_uint256 bnNew;
-        bnNew.SetCompact(nBits);
-        BOOST_CHECK(bnNew > 0);
-        BOOST_CHECK(bnNew <= UintToArith256(params.powLimit));
-    }
-}
+// arg: digibyte_difficulty_versions_test removed -- it ran on regtest (fEasyPow ->
+// GetNextWorkRequired short-circuits to PowLimit, never reaching an era function), only
+// asserted the result was in range, and carried stale DGB era boundaries (145000/400000/
+// 1430000). Real per-era retarget correctness is now arg_difficulty_retarget_mainnet_vectors.
 
 // arg: ISOLATE the per-header header-sync cost above the multi-algo/DigiShield cliff
 // (height ~nBIP146Height = 2,977,000) into (a) per-algo PoW-hash and (b) the DigiShield
