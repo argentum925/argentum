@@ -157,7 +157,7 @@ BOOST_AUTO_TEST_CASE(stale_tip_peer_management)
 
     const auto time_init{GetTime<std::chrono::seconds>()};
     SetMockTime(time_init);
-    // For DigiByte: nPowTargetSpacing is 15 seconds, stale tip threshold is 3 * 15 = 45 seconds
+    // For Argentum: nPowTargetSpacing is 45 seconds, stale tip threshold is 3 * 45 = 135 seconds
     // We need to wait for STALE_CHECK_INTERVAL (10 minutes) plus the stale threshold
     const auto time_later{time_init + 11min + 3 * std::chrono::seconds{m_node.chainman->GetConsensus().nPowTargetSpacing} + 1s};
     connman->Init(options);
