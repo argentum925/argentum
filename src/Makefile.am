@@ -562,7 +562,6 @@ crypto_libdigibyte_crypto_base_la_LDFLAGS = $(AM_LDFLAGS) -static
 crypto_libdigibyte_crypto_base_la_SOURCES = \
   crypto/aes.cpp \
   crypto/aes.h \
-  crypto/chacha_poly_aead.h \
   crypto/chacha20.h \
   crypto/chacha20.cpp \
   crypto/chacha20poly1305.h \
