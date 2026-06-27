@@ -212,11 +212,6 @@ public:
         assert(consensus.hashGenesisBlock == uint256S("0x88c667bc63167685e4e4da058fffdfe8e007e5abffd6855de52ad59df7bb0bb2"));
         assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
-        // The current status of the DigiByte DNS Seed Servers can be checked here: http://digibyteseed.com/
-        // If you notice a problem with an exiting Seed Server, please contact the DigiByte Critical Infrastructure team (DGBCIT)
-        // via the #DGBCIT channel on the DigiByte Discord server: https://discord.com/channels/878200503815782400/1133815334013509764
-        // Alternatively, create an issue ticket here: https://github.com/DigiByte-Core/digibyte/issues
-
         // When adding a new MAINNET Seed Server URL below, please include the name of the person in charge of it
         // and their Github handle so they can be contacted in an emergency.
 
