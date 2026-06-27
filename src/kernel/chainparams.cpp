@@ -91,7 +91,13 @@ public:
         // as a buried deployment. (Prior 2,977,000 placeholder was too early -> forks IBD.)
         consensus.CSVHeight = 3064320;
         consensus.SegwitHeight = 0x7FFFFFFF;  // not yet activated -- planned for a future (upgrade) activation; kept buried (BIP90/upstream)
-        consensus.MinBIP9WarningHeight = 2387838;
+        // arg: the BIP9 "unknown new rules" warning (validation.cpp WarningBitsConditionChecker)
+        // is structurally inapplicable to Argentum -- every block stamps the auxpow chain ID
+        // (bits 16+, which also sets the BIP9 top bit) and algo bits (9-11), none of which
+        // ComputeBlockVersion expects, so it would false-fire on every block above this height.
+        // Set effectively-never (warning-only / non-consensus). DGB used the Odo height 9152640,
+        // which has no meaning on Argentum and the chain would exceed in ~2M blocks.
+        consensus.MinBIP9WarningHeight = 0x7FFFFFFF;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 20);
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
         consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2 (v14 reference tree)
@@ -103,9 +109,6 @@ public:
         // DigiByte Specific Consensus Code
         consensus.nRuleChangeActivationThreshold = 28224; // 28224 - 70% of 40320 blocks
         consensus.nMinerConfirmationWindow = 40320; // nPowTargetTimespan / nPowTargetSpacing 40320 blocks main net - 1 week
-
-        // Need to make sure we ignore activation warnings below Odo activation height, also ignores Segwit activation
-        consensus.MinBIP9WarningHeight = 9152640; // Odo height + miner confirmation window
 
         // DigiByte Hard Fork Block Heights
         // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
