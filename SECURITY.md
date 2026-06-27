@@ -2,19 +2,30 @@
 
 ## Supported Versions
 
-See our website for versions of DigiByte Core that are currently supported with
-security updates: https://digibyte.org/en/lifecycle/#schedule
+Argentum Core is under active development toward its initial release. Until a
+formal release and support schedule is published at <PLACEHOLDER>,
+only the latest build from the active development branch is supported with
+security fixes.
 
 ## Reporting a Vulnerability
 
-To report security issues send an email to security@digibyte.org (not for support).
+**Please do not report security vulnerabilities through public GitHub issues,
+discussions, or pull requests.**
 
-The following keys may be used to communicate sensitive information to developers:
+Report security issues privately through GitHub's private vulnerability
+reporting: open the **Security** tab of
+<PLACEHOLDER> and choose **"Report a
+vulnerability"**. (This channel is for security issues only, not general
+support.)
 
-| Name | Fingerprint |
-|------|-------------|
-| Pieter Wuille | 133E AC17 9436 F14A 5CF1  B794 860F EB80 4E66 9320 |
-| Michael Ford | E777 299F C265 DD04 7930  70EB 944D 35F9 AC3D B76A |
-| Andrew Chow | 1528 1230 0785 C964 44D3  334D 1756 5732 E08E 5E41 |
+To help us triage and prioritize, please include as much of the following as
+you can:
+  * the type of issue (e.g. consensus split, remote crash, memory corruption,
+    information disclosure, funds theft);
+  * the affected component and the version or commit hash;
+  * step-by-step instructions to reproduce;
+  * proof-of-concept or exploit code, if available;
+  * the potential impact, including how an attacker might exploit it.
 
-You can import a key by running the following command with that individual’s fingerprint: `gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"` Ensure that you put quotes around fingerprints containing spaces.
+A maintainer will acknowledge your report and work with you on a fix and a
+coordinated disclosure timeline.

@@ -1,51 +1,51 @@
-[![Build Status](https://img.shields.io/github/workflow/status/DigiByte-Core/digibyte/Build%20and%20check/develop)](https://github.com/DigiByte-Core/digibyte/actions/workflows/ci-coverage.yml)
-[![Version](https://img.shields.io/github/v/release/DigiByte-Core/digibyte?include_prereleases)](https://github.com/DigiByte-Core/digibyte/releases)
-[![Release date](https://img.shields.io/github/release-date/DigiByte-core/digibyte)](https://github.com/DigiByte-Core/digibyte/releases)
-[![Status](https://img.shields.io/badge/status-stable-brightgreen)](https://github.com/DigiByte-Core/digibyte/tree/develop)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20x86_64%20%7C%20ARM%20Linux%20%7C%20OSX-lightgrey)](https://github.com/DigiByte-Core/digibyte/releases)
-[![Downloads](https://img.shields.io/github/downloads/DigiByte-Core/digibyte/total?style=social)](https://github.com/DigiByte-Core/digibyte/releases)
-[![Repo size](https://img.shields.io/github/repo-size/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte)
-[![Issues](https://img.shields.io/github/issues-raw/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/issues)
-[![Open PRs](https://img.shields.io/github/issues-pr/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/pulls)
-[![Closed PRs](https://img.shields.io/github/issues-pr-closed/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/pulls)
-[![Commits](https://img.shields.io/github/commit-activity/y/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/commits/develop)
-[![Contributors](https://img.shields.io/github/contributors/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/graphs/contributors)
-[![Last Commit](https://img.shields.io/github/last-commit/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/graphs/commit-activity)
-[![License](https://img.shields.io/github/license/DigiByte-Core/digibyte)](https://github.com/DigiByte-Core/digibyte/blob/develop/COPYING)
-[![Gitter](https://badges.gitter.im/DigiByte-Core/protocol.svg)](https://gitter.im/DigiByte-Core/protocol?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
+[![Build Status](https://img.shields.io/github/workflow/status/<PLACEHOLDER>/Build%20and%20check/develop)](https://github.com/<PLACEHOLDER>/actions/workflows/ci-coverage.yml)
+[![Version](https://img.shields.io/github/v/release/<PLACEHOLDER>?include_prereleases)](https://github.com/<PLACEHOLDER>/releases)
+[![Release date](https://img.shields.io/github/release-date/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/releases)
+[![Status](https://img.shields.io/badge/status-stable-brightgreen)](https://github.com/<PLACEHOLDER>/tree/develop)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20x86_64%20%7C%20ARM%20Linux%20%7C%20OSX-lightgrey)](https://github.com/<PLACEHOLDER>/releases)
+[![Downloads](https://img.shields.io/github/downloads/<PLACEHOLDER>/total?style=social)](https://github.com/<PLACEHOLDER>/releases)
+[![Repo size](https://img.shields.io/github/repo-size/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>)
+[![Issues](https://img.shields.io/github/issues-raw/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/issues)
+[![Open PRs](https://img.shields.io/github/issues-pr/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/pulls)
+[![Closed PRs](https://img.shields.io/github/issues-pr-closed/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/pulls)
+[![Commits](https://img.shields.io/github/commit-activity/y/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/commits/develop)
+[![Contributors](https://img.shields.io/github/contributors/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/graphs/contributors)
+[![Last Commit](https://img.shields.io/github/last-commit/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/graphs/commit-activity)
+[![License](https://img.shields.io/github/license/<PLACEHOLDER>)](https://github.com/<PLACEHOLDER>/blob/develop/COPYING)
+[![Gitter](https://badges.gitter.im/<PLACEHOLDER>/protocol.svg)](https://gitter.im/<PLACEHOLDER>/protocol?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
 
 <img width="450" type="image/svg+xml" src="./doc/logo_horizontal_github.svg" />
 
-# Development is now occurring on the DigiByte-Core repo
+# Development is now occurring on the <PLACEHOLDER> repo
 
-As of 2020, development has now moved to the DigiByte-Core organization, under the digibyte repo
+As of 2020, development has now moved to the <PLACEHOLDER> organization, under the argentum repo
 
-You can find more over at <https://github.com/digibyte-core/digibyte>
+You can find more over at <https://github.com/<PLACEHOLDER>>
 
-DigiByte Core integration/staging tree
+Argentum* integration/staging tree
 =====================================
 
-https://digibytecore.org
+https://<PLACEHOLDER>
 
-For an immediately usable, binary version of the DigiByte Core software, see
-https://digibytecore.org/en/download/.
+For an immediately usable, binary version of the Argentum* software, see
+https://<PLACEHOLDER>
 
-What is DigiByte Core?
+What is Argentum*?
 ---------------------
 
-DigiByte Core connects to the DigiByte peer-to-peer network to download and fully
+Argentum\* connects to the Argentum\* peer-to-peer network to download and fully
 validate blocks and transactions. It also includes a wallet and graphical user
 interface, which can be optionally built.
 
-Further information about DigiByte Core is available in the [doc folder](/doc).
+Further information about Argentum* is available in the [doc folder](/doc).
 
-## What is DigiByte?
+## What is Argentum*?
 
-DigiByte (DGB) is a highly secure, decentralized, distributed and time-tested global blockchain that was founded in early 2014 with a focus on cyber security, payments & secure communications technologies.
+Argentum* (DGB) is a highly secure, decentralized, distributed and time-tested global blockchain that was founded in early 2014 with a focus on cyber security, payments & secure communications technologies.
 
-For more information, as well as an immediately useable, binary version of the DigiByte Core software, see <https://digibyte.org>
+For more information, as well as an immediately useable, binary version of the Argentum* software, see <<PLACEHOLDER>>
 
-## DigiByte FAQ
+## Argentum* FAQ
 
 **Launch Date**: January 10th, 2014
 
@@ -55,7 +55,7 @@ For more information, as well as an immediately useable, binary version of the D
 
 **Genesis Block Hash**: "USA Today: 10/Jan/2014, Target: Data stolen from up to 110M customers"
 
-**Max Total Supply**: 21 Billion DigiBytes in 21 Years (2035)
+**Max Total Supply**: 21 Billion Argentum*s in 21 Years (2035)
 
 **Current Supply**: 14,293,304,147 DGB (May 2021)
 
@@ -77,7 +77,7 @@ For more information, as well as an immediately useable, binary version of the D
 
 **Softforks**: 3. SegWit, CSV, NVersionBits
 
-You can mine DigiByte on one of five separate mining algorithms. Each algo averages out to mine 20% of new blocks. This allows for much greater decentralization than other blockchains. An attacker with 99% of of any individual algorithm would still be unable to hardfork the blockchain, making DigiByte much more secure against PoW attacks than other blockchains.
+You can mine Argentum\* on one of five separate mining algorithms. Each algo averages out to mine 20% of new blocks. This allows for much greater decentralization than other blockchains. An attacker with 99% of of any individual algorithm would still be unable to hardfork the blockchain, making Argentum\* much more secure against PoW attacks than other blockchains.
 
 **DigiShield Hardfork**: Block 67,200, Feb. 28th, 2014
 
@@ -89,52 +89,52 @@ You can mine DigiByte on one of five separate mining algorithms. Each algo avera
 
 **Odocrypt Hardfork**: Block 9,112,320 July 22nd 2019
 
-## DigiByte vs Bitcoin
+## Argentum* vs Bitcoin
 
 **Security**:
 
-- 5 DigiByte mining algorithms vs. 1 Bitcoin mining algorithm.
-- DigiByte mining is much more decentralized.
-- DigiByte mining algorithms can be changed out in the future to prevent centralization.
+- 5 Argentum* mining algorithms vs. 1 Bitcoin mining algorithm.
+- Argentum* mining is much more decentralized.
+- Argentum* mining algorithms can be changed out in the future to prevent centralization.
 
 **Speed**:
 
-- DigiByte transactions occur much faster than Bitcoin transactions.
+- Argentum* transactions occur much faster than Bitcoin transactions.
 - 1-2 second transaction notifications.
-- 15 second DigiByte blocks vs. 10 minute Bitcoin blocks.
-- DigiByte has 6x block confirmations 1.5 minutes vs. 1 hour with Bitcoin.
+- 15 second Argentum* blocks vs. 10 minute Bitcoin blocks.
+- Argentum* has 6x block confirmations 1.5 minutes vs. 1 hour with Bitcoin.
 
 **Transaction Volume**:
 
-- DigiByte can handle many more transactions per second.
+- Argentum* can handle many more transactions per second.
 - Bitcoin can only handle 3-4 transactions per second.
-- DigiByte currently can handle 560+ transactions per second.
+- Argentum* currently can handle 560+ transactions per second.
 
 **Total Supply**:
 
-- 21 billion DigiBytes will be created over 21 years.
+- 21 billion Argentum*s will be created over 21 years.
 - Only 21 million Bitcoin will be created over 140 years.
-- 1000:1 ratio. 1000 DigiByte for every Bitcoin.
+- 1000:1 ratio. 1000 Argentum* for every Bitcoin.
 
 **Marketability & Usability**:
 
-- DigiByte is an easy brand to market to consumers.
-- DigiBytes are much cheaper to acquire.
+- Argentum* is an easy brand to market to consumers.
+- Argentum*s are much cheaper to acquire.
 
 License
 -------
 
-DigiByte Core is released under the terms of the MIT license. See [COPYING](COPYING) for more
+Argentum* is released under the terms of the MIT license. See [COPYING](COPYING) for more
 information or see https://opensource.org/licenses/MIT.
 
 Development Process
 -------------------
 
 The `master` branch is regularly built (see `doc/build-*.md` for instructions) and tested, but it is not guaranteed to be
-completely stable. [Tags](https://github.com/digibyte/digibyte/tags) are created
-regularly from release branches to indicate new official, stable release versions of DigiByte Core.
+completely stable. [Tags](https://github.com/<PLACEHOLDER>) are created
+regularly from release branches to indicate new official, stable release versions of Argentum*.
 
-The https://github.com/digibyte-core/gui repository is used exclusively for the
+The https://github.com/<PLACEHOLDER> repository is used exclusively for the
 development of the GUI. Its master branch is identical in all monotree
 repositories. Release branches and tags do not exist, so please do not fork
 that repository unless it is for development reasons.
@@ -175,7 +175,7 @@ Translations
 ------------
 
 Changes to translations as well as new translations can be submitted to
-[DigiByte Core's Transifex page](https://www.transifex.com/digibyte/digibyte/).
+[Argentum*'s Transifex page](https://<PLACEHOLDER>).
 
 Translations are periodically pulled from Transifex and merged into the git repository. See the
 [translation process](doc/translation_process.md) for details on how this works.

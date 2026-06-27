@@ -1,6 +1,6 @@
 UNIX BUILD NOTES
 ====================
-Some notes on how to build DigiByte Core in Unix.
+Some notes on how to build Argentum* in Unix.
 
 (For BSD specific instructions, see `build-*bsd.md` in this directory.)
 
@@ -20,7 +20,7 @@ distributions](#linux-distribution-specific-instructions), or the
 ## Memory Requirements
 
 C++ compilers are memory-hungry. It is recommended to have at least 1.5 GB of
-memory available when compiling DigiByte Core. On systems with less, gcc can be
+memory available when compiling Argentum*. On systems with less, gcc can be
 tuned to conserve memory with additional CXXFLAGS:
 
     ./configure CXXFLAGS="--param ggc-min-expand=1 --param ggc-min-heapsize=32768"
@@ -73,7 +73,7 @@ User-Space, Statically Defined Tracing (USDT) dependencies:
 
 GUI dependencies:
 
-If you want to build digibyte-qt, make sure that the required packages for Qt development
+If you want to build argentum-qt, make sure that the required packages for Qt development
 are installed. Qt 5 is necessary to build the GUI.
 To build without GUI pass `--without-gui`.
 
@@ -89,7 +89,7 @@ libqrencode (optional) can be installed with:
 
     sudo apt-get install libqrencode-dev
 
-Once these are installed, they will be found by configure and a digibyte-qt executable will be
+Once these are installed, they will be found by configure and a argentum-qt executable will be
 built by default.
 
 ### Fedora
@@ -113,7 +113,7 @@ Berkeley DB 5.3 or later. This will break binary wallet compatibility with the d
 are based on Berkeley DB 4.8. If you do not care about wallet compatibility,
 pass `--with-incompatible-bdb` to configure. Otherwise, you can build Berkeley DB [yourself](#berkeley-db).
 
-To build DigiByte Core without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
+To build Argentum* without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
 
 Optional port mapping libraries (see: `--with-miniupnpc` and `--with-natpmp`):
 
@@ -129,7 +129,7 @@ User-Space, Statically Defined Tracing (USDT) dependencies:
 
 GUI dependencies:
 
-If you want to build digibyte-qt, make sure that the required packages for Qt development
+If you want to build argentum-qt, make sure that the required packages for Qt development
 are installed. Qt 5 is necessary to build the GUI.
 To build without GUI pass `--without-gui`.
 
@@ -145,7 +145,7 @@ libqrencode (optional) can be installed with:
 
     sudo dnf install qrencode-devel
 
-Once these are installed, they will be found by configure and a digibyte-qt executable will be
+Once these are installed, they will be found by configure and a argentum-qt executable will be
 built by default.
 
 ## Dependencies
@@ -179,7 +179,7 @@ export BDB_PREFIX="/path/to/digibyte/depends/x86_64-pc-linux-gnu"
 
 Disable-wallet mode
 --------------------
-When the intention is to only run a P2P node, without a wallet, DigiByte Core can
+When the intention is to only run a P2P node, without a wallet, Argentum* can
 be compiled in disable-wallet mode with:
 
     ./configure --disable-wallet
@@ -199,11 +199,11 @@ Setup and Build Example: Arch Linux
 This example lists the steps necessary to setup and build a command line only distribution of the latest changes on Arch Linux:
 
     pacman --sync --needed autoconf automake boost gcc git libevent libtool make pkgconf python sqlite
-    git clone https://github.com/digibyte/digibyte.git
-    cd digibyte/
+    git clone https://github.com/<PLACEHOLDER>
+    cd argentum/
     ./autogen.sh
     ./configure
     make check
-    ./src/digibyted
+    ./src/argentumd
 
 If you intend to work with legacy Berkeley DB wallets, see [Berkeley DB](#berkeley-db) section.
