@@ -124,6 +124,34 @@ The restored wallet can also be loaded in the GUI via `File` ->`Open wallet`.
 
 ## Migrating Legacy Wallets to Descriptor Wallets
 
+> ## ⚠️ ARGENTUM — requires a Berkeley DB **5.1.29** build
+>
+> Original Argentum wallets are **Berkeley DB 5.1.29** files. `migratewallet` can only open one if
+> the node (`argentumd` / `argentum-qt`) was built **`--with-bdb` against libdb 5.1.29** with
+> `--with-incompatible-bdb` — see
+> [Berkeley DB 5.1.29 (build-unix)](build-unix.md#berkeley-db). A descriptor/SQLite-only build
+> (`--without-bdb`) **cannot open or migrate a legacy `wallet.dat`**. If you only have such a
+> build, use the `dumpwallet` → `importdescriptors` fallback from an original Argentum client.
+
+> ## ⚠️ ARGENTUM — load and unlock an original wallet before migrating it
+>
+> Original Argentum wallets use a small **100-key** keypool inherited from their Bitcoin-0.14-era
+> base, whereas this client tops the keypool up to a larger default. `migratewallet` rebuilds the
+> wallet's HD chains and expects every regenerated key to already exist in the wallet, so migrating
+> an original wallet whose keypool has **not been topped up** fails cleanly with
+> *"This wallet has fewer derived keys than the current keypool size…"* (the node is **not** harmed,
+> and the original is preserved as a `<name>-<timestamp>.legacy.bak`).
+>
+> The fix is to top up the keypool first by **loading and unlocking** the wallet, then migrate:
+>
+> 1. `argentum-cli loadwallet "<name>"`
+> 2. If the wallet is encrypted, unlock it (this tops the keypool up to the current default;
+>    an unencrypted wallet tops up automatically on load):
+>    `argentum-cli -rpcwallet="<name>" walletpassphrase "<passphrase>" 600`
+> 3. `argentum-cli migratewallet "<name>" ["<passphrase>"]`
+>
+> Migration then completes normally to a descriptor/SQLite wallet with **all keys preserved**.
+
 Legacy wallets (traditional non-descriptor wallets) can be migrated to become Descriptor wallets
 through the use of the `migratewallet` RPC. Migrated wallets will have all of their addresses and private keys added to
 a newly created Descriptor wallet that has the same name as the original wallet. Because Descriptor
