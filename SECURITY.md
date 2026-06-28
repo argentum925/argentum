@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Argentum Core is under active development toward its initial release. Until a
+argentum\* is under active development toward its initial release. Until a
 formal release and support schedule is published at <PLACEHOLDER>,
 only the latest build from the active development branch is supported with
 security fixes.

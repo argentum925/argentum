@@ -20,8 +20,8 @@ By default, wallets are created in the `wallets` folder of the data directory, w
 | Operating System | Default wallet directory                                    |
 | -----------------|:------------------------------------------------------------|
 | Linux            | `/home/<user>/.argentum/wallets`                             |
-| Windows          | `C:\Users\<user>\AppData\Roaming\Argentum*\wallets`           |
-| macOS            | `/Users/<user>/Library/Application Support/Argentum*/wallets` |
+| Windows          | `C:\Users\<user>\AppData\Roaming\argentum*\wallets`           |
+| macOS            | `/Users/<user>/Library/Application Support/argentum*/wallets` |
 
 ### 1.2 Encrypting the Wallet
 

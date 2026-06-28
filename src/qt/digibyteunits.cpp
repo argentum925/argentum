@@ -54,9 +54,9 @@ QString DigiByteUnits::shortName(Unit unit)
 QString DigiByteUnits::description(Unit unit)
 {
     switch (unit) {
-    case Unit::DGB: return QString("Argentums");
-    case Unit::mDGB: return QString("Milli-Argentums (1 / 1" THIN_SP_UTF8 "000)");
-    case Unit::uDGB: return QString("Micro-Argentums (bits) (1 / 1" THIN_SP_UTF8 "000" THIN_SP_UTF8 "000)");
+    case Unit::DGB: return QString("argentums");
+    case Unit::mDGB: return QString("Milli-argentums (1 / 1" THIN_SP_UTF8 "000)");
+    case Unit::uDGB: return QString("Micro-argentums (bits) (1 / 1" THIN_SP_UTF8 "000" THIN_SP_UTF8 "000)");
     case Unit::SAT: return QString("Satoshi (sat) (1 / 100" THIN_SP_UTF8 "000" THIN_SP_UTF8 "000)");
     } // no default case, so the compiler can warn about missing cases
     assert(false);

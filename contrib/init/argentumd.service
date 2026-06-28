@@ -10,7 +10,7 @@
 # config file.
 
 [Unit]
-Description=Argentum daemon
+Description=argentum daemon
 Documentation=https://github.com/argentumproject/argentum/blob/master/doc/init.md
 
 # https://www.freedesktop.org/wiki/Software/systemd/NetworkTarget/

@@ -684,12 +684,12 @@ std::string HelpMessageOpt(const std::string &option, const std::string &message
 
 fs::path GetDefaultDataDir()
 {
-    // Windows: C:\Users\Username\AppData\Roaming\Argentum
-    // macOS: ~/Library/Application Support/Argentum
+    // Windows: C:\Users\Username\AppData\Roaming\argentum
+    // macOS: ~/Library/Application Support/argentum
     // Unix-like: ~/.argentum
 #ifdef WIN32
     // Windows
-    return GetSpecialFolderPath(CSIDL_APPDATA) / "Argentum";
+    return GetSpecialFolderPath(CSIDL_APPDATA) / "argentum";
 #else
     fs::path pathRet;
     char* pszHome = getenv("HOME");
@@ -699,7 +699,7 @@ fs::path GetDefaultDataDir()
         pathRet = fs::path(pszHome);
 #ifdef MAC_OSX
     // macOS
-    return pathRet / "Library/Application Support/Argentum";
+    return pathRet / "Library/Application Support/argentum";
 #else
     // Unix-like
     return pathRet / ".argentum";

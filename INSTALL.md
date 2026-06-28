@@ -1,5 +1,5 @@
-Building Argentum
+Building argentum
 ================
 
 See doc/build-*.md for instructions on building the various
-elements of the Argentum reference implementation of Argentum.
+elements of the argentum reference implementation of argentum.

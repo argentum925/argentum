@@ -8,7 +8,7 @@
 # /etc/argentum/argentum.conf
 
 [Unit]
-Description=Argentum daemon
+Description=argentum daemon
 After=network.target
 
 [Service]

@@ -129,7 +129,7 @@ static RPCHelpMan getnetworkhashps()
                 "\nReturns the estimated network hashes per second based on the last n blocks.\n"
                 "Pass in [blocks] to override # of blocks, -1 specifies since last difficulty change.\n"
                 "Pass in [height] to estimate the network speed at the time when a certain block was found.\n"
-                "Argentum: Pass in [algo] to get hashrate for specific mining algorithm.\n",
+                "argentum: Pass in [algo] to get hashrate for specific mining algorithm.\n",
                 {
                     {"nblocks", RPCArg::Type::NUM, RPCArg::Default{120}, "The number of previous blocks to calculate estimate from, or -1 for blocks since last difficulty change."},
                     {"height", RPCArg::Type::NUM, RPCArg::Default{-1}, "To estimate at the time of the given height."},
@@ -732,8 +732,8 @@ static RPCHelpMan getblocktemplate()
                 {RPCResult::Type::NUM_TIME, "curtime", "current timestamp in " + UNIX_EPOCH_TIME},
                 {RPCResult::Type::STR, "bits", "compressed target of next block"},
                 {RPCResult::Type::NUM, "height", "The height of the next block"},
-                {RPCResult::Type::NUM, "pow_algo_id", "The mining algorithm ID (Argentum multi-algo)"},
-                {RPCResult::Type::STR, "pow_algo", "The mining algorithm name (Argentum multi-algo)"},
+                {RPCResult::Type::NUM, "pow_algo_id", "The mining algorithm ID (argentum multi-algo)"},
+                {RPCResult::Type::STR, "pow_algo", "The mining algorithm name (argentum multi-algo)"},
                 {RPCResult::Type::STR_HEX, "signet_challenge", /*optional=*/true, "Only on signet"},
                 {RPCResult::Type::STR_HEX, "default_witness_commitment", /*optional=*/true, "a valid witness commitment for the unmodified block template"},
             }},
