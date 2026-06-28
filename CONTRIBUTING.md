@@ -53,7 +53,7 @@ Communication Channels
 ----------------------
 
 Most communication about argentum development happens in the
-[Protocol](https://gitter.im/Argentum-Core/protocol) channel on Gitter. The easiest way to participate on Gitter is via one of the freely available clients, [Gitter Apps](https://gitter.im/apps).
+[Protocol](https://gitter.im/argentum-core/protocol) channel on Gitter. The easiest way to participate on Gitter is via one of the freely available clients, [Gitter Apps](https://gitter.im/apps).
 
 Discussion about codebase improvements happens in GitHub issues and pull
 requests.

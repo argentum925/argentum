@@ -16,12 +16,6 @@
 
 <img width="450" type="image/svg+xml" src="./doc/logo_horizontal_github.svg" />
 
-# Development is now occurring on the <PLACEHOLDER> repo
-
-As of 2020, development has now moved to the <PLACEHOLDER> organization, under the argentum repo
-
-You can find more over at <https://github.com/<PLACEHOLDER>>
-
 argentum* integration/staging tree
 =====================================
 
@@ -39,87 +33,35 @@ interface, which can be optionally built.
 
 Further information about argentum* is available in the [doc folder](/doc).
 
-## What is argentum*?
+## About argentum*
 
-argentum* (DGB) is a highly secure, decentralized, distributed and time-tested global blockchain that was founded in early 2014 with a focus on cyber security, payments & secure communications technologies.
-
-For more information, as well as an immediately useable, binary version of the argentum* software, see <<PLACEHOLDER>>
+argentum* (ARG) is a proof-of-work cryptocurrency originally launched in 2013. It
+uses multiple independent mining algorithms and supports merge-mining (AuxPoW),
+and is now re-based on modern Bitcoin Core (by way of DigiByte Core v8.26.2).
 
 ## argentum* FAQ
 
-**Launch Date**: January 10th, 2014
+**Launch**: 2013
 
-**Blockchain Type**: Public, Decentralized, UTXO based, Multi-Algorithm
+**Ticker Symbol**: ARG
 
-**Ticker Symbol**: DGB
+**Blockchain Type**: Public, decentralized, UTXO-based, multi-algorithm proof-of-work
 
-**Genesis Block Hash**: "USA Today: 10/Jan/2014, Target: Data stolen from up to 110M customers"
+**Genesis headline**: "Edward Snowden says he's behind NSA leaks - CNN - June 10 2013"
 
-**Max Total Supply**: 21 Billion argentum*s in 21 Years (2035)
+**Maximum money supply**: 64,000,000 ARG
 
-**Current Supply**: 14,293,304,147 DGB (May 2021)
+**Block reward**: 3 ARG (since block 1,825,000)
 
-**Block Reward Reduction**: 1% Monthly
+**Block target**: 45 seconds
 
-**Current Block Reward**: 520 DGB (May 2021)
+**Mining algorithms**: Six independent algorithms — SHA256D, Scrypt, Lyra2RE2,
+Groestl, Argon2d and Yescrypt. The default mining algorithm is Scrypt.
 
-**Mining Algorithms**: Five individual: SHA256, Scrypt, Odocrypt, Skein & Qubit
+**Merge-mining (AuxPoW)**: Supported on the SHA256D and Scrypt algorithms.
 
-**Block Interval**: 15 Second Blocks (75 seconds per algo)
-
-**Algo Block Share**: 20% Block Share Per Algo (5)
-
-**Difficulty Retarget**: Every 1 Block, 5 Separate Difficulties, independent difficulty for each Mining Algo
-
-**SegWit Support**: Yes. First major altcoin to successfully activate Segwit. (April 2017)
-
-**Hardforks**: 5. DigiShield, MultiAlgo, MultiShield, DigiSpeed, Odocrypt
-
-**Softforks**: 3. SegWit, CSV, NVersionBits
-
-You can mine argentum\* on one of five separate mining algorithms. Each algo averages out to mine 20% of new blocks. This allows for much greater decentralization than other blockchains. An attacker with 99% of of any individual algorithm would still be unable to hardfork the blockchain, making argentum\* much more secure against PoW attacks than other blockchains.
-
-**DigiShield Hardfork**: Block 67,200, Feb. 28th, 2014
-
-**MultiAlgo Hardfork**: Block 145k, Sep. 1st 2014
-
-**MultiShield Hardfork**: Block 400k, Dec. 10th 2014
-
-**DigiSpeed Hardfork**: Block 1,430,000 Dec. 4th 2015
-
-**Odocrypt Hardfork**: Block 9,112,320 July 22nd 2019
-
-## argentum* vs Bitcoin
-
-**Security**:
-
-- 5 argentum* mining algorithms vs. 1 Bitcoin mining algorithm.
-- argentum* mining is much more decentralized.
-- argentum* mining algorithms can be changed out in the future to prevent centralization.
-
-**Speed**:
-
-- argentum* transactions occur much faster than Bitcoin transactions.
-- 1-2 second transaction notifications.
-- 15 second argentum* blocks vs. 10 minute Bitcoin blocks.
-- argentum* has 6x block confirmations 1.5 minutes vs. 1 hour with Bitcoin.
-
-**Transaction Volume**:
-
-- argentum* can handle many more transactions per second.
-- Bitcoin can only handle 3-4 transactions per second.
-- argentum* currently can handle 560+ transactions per second.
-
-**Total Supply**:
-
-- 21 billion argentum*s will be created over 21 years.
-- Only 21 million Bitcoin will be created over 140 years.
-- 1000:1 ratio. 1000 argentum* for every Bitcoin.
-
-**Marketability & Usability**:
-
-- argentum* is an easy brand to market to consumers.
-- argentum*s are much cheaper to acquire.
+Mining is spread across six independent algorithms, so no single class of mining
+hardware controls block production.
 
 License
 -------
