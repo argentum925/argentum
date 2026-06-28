@@ -3893,9 +3893,13 @@ std::optional<MigrationData> CWallet::GetDescriptorsForLegacy(bilingual_str& err
     LegacyScriptPubKeyMan* legacy_spkm = GetLegacyScriptPubKeyMan();
     assert(legacy_spkm);
 
-    std::optional<MigrationData> res = legacy_spkm->MigrateToDescriptor();
+    std::optional<MigrationData> res = legacy_spkm->MigrateToDescriptor(error);
     if (res == std::nullopt) {
-        error = _("Error: Unable to produce descriptors for this legacy wallet. Make sure to provide the wallet's passphrase if it is encrypted.");
+        // MigrateToDescriptor may already have set a specific reason (e.g. an undersized keypool);
+        // only fall back to the generic message when it has not.
+        if (error.empty()) {
+            error = _("Error: Unable to produce descriptors for this legacy wallet. Make sure to provide the wallet's passphrase if it is encrypted.");
+        }
         return std::nullopt;
     }
     return res;
