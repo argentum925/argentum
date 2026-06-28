@@ -3768,11 +3768,11 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         }
 
         // Signal ADDRv2 support (BIP155).
-        if (greatest_common_version >= 70018) {
+        if (greatest_common_version >= SENDADDRV2_VERSION) {
             // BIP155 defines addrv2 and sendaddrv2 for all protocol versions, but some
-            // implementations reject messages they don't know. As a courtesy, don't send
-            // it to nodes with a version before 70018, as no software is known to support
-            // BIP155 that doesn't announce at least that protocol version number.
+            // implementations reject messages they don't know. As a courtesy, don't send it to
+            // nodes before SENDADDRV2_VERSION; legacy v14 peers (1090000) predate BIP155 and
+            // would treat sendaddrv2 as an unknown message at the version handshake.
             m_connman.PushMessage(&pfrom, msg_maker.Make(NetMsgType::SENDADDRV2));
         }
 

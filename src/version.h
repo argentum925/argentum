@@ -48,7 +48,17 @@ static const int SHORT_IDS_BLOCKS_VERSION = 70014;
 static const int INVALID_CB_NO_BAN_VERSION = 70015;
 
 //! "wtxidrelay" command for wtxid-based relay starts with this version
-static const int WTXID_RELAY_VERSION = 70018;
+// arg: raised from DGB/BTC's 70018 to the v5 floor (1100000) so wtxidrelay (BIP339) and
+// txreconciliation are only offered to other v5 nodes. Legacy v14 4.14.5 peers advertise
+// 1090000 but predate BIP339, so the stock low gate made us push them wtxidrelay at handshake -- an
+// unknown message they don't support. Gating at 1100000 stops that. NON-consensus (networking only).
+static const int WTXID_RELAY_VERSION = 1100000;
+
+//! "sendaddrv2" command (BIP155 addrv2 relay) is offered starting with this version
+// arg: same reasoning as WTXID_RELAY_VERSION -- BIP155 is a post-0.14 feature absent from v14
+// 4.14.5 (1090000), so only offer sendaddrv2 to v5 peers (>=1100000). Replaces the bare 70018
+// literal previously used at the version handshake. NON-consensus.
+static const int SENDADDRV2_VERSION = 1100000;
 
 // Make sure that none of the values above collide with
 // `SERIALIZE_TRANSACTION_NO_WITNESS` or `ADDRV2_FORMAT`.

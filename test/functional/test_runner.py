@@ -167,6 +167,7 @@ BASE_SCRIPTS = [
     # vv Tests less than 30s vv
     'p2p_invalid_messages.py',
     'p2p_version_floor.py',
+    'p2p_version_features.py',
     'rpc_createmultisig.py',
     'p2p_timeouts.py',
     'wallet_dump.py --legacy-wallet',
