@@ -430,11 +430,9 @@ public:
 
         if (!options.challenge) {
             bin = ParseHex("512103ad5e0edad18cb1f0fc0d28a3d4f1f3e445640337489abb10404f2d1e086be430210359ef5021964fe22d6f8e05b2463c9540ce96883fe3b278760f048f5189f2e6c452ae");
-            vSeeds.emplace_back("seed.signet.digibyte.sprovoost.nl.");
-
-            // Hardcoded nodes can be removed once there are more DNS seeds
-            vSeeds.emplace_back("178.128.221.177");
-            vSeeds.emplace_back("v7ajjeirttkbnt32wpy3c6w3emwnfr3fkla7hpxcfokr3ysd3kqtzmqd.onion:38333");
+            // arg: Argentum ships no signet network, so no DNS seeds are configured. The inherited
+            // DigiByte signet seeds were removed so a default -signet node cannot dial another
+            // chain's network. To run a private signet, pass -signetchallenge plus -addnode/-seednode.
 
             consensus.nMinimumChainWork = uint256S("0x000000000000000000000000000000000000000000000000000001ad46be4862");
             consensus.defaultAssumeValid = uint256S("0x0000013d778ba3f914530f11f6b69869c9fab54acff85acd7b8201d111f19b7f"); // 150000
@@ -474,20 +472,20 @@ public:
         consensus.CSVHeight = 1;
         consensus.SegwitHeight = 1;
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
-        consensus.nPowTargetSpacing = 60 / 4; // 15 seconds (DigiByte)
-        consensus.fPowAllowMinDifficultyBlocks = true; // DigiByte allows min difficulty blocks
-        consensus.fEasyPow = false; // DigiByte setting
+        consensus.nPowTargetSpacing = 45; // arg: Argentum V2 spacing (signet unused; inert default)
+        consensus.fPowAllowMinDifficultyBlocks = true; // allow min-difficulty blocks (mirrors testnet)
+        consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = false;
-        consensus.fRbfEnabled = false; // DigiByte RBF disabled
-        
-        // DigiByte Specific Consensus Code for signet (same as testnet)
+        consensus.fRbfEnabled = false; // RBF disabled (mirrors testnet/mainnet)
+
+        // arg: difficulty params for signet (mirror testnet; signet is unused by Argentum)
         consensus.nTargetSpacing = 60; // 60 seconds
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 40; // 40% adjustment down
         consensus.nMaxAdjustUp = 20; // 20% adjustment up
         consensus.nLocalDifficultyAdjustment = 4; // difficulty adjustment per algo
         
-        // DigiByte Hard Fork Block Heights for signet (same as testnet)
+        // arg: fork heights for signet (mirror testnet; signet is unused by Argentum)
         consensus.nStartAuxPow = 1; // arg: signet unused by Argentum; safe defaults
         consensus.nCoinbaseMaturityV2Start = 0;
         // arg: multi-algo / retarget / auxpow params (signet sandbox; safe defaults)
@@ -547,14 +545,14 @@ public:
             }
         };
 
-        // DigiByte: Use same prefixes as testnet for signet
+        // arg: use the same prefixes as testnet for signet
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,126);
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,140);
         base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,254);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
 
-        bech32_hrp = "dgbt";
+        bech32_hrp = "tag";
 
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;
