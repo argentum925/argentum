@@ -1,6 +1,6 @@
 UNIX BUILD NOTES
 ====================
-Some notes on how to build Argentum* in Unix.
+Some notes on how to build argentum* in Unix.
 
 (For BSD specific instructions, see `build-*bsd.md` in this directory.)
 
@@ -13,6 +13,23 @@ make # use "-j N" for N parallel jobs
 make install # optional
 ```
 
+> ## ⚠️ ARGENTUM — have a legacy `wallet.dat` that isn't migrated yet?
+>
+> The plain `./configure` above builds a **descriptor/SQLite-only** node, which **cannot open or
+> migrate an original argentum (Berkeley DB) wallet**. To open and `migratewallet` a legacy
+> `wallet.dat`, you must build with Berkeley DB **5.1.29** and `--with-incompatible-bdb`:
+>
+> ```bash
+> # (build libdb 5.1.29 first — see the Berkeley DB section below; it sets $BDB_PREFIX)
+> ./configure --with-bdb --with-incompatible-bdb \
+>     BDB_CFLAGS="-I${BDB_PREFIX}/include" \
+>     BDB_LIBS="-L${BDB_PREFIX}/lib -ldb_cxx-5.1"
+> ```
+>
+> A correct setup prints `with bdb = yes` in the `configure` summary. Full steps:
+> [**Berkeley DB**](#berkeley-db). Once your wallets are migrated to the descriptor/SQLite format,
+> you no longer need Berkeley DB and can build normally (or `--without-bdb`).
+
 See below for instructions on how to [install the dependencies on popular Linux
 distributions](#linux-distribution-specific-instructions), or the
 [dependencies](#dependencies) section for a complete overview.
@@ -20,7 +37,7 @@ distributions](#linux-distribution-specific-instructions), or the
 ## Memory Requirements
 
 C++ compilers are memory-hungry. It is recommended to have at least 1.5 GB of
-memory available when compiling Argentum*. On systems with less, gcc can be
+memory available when compiling argentum*. On systems with less, gcc can be
 tuned to conserve memory with additional CXXFLAGS:
 
     ./configure CXXFLAGS="--param ggc-min-expand=1 --param ggc-min-heapsize=32768"
@@ -57,7 +74,16 @@ but these will install Berkeley DB 5.3 or later. This will break binary wallet c
 executables, which are based on BerkeleyDB 4.8. If you do not care about wallet compatibility, pass
 `--with-incompatible-bdb` to configure. Otherwise, you can build Berkeley DB [yourself](#berkeley-db).
 
-To build DigiByte Core without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
+> ## ⚠️ ARGENTUM — migrating a legacy wallet needs Berkeley DB **5.1.29**
+>
+> argentum's v14 client wrote its `wallet.dat` files with **Berkeley DB 5.1.29**,
+> **not** the Bitcoin-standard 4.8. To open or migrate a legacy argentum wallet (`migratewallet`)
+> you **must** build `--with-bdb` against **libdb 5.1.29** and pass `--with-incompatible-bdb`.
+> Matching the original 5.1.29 is what guarantees the wallet is readable — do **not** rely on the
+> distro packages or on 4.8. Step-by-step: [**Berkeley DB 5.1.29 (argentum legacy wallets)**](#berkeley-db).
+> New descriptor wallets use SQLite and need no Berkeley DB at all.
+
+To build argentum without wallet support, see [*Disable-wallet mode*](#disable-wallet-mode)
 
 Optional port mapping libraries (see: `--with-miniupnpc` and `--with-natpmp`):
 
@@ -113,7 +139,7 @@ Berkeley DB 5.3 or later. This will break binary wallet compatibility with the d
 are based on Berkeley DB 4.8. If you do not care about wallet compatibility,
 pass `--with-incompatible-bdb` to configure. Otherwise, you can build Berkeley DB [yourself](#berkeley-db).
 
-To build Argentum* without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
+To build argentum* without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
 
 Optional port mapping libraries (see: `--with-miniupnpc` and `--with-natpmp`):
 
@@ -156,30 +182,45 @@ not use the packages of your Linux distribution.
 
 ### Berkeley DB
 
-The legacy wallet uses Berkeley DB. To ensure backwards compatibility it is
-recommended to use Berkeley DB 4.8. If you have to build it yourself, and don't
-want to use any other libraries built in depends, you can do:
-```bash
-make -C depends NO_BOOST=1 NO_LIBEVENT=1 NO_QT=1 NO_SQLITE=1 NO_NATPMP=1 NO_UPNP=1 NO_ZMQ=1 NO_USDT=1
-...
-to: /path/to/digibyte/depends/x86_64-pc-linux-gnu
-```
-and configure using the following:
-```bash
-export BDB_PREFIX="/path/to/digibyte/depends/x86_64-pc-linux-gnu"
+Berkeley DB is needed **only** to open or migrate a *legacy* `wallet.dat`. New wallets are
+descriptor wallets backed by SQLite and require no Berkeley DB (see
+[*Disable-wallet mode*](#disable-wallet-mode)).
 
-./configure \
-    BDB_LIBS="-L${BDB_PREFIX}/lib -ldb_cxx-4.8" \
-    BDB_CFLAGS="-I${BDB_PREFIX}/include"
+> ## ⚠️ ARGENTUM: build Berkeley DB **5.1.29** — not 4.8
+>
+> Legacy argentum wallets were written with **Berkeley DB 5.1.29**. Build that exact version and
+> link it with `--with-incompatible-bdb` so `migratewallet` can read the original `wallet.dat`.
+> The Bitcoin/DigiByte default of **4.8 does not apply to argentum** — it is for *their* legacy
+> wallets. Building against anything other than 5.1.29 risks an unreadable legacy wallet.
+
+Build libdb 5.1.29 from source and configure argentum against it:
+```bash
+# 1) Berkeley DB 5.1.29 (the version the original argentum used), static + C++.
+export BDB_PREFIX="$HOME/bdb5"          # absolute path of your choice
+tar -xzf db-5.1.29.NC.tar.gz
+cd db-5.1.29.NC
+# Modern-GCC fix: rename the clashing __atomic_compare_exchange macro
+sed -i 's/__atomic_compare_exchange\b/__atomic_compare_exchange_db/g' src/dbinc/atomic.h
+cd build_unix
+../dist/configure --enable-cxx --disable-shared --disable-replication --prefix="${BDB_PREFIX}"
+make -j"$(nproc)" && make install
+
+# 2) Configure argentum --with-bdb against libdb 5.1.29
+cd /path/to/argentum
+./configure --with-bdb --with-incompatible-bdb \
+    BDB_CFLAGS="-I${BDB_PREFIX}/include" \
+    BDB_LIBS="-L${BDB_PREFIX}/lib -ldb_cxx-5.1"
 ```
+A correct setup prints `with bdb = yes` in the `configure` summary. After building, migrate a
+legacy wallet with the `migratewallet` RPC (see [Managing the Wallet](managing-wallets.md#migrating-legacy-wallets-to-descriptor-wallets)).
 
 **Note**: Make sure that `BDB_PREFIX` is an absolute path.
 
-**Note**: You only need Berkeley DB if the legacy wallet is enabled (see [*Disable-wallet mode*](#disable-wallet-mode)).
+**Note**: You only need Berkeley DB if the legacy wallet / migration is enabled (see [*Disable-wallet mode*](#disable-wallet-mode)).
 
 Disable-wallet mode
 --------------------
-When the intention is to only run a P2P node, without a wallet, Argentum* can
+When the intention is to only run a P2P node, without a wallet, argentum* can
 be compiled in disable-wallet mode with:
 
     ./configure --disable-wallet

@@ -1,12 +1,12 @@
-# Argentum `nVersion` bit layout — consensus, mining & deployment guide
+# argentum `nVersion` bit layout — consensus, mining & deployment guide
 
-Argentum packs **consensus-critical data into the 32-bit block `nVersion`** (multi-algo
+argentum packs **consensus-critical data into the 32-bit block `nVersion`** (multi-algo
 selector, auxpow/merge-mining flag, chain ID) *and* uses the same field for BIP9 versionbits
 signaling. Anyone touching block construction — **mining pools, Stratum servers, miners,
 and future soft-fork authors** — must understand this layout. Getting it wrong produces
 rejected or semantically-broken blocks.
 
-All facts below were verified against a fully-synced original-Argentum node (full-chain parse
+All facts below were verified against a fully-synced original-argentum node (full-chain parse
 of all 7.2M blocks + BIP9 RPC state).
 
 ## Bit map
@@ -59,7 +59,7 @@ proof-of-work for its algo. "**Merge-mined**" means bit 8 is set and the block c
 auxpow payload proving work done on a parent chain. These are *mining modes*, not algos.
 
 - **Only scrypt and sha256d may be merge-mined.** Each can be mined **either native or
-  merge-mined** (miner's choice) — scrypt is Argentum's original algo and gained auxpow
+  merge-mined** (miner's choice) — scrypt is argentum's original algo and gained auxpow
   later; sha256d is merge-mined against Bitcoin. The aux block's algo selects which PoW hash
   of the *parent* is verified.
 - **lyra2re2, groestl, argon2d, yescrypt are native-only** — bit 8 must be clear; they can
@@ -85,11 +85,11 @@ Verified on-chain (a full-tip v14 node): **native** scrypt at heights 1,000,000
    algo-expansion bits.
    - For a **native** block (bit 8 clear — any algo: scrypt/sha256d mined solo, or one of the
      native-only algos lyra2re2/groestl/argon2d/yescrypt): disable version rolling on the
-     Argentum `nVersion`, or restrict the mask to the genuinely-free bits only (3–7). It is not
+     argentum `nVersion`, or restrict the mask to the genuinely-free bits only (3–7). It is not
      worth the few bits.
    - For a **merge-mined** block (bit 8 set — only scrypt or sha256d): AsicBoost / version
      rolling happens on the **parent** block (Bitcoin for sha256d, Litecoin for scrypt), never
-     on the Argentum `nVersion`. The Argentum `nVersion` only carries the algo + auxpow flag +
+     on the argentum `nVersion`. The argentum `nVersion` only carries the algo + auxpow flag +
      chain ID and is left untouched. That is fine and unaffected.
 
 ## For future soft-fork (BIP9) authors
@@ -116,17 +116,17 @@ position (`getExpectedIndex`), independent of `fStrictChainId`.
 
 ## Soft-fork script-flag handling
 
-- **Segwit and Taproot are not yet activated on Argentum** (planned for the upgrade). The
+- **Segwit and Taproot are not yet activated on argentum** (planned for the upgrade). The
   historical chain validated every block *without* witness/taproot script rules, so
   `GetBlockScriptFlags` gates `SCRIPT_VERIFY_WITNESS` on `DEPLOYMENT_SEGWIT` (buried,
   `SegwitHeight`) and `SCRIPT_VERIFY_TAPROOT` on `DEPLOYMENT_TAPROOT` (versionbits) — upstream
   Bitcoin behaviour. They are **off through the historical/replay phase** and switch on
   automatically when the upgrade sets the segwit height / taproot activation. The base flag
   set is `P2SH` only (matching v14 `validation.cpp:1813`). DGB shipped `P2SH|WITNESS|TAPROOT`
-  always-on because DigiByte had activated both; that hardcode was removed for Argentum.
+  always-on because DigiByte had activated both; that hardcode was removed for argentum.
   (Segwit is buried in v26 per BIP90 — *not* a versionbits deployment — so its upgrade
   activation is a future `SegwitHeight`, set above the upgrade tip and at/before taproot.)
   Validate end-to-end in the full block-connect IBD.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
-  **scrypt** (`ALGO_SCRYPT`), Argentum's primary algo — fixed (was a DGB-inherited literal `2`,
-  which is lyra2re2 in Argentum's algo enum). The per-algo `difficulties{}` object is unchanged.
+  **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,
+  which is lyra2re2 in argentum's algo enum). The per-algo `difficulties{}` object is unchanged.

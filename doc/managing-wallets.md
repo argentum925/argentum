@@ -4,7 +4,7 @@
 
 ### 1.1 Creating the Wallet
 
-Since version 0.21, Argentum* no longer has a default wallet.
+Since version 0.21, argentum* no longer has a default wallet.
 Wallets can be created with the `createwallet` RPC or with the `Create wallet` GUI menu item.
 
 In the GUI, the `Create a new wallet` button is displayed on the main screen when there is no wallet loaded. Alternatively, there is the option `File` ->`Create wallet`.
@@ -98,9 +98,9 @@ If both the wallet and all backups are lost for any reason, the argentums relate
 
 ### 1.5 Backup Frequency
 
-The original Argentum* wallet was a collection of unrelated private keys. If a non-HD wallet had received funds to an address and then was restored from a backup made before the address was generated, then any funds sent to that address would have been lost because there was no deterministic mechanism to derive the address again.
+The original argentum* wallet was a collection of unrelated private keys. If a non-HD wallet had received funds to an address and then was restored from a backup made before the address was generated, then any funds sent to that address would have been lost because there was no deterministic mechanism to derive the address again.
 
-Argentum* [version 0.13](https://github.com/<PLACEHOLDER>) introduced HD wallets with deterministic key derivation. With HD wallets, users no longer lose funds when restoring old backups because all addresses are derived from the HD wallet seed.
+argentum* [version 0.13](https://github.com/<PLACEHOLDER>) introduced HD wallets with deterministic key derivation. With HD wallets, users no longer lose funds when restoring old backups because all addresses are derived from the HD wallet seed.
 
 This means that a single backup is enough to recover the coins at any time. It is still recommended to make regular backups (once a week) or after a significant number of new transactions to maintain the metadata, such as labels. Metadata cannot be retrieved from a blockchain rescan, so if the backup is too old, the metadata will be lost forever.
 
@@ -126,16 +126,16 @@ The restored wallet can also be loaded in the GUI via `File` ->`Open wallet`.
 
 > ## ⚠️ ARGENTUM — requires a Berkeley DB **5.1.29** build
 >
-> Original Argentum wallets are **Berkeley DB 5.1.29** files. `migratewallet` can only open one if
+> Original argentum wallets are **Berkeley DB 5.1.29** files. `migratewallet` can only open one if
 > the node (`argentumd` / `argentum-qt`) was built **`--with-bdb` against libdb 5.1.29** with
 > `--with-incompatible-bdb` — see
 > [Berkeley DB 5.1.29 (build-unix)](build-unix.md#berkeley-db). A descriptor/SQLite-only build
 > (`--without-bdb`) **cannot open or migrate a legacy `wallet.dat`**. If you only have such a
-> build, use the `dumpwallet` → `importdescriptors` fallback from an original Argentum client.
+> build, use the `dumpwallet` → `importdescriptors` fallback from an original argentum client.
 
 > ## ⚠️ ARGENTUM — load and unlock an original wallet before migrating it
 >
-> Original Argentum wallets use a small **100-key** keypool inherited from their Bitcoin-0.14-era
+> Original argentum wallets use a small **100-key** keypool inherited from their Bitcoin-0.14-era
 > base, whereas this client tops the keypool up to a larger default. `migratewallet` rebuilds the
 > wallet's HD chains and expects every regenerated key to already exist in the wallet, so migrating
 > an original wallet whose keypool has **not been topped up** fails cleanly with

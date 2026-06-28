@@ -1,11 +1,11 @@
 <!--
-ARGENTUM NOTE: Dandelion++ is a KEPT, ENABLED feature in Argentum — and a
-NEW feature for Argentum, since v14 (4.14.5) never had it. It was inherited
+ARGENTUM NOTE: Dandelion++ is a KEPT, ENABLED feature in argentum — and a
+NEW feature for argentum, since v14 (4.14.5) never had it. It was inherited
 byte-for-byte from DigiByte (src/dandelion.cpp is identical to DGB),
 remains ON by default (DEFAULT_DANDELION = true in net.h; runtime override -dandelion), and
 is RELAY-ONLY / NON-consensus (it lives in CConnman, not validation) — so it has no effect
 on block/tx validity, the ledger, or the byte-exact IBD. The DigiByte-historical reference
-below is the authoritative design; Argentum's implementation matches it unchanged. Decision:
+below is the authoritative design; argentum's implementation matches it unchanged. Decision:
 keep enabled. Functional tests exercising tx propagation must pass -dandelion=0.
 -->
 
