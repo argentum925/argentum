@@ -297,10 +297,16 @@ void DigiByteApplication::applyTheme()
     
     QString theme = optionsModel->getOption(OptionsModel::Theme).toString();
     if (theme.isEmpty()) {
-        // Default to DGB Dark theme if no theme is selected
-        theme = "dark";
+        // Default to Native (no custom CSS) theme if no theme is selected
+        theme = "native";
     }
-    
+
+    // "Native" theme = no custom stylesheet (stock Qt / Bitcoin-Core look)
+    if (theme == "native") {
+        setStyleSheet(QString());
+        return;
+    }
+
     // NOTE: CSS hot-loading functionality DISABLED for production
     // To enable for development, uncomment the block below
     // This allows live CSS reloading from ~/.digibyte-dev/css/ for rapid theming development
@@ -538,7 +544,7 @@ void DigiByteApplication::initializeResult(bool success, interfaces::BlockAndHea
 
 #ifdef ENABLE_WALLET
         // Now that initialization/startup is done, process any command-line
-        // digibyte: URIs or payment requests:
+        // argentum: URIs or payment requests:
         if (paymentServer) {
             connect(paymentServer, &PaymentServer::receivedPaymentRequest, window, &DigiByteGUI::handlePaymentRequest);
             connect(window, &DigiByteGUI::receivedURI, paymentServer, &PaymentServer::handleURIOrFile);
@@ -636,7 +642,7 @@ int GuiMain(int argc, char* argv[])
     // Do not refer to data directory yet, this can be overridden by Intro::pickDataDirectory
 
     /// 1. Basic Qt initialization (not dependent on parameters or configuration)
-    Q_INIT_RESOURCE(digibyte);
+    Q_INIT_RESOURCE(argentum);
     Q_INIT_RESOURCE(digibyte_locale);
 
 #if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))

@@ -768,7 +768,7 @@
          <item>
           <widget class="QValueComboBox" name="theme">
            <property name="toolTip">
-            <string>The DGB Wallet theme can be set here. This setting will take effect after restarting %1.</string>
+            <string>The ARG wallet theme can be set here. This setting will take effect after restarting %1.</string>
            </property>
           </widget>
          </item>
@@ -861,14 +861,14 @@
               <item>
                <widget class="QLabel" name="embeddedFont_label_1">
                 <property name="text">
-                 <string notr="true">111.11111111 DGB</string>
+                 <string notr="true">111.11111111 ARG</string>
                 </property>
                </widget>
               </item>
               <item>
                <widget class="QLabel" name="embeddedFont_label_9">
                 <property name="text">
-                 <string notr="true">909.09090909 DGB</string>
+                 <string notr="true">909.09090909 ARG</string>
                 </property>
                </widget>
               </item>
@@ -910,14 +910,14 @@
               <item>
                <widget class="QLabel" name="systemFont_label_1">
                 <property name="text">
-                 <string notr="true">111.11111111 DGB</string>
+                 <string notr="true">111.11111111 ARG</string>
                 </property>
                </widget>
               </item>
               <item>
                <widget class="QLabel" name="systemFont_label_9">
                 <property name="text">
-                 <string notr="true">909.09090909 DGB</string>
+                 <string notr="true">909.09090909 ARG</string>
                 </property>
                </widget>
               </item>

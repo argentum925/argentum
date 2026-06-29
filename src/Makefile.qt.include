@@ -101,8 +101,8 @@ QT_MOC = \
   qt/overviewpage.moc \
   qt/rpcconsole.moc
 
-QT_QRC_CPP = qt/qrc_digibyte.cpp
-QT_QRC = qt/digibyte.qrc
+QT_QRC_CPP = qt/qrc_argentum.cpp
+QT_QRC = qt/argentum.qrc
 QT_QRC_LOCALE_CPP = qt/qrc_digibyte_locale.cpp
 QT_QRC_LOCALE = qt/digibyte_locale.qrc
 
@@ -175,9 +175,9 @@ QT_RES_FONTS = \
 QT_RES_ICONS = \
   qt/res/icons/add.png \
   qt/res/icons/address-book.png \
-  qt/res/icons/digibyte.ico \
-  qt/res/icons/digibyte_testnet.ico \
-  qt/res/icons/digibyte.png \
+  qt/res/icons/argentum.ico \
+  qt/res/icons/argentum_testnet.ico \
+  qt/res/icons/argentum.png \
   qt/res/icons/chevron.png \
   qt/res/icons/clock1.png \
   qt/res/icons/clock2.png \
@@ -382,7 +382,7 @@ $(QT_QRC_LOCALE_CPP): $(QT_QRC_LOCALE) $(QT_QM)
 
 $(QT_QRC_CPP): $(QT_QRC) $(QT_FORMS_H) $(QT_RES_FONTS) $(QT_RES_ICONS) $(QT_RES_ANIMATION)
 	@test -f $(RCC) || (echo "rcc $(RCC) not found, but is required for generating qrc cpp files"; exit 1)
-	$(AM_V_GEN) QT_SELECT=$(QT_SELECT) $(RCC) -name digibyte --format-version 1 $< > $@
+	$(AM_V_GEN) QT_SELECT=$(QT_SELECT) $(RCC) -name argentum --format-version 1 $< > $@
 
 CLEAN_QT = $(nodist_qt_libdigibyteqt_a_SOURCES) $(QT_QM) $(QT_FORMS_H) qt/*.gcda qt/*.gcno qt/temp_digibyte_locale.qrc
 

@@ -56,6 +56,8 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
     pixmap.setDevicePixelRatio(devicePixelRatio);
 
     QPainter pixPaint(&pixmap);
+    pixPaint.setRenderHint(QPainter::SmoothPixmapTransform);
+    pixPaint.setRenderHint(QPainter::Antialiasing);
     pixPaint.setPen(QColor(100,100,100));
 
     // draw a slightly radial gradient

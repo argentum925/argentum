@@ -52,7 +52,7 @@
         </size>
        </property>
        <property name="pixmap">
-        <pixmap resource="../digibyte.qrc">:/icons/digibyte</pixmap>
+        <pixmap resource="../argentum.qrc">:/icons/argentum</pixmap>
        </property>
        <property name="scaledContents">
         <bool>true</bool>
@@ -150,7 +150,7 @@
   </layout>
  </widget>
  <resources>
-  <include location="../digibyte.qrc"/>
+  <include location="../argentum.qrc"/>
  </resources>
  <connections>
   <connection>

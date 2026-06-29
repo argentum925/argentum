@@ -149,8 +149,8 @@ void AddButtonShortcut(QAbstractButton* button, const QKeySequence& shortcut)
 
 bool parseDigiByteURI(const QUrl &uri, SendCoinsRecipient *out)
 {
-    // return if URI is not valid or is no digibyte: URI
-    if(!uri.isValid() || uri.scheme() != QString("digibyte"))
+    // return if URI is not valid or is no argentum: URI
+    if(!uri.isValid() || uri.scheme() != QString("argentum"))
         return false;
 
     SendCoinsRecipient rv;
@@ -213,7 +213,7 @@ QString formatDigiByteURI(const SendCoinsRecipient &info)
 {
     bool bech_32 = info.address.startsWith(QString::fromStdString(Params().Bech32HRP() + "1"));
 
-    QString ret = QString("digibyte:%1").arg(bech_32 ? info.address.toUpper() : info.address);
+    QString ret = QString("argentum:%1").arg(bech_32 ? info.address.toUpper() : info.address);
     int paramCount = 0;
 
     if (info.amount)

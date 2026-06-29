@@ -103,8 +103,9 @@ OptionsDialog::OptionsDialog(QWidget* parent, bool enableWallet)
 
     /* Theme selector */
 
-    ui->theme->addItem(QString("DGB-Dark"), QVariant("dark"));
-    ui->theme->addItem(QString("DGB-Light"), QVariant("light"));
+    ui->theme->addItem(QString("ARG-Dark"), QVariant("dark"));
+    ui->theme->addItem(QString("ARG-Light"), QVariant("light"));
+    ui->theme->addItem(QString("Native"), QVariant("native"));
  
 
 

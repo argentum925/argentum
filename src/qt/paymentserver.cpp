@@ -38,7 +38,7 @@
 #include <QUrlQuery>
 
 const int DIGIBYTE_IPC_CONNECT_TIMEOUT = 1000; // milliseconds
-const QString DIGIBYTE_IPC_PREFIX("digibyte:");
+const QString DIGIBYTE_IPC_PREFIX("argentum:");
 
 //
 // Create a name that is unique for:
@@ -81,11 +81,11 @@ void PaymentServer::ipcParseCommandLine(int argc, char* argv[])
         QString arg(argv[i]);
         if (arg.startsWith("-")) continue;
 
-        // If the digibyte: URI contains a payment request, we are not able to detect the
+        // If the argentum: URI contains a payment request, we are not able to detect the
         // network as that would require fetching and parsing the payment request.
         // That means clicking such an URI which contains a testnet payment request
         // will start a mainnet instance and throw a "wrong network" error.
-        if (arg.startsWith(DIGIBYTE_IPC_PREFIX, Qt::CaseInsensitive)) // digibyte: URI
+        if (arg.startsWith(DIGIBYTE_IPC_PREFIX, Qt::CaseInsensitive)) // argentum: URI
         {
             if (savedPaymentRequests.contains(arg)) continue;
             savedPaymentRequests.insert(arg);
@@ -151,7 +151,7 @@ PaymentServer::PaymentServer(QObject* parent, bool startLocalServer)
     : QObject(parent), saveURIs(true), uriServer(nullptr), optionsModel(nullptr)
 {
     // Install global event filter to catch QFileOpenEvents
-    // on Mac: sent when you click digibyte: links
+    // on Mac: sent when you click argentum: links
     // other OSes: helpful when dealing with payment request files
     if (parent)
         parent->installEventFilter(this);
@@ -168,7 +168,7 @@ PaymentServer::PaymentServer(QObject* parent, bool startLocalServer)
         if (!uriServer->listen(name)) {
             // constructor is called early in init, so don't use "Q_EMIT message()" here
             QMessageBox::critical(nullptr, tr("Payment request error"),
-                tr("Cannot start digibyte: click-to-pay handler"));
+                tr("Cannot start argentum: click-to-pay handler"));
         }
         else {
             connect(uriServer, &QLocalServer::newConnection, this, &PaymentServer::handleURIConnection);
@@ -179,7 +179,7 @@ PaymentServer::PaymentServer(QObject* parent, bool startLocalServer)
 PaymentServer::~PaymentServer() = default;
 
 //
-// OSX-specific way of handling digibyte: URIs
+// OSX-specific way of handling argentum: URIs
 //
 bool PaymentServer::eventFilter(QObject *object, QEvent *event)
 {
@@ -214,12 +214,12 @@ void PaymentServer::handleURIOrFile(const QString& s)
         return;
     }
 
-    if (s.startsWith("digibyte://", Qt::CaseInsensitive))
+    if (s.startsWith("argentum://", Qt::CaseInsensitive))
     {
-        Q_EMIT message(tr("URI handling"), tr("'digibyte://' is not a valid URI. Use 'digibyte:' instead."),
+        Q_EMIT message(tr("URI handling"), tr("'argentum://' is not a valid URI. Use 'argentum:' instead."),
             CClientUIInterface::MSG_ERROR);
     }
-    else if (s.startsWith(DIGIBYTE_IPC_PREFIX, Qt::CaseInsensitive)) // digibyte: URI
+    else if (s.startsWith(DIGIBYTE_IPC_PREFIX, Qt::CaseInsensitive)) // argentum: URI
     {
         QUrlQuery uri((QUrl(s)));
         // normal URI
