@@ -105,7 +105,9 @@ BASE_SCRIPTS = [
     # DigiByte: Multi-Algorithm Mining Tests
     'feature_digibyte_multialgo_mining.py',
     'mining_multialgo_submitblock.py',
-    
+    # arg: VerusHash algo-swap boundary (verushash branch)
+    'feature_argentum_verus_swap.py',
+
     # vv Tests less than 5m vv
     'feature_fee_estimation.py',
     'feature_taproot.py',
