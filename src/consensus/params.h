@@ -146,6 +146,9 @@ struct Params {
     int nMultiAlgoFork;                 // StabilX dispatch + spacing V1->V2 switch (1,930,000)
     int nGeoAvgWork_Start;              // GetBlockProof geometric-mean tier (2,387,838)
     int nBIP146Height;                  // DigiShield dispatch + GetBlockProof2 (2,977,000)
+    int nVerusSwapHeight;               // arg: VerusHash algo-swap fork. >= H: retire lyra2re2/
+                                        // argon2d/yescrypt, admit verushash; active count 6->4
+                                        // (NUM_ALGOS2->NUM_ALGOS3). main = far-future placeholder.
     int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)
     int nBlockSequentialAlgoRuleStart2;
     int nBlockSequentialAlgoMaxCount1;

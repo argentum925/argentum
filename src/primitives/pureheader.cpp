@@ -13,6 +13,7 @@
 #include <crypto/yescrypt.h>
 #include <crypto/verus_hash.h>
 #include <crypto/verus_clhash.h>
+#include <consensus/params.h> // arg: height-gated GetAlgo needs nVerusSwapHeight
 #include <hash.h>
 #include <streams.h>
 #include <version.h>
@@ -48,6 +49,29 @@ int GetAlgo(int nVersion)
             return ALGO_VERUSHASH;
     }
     return ALGO_SCRYPT;
+}
+
+// arg: HEIGHT-GATED algo decode -- the replay-safe form used on every consensus path that
+// knows the block height. Identical to GetAlgo(nVersion) EXCEPT the verushash value (6<<9)
+// only decodes as VERUSHASH at/above nVerusSwapHeight; below it (and across ALL mainnet
+// history, where nVerusSwapHeight is a far-future placeholder 0x7FFFFFFF) value 6 decodes as
+// SCRYPT -- byte-identical to v14 / ARG v2.4, which had NO verushash case and mapped
+// value 6 -> SCRYPT by default. This matters because Argentum's 3-bit algo field (7<<9) was
+// REUSED over time: ARG v2.4 only defined sha256d=1; v14 (dbkeys) added
+// lyra2re2..yescrypt as values 2-5; values 6-7 stayed "default SCRYPT". Legacy blocks carry
+// arbitrary patterns in those bits (e.g. the first non-zero algo bit, a reused version-signal,
+// appears at mainnet height 1,796,711 and modern GetAlgo reads it as "lyra2re2"). Without this
+// gate, a legacy block whose bits happened to read as value 6 would be mis-decoded as a
+// PREMATURE verushash block and wrongly rejected (consensus divergence from v14, which
+// reads it as scrypt). Gating by height makes the algo swap replay-safe BY CONSTRUCTION rather
+// than by the empirical "no value-6 block exists in history" observation. See
+// doc/argentum-oddities.md (#algo-field-reuse) and IsAlgoAllowedAtHeight in validation.cpp.
+int GetAlgo(int nVersion, int nHeight, const Consensus::Params& params)
+{
+    const int algo = GetAlgo(nVersion);
+    if (algo == ALGO_VERUSHASH && nHeight < params.nVerusSwapHeight)
+        return ALGO_SCRYPT;
+    return algo;
 }
 
 uint256 CPureBlockHeader::GetPoWHash(int algo, const Consensus::Params& params) const

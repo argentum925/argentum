@@ -29,12 +29,15 @@ enum {
     ALGO_VERUSHASH = 6, // arg: added on the verushash branch (algo-swap fork)
     NUM_ALGOS_IMPL };
 
-// arg: NUM_ALGOS / NUM_ALGOS2 are difficulty/chainwork ERA POINTERS, not
+// arg: NUM_ALGOS / NUM_ALGOS2 / NUM_ALGOS3 are difficulty/chainwork ERA POINTERS, not
 // separate algo sets. NUM_ALGOS (2) -> StabilX era (>= nMultiAlgoFork);
-// NUM_ALGOS2 (6) -> DigiShield era (>= nBIP146Height). Consumed by retarget
-// (pow.cpp) and GetBlockProof (chain.cpp).
+// NUM_ALGOS2 (6) -> DigiShield era (>= nBIP146Height); NUM_ALGOS3 (4) -> post-swap
+// era (>= nVerusSwapHeight): 3 algos retired + verushash added -> 4 active, so the
+// per-algo spacing is 45s*4 = 180s and the chainwork geo-mean exponent is ^(1/4).
+// Consumed by the retarget (pow.cpp DigiShield) and GetBlockProof (chain.cpp).
 const int NUM_ALGOS = 2;
 const int NUM_ALGOS2 = 6;
+const int NUM_ALGOS3 = 4;
 
 enum {
     // primary version
@@ -42,10 +45,18 @@ enum {
 
     // algo -- bits 9-11 (mask 7<<9 = an 8-value field). Bit 8 (1<<8) is the auxpow
     // flag; chain ID is bits 16+. SCRYPT has NO algo bits set (value 0). Values 0-6
-    // are used (below); 7 is the last FREE slot in this 3-bit field. To go beyond 8
-    // algos, widen the field into the RESERVED bits 12-13 (9-11 -> 9-13). NB: this
-    // nVersion algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/SHA256D=1,
-    // but in the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum.
+    // are ASSIGNED (below; 6=verushash) = 7 algos; value 7 is the ONLY free slot left
+    // in this 3-bit field, so an 8th algo takes value 7 (height-gated like verushash --
+    // value 7 has 0 historical blocks). A 9th+ algo must WIDEN the field into the RESERVED
+    // bits 12-13 (mask 7<<9 -> 31<<9, i.e. 9-11 -> 9-13; +24 values, replay-safe since
+    // bits 12-13 are never set on-chain). Assigned values can NEVER be reclaimed -- the algo
+    // swap RETIRES lyra2re2/argon2d/yescrypt (values 2,4,5) from mining at nVerusSwapHeight,
+    // but history carries 100,000s of blocks at each, so GetAlgo must keep decoding them.
+    // (Full-chain census confirmed 0 blocks at value 6 or 7, so both were safe to assign;
+    // this 3-bit field was historically reused for version-signal bits -- see
+    // doc/argentum-oddities.md #algo-field-reuse -- hence the height-gated value-6 decode.)
+    // NB: this nVersion algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/
+    // SHA256D=1, but in the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum.
     // Full bit map + mining/deployment rules: doc/argentum-version-bits.md.
     BLOCK_VERSION_ALGO           = (7 << 9),
     BLOCK_VERSION_SHA256D        = (1 << 9),
@@ -56,8 +67,15 @@ enum {
     BLOCK_VERSION_VERUSHASH      = (6 << 9), // arg: verushash branch (algo-swap fork)
 };
 
-/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h) */
+/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h). Raw decode:
+ *  value 6 (BLOCK_VERSION_VERUSHASH) -> ALGO_VERUSHASH unconditionally. */
 int GetAlgo(int nVersion);
+
+/** arg: HEIGHT-GATED algo decode (replay-safe). Same as GetAlgo(nVersion) but value 6 only
+ *  reads as VERUSHASH at/above nVerusSwapHeight; below it -> SCRYPT (v14/ARG v2.4 default,
+ *  since the 3-bit algo field was reused -- see pureheader.cpp + doc/argentum-oddities.md).
+ *  Use this on every consensus path that knows the block height. */
+int GetAlgo(int nVersion, int nHeight, const Consensus::Params& params);
 
 std::string GetAlgoName(int Algo);
 

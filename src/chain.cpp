@@ -90,7 +90,9 @@ CBlockHeader CBlockIndex::GetBlockHeader(const node::BlockManager& blockman) con
 uint256 CBlockIndex::GetBlockPoWHash() const
 {
     const CPureBlockHeader header = GetPureHeader();
-    return header.GetPoWHash(header.GetAlgo(), Params().GetConsensus());
+    // arg: use the index's HEIGHT-GATED algo (not header.GetAlgo()) so a legacy value-6 block
+    // below nVerusSwapHeight hashes as SCRYPT, matching v14 (see CBlockIndex::GetAlgo).
+    return header.GetPoWHash(GetAlgo(), Params().GetConsensus());
 }
 
 void CChain::SetTip(CBlockIndex& block) {
@@ -156,19 +158,22 @@ CBlockIndex* CChain::FindEarliestAtLeast(int64_t nTime, int height) const
  */
 int CBlockIndex::GetAlgo() const
 {
-    // arg: decode straight from nVersion (v14 reference tree chain.h:278). Early Argentum
-    // blocks carried no algo bits -> GetAlgo() returns SCRYPT, so no height
-    // special-case is needed (unlike DGB's 145,000 cutoff).
-    return ::GetAlgo(nVersion);
+    // arg: HEIGHT-GATED decode (this index knows its own nHeight). Identical to the raw
+    // nVersion decode for values 0-5/7; the verushash value (6) only reads as VERUSHASH at/
+    // above nVerusSwapHeight and as SCRYPT below it -- byte-faithful to v14/ARG v2.4, whose
+    // algo field (7<<9) was reused over time (see GetAlgo in pureheader.cpp +
+    // doc/argentum-oddities.md). This is the chokepoint for every per-algo difficulty /
+    // chainwork / sequential-algo lookup that iterates CBlockIndex, so the gate is uniform.
+    return ::GetAlgo(nVersion, nHeight, Params().GetConsensus());
 }
 
-// arg: kept for rpc/blockchain.cpp; decodes straight from nVersion (Argentum has
-// no per-chain multi-algo cutoff -- SCRYPT falls out for early blocks).
-int GetAlgoForBlockIndex(const CBlockIndex* blockindex, const Consensus::Params& /*consensus*/)
+// arg: kept for rpc/blockchain.cpp. HEIGHT-GATED decode (value-6 reads as VERUSHASH only
+// at/above nVerusSwapHeight, else SCRYPT) so RPC reports the same algo the consensus path sees.
+int GetAlgoForBlockIndex(const CBlockIndex* blockindex, const Consensus::Params& consensus)
 {
     if (!blockindex)
         return ALGO_SCRYPT;
-    return ::GetAlgo(blockindex->nVersion);
+    return ::GetAlgo(blockindex->nVersion, blockindex->nHeight, consensus);
 }
 
 
@@ -307,10 +312,34 @@ arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
     return bnRes;
 }
 
+// arg: post-swap chainwork geo-mean over the 4 active algos (NUM_ALGOS3 =
+// sha256d/scrypt/groestl/verushash; lyra2re2/argon2d/yescrypt retired at nVerusSwapHeight).
+// Identical to GetGeometricMeanPrevWork2 but with ^(1/4) and a SMALLER trailing shift (<<4,
+// not <<8): v14 scaled the shift with the active-algo count -- NONE at 2 algos, <<8 at 6
+// -- so the 2n-4 trend gives <<4 at n=4, and an empirical continuity computation on the real
+// per-algo work spread agrees (s = 8 + log2(GM6/GM4) ~= 4-5 for a low-difficulty CPU algo like
+// verushash). nChainWork is a LOCAL fork-choice metric (never serialized) -> non-consensus. The
+// retired-3 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3 -> 0 once no
+// recent block of that algo exists; the != 0 guard then skips them) -> the mean is over the 4 active.
+arith_uint256 GetGeometricMeanPrevWork3(const CBlockIndex& block)
+{
+    int nAlgo = block.GetAlgo();
+    arith_uint256 bnRes = GetBlockProofBase(block).ApproxNthRoot(NUM_ALGOS3);
+    for (int algo = 0; algo < NUM_ALGOS_IMPL; algo++) {
+        if (algo != nAlgo) {
+            arith_uint256 nBlockWorkAlt = GetPrevWorkForAlgoWithDecay3(block, algo);
+            if (nBlockWorkAlt != 0)
+                bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS3);
+        }
+    }
+    bnRes <<= 4; // arg: count-scaled shift (2n-4 @ n=4; ~continuity for low-diff verushash)
+    return bnRes;
+}
+
 // arg: height-tiered chainwork (v14 reference tree chain.cpp GetBlockProof). Base work
 // below nMultiAlgoFork; 256-bit arithmetic mean over NUM_ALGOS in the StabilX
 // era; geometric mean from nGeoAvgWork_Start; the NUM_ALGOS2 variant from
-// nBIP146Height.
+// nBIP146Height; the NUM_ALGOS3 variant from nVerusSwapHeight (post-swap).
 arith_uint256 GetBlockProof(const CBlockIndex& block)
 {
     const Consensus::Params& params = Params().GetConsensus();
@@ -318,7 +347,9 @@ arith_uint256 GetBlockProof(const CBlockIndex& block)
     int nAlgo = block.GetAlgo();
     arith_uint256 bnTarget;
 
-    if (nHeight >= params.nBIP146Height) {
+    if (nHeight >= params.nVerusSwapHeight) {
+        bnTarget = GetGeometricMeanPrevWork3(block);
+    } else if (nHeight >= params.nBIP146Height) {
         bnTarget = GetGeometricMeanPrevWork2(block);
     } else if (nHeight >= params.nGeoAvgWork_Start) {
         bnTarget = GetGeometricMeanPrevWork(block);

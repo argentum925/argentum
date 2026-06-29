@@ -118,6 +118,13 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo);
 
+/** arg: single source-of-truth algo-timeline predicate -- whether `algo` is a valid PoW algorithm
+ *  for a block at `nHeight` (the block's OWN height). 4 tiers: SCRYPT-only <= nMultiAlgoFork;
+ *  SHA256D+SCRYPT < nBIP146Height; the 6 historical algos < nVerusSwapHeight; the post-swap set
+ *  {SHA256D,SCRYPT,GROESTL,VERUSHASH} >= nVerusSwapHeight. Read by BOTH the consensus reject in
+ *  ContextualCheckBlockHeader and the mining/RPC guide IsAlgoActive, so they cannot disagree. */
+bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params);
+
 /** arg: true if a block of `algo` at height nHeight violates the early-algo rule -- the 4 extended
  *  algos (Lyra2RE2/Groestl/Argon2d/Yescrypt) are invalid in the window (nMultiAlgoFork, nBIP146Height);
  *  only SHA256D/SCRYPT are allowed there. Block's OWN height. Pure predicate extracted from
@@ -409,7 +416,12 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
  * this with the default fCheckHash=true only at height > nCoinbaseMaturityV2Start
  * (mainnet first enforced block 2,387,839; ">" is byte-faithful to v14 pow.cpp:380).
  */
-bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true);
+// arg: algoOverride lets the height-aware caller (ContextualCheckBlockHeader) pass the
+// height-GATED algo so a legacy value-6 block below nVerusSwapHeight is hashed as SCRYPT (not
+// mis-read as premature verushash). Default ALGO_UNKNOWN -> decode raw from nVersion, preserving
+// behavior for the context-free callers (which pass fCheckHash=false, so the algo only feeds the
+// auxpow restriction, never the hash). See doc/argentum-oddities.md.
+bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true, int algoOverride = ALGO_UNKNOWN);
 
 /** Check if a block has been mutated (with respect to its merkle root and witness commitments). */
 bool IsBlockMutated(const CBlock& block, bool check_witness_root);

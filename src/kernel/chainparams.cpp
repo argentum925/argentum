@@ -120,6 +120,7 @@ public:
         consensus.nMultiAlgoFork = 1930000;
         consensus.nGeoAvgWork_Start = 2387838;
         consensus.nBIP146Height = 2977000;
+        consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled (placeholder; set at release, must be > current tip)
         consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
         consensus.nBlockSequentialAlgoRuleStart2 = 2032000;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -338,6 +339,7 @@ public:
         consensus.nMultiAlgoFork = 0;
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 100;
+        consensus.nVerusSwapHeight = 1000; // arg: VerusHash swap (fresh testnet — exercises the swap)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -494,6 +496,7 @@ public:
         consensus.nMultiAlgoFork = 0;
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 0;
+        consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap parked (signet de-branded)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -603,6 +606,7 @@ public:
         consensus.nMultiAlgoFork = 0;
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 0;
+        consensus.nVerusSwapHeight = 250; // arg: VerusHash swap (regtest — existing tests stay below 250; boundary test crosses it)
         consensus.nBlockSequentialAlgoRuleStart1 = 200;
         consensus.nBlockSequentialAlgoRuleStart2 = 250;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;

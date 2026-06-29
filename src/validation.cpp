@@ -1827,30 +1827,53 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
     return nSubsidy;
 }
 
-bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo)
+// arg: SINGLE source-of-truth algo-timeline predicate (the block's OWN height). Byte-faithful to
+// v14's consensus rule (v14 reference tree IsEarlyAlgoViolation) below nVerusSwapHeight, plus the algo-swap
+// tier above it. The ONLY historical algo restriction v14 imposed was the "early-algo" WINDOW
+// (nMultiAlgoFork, nBIP146Height) = SHA256D + SCRYPT only (the 2-algo StabilX era). OUTSIDE that
+// window v14 allowed ANY algo -- so the extended algos legitimately appear BELOW nMultiAlgoFork
+// (e.g. lyra2re2 at mainnet height 1,796,711) and must NOT be rejected there. (An earlier draft that
+// restricted "<= nMultiAlgoFork" to SCRYPT-only was a consensus regression -- it rejected those
+// sub-fork extended-algo blocks; the mainnet reindex caught it.) Tiers:
+//   (nMultiAlgoFork, nBIP146Height)   : SHA256D + SCRYPT only (the early-algo window)
+//   >= nVerusSwapHeight               : post-swap {SHA256D, SCRYPT, GROESTL, VERUSHASH}
+//   everywhere else (below H)         : the 6 historical algos (verushash excluded until H)
+// BOTH the consensus rule (ContextualCheckBlockHeader) and the mining/RPC guide (IsAlgoActive) read
+// this one table, so they cannot disagree at a tier boundary (the pprev-vs-own-height off-by-one
+// trap). On mainnet H is a far-future placeholder (0x7FFFFFFF), so ALL history is < H, the post-swap
+// tier never fires in replay, and this reduces EXACTLY to v14's IsEarlyAlgoViolation (history has
+// no value-6/7 algo blocks, so excluding verushash below H rejects nothing in replay).
+bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params)
 {
-    // arg: Argentum algo-activation timeline -- the MINING/RPC guide that mirrors the
-    // authoritative "early-algo" consensus rule in ContextualCheckBlockHeader (v14 reference tree
-    // validation.cpp:2922). SCRYPT-only at/below nMultiAlgoFork (1,930,000); SCRYPT+SHA256D
-    // in the window (nMultiAlgoFork, nBIP146Height); all 6 algos at/after nBIP146Height
-    // (2,977,000). Compares the block's OWN height (pindexPrev->nHeight + 1) with the SAME
-    // operators as the consensus check, so the two never disagree at a boundary (the
-    // pprev-vs-own-height off-by-one trap). Argentum never swaps or removes an algo (unlike
-    // DGB's Groestl->Odo swap), so there is no algoSwap tier.
-    if (!pindexPrev)
-        return algo == ALGO_SCRYPT;
-
-    const int nHeight = pindexPrev->nHeight + 1; // height of the block being built
-    if (nHeight <= consensus.nMultiAlgoFork)
-        return algo == ALGO_SCRYPT;
-    if (nHeight < consensus.nBIP146Height)
+    // post-swap tier (nVerusSwapHeight > nBIP146Height on every net): retire lyra2re2/argon2d/
+    // yescrypt, admit verushash.
+    if (nHeight >= params.nVerusSwapHeight)
+        return algo == ALGO_SHA256D
+            || algo == ALGO_SCRYPT
+            || algo == ALGO_GROESTL
+            || algo == ALGO_VERUSHASH;
+    // early-algo window (nMultiAlgoFork, nBIP146Height): SHA256D + SCRYPT only.
+    if (nHeight > params.nMultiAlgoFork && nHeight < params.nBIP146Height)
         return algo == ALGO_SHA256D || algo == ALGO_SCRYPT;
+    // everywhere else below H (<= nMultiAlgoFork, or [nBIP146Height, nVerusSwapHeight)): the 6
+    // historical algos. v14 allowed ANY algo outside the window, so extended algos below the
+    // fork are valid; verushash stays excluded until H (0 divergence on real history).
     return algo == ALGO_SHA256D
         || algo == ALGO_SCRYPT
         || algo == ALGO_LYRA2RE2
         || algo == ALGO_GROESTL
         || algo == ALGO_ARGON2D
         || algo == ALGO_YESCRYPT;
+}
+
+// arg: mining/RPC guide -- a thin wrapper over IsAlgoAllowedAtHeight on the block's own height
+// (pindexPrev->nHeight + 1), with genesis (no pindexPrev) restricted to SCRYPT. Shares the single
+// timeline table above so mining and the consensus reject never disagree at a boundary.
+bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo)
+{
+    if (!pindexPrev)
+        return algo == ALGO_SCRYPT;
+    return IsAlgoAllowedAtHeight(algo, pindexPrev->nHeight + 1, consensus);
 }
 
 // arg: early-algo consensus rule (v14 reference tree validation.cpp:2922), extracted as a pure predicate so
@@ -3894,7 +3917,7 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
 // Namecoin. fCheckHash gates ONLY the hash<=target leaf calls: the auxpow STRUCTURE
 // checks always run, while hash<=target is height-gated by the caller
 // (ContextualCheckBlockHeader). Logic is otherwise unchanged from the pow.cpp original.
-bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash)
+bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash, int algoOverride)
 {
     // Except for legacy blocks (full version 1), ensure the chain ID is correct.
     // Inert while fStrictChainId == false (Argentum's historical setting), kept
@@ -3905,7 +3928,11 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
         return error("%s : block does not have our chain ID (got %d, expected %d, full nVersion %d)",
                      __func__, block.GetChainId(), params.nAuxpowChainId, block.nVersion);
 
-    const int algo = block.GetAlgo();
+    // arg: prefer the caller's height-gated algo (ContextualCheckBlockHeader passes it so a
+    // legacy value-6 block below nVerusSwapHeight hashes as SCRYPT, not premature verushash);
+    // fall back to the raw decode for the context-free callers (fCheckHash=false). See
+    // doc/argentum-oddities.md (#algo-field-reuse).
+    const int algo = (algoOverride == ALGO_UNKNOWN) ? block.GetAlgo() : algoOverride;
 
     // No auxpow -> just check the block's own PoW. Branch on the DATA POINTER.
     if (!block.auxpow) {
@@ -4204,7 +4231,12 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
 
     // Check proof of work
     const Consensus::Params& consensusParams = chainman.GetConsensus();
-    int algo = block.GetAlgo();
+    // arg: HEIGHT-GATED algo decode (this is the authoritative consensus path and knows
+    // nHeight). Gates the verushash value (6) -> SCRYPT below nVerusSwapHeight so a legacy/
+    // reused-bit block can't be mis-read as a premature verushash block; byte-faithful to
+    // v14 for all history. One decode feeds the diffbits check, the auxpow-aware PoW hash
+    // (passed as the override below), and IsAlgoAllowedAtHeight. See doc/argentum-oddities.md.
+    int algo = GetAlgo(block.nVersion, nHeight, consensusParams);
     unsigned int nBitsExpected = GetNextWorkRequired(pindexPrev, &block, consensusParams, algo);
 
     if (block.nBits != nBitsExpected)
@@ -4232,7 +4264,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // true for every block => the gate is effectively always-on there (the ">" fix changes
     // only mainnet block 2,387,838, which is grandfathered to match v14 pow.cpp:380).
     if (fCheckPOW && nHeight > consensusParams.nCoinbaseMaturityV2Start) {
-        if (!CheckAuxPowProofOfWork(block, consensusParams))
+        // arg: pass the height-gated `algo` so the hash<=target leaf uses the same algo the rest
+        // of this function does (value-6 below nVerusSwapHeight -> scrypt, not premature verushash).
+        if (!CheckAuxPowProofOfWork(block, consensusParams, /*fCheckHash=*/true, /*algoOverride=*/algo))
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
     }
 
@@ -4243,16 +4277,19 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     if (block.IsAuxpow() && nHeight < consensusParams.nStartAuxPow)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-auxpow-block", "auxpow blocks are not allowed at this height");
 
-    // arg: early-algo rule (v14 reference tree validation.cpp:2922). The 4 "extended" algos
-    // (Lyra2RE2/Groestl/Argon2d/Yescrypt) are not valid until nBIP146Height; only
-    // SHA256D/SCRYPT are allowed in the window (nMultiAlgoFork, nBIP146Height). Uses the
-    // block's OWN height, byte-faithful to v14 (the helper IsAlgoActive mirrors this for
-    // mining/RPC). INERT on the live chain (tip far past nBIP146Height=2,977,000) and on
-    // regtest/signet (nBIP146Height=0 => the window is empty); on testnet it restricts
-    // heights 1..nBIP146Height-1 to SHA256D/SCRYPT. algo (= block.GetAlgo()) is a header
-    // property, so this is a BLOCK_INVALID_HEADER rule like the auxpow gate above.
-    if (IsEarlyAlgoViolation(algo, nHeight, consensusParams)) {
-        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-algo", "additional algorithms are not allowed yet");
+    // arg: algo-timeline consensus rule. The single source-of-truth predicate
+    // IsAlgoAllowedAtHeight (above) decides which PoW algos are valid at this height: below
+    // nBIP146Height the historical "early-algo" window (SHA256D/SCRYPT only); in
+    // [nBIP146Height, nVerusSwapHeight) the 6 historical algos; at/after nVerusSwapHeight the
+    // post-swap set {SHA256D, SCRYPT, GROESTL, VERUSHASH} (lyra2re2/argon2d/yescrypt retired,
+    // verushash admitted). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC.
+    // INERT in mainnet replay -- nVerusSwapHeight is a far-future placeholder (0x7FFFFFFF), so all
+    // history is < H and the post-swap tier never fires; it stays byte-faithful to v14 below H.
+    // `algo` here is the HEIGHT-GATED decode (above), so a legacy/reused value-6 bit pattern below H
+    // has already collapsed to SCRYPT and can never be mis-rejected as premature verushash -- replay
+    // safety is by construction, not by assuming "no value-6 block exists". See doc/argentum-oddities.md.
+    if (!IsAlgoAllowedAtHeight(algo, nHeight, consensusParams)) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
     }
 
     // Check against checkpoints
