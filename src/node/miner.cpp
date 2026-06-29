@@ -45,6 +45,25 @@ int64_t UpdateTime(CBlockHeader* pblock, const Consensus::Params& consensusParam
     return nNewTime - nOldTime;
 }
 
+bool IsAlgoMineable(int algo, const CChainParams& params)
+{
+    // Regtest mines every implemented algo so the multi-algo consensus-acceptance tests
+    // can construct blocks of any algorithm.
+    if (params.GetChainType() == ChainType::REGTEST) return true;
+
+    // arg: Disabled-for-mining on the live network (lyra2re2/argon2d/yescrypt), ahead of
+    // the algo swap. Acceptance of already-mined / peer-relayed blocks of these algos is
+    // unaffected — this gate governs local block CREATION only.
+    switch (algo) {
+    case ALGO_LYRA2RE2:
+    case ALGO_ARGON2D:
+    case ALGO_YESCRYPT:
+        return false;
+    default:
+        return true;
+    }
+}
+
 void RegenerateCommitments(CBlock& block, ChainstateManager& chainman)
 {
     CMutableTransaction tx{*block.vtx.at(0)};
@@ -129,7 +148,13 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     // DigiByte: Check if algorithm is active before creating block
     if (!IsAlgoActive(pindexPrev, chainparams.GetConsensus(), algo))
         throw std::runtime_error(strprintf("Algorithm '%s' is not currently active.", GetAlgoName(algo).c_str()));
-    
+
+    // arg: refuse to CREATE blocks for algos disabled for mining on this network
+    // (lyra2re2/argon2d/yescrypt on main/test/signet). This is the single chokepoint
+    // behind getblocktemplate, generate*, and auxpow; block acceptance is unaffected.
+    if (!IsAlgoMineable(algo, chainparams))
+        throw std::runtime_error(strprintf("Mining on algorithm '%s' is disabled on this network.", GetAlgoName(algo).c_str()));
+
     pblock->nVersion = m_chainstate.m_chainman.m_versionbitscache.ComputeBlockVersion(pindexPrev, chainparams.GetConsensus(), algo);
     // arg: stamp Argentum's registered auxpow chain ID into nVersion (bits 16+),
     // matching v14's SetBaseVersion(ComputeBlockVersion, nChainId). It ORs the

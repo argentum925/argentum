@@ -279,6 +279,8 @@ static RPCHelpMan generatetodescriptor()
         std::string strAlgo = request.params[3].get_str();
         algo = GetAlgoByName(strAlgo, ALGO_SCRYPT);
     }
+    if (!node::IsAlgoMineable(algo, Params()))
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Mining on algorithm '%s' is disabled on this network.", GetAlgoName(algo)));
 
     // DigiByte: Use specified mining algorithm
     return generateBlocks(chainman, mempool, coinbase_script, num_blocks, max_tries, algo);
@@ -319,6 +321,8 @@ static RPCHelpMan generatetoaddress()
     const int num_blocks{request.params[0].getInt<int>()};
     const uint64_t max_tries{request.params[2].isNull() ? DEFAULT_MAX_TRIES : request.params[2].getInt<int>()};
     const int algo{request.params[3].isNull() ? miningAlgo : GetAlgoByName(request.params[3].get_str(), miningAlgo)};
+    if (!node::IsAlgoMineable(algo, Params()))
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Mining on algorithm '%s' is disabled on this network.", GetAlgoName(algo)));
 
     CTxDestination destination = DecodeDestination(request.params[1].get_str());
     if (!IsValidDestination(destination)) {
@@ -350,7 +354,7 @@ static RPCHelpMan generateblock()
                 },
             },
             {"submit", RPCArg::Type::BOOL, RPCArg::Default{true}, "Whether to submit the block before the RPC call returns or to return it as hex."},
-            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "The mining algorithm to use (sha256d, scrypt, lyra2re2, groestl, argon2d, or yescrypt)."},
+            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "The mining algorithm to use. Mineable: sha256d, scrypt, groestl. lyra2re2/argon2d/yescrypt are disabled for mining on the live network (still validated and accepted)."},
         },
         RPCResult{
             RPCResult::Type::OBJ, "", "",
@@ -412,7 +416,9 @@ static RPCHelpMan generateblock()
     if (!request.params[3].isNull()) {
         algo = GetAlgoByName(request.params[3].get_str(), miningAlgo);
     }
-    
+    if (!node::IsAlgoMineable(algo, Params()))
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Mining on algorithm '%s' is disabled on this network.", GetAlgoName(algo)));
+
     CBlock block;
 
     ChainstateManager& chainman = EnsureChainman(node);
@@ -675,7 +681,7 @@ static RPCHelpMan getblocktemplate()
                 {"data", RPCArg::Type::STR_HEX, RPCArg::Optional::OMITTED, "proposed block data to check, encoded in hexadecimal; valid only for mode=\"proposal\""},
             },
             },
-            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "Which mining algorithm to use."},
+            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "Which mining algorithm to use. Mineable: sha256d, scrypt, groestl (lyra2re2/argon2d/yescrypt disabled for mining on the live network)."},
         },
         {
             RPCResult{"If the proposal was accepted with mode=='proposal'", RPCResult::Type::NONE, "", ""},
@@ -811,6 +817,8 @@ static RPCHelpMan getblocktemplate()
         std::string strAlgo = request.params[1].get_str();
         algo = GetAlgoByName(strAlgo, algo);
     }
+    if (!node::IsAlgoMineable(algo, Params()))
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Mining on algorithm '%s' is disabled on this network.", GetAlgoName(algo)));
 
     if (strMode != "template")
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid mode");

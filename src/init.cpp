@@ -1081,6 +1081,15 @@ bool AppInitParameterInteraction(const ArgsManager& args)
     std::string strAlgo = args.GetArg("-algo", "scrypt");
     miningAlgo = GetAlgoByName(strAlgo, ALGO_SCRYPT);
 
+    // arg: lyra2re2/argon2d/yescrypt mining is disabled on the live network ahead of the
+    // algo swap. If -algo selects a disabled algo, fall back to scrypt so default block
+    // templates stay valid (acceptance of those algos is unaffected).
+    if (!node::IsAlgoMineable(miningAlgo, Params())) {
+        LogPrintf("Warning: -algo=%s is disabled for mining on this network; using scrypt.\n", strAlgo);
+        miningAlgo = ALGO_SCRYPT;
+        strAlgo = "scrypt";
+    }
+
     LogPrintf("Selected Algo: %s\n", strAlgo);
 
     if (!g_wallet_init_interface.ParameterInteraction()) return false;
