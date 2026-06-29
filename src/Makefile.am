@@ -67,6 +67,14 @@ if ENABLE_ARM_SHANI
 LIBDIGIBYTE_CRYPTO_ARM_SHANI = crypto/libdigibyte_crypto_arm_shani.la
 LIBDIGIBYTE_CRYPTO += $(LIBDIGIBYTE_CRYPTO_ARM_SHANI)
 endif
+# arg: VerusHash 2.2 (haraka + CLHASH). The opt/port split is selected at RUNTIME
+# (IsCPUVerusOptimized), so BOTH symbol sets must always be linked — these libs are
+# unconditional. The consensus dispatcher crypto/verus_hash.cpp (in the consensus
+# lib) references &haraka512 (opt) and &haraka512_port (port).
+LIBDIGIBYTE_CRYPTO_VERUS_OPT = crypto/libdigibyte_crypto_verus_opt.la
+LIBDIGIBYTE_CRYPTO += $(LIBDIGIBYTE_CRYPTO_VERUS_OPT)
+LIBDIGIBYTE_CRYPTO_VERUS_PORT = crypto/libdigibyte_crypto_verus_port.la
+LIBDIGIBYTE_CRYPTO += $(LIBDIGIBYTE_CRYPTO_VERUS_PORT)
 noinst_LTLIBRARIES += $(LIBDIGIBYTE_CRYPTO)
 
 $(LIBSECP256K1): $(wildcard secp256k1/src/*.h) $(wildcard secp256k1/src/*.c) $(wildcard secp256k1/include/*)
@@ -631,6 +639,36 @@ crypto_libdigibyte_crypto_arm_shani_la_CPPFLAGS += -DENABLE_ARM_SHANI
 crypto_libdigibyte_crypto_arm_shani_la_SOURCES = crypto/sha256_arm_shani.cpp
 #
 
+# arg: VerusHash 2.2 OPTIMIZED path — AES-NI (haraka) + CLMUL/SSSE3/SSE4 (clhash).
+# -fno-strict-aliasing is REQUIRED (heavy __m128i/byte type-punning, same UB class
+# as the lyra2re2 BMW miscompile). DIGIBYTE_INCLUDES needed (verus_clhash.h pulls
+# uint256.h / tinyformat.h). See -static explanation above.
+crypto_libdigibyte_crypto_verus_opt_la_LDFLAGS = $(AM_LDFLAGS) -static
+crypto_libdigibyte_crypto_verus_opt_la_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
+crypto_libdigibyte_crypto_verus_opt_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -static -fno-strict-aliasing $(SSSE3_CXXFLAGS) $(SSE41_CXXFLAGS) $(SSE42_CXXFLAGS) $(AES_CXXFLAGS) $(CLMUL_CXXFLAGS)
+crypto_libdigibyte_crypto_verus_opt_la_CFLAGS = $(AM_CFLAGS) -static -fno-strict-aliasing $(SSSE3_CXXFLAGS) $(SSE41_CXXFLAGS) $(SSE42_CXXFLAGS) $(AES_CXXFLAGS) $(CLMUL_CXXFLAGS)
+crypto_libdigibyte_crypto_verus_opt_la_SOURCES = \
+  crypto/haraka.h \
+  crypto/haraka.c \
+  crypto/verus_clhash.h \
+  crypto/sse2neon.h \
+  crypto/compat/sse2neon.h \
+  crypto/verus_clhash.cpp
+
+# arg: VerusHash 2.2 PORTABLE path — pure C, no AES/CLMUL intrinsics emitted.
+# Still needs -fno-strict-aliasing (same __m128i/byte punning).
+crypto_libdigibyte_crypto_verus_port_la_LDFLAGS = $(AM_LDFLAGS) -static
+crypto_libdigibyte_crypto_verus_port_la_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
+crypto_libdigibyte_crypto_verus_port_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -static -fno-strict-aliasing
+crypto_libdigibyte_crypto_verus_port_la_CFLAGS = $(AM_CFLAGS) -static -fno-strict-aliasing
+crypto_libdigibyte_crypto_verus_port_la_SOURCES = \
+  crypto/haraka_portable.h \
+  crypto/haraka_portable.c \
+  crypto/verus_clhash.h \
+  crypto/sse2neon.h \
+  crypto/compat/sse2neon.h \
+  crypto/verus_clhash_portable.cpp
+
 # consensus #
 libdigibyte_consensus_a_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
 # arg: -fno-strict-aliasing is REQUIRED for the multi-algo PoW ports below
@@ -692,6 +730,8 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/yescryptcommon.c \
   crypto/scrypt.cpp \
   crypto/scrypt-sse2.cpp \
+  crypto/verus_hash.cpp \
+  crypto/verus_hash.h \
   crypto/sph_blake.h \
   crypto/sph_bmw.h \
   crypto/sph_cubehash.h \
@@ -1085,7 +1125,12 @@ include_HEADERS = script/digibyteconsensus.h
 libdigibyteconsensus_la_SOURCES = support/cleanse.cpp $(crypto_libdigibyte_crypto_base_la_SOURCES) $(libdigibyte_consensus_a_SOURCES)
 
 libdigibyteconsensus_la_LDFLAGS = $(AM_LDFLAGS) -no-undefined $(RELDFLAGS)
-libdigibyteconsensus_la_LIBADD = $(LIBSECP256K1)
+# arg: the consensus dispatcher crypto/verus_hash.cpp (in libdigibyte_consensus_a_SOURCES)
+# references the VerusHash 2.2 opt/port symbols (haraka512/haraka512_port/verusclhasher_*),
+# which live in the runtime-selected opt/port convenience libs -- link them so the shared
+# consensus lib is self-contained (else -no-undefined leaks: nm -D shows undefined haraka512
+# et al., and any external libdigibyteconsensus consumer that reaches VerusHash faults).
+libdigibyteconsensus_la_LIBADD = $(LIBSECP256K1) $(LIBDIGIBYTE_CRYPTO_VERUS_OPT) $(LIBDIGIBYTE_CRYPTO_VERUS_PORT)
 libdigibyteconsensus_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/obj -I$(srcdir)/secp256k1/include -DBUILD_DIGIBYTE_INTERNAL
 # arg: see libdigibyte_consensus_a above -- the multi-algo PoW ports need
 # -fno-strict-aliasing or lyra2re2 PoW is non-deterministic (-O2 BMW miscompile).
