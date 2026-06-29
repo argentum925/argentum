@@ -26,6 +26,7 @@ enum {
     ALGO_GROESTL  = 3,
     ALGO_ARGON2D  = 4,
     ALGO_YESCRYPT = 5,
+    ALGO_VERUSHASH = 6, // arg: added on the verushash branch (algo-swap fork)
     NUM_ALGOS_IMPL };
 
 // arg: NUM_ALGOS / NUM_ALGOS2 are difficulty/chainwork ERA POINTERS, not
@@ -40,11 +41,11 @@ enum {
     BLOCK_VERSION_DEFAULT        = 4,
 
     // algo -- bits 9-11 (mask 7<<9 = an 8-value field). Bit 8 (1<<8) is the auxpow
-    // flag; chain ID is bits 16+. SCRYPT has NO algo bits set (value 0). Values 0-5
-    // are used (below); 6-7 are FREE for the next two algos. To go beyond 8 algos,
-    // widen the field into the RESERVED bits 12-13 (9-11 -> 9-13). NB: this nVersion
-    // algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/SHA256D=1, but in
-    // the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum.
+    // flag; chain ID is bits 16+. SCRYPT has NO algo bits set (value 0). Values 0-6
+    // are used (below); 7 is the last FREE slot in this 3-bit field. To go beyond 8
+    // algos, widen the field into the RESERVED bits 12-13 (9-11 -> 9-13). NB: this
+    // nVersion algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/SHA256D=1,
+    // but in the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum.
     // Full bit map + mining/deployment rules: doc/argentum-version-bits.md.
     BLOCK_VERSION_ALGO           = (7 << 9),
     BLOCK_VERSION_SHA256D        = (1 << 9),
@@ -52,6 +53,7 @@ enum {
     BLOCK_VERSION_GROESTL        = (3 << 9),
     BLOCK_VERSION_ARGON2D        = (4 << 9),
     BLOCK_VERSION_YESCRYPT       = (5 << 9),
+    BLOCK_VERSION_VERUSHASH      = (6 << 9), // arg: verushash branch (algo-swap fork)
 };
 
 /** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h) */
@@ -77,6 +79,8 @@ inline int GetVersionForAlgo(int algo)
             return BLOCK_VERSION_ARGON2D;
         case ALGO_YESCRYPT:
             return BLOCK_VERSION_YESCRYPT;
+        case ALGO_VERUSHASH:
+            return BLOCK_VERSION_VERUSHASH;
         default:
             return 0; // arg: matches v14 reference tree SetAlgo (unknown -> no bits)
     }

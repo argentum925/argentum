@@ -18,6 +18,8 @@
 
 #include <crypto/verus_hash.h>
 #include <crypto/verus_clhash.h>
+#include <chainparams.h>
+#include <primitives/pureheader.h>
 #include <util/strencodings.h>
 
 #include <test/util/setup_common.h>
@@ -71,6 +73,23 @@ BOOST_AUTO_TEST_CASE(verushash22_known_answer)
                       "274fcc58e9ac414a75daba1cd1beeb9e7f36abf7601dc98603a720df0da98f43");
     BOOST_CHECK_EQUAL(HexStr(verushash22(patterned(), path)),
                       "c3c8beb0eecf5068867e9e0a756c5389419e809db1770557a4320c4205eaf624");
+}
+
+// (3) GetPoWHash(ALGO_VERUSHASH) dispatch + one-time init wiring: a null header
+// serializes to 80 zero bytes, so it must reproduce the all-zero known-answer
+// vector through the consensus dispatch path (not just a direct CVerusHashV2 call).
+BOOST_AUTO_TEST_CASE(verushash22_via_getpowhash)
+{
+    CPureBlockHeader hdr;   // SetNull() -> all-zero 80-byte header
+    const uint256 h = hdr.GetPoWHash(ALGO_VERUSHASH, Params().GetConsensus());
+    BOOST_CHECK_EQUAL(HexStr(h),
+                      "31b9dc9d3a4ab6fcdc98f19c9ab92e175040857d9193fc7d10a4fffe16454fde");
+    // Encoding round-trip for the new algo.
+    BOOST_CHECK_EQUAL(GetAlgoName(ALGO_VERUSHASH), "verushash");
+    BOOST_CHECK_EQUAL(GetAlgoByName("verushash", -1), ALGO_VERUSHASH);
+    BOOST_CHECK_EQUAL(GetAlgoByName("verus", -1), ALGO_VERUSHASH);
+    BOOST_CHECK_EQUAL(GetAlgo(GetVersionForAlgo(ALGO_VERUSHASH)), ALGO_VERUSHASH);
+    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_VERUSHASH), BLOCK_VERSION_VERUSHASH);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

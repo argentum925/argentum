@@ -11,10 +11,13 @@
 #include <crypto/lyra2/lyra2RE.h>
 #include <crypto/scrypt.h>
 #include <crypto/yescrypt.h>
+#include <crypto/verus_hash.h>
+#include <crypto/verus_clhash.h>
 #include <hash.h>
 #include <streams.h>
 #include <version.h>
 #include <algorithm>
+#include <mutex>
 
 uint256 CPureBlockHeader::GetHash() const
 {
@@ -41,6 +44,8 @@ int GetAlgo(int nVersion)
             return ALGO_ARGON2D;
         case BLOCK_VERSION_YESCRYPT:
             return ALGO_YESCRYPT;
+        case BLOCK_VERSION_VERUSHASH:
+            return ALGO_VERUSHASH;
     }
     return ALGO_SCRYPT;
 }
@@ -94,6 +99,25 @@ uint256 CPureBlockHeader::GetPoWHash(int algo, const Consensus::Params& params) 
             yescrypt_hash(reinterpret_cast<const char*>(ss.data()), reinterpret_cast<char*>(thash.data()));
             return thash;
         }
+        case ALGO_VERUSHASH:
+        {
+            // arg: VerusHash 2.2 (haraka + CLHASH) over the 80-byte header, stateless
+            // (no nSolution). One-time CVerusHashV2::init() points the static haraka
+            // fn pointers at THIS CPU's path (AES-NI or portable -- proven bit-identical
+            // in verushash_tests); std::call_once is robust across daemon / tests /
+            // tools / concurrent validation threads. SOLUTION_VERUSHHASH_V2_2 (=4)
+            // selects the 2.2 clhash. The header is exactly 80 bytes.
+            static std::once_flag verus_init_flag;
+            std::call_once(verus_init_flag, []{ CVerusHashV2::init(); });
+            uint256 thash;
+            DataStream ss{};
+            ss << *this;
+            CVerusHashV2 vh(SOLUTION_VERUSHHASH_V2_2);
+            vh.Reset();
+            vh.Write(reinterpret_cast<const unsigned char*>(ss.data()), 80);
+            vh.Finalize2b(reinterpret_cast<unsigned char*>(thash.data()));
+            return thash;
+        }
     }
     return GetHash();
 }
@@ -118,6 +142,8 @@ std::string GetAlgoName(int Algo)
             return std::string("argon2d");
         case ALGO_YESCRYPT:
             return std::string("yescrypt");
+        case ALGO_VERUSHASH:
+            return std::string("verushash");
     }
     return std::string("unknown");
 }
@@ -139,6 +165,8 @@ int GetAlgoByName(std::string strAlgo, int fallback)
         return ALGO_ARGON2D;
     else if (strAlgo == "yescrypt")
         return ALGO_YESCRYPT;
+    else if (strAlgo == "verushash" || strAlgo == "verus" || strAlgo == "verushash2.2" || strAlgo == "verushash2b")
+        return ALGO_VERUSHASH;
     else
         return fallback;
 }
