@@ -108,6 +108,7 @@ BASE_SCRIPTS = [
     # arg: VerusHash algo-swap boundary (verushash branch)
     'feature_argentum_verus_swap.py',
     'feature_argentum_verus_swap_p2p.py',
+    'feature_argentum_verus_swap_p2p_reject.py',
 
     # vv Tests less than 5m vv
     'feature_fee_estimation.py',
