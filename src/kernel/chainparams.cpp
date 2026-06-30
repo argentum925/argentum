@@ -640,6 +640,11 @@ public:
         m_assumed_blockchain_size = 0;
         m_assumed_chain_state_size = 0;
 
+        // arg: regtest-only override of the VerusHash algo-swap height -- lets a 2-node test run a
+        // "rogue" peer with a divergent swap height (e.g. -verusswapheight=5) against an honest node
+        // and exercise the P2P REJECTION of a premature/wrong-for-height block.
+        if (opts.verus_swap_height) consensus.nVerusSwapHeight = *opts.verus_swap_height;
+
         for (const auto& [dep, height] : opts.activation_heights) {
             switch (dep) {
             case Consensus::BuriedDeployment::DEPLOYMENT_SEGWIT:

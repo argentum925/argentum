@@ -43,6 +43,9 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
 {
     if (auto value = args.GetBoolArg("-fastprune")) options.fastprune = *value;
 
+    // arg: regtest-only override of the VerusHash algo-swap height (for P2P accept/reject testing).
+    if (args.IsArgSet("-verusswapheight")) options.verus_swap_height = static_cast<int>(args.GetIntArg("-verusswapheight", 0));
+
     for (const std::string& arg : args.GetArgs("-testactivationheight")) {
         const auto found{arg.find('@')};
         if (found == std::string::npos) {

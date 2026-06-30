@@ -156,6 +156,7 @@ public:
         std::unordered_map<Consensus::DeploymentPos, VersionBitsParameters> version_bits_parameters{};
         std::unordered_map<Consensus::BuriedDeployment, int> activation_heights{};
         bool fastprune{false};
+        std::optional<int> verus_swap_height{}; // arg: regtest-only override of nVerusSwapHeight (P2P accept/reject-across-the-swap tests)
     };
 
     static std::unique_ptr<const CChainParams> RegTest(const RegTestOptions& options);
