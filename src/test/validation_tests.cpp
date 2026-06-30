@@ -20,15 +20,17 @@
 
 BOOST_FIXTURE_TEST_SUITE(validation_tests, TestingSetup)
 
-// arg: Argentum does not use Bitcoin's halving model. GetBlockSubsidy is purely a
-// function of height (and, in the random window, of the previous block hash); it
-// has no Bitcoin-style halving interval. Schedule (validation.cpp GetBlockSubsidy):
+// arg: Argentum's BELOW-fork (pre-DigitalSilver) block subsidy — a pure function of height (and, in the
+// random window, the previous block hash); no Bitcoin-style halving. Schedule (GetBlockSubsidy below
+// nDigitalSilverHeight):
 //   h == 1                 -> 200,000 ARG premine
 //   2 <= h < 500           -> 0
 //   500 <= h < 1000        -> 1 ARG
 //   1000 <= h < 1500       -> 2 ARG
 //   1500 <= h <= nStartAuxPow -> random 1..5 ARG, MT-seeded from prevHash
 //   h > nStartAuxPow        -> flat 3 ARG
+// The post-fork DigitalSilver step schedule (>= nDigitalSilverHeight) is covered by
+// digitalsilver_subsidy_test below.
 static void TestBlockSubsidyArgentum(const Consensus::Params& consensusParams)
 {
     const int nStartAuxPow = consensusParams.nStartAuxPow;
@@ -67,23 +69,67 @@ static void TestBlockSubsidyArgentum(const Consensus::Params& consensusParams)
 
 BOOST_AUTO_TEST_CASE(block_subsidy_test)
 {
+    // Both nets park nDigitalSilverHeight far in the future, so these heights exercise the legacy path.
     TestBlockSubsidyArgentum(CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus());    // pre-auxpow ramp + random window + flat tail
     TestBlockSubsidyArgentum(CreateChainParams(*m_node.args, ChainType::REGTEST)->GetConsensus()); // nStartAuxPow == 1: premine then flat
 }
 
+// arg: DigitalSilver economics — the forward step schedule active at height >= nDigitalSilverHeight.
+// Synthetic params (a fork height H well above nStartAuxPow, mainnet bootstrap/step lengths); asserts
+// continuity with the legacy flat-3 just below H, then every step boundary, then the perpetual floor.
+BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
+{
+    Consensus::Params p = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
+    const int H    = 3000000;            // representative fork height (> nStartAuxPow = 1,825,000)
+    const int boot = 700800;             // mainnet bootstrap length (1 yr @ 45s)
+    const int step = 140160;             // mainnet step length (~73 d)
+    p.nDigitalSilverHeight = H;
+    p.nDsBootstrapBlocks   = boot;
+    p.nDsStepBlocks        = step;
+
+    // Continuity: legacy flat-3 just below the fork, and bootstrap 3.0 at/after it (no discontinuity).
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(H - 1, p), 3 * COIN);            // legacy flat-3 (H-1 > nStartAuxPow)
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(H,     p), 3 * COIN);            // bootstrap == 3.0 (== 300000000)
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot - 1, p), 3 * COIN);     // last bootstrap block, still 3.0
+
+    // The 5 explicit steps (each `step` blocks); check the first and last block of each step.
+    const CAmount expect[5] = {2 * COIN, 75000000, 25000000, 12500000, 6250000}; // 2.0/0.75/0.25/0.125/0.0625
+    for (int s = 0; s < 5; ++s) {
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot + s * step,            p), expect[s]); // first block of step s+1
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot + s * step + step - 1, p), expect[s]); // last block of step s+1
+    }
+
+    // Perpetual floor 0.047 ARG from the 6th step onward, forever.
+    const int floorStart = H + boot + 5 * step;
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart,                p), 4700000);  // first floor block
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart + 10000000,     p), 4700000);  // far into the tail
+
+    // The forward helper's defensive guard (n < 0 -> 0); never hit via the GetBlockSubsidy gate.
+    BOOST_CHECK_EQUAL(GetDigitalSilverSubsidy(H - 1, p), 0);
+
+    // Above H the schedule is height-only — independent of prevHash (no MT-random above the fork).
+    const uint256 anyPrev{uint256S("0x00000000000000000000000000000000000000000000000000000000abcdef12")};
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot, p, anyPrev), 2 * COIN);
+}
+
 BOOST_AUTO_TEST_CASE(subsidy_limit_test)
 {
-    const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
+    // arg: with MAX_MONEY lowered to 47M, the bounded-supply sanity holds *because* the DigitalSilver
+    // fork caps emission. Mainnet's nDigitalSilverHeight is a far-future placeholder (flat-3 alone would
+    // cross 47M in ~12 yrs), so the real invariant is tested with a representative activation height.
+    Consensus::Params p = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
+    p.nDigitalSilverHeight = 8000000; // a representative post-tip fork height
+
     CAmount nSum = 0;
-    // arg: sample the schedule across 20 million heights. The per-block ceiling is the
-    // 200,000 ARG premine (height 1); every other height is at most 5 ARG.
-    for (int nHeight = 0; nHeight < 20000000; nHeight += 1000) {
-        CAmount nSubsidy = GetBlockSubsidy(nHeight, chainParams->GetConsensus());
+    // Sample across 30 million heights: legacy below the fork, then bootstrap + 5 steps + a long floor
+    // tail above it. The per-block ceiling is the 200,000 ARG premine; every sampled height is <= 5 ARG.
+    for (int nHeight = 0; nHeight < 30000000; nHeight += 1000) {
+        CAmount nSubsidy = GetBlockSubsidy(nHeight, p);
         BOOST_CHECK(nSubsidy <= 200000 * COIN);
         nSum += nSubsidy * 1000;
         BOOST_CHECK(MoneyRange(nSum));
     }
-    BOOST_CHECK(nSum < MAX_MONEY);
+    BOOST_CHECK(nSum < MAX_MONEY); // < 47M
 }
 
 BOOST_AUTO_TEST_CASE(signet_parse_tests)

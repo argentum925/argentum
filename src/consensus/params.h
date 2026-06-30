@@ -149,6 +149,11 @@ struct Params {
     int nVerusSwapHeight;               // arg: VerusHash algo-swap fork. >= H: retire lyra2re2/
                                         // argon2d/yescrypt, admit verushash; active count 6->4
                                         // (NUM_ALGOS2->NUM_ALGOS3). main = far-future placeholder.
+    int nDigitalSilverHeight;           // arg: DigitalSilver economics fork. >= H: new subsidy curve +
+                                        // MAX_MONEY 47M. Set == nVerusSwapHeight at launch (one fork);
+                                        // own field so its regtest test-knobs don't perturb verushash's.
+    int nDsBootstrapBlocks;             // arg: DigitalSilver bootstrap length (main 700,800 = 1yr@45s; flat 3.0 for miners)
+    int nDsStepBlocks;                  // arg: DigitalSilver step length (main 140,160 = ~73d)
     int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)
     int nBlockSequentialAlgoRuleStart2;
     int nBlockSequentialAlgoMaxCount1;

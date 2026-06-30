@@ -109,6 +109,10 @@ BASE_SCRIPTS = [
     'feature_argentum_verus_swap.py',
     'feature_argentum_verus_swap_p2p.py',
     'feature_argentum_verus_swap_p2p_reject.py',
+    # arg: DigitalSilver economics — block-subsidy boundary + P2P accept/reject (DigitalSilver branch)
+    'feature_argentum_digitalsilver_subsidy.py',
+    'feature_argentum_digitalsilver_subsidy_p2p.py',
+    'feature_argentum_digitalsilver_subsidy_p2p_reject.py',
 
     # vv Tests less than 5m vv
     'feature_fee_estimation.py',

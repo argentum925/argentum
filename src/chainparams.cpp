@@ -46,6 +46,9 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
     // arg: regtest-only override of the VerusHash algo-swap height (for P2P accept/reject testing).
     if (args.IsArgSet("-verusswapheight")) options.verus_swap_height = static_cast<int>(args.GetIntArg("-verusswapheight", 0));
 
+    // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P tests).
+    if (args.IsArgSet("-digitalsilverheight")) options.digital_silver_height = static_cast<int>(args.GetIntArg("-digitalsilverheight", 0));
+
     for (const std::string& arg : args.GetArgs("-testactivationheight")) {
         const auto found{arg.find('@')};
         if (found == std::string::npos) {

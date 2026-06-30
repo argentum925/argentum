@@ -1795,11 +1795,50 @@ static int arg_generateMTRandom(unsigned int s, int range)
     return dist(gen);
 }
 
+// arg: DigitalSilver economics — the forward block-subsidy schedule active at height >= nDigitalSilverHeight
+// (a future hard fork; INERT below H so history replays byte-identically). Explicit step table (NOT a
+// geometric halving): a 1-year flat-3 miner bootstrap, then 5 fixed steps, then a perpetual 0.047 floor
+// (element-47 tail). Regime lengths come from params (regtest scales them down for tests). See the
+// the "DigitalSilver economics fork" consensus parameters.
+CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusParams)
+{
+    static constexpr CAmount BOOT  = 300000000;   // 3.0   ARG (bootstrap year, for miners)
+    static constexpr CAmount FLOOR =   4700000;   // 0.047 ARG (perpetual tail; element 47)
+    static constexpr CAmount STEP[] = {
+        200000000,  // step 1: 2.0    ARG
+         75000000,  // step 2: 0.75   ARG
+         25000000,  // step 3: 0.25   ARG
+         12500000,  // step 4: 0.125  ARG
+          6250000,  // step 5: 0.0625 ARG
+    };
+    static constexpr int NUM_STEPS = std::size(STEP);
+
+    // Below the fork this schedule does not apply. The GetBlockSubsidy gate already
+    // guarantees nHeight >= H; comparing here (rather than subtracting first) keeps the
+    // function correct for direct callers and needs no reasoning about the INT_MAX placeholder.
+    if (nHeight < consensusParams.nDigitalSilverHeight)
+        return 0;
+
+    assert(consensusParams.nDsStepBlocks > 0);    // schedule invariant (never 0 on any net)
+
+    const int n = nHeight - consensusParams.nDigitalSilverHeight;   // blocks since the fork (>= 0)
+    if (n < consensusParams.nDsBootstrapBlocks)
+        return BOOT;                                                // bootstrap: flat 3.0
+
+    const int step = (n - consensusParams.nDsBootstrapBlocks) / consensusParams.nDsStepBlocks;
+    return step < NUM_STEPS ? STEP[step] : FLOOR;                   // step table, then perpetual tail
+}
+
 // arg: Argentum block subsidy (v14 reference tree src/validation.cpp:1103-1143). First
 // nStartAuxPow (1,825,000) blocks: MT-random 1-5 ARG seeded from prevHash, with
 // fixed overrides; afterwards a flat 3 ARG. prevHash is the previous block hash.
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash)
 {
+    // arg: DigitalSilver economics fork — at/above nDigitalSilverHeight the new schedule applies. Below H
+    // this branch is never taken (mainnet H = 0x7FFFFFFF placeholder) -> legacy replay is byte-identical.
+    if (nHeight >= consensusParams.nDigitalSilverHeight)
+        return GetDigitalSilverSubsidy(nHeight, consensusParams);
+
     CAmount nSubsidy = 0 * COIN;
 
     if (nHeight <= consensusParams.nStartAuxPow)

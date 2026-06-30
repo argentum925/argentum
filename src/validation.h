@@ -89,15 +89,6 @@ enum class SynchronizationState {
     POST_INIT
 };
 
-// The following constants are used in GetBlockSubsidy()
-#define BLOCK_TIME_SECONDS 15
-#define SECONDS_PER_MINUTE 60
-#define MINUTES_PER_HOUR 60
-#define HOURS_PER_DAY 24
-#define MONTHS_PER_YEAR 12
-#define DAYS_PER_YEAR 365
-#define SECONDS_PER_MONTH (SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY * DAYS_PER_YEAR / MONTHS_PER_YEAR)
-
 extern GlobalMutex g_best_block_mutex;
 extern std::condition_variable g_best_block_cv;
 /** Used to notify getblocktemplate RPC of new tips. */
@@ -115,6 +106,10 @@ void StopScriptCheckWorkerThreads();
 // informational callers (miner/rpc/index) compile; the consensus path (ConnectBlock)
 // passes the real previous block hash. Mining is above the boundary, so unaffected.
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash = uint256());
+
+// arg: DigitalSilver economics forward schedule (height >= nDigitalSilverHeight); GetBlockSubsidy
+// delegates to it above the fork. Explicit step table (bootstrap -> 5 steps -> 0.047 floor).
+CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusParams);
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo);
 

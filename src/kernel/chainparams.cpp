@@ -121,6 +121,9 @@ public:
         consensus.nGeoAvgWork_Start = 2387838;
         consensus.nBIP146Height = 2977000;
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled (placeholder; set at release, must be > current tip)
+        consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics NOT scheduled (placeholder; set == nVerusSwapHeight at release)
+        consensus.nDsBootstrapBlocks = 700800;   // 1 yr @ 45s — flat 3.0 ARG for miners
+        consensus.nDsStepBlocks = 140160;     // ~73 d per step
         consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
         consensus.nBlockSequentialAlgoRuleStart2 = 2032000;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -340,6 +343,9 @@ public:
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 100;
         consensus.nVerusSwapHeight = 1000; // arg: VerusHash swap (fresh testnet — exercises the swap)
+        consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; == nVerusSwapHeight, one fork)
+        consensus.nDsBootstrapBlocks = 700800;
+        consensus.nDsStepBlocks = 140160;
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -497,6 +503,9 @@ public:
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 0;
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap parked (signet de-branded)
+        consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics parked (signet de-branded)
+        consensus.nDsBootstrapBlocks = 700800;
+        consensus.nDsStepBlocks = 140160;
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -607,6 +616,9 @@ public:
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 0;
         consensus.nVerusSwapHeight = 250; // arg: VerusHash swap (regtest — existing tests stay below 250; boundary test crosses it)
+        consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics parked by default (existing tests below it); -digitalsilverheight override activates it
+        consensus.nDsBootstrapBlocks = 4;        // tiny: the boundary test walks boot->5 steps->floor in a few blocks
+        consensus.nDsStepBlocks = 2;
         consensus.nBlockSequentialAlgoRuleStart1 = 200;
         consensus.nBlockSequentialAlgoRuleStart2 = 250;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -644,6 +656,8 @@ public:
         // "rogue" peer with a divergent swap height (e.g. -verusswapheight=5) against an honest node
         // and exercise the P2P REJECTION of a premature/wrong-for-height block.
         if (opts.verus_swap_height) consensus.nVerusSwapHeight = *opts.verus_swap_height;
+        // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P accept/reject tests).
+        if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
 
         for (const auto& [dep, height] : opts.activation_heights) {
             switch (dep) {

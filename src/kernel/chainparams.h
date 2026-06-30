@@ -157,6 +157,7 @@ public:
         std::unordered_map<Consensus::BuriedDeployment, int> activation_heights{};
         bool fastprune{false};
         std::optional<int> verus_swap_height{}; // arg: regtest-only override of nVerusSwapHeight (P2P accept/reject-across-the-swap tests)
+        std::optional<int> digital_silver_height{}; // arg: regtest-only override of nDigitalSilverHeight (DigitalSilver economics boundary + P2P tests)
     };
 
     static std::unique_ptr<const CChainParams> RegTest(const RegTestOptions& options);

@@ -23,7 +23,10 @@ static constexpr CAmount COIN = 100000000;
  * critical; in unusual circumstances like a(nother) overflow bug that allowed
  * for the creation of coins out of thin air modification could lead to a fork.
  * */
-static constexpr CAmount MAX_MONEY = 64000000 * COIN; // arg: 64M ARG (v14 reference tree amount.h)
+// arg: element 47 guardrail.
+// Supply asymptotes to ~24.3M; 47M is a non-binding bug fuse
+// (~716 years at the 0.047 floor). Legacy 64M retired.
+static constexpr CAmount MAX_MONEY = 47000000LL * COIN;
 inline bool MoneyRange(const CAmount& nValue) { return (nValue >= 0 && nValue <= MAX_MONEY); }
 
 #endif // DIGIBYTE_CONSENSUS_AMOUNT_H
