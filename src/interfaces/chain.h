@@ -131,6 +131,16 @@ public:
     //! any blocks)
     virtual std::optional<int> getHeight() = 0;
 
+    //! Whether SegWit is active at the current chain tip (buried DEPLOYMENT_SEGWIT).
+    //! argentum defers SegWit to an upgrade height, so before activation a witness
+    //! v0 output is anyone-can-spend; the wallet uses this to refuse handing out
+    //! P2SH-SegWit / Bech32 addresses until then.
+    virtual bool isSegwitActive() = 0;
+
+    //! Whether Taproot is active at the current chain tip (DEPLOYMENT_TAPROOT).
+    //! Same rationale for Bech32m (witness v1) addresses.
+    virtual bool isTaprootActive() = 0;
+
     //! Get block hash. Height must be valid or this function will abort.
     virtual uint256 getBlockHash(int height) = 0;
 

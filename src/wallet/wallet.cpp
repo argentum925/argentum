@@ -2480,9 +2480,25 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
     return res;
 }
 
+std::optional<bilingual_str> CWallet::WitnessTypeInactiveError(OutputType type)
+{
+    // Witness outputs are anyone-can-spend until their deployment activates.
+    // argentum defers SegWit/Taproot to an upgrade height, so refuse to hand out
+    // a stealable address before then. Regtest has SegWit active from genesis, so
+    // it is unaffected, and the check auto-clears once the deployment activates.
+    if ((type == OutputType::BECH32 || type == OutputType::P2SH_SEGWIT) && !chain().isSegwitActive()) {
+        return strprintf(_("Error: SegWit is not active on this network yet, so a %s address would be anyone-can-spend. Use a legacy address."), FormatOutputType(type));
+    }
+    if (type == OutputType::BECH32M && !chain().isTaprootActive()) {
+        return strprintf(_("Error: Taproot is not active on this network yet, so a %s address would be anyone-can-spend. Use a legacy address."), FormatOutputType(type));
+    }
+    return std::nullopt;
+}
+
 util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, const std::string label)
 {
     LOCK(cs_wallet);
+    if (auto err = WitnessTypeInactiveError(type)) return util::Error{std::move(*err)};
     auto spk_man = GetScriptPubKeyMan(type, /*internal=*/false);
     if (!spk_man) {
         return util::Error{strprintf(_("Error: No %s addresses available."), FormatOutputType(type))};
@@ -2499,6 +2515,8 @@ util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, c
 util::Result<CTxDestination> CWallet::GetNewChangeDestination(const OutputType type)
 {
     LOCK(cs_wallet);
+
+    if (auto err = WitnessTypeInactiveError(type)) return util::Error{std::move(*err)};
 
     ReserveDestination reservedest(this, type);
     auto op_dest = reservedest.GetReservedDestination(true);

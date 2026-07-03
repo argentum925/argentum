@@ -773,6 +773,12 @@ public:
     util::Result<CTxDestination> GetNewDestination(const OutputType type, const std::string label);
     util::Result<CTxDestination> GetNewChangeDestination(const OutputType type);
 
+    /** Error if `type` is a witness output type whose deployment (SegWit for
+     *  Bech32 / P2SH-SegWit, Taproot for Bech32m) is not active on this network:
+     *  such outputs are anyone-can-spend before activation, so we refuse to
+     *  generate them. Returns std::nullopt when the type is allowed. */
+    std::optional<bilingual_str> WitnessTypeInactiveError(OutputType type);
+
     isminetype IsMine(const CTxDestination& dest) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     isminetype IsMine(const CScript& script) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     /**

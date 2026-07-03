@@ -121,6 +121,7 @@ BASE_SCRIPTS = [
     # vv Tests less than 2m vv
     'mining_getblocktemplate_longpoll.py',
     'mining_auxpow.py',
+    'wallet_witness_activation_gate.py',
     'p2p_auxpow_serve.py',
     'p2p_segwit.py',
     'feature_maxuploadtarget.py',

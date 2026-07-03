@@ -516,6 +516,8 @@ public:
         auto spk_man = m_wallet->GetScriptPubKeyMan(OutputType::BECH32M, /*internal=*/false);
         return spk_man != nullptr;
     }
+    bool segwitActive() override { return m_wallet->chain().isSegwitActive(); }
+    bool taprootActive() override { return m_wallet->chain().isTaprootActive(); }
     OutputType getDefaultAddressType() override { return m_wallet->m_default_address_type; }
     CAmount getDefaultMaxTxFee() override { return m_wallet->m_default_max_tx_fee; }
     void remove() override

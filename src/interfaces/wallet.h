@@ -265,6 +265,12 @@ public:
     // Return whether the wallet contains a Taproot scriptPubKeyMan
     virtual bool taprootEnabled() = 0;
 
+    // Return whether SegWit / Taproot are active on the network. The GUI uses
+    // these to avoid offering address types that would be anyone-can-spend
+    // before activation (argentum defers SegWit/Taproot to an upgrade height).
+    virtual bool segwitActive() = 0;
+    virtual bool taprootActive() = 0;
+
     // Return whether wallet uses an external signer.
     virtual bool hasExternalSigner() = 0;
 
