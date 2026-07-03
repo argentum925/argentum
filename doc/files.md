@@ -1,5 +1,7 @@
 # argentum* file system
 
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 **Contents**
 
 - [Data directory location](#data-directory-location)
@@ -113,13 +115,13 @@ These subdirectories and files are no longer used by argentum*:
 
 Path           | Description | Repository notes
 ---------------|-------------|-----------------
-`banlist.dat`  | Stores the addresses/subnets of banned nodes; superseded by `banlist.json` in 22.0 and completely ignored in 23.0 | [PR #20966](https://github.com/<PLACEHOLDER>), [PR #22570](https://github.com/<PLACEHOLDER>)
-`blktree/`     | Blockchain index; replaced by `blocks/index/` in [0.8.0](https://github.com/<PLACEHOLDER>) | [PR #2231](https://github.com/<PLACEHOLDER>), [`8fdc94cc`](https://github.com/<PLACEHOLDER>)
-`coins/`       | Unspent transaction output database; replaced by `chainstate/` in 0.8.0 | [PR #2231](https://github.com/<PLACEHOLDER>), [`8fdc94cc`](https://github.com/<PLACEHOLDER>)
-`blkindex.dat` | Blockchain index BDB database; replaced by {`chainstate/`, `blocks/index/`, `blocks/revNNNNN.dat`<sup>[\[2\]](#note2)</sup>} in 0.8.0 | [PR #1677](https://github.com/<PLACEHOLDER>)
-`blk000?.dat`  | Block data (custom format, 2 GiB per file); replaced by `blocks/blkNNNNN.dat`<sup>[\[2\]](#note2)</sup> in 0.8.0 | [PR #1677](https://github.com/<PLACEHOLDER>)
-`addr.dat`     | Peer IP address BDB database; replaced by `peers.dat` in [0.7.0](https://github.com/<PLACEHOLDER>) | [PR #1198](https://github.com/<PLACEHOLDER>), [`928d3a01`](https://github.com/<PLACEHOLDER>)
-`onion_private_key` | Cached Tor onion service private key for `-listenonion` option. Was used for Tor v2 services; replaced by `onion_v3_private_key` in [0.21.0](https://github.com/<PLACEHOLDER>) | [PR #19954](https://github.com/<PLACEHOLDER>)
+`banlist.dat`  | Stores the addresses/subnets of banned nodes; superseded by `banlist.json` in 22.0 and completely ignored in 23.0 | [PR #20966](https://github.com/bitcoin/bitcoin), [PR #22570](https://github.com/bitcoin/bitcoin)
+`blktree/`     | Blockchain index; replaced by `blocks/index/` in [0.8.0](https://github.com/bitcoin/bitcoin) | [PR #2231](https://github.com/bitcoin/bitcoin), [`8fdc94cc`](https://github.com/bitcoin/bitcoin)
+`coins/`       | Unspent transaction output database; replaced by `chainstate/` in 0.8.0 | [PR #2231](https://github.com/bitcoin/bitcoin), [`8fdc94cc`](https://github.com/bitcoin/bitcoin)
+`blkindex.dat` | Blockchain index BDB database; replaced by {`chainstate/`, `blocks/index/`, `blocks/revNNNNN.dat`<sup>[\[2\]](#note2)</sup>} in 0.8.0 | [PR #1677](https://github.com/bitcoin/bitcoin)
+`blk000?.dat`  | Block data (custom format, 2 GiB per file); replaced by `blocks/blkNNNNN.dat`<sup>[\[2\]](#note2)</sup> in 0.8.0 | [PR #1677](https://github.com/bitcoin/bitcoin)
+`addr.dat`     | Peer IP address BDB database; replaced by `peers.dat` in [0.7.0](https://github.com/bitcoin/bitcoin) | [PR #1198](https://github.com/bitcoin/bitcoin), [`928d3a01`](https://github.com/bitcoin/bitcoin)
+`onion_private_key` | Cached Tor onion service private key for `-listenonion` option. Was used for Tor v2 services; replaced by `onion_v3_private_key` in [0.21.0](https://github.com/bitcoin/bitcoin) | [PR #19954](https://github.com/bitcoin/bitcoin)
 
 ## Notes
 

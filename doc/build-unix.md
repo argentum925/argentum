@@ -115,7 +115,7 @@ libqrencode (optional) can be installed with:
 
     sudo apt-get install libqrencode-dev
 
-Once these are installed, they will be found by configure and a argentum-qt executable will be
+Once these are installed, they will be found by configure and an argentum-qt executable will be
 built by default.
 
 ### Fedora
@@ -171,7 +171,7 @@ libqrencode (optional) can be installed with:
 
     sudo dnf install qrencode-devel
 
-Once these are installed, they will be found by configure and a argentum-qt executable will be
+Once these are installed, they will be found by configure and an argentum-qt executable will be
 built by default.
 
 ## Dependencies
@@ -240,7 +240,7 @@ Setup and Build Example: Arch Linux
 This example lists the steps necessary to setup and build a command line only distribution of the latest changes on Arch Linux:
 
     pacman --sync --needed autoconf automake boost gcc git libevent libtool make pkgconf python sqlite
-    git clone https://github.com/<PLACEHOLDER>
+    git clone https://github.com/argentum925/argentum
     cd argentum/
     ./autogen.sh
     ./configure

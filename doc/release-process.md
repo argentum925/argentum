@@ -1,3 +1,5 @@
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 Release Process
 ====================
 
@@ -8,7 +10,7 @@ Release Process
 * Update translations see [translation_process.md](https://github.com/digibyte/digibyte/blob/master/doc/translation_process.md#synchronising-translations).
 * Update release candidate version in `configure.ac` (`CLIENT_VERSION_RC`).
 * Update manpages (after rebuilding the binaries), see [gen-manpages.py](https://github.com/digibyte/digibyte/blob/master/contrib/devtools/README.md#gen-manpagespy).
-* Update digibyte.conf and commit, see [gen-digibyte-conf.sh](https://github.com/digibyte/digibyte/blob/master/contrib/devtools/README.md#gen-digibyte-confsh).
+* Update argentum.conf and commit, see [gen-argentum-conf.sh](https://github.com/argentum925/argentum/blob/master/contrib/devtools/README.md#gen-argentum-confsh).
 
 ### Before every major and minor release
 
@@ -110,7 +112,7 @@ Generate list of authors:
 
 ### Setup and perform Guix builds
 
-Checkout the DigiByte Core version you'd like to build:
+Checkout the argentum version you'd like to build:
 
 ```sh
 pushd ./digibyte

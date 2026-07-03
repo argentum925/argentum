@@ -1,8 +1,10 @@
 # NetBSD Build Guide
 
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 Updated for NetBSD [9.2](https://netbsd.org/releases/formal-9/NetBSD-9.2.html).
 
-This guide describes how to build digibyted, command-line utilities, and GUI on NetBSD.
+This guide describes how to build argentumd, command-line utilities, and GUI on NetBSD.
 
 ## Preparation
 
@@ -34,23 +36,23 @@ Then, when configuring, pass the following:
 
 See [dependencies.md](dependencies.md) for a complete overview.
 
-### 2. Clone DigiByte Repo
+### 2. Clone argentum Repo
 
-Clone the DigiByte Core repository to a directory. All build scripts and commands will run from this directory.
+Clone the argentum repository to a directory. All build scripts and commands will run from this directory.
 
 ```bash
-git clone https://github.com/digibyte/digibyte.git
+git clone https://github.com/argentum925/argentum.git
 ```
 
 ### 3. Install Optional Dependencies
 
 #### Wallet Dependencies
 
-It is not necessary to build wallet functionality to run digibyted or the GUI.
+It is not necessary to build wallet functionality to run argentumd or the GUI.
 
 ###### Descriptor Wallet Support
 
-`sqlite3` is required to enable support for [descriptor wallets](https://github.com/digibyte/digibyte/blob/master/doc/descriptors.md).
+`sqlite3` is required to enable support for [descriptor wallets](https://github.com/argentum925/argentum/blob/master/doc/descriptors.md).
 
 ```bash
 pkgin install sqlite3
@@ -66,7 +68,7 @@ pkgin install db4
 
 #### GUI Dependencies
 
-DigiByte Core includes a GUI built with the cross-platform Qt Framework. To compile the GUI, we need to install `qt5`.
+argentum includes a GUI built with the cross-platform Qt Framework. To compile the GUI, we need to install `qt5`.
 
 ```bash
 pkgin install qt5
@@ -87,14 +89,14 @@ To run the test suite (recommended), you will need to have Python 3 installed:
 pkgin install python37
 ```
 
-### Building DigiByte Core
+### Building argentum
 
 **Note**: Use `gmake` (the non-GNU `make` will exit with an error).
 
 
 ### 1. Configuration
 
-There are many ways to configure DigiByte Core. Here is an example that
+There are many ways to configure argentum. Here is an example that
 explicitly disables the wallet and GUI:
 
 ```bash

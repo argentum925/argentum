@@ -1,7 +1,9 @@
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 ANDROID BUILD NOTES
 ======================
 
-This guide describes how to build and package the `digibyte-qt` GUI for Android on Linux and macOS.
+This guide describes how to build and package the `argentum-qt` GUI for Android on Linux and macOS.
 
 
 ## Dependencies

@@ -1,6 +1,8 @@
 # Dependencies
 
-These are the dependencies used by DigiByte Core.
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
+These are the dependencies used by argentum.
 You can find installation instructions in the `build-*.md` file for your platform.
 "Runtime" and "Version Used" are both in reference to the release binaries.
 

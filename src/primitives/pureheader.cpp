@@ -57,7 +57,7 @@ int GetAlgo(int nVersion)
 // history, where nVerusSwapHeight is a far-future placeholder 0x7FFFFFFF) value 6 decodes as
 // SCRYPT -- byte-identical to v14 / ARG v2.4, which had NO verushash case and mapped
 // value 6 -> SCRYPT by default. This matters because Argentum's 3-bit algo field (7<<9) was
-// REUSED over time: ARG v2.4 only defined sha256d=1; v14 (dbkeys) added
+// REUSED over time: ARG v2.4 only defined sha256d=1; v14 (argentumproject/argentum) added
 // lyra2re2..yescrypt as values 2-5; values 6-7 stayed "default SCRYPT". Legacy blocks carry
 // arbitrary patterns in those bits (e.g. the first non-zero algo bit, a reused version-signal,
 // appears at mainnet height 1,796,711 and modern GetAlgo reads it as "lyra2re2"). Without this

@@ -1,22 +1,24 @@
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 Translations
 ============
 
-The DigiByte-Core project has been designed to support multiple localisations. This makes adding new phrases, and completely new languages easily achievable. For managing all application translations, DigiByte-Core makes use of the Transifex online translation management tool.
+The argentum project has been designed to support multiple localisations. This makes adding new phrases, and completely new languages easily achievable. For managing all application translations, argentum makes use of the Transifex online translation management tool.
 
 ### Helping to translate (using Transifex)
 Transifex is setup to monitor the GitHub repo for updates, and when code containing new translations is found, Transifex will process any changes. It may take several hours after a pull-request has been merged, to appear in the Transifex web interface.
 
-Multiple language support is critical in assisting DigiByte’s global adoption, and growth. One of DigiByte’s greatest strengths is cross-border money transfers, any help making that easier is greatly appreciated.
+Multiple language support is critical in assisting argentum’s global adoption, and growth. One of argentum’s greatest strengths is cross-border money transfers, any help making that easier is greatly appreciated.
 
-See the [Transifex DigiByte project](https://www.transifex.com/digibyte/digibyte/) to assist in translations. You should also join the translation mailing list for announcements - see details below.
+See the [Transifex argentum project](https://www.transifex.com/digibyte/digibyte/) to assist in translations. You should also join the translation mailing list for announcements - see details below.
 
 ### Writing code with translations
 We use automated scripts to help extract translations in both Qt, and non-Qt source files. It is rarely necessary to manually edit the files in `src/qt/locale/`. The translation source files must adhere to the following format:
-`digibyte_xx_YY.ts or digibyte_xx.ts`
+`argentum_xx_YY.ts or argentum_xx.ts`
 
-`src/qt/locale/digibyte_en.ts` is treated in a special way. It is used as the source for all other translations. Whenever a string in the source code is changed, this file must be updated to reflect those changes. A custom script is used to extract strings from the non-Qt parts. This script makes use of `gettext`, so make sure that utility is installed (ie, `apt-get install gettext` on Ubuntu/Debian). Once this has been updated, `lupdate` (included in the Qt SDK) is used to update `digibyte_en.ts`.
+`src/qt/locale/argentum_en.ts` is treated in a special way. It is used as the source for all other translations. Whenever a string in the source code is changed, this file must be updated to reflect those changes. A custom script is used to extract strings from the non-Qt parts. This script makes use of `gettext`, so make sure that utility is installed (ie, `apt-get install gettext` on Ubuntu/Debian). Once this has been updated, `lupdate` (included in the Qt SDK) is used to update `argentum_en.ts`.
 
-To automatically regenerate the `digibyte_en.ts` file, run the following commands:
+To automatically regenerate the `argentum_en.ts` file, run the following commands:
 ```sh
 cd src/
 make translate
@@ -34,14 +36,14 @@ When an updated source file is merged into the GitHub repo, Transifex will autom
 
 To create the pull-request, use the following commands:
 ```
-git add src/qt/digibytestrings.cpp src/qt/locale/digibyte_en.ts
+git add src/qt/argentumstrings.cpp src/qt/locale/argentum_en.ts
 git commit
 ```
 
 ### Creating a Transifex account
 Visit the [Transifex Signup](https://www.transifex.com/signup/) page to create an account. Take note of your username and password, as they will be required to configure the command-line tool.
 
-You can find the DigiByte translation project at [https://www.transifex.com/digibyte/digibyte/](https://www.transifex.com/digibyte/digibyte/).
+You can find the argentum translation project at [https://www.transifex.com/digibyte/digibyte/](https://www.transifex.com/digibyte/digibyte/).
 
 ### Installing the Transifex client command-line tool
 The client is used to fetch updated translations. If you are having problems, or need more details, see [https://docs.transifex.com/client/installing-the-client](https://docs.transifex.com/client/installing-the-client)
@@ -60,14 +62,14 @@ token =
 username = USERNAME
 ```
 
-The Transifex DigiByte project config file is included as part of the repo. It can be found at `.tx/config`, however you shouldn’t need to change anything.
+The Transifex argentum project config file is included as part of the repo. It can be found at `.tx/config`, however you shouldn’t need to change anything.
 
 ### Synchronising translations
 
-To assist in updating translations, a helper script is available in the [maintainer-tools repo](https://github.com/digibyte-core/digibyte-maintainer-tools). To use it and commit the result, simply do:
+To assist in updating translations, a helper script is available in the [maintainer-tools repo](https://github.com/argentum925/argentum). To use it and commit the result, simply do:
 
 ```
-python3 ../digibyte-maintainer-tools/update-translations.py
+python3 ../argentum-maintainer-tools/update-translations.py
 git commit -a
 ```
 
@@ -76,7 +78,7 @@ git commit -a
 ### Handling Plurals (in source files)
 When new plurals are added to the source file, it's important to do the following steps:
 
-1. Open `digibyte_en.ts` in Qt Linguist (included in the Qt SDK)
+1. Open `argentum_en.ts` in Qt Linguist (included in the Qt SDK)
 2. Search for `%n`, which will take you to the parts in the translation that use plurals
 3. Look for empty `English Translation (Singular)` and `English Translation (Plural)` fields
 4. Add the appropriate strings for the singular and plural form of the base string
@@ -85,11 +87,11 @@ When new plurals are added to the source file, it's important to do the followin
 7. Save the source file
 
 ### Translating a new language
-To create a new language template, you will need to edit the languages manifest file `src/qt/digibyte_locale.qrc` and add a new entry. Below is an example of the English language entry.
+To create a new language template, you will need to edit the languages manifest file `src/qt/argentum_locale.qrc` and add a new entry. Below is an example of the English language entry.
 
 ```xml
 <qresource prefix="/translations">
-    <file alias="en">locale/digibyte_en.qm</file>
+    <file alias="en">locale/argentum_en.qm</file>
     ...
 </qresource>
 ```

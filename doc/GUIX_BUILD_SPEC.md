@@ -1,6 +1,8 @@
-# DigiByte GUIX Build Specification for macOS Host
+# argentum GUIX Build Specification for macOS Host
 
-This document provides a complete specification for setting up a **persistent, reusable** GUIX build environment on macOS to build DigiByte Core binaries for all four target platforms without signing or attestation. The container is designed to be long-lived and support iterative development.
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
+This document provides a complete specification for setting up a **persistent, reusable** GUIX build environment on macOS to build argentum binaries for all four target platforms without signing or attestation. The container is designed to be long-lived and support iterative development.
 
 ## Target Platforms
 
@@ -43,8 +45,8 @@ Since GUIX doesn't run natively on macOS, we'll use a Docker container:
 
 ```bash
 # Create a dedicated directory for GUIX builds
-mkdir -p ~/digibyte-guix-builds
-cd ~/digibyte-guix-builds
+mkdir -p ~/argentum-guix-builds
+cd ~/argentum-guix-builds
 
 # Create Dockerfile for GUIX environment
 cat > Dockerfile << 'EOF'
@@ -93,25 +95,25 @@ RUN mkdir -p /home/guixbuilder/.cache/guix && \
     mkdir -p /home/guixbuilder/.config/guix && \
     mkdir -p /home/guixbuilder/work
 
-VOLUME ["/digibyte", "/output", "/cache", "/home/guixbuilder/.cache", "/home/guixbuilder/.config"]
+VOLUME ["/argentum", "/output", "/cache", "/home/guixbuilder/.cache", "/home/guixbuilder/.config"]
 
 # Keep container running
 CMD ["tail", "-f", "/dev/null"]
 EOF
 
 # Build Docker image
-docker build -t digibyte-guix-builder .
+docker build -t argentum-guix-builder .
 ```
 
 ### Step 3: Prepare Build Directories
 
 ```bash
 # Create directory structure on host (outside git repo)
-mkdir -p ~/digibyte-guix-builds/{output,cache,depends-cache,sources-cache}
+mkdir -p ~/argentum-guix-builds/{output,cache,depends-cache,sources-cache}
 
-# Use existing DigiByte repository (not a separate clone)
+# Use existing argentum repository (not a separate clone)
 # The container will mount your working directory
-cd ~/Code/digibyte
+cd ~/Code/argentum
 ```
 
 ### Step 4: Obtain macOS SDK
@@ -128,15 +130,15 @@ cd ~/Downloads
 xip -x Xcode_12.2.xip
 
 # Generate SDK tarball
-cd ~/Code/digibyte
+cd ~/Code/argentum
 ./contrib/macdeploy/gen-sdk ~/Downloads/Xcode.app
 
 # Expected output: Xcode-12.2-12B45b-extracted-SDK-with-libcxx-headers.tar.gz
 # SHA256: df75d30ecafc429e905134333aeae56ac65fac67cb4182622398fd717df77619
 
 # Store SDK outside git repository to avoid commits
-mkdir -p ~/digibyte-guix-builds/SDKs
-mv Xcode-12.2-12B45b-extracted-SDK-with-libcxx-headers.tar.gz ~/digibyte-guix-builds/SDKs/
+mkdir -p ~/argentum-guix-builds/SDKs
+mv Xcode-12.2-12B45b-extracted-SDK-with-libcxx-headers.tar.gz ~/argentum-guix-builds/SDKs/
 
 # The SDK will be mounted into the container at the correct location
 ```
@@ -148,14 +150,14 @@ Create helper scripts to manage the persistent Docker container:
 ### Container Lifecycle Management Script
 
 ```bash
-cat > ~/digibyte-guix-builds/guix-container.sh << 'EOF'
+cat > ~/argentum-guix-builds/guix-container.sh << 'EOF'
 #!/bin/bash
 
 # Configuration
-CONTAINER_NAME="digibyte-guix-persistent"
-IMAGE_NAME="digibyte-guix-builder"
-DIGIBYTE_DIR="${DIGIBYTE_DIR:-$HOME/Code/digibyte}"
-BUILD_ROOT="$HOME/digibyte-guix-builds"
+CONTAINER_NAME="argentum-guix-persistent"
+IMAGE_NAME="argentum-guix-builder"
+ARGENTUM_DIR="${ARGENTUM_DIR:-$HOME/Code/argentum}"
+BUILD_ROOT="$HOME/argentum-guix-builds"
 
 # Persistent directories (all outside git repo)
 OUTPUT_DIR="$BUILD_ROOT/output"
@@ -180,7 +182,7 @@ case "$1" in
             echo "Creating new persistent container..."
             docker run -d \
                 --name "$CONTAINER_NAME" \
-                -v "$DIGIBYTE_DIR:/digibyte:rw" \
+                -v "$ARGENTUM_DIR:/argentum:rw" \
                 -v "$OUTPUT_DIR:/output:rw" \
                 -v "$CACHE_DIR:/cache:rw" \
                 -v "$DEPENDS_CACHE:/depends-cache:rw" \
@@ -188,7 +190,7 @@ case "$1" in
                 -v "$GUIX_CONFIG:/home/guixbuilder/.config:rw" \
                 -v "$GUIX_CACHE:/home/guixbuilder/.cache:rw" \
                 -v "$SDK_DIR:/sdk:ro" \
-                -v "$DEPENDS_WORK:/digibyte/depends/work:rw" \
+                -v "$DEPENDS_WORK:/argentum/depends/work:rw" \
                 -e HOSTS='x86_64-apple-darwin arm64-apple-darwin x86_64-w64-mingw32 x86_64-linux-gnu' \
                 -e SOURCES_PATH=/sources-cache \
                 -e BASE_CACHE=/depends-cache \
@@ -217,12 +219,12 @@ case "$1" in
         
     build)
         echo "Starting build in container..."
-        docker exec -it "$CONTAINER_NAME" bash -c "cd /digibyte && ./contrib/guix/guix-build"
+        docker exec -it "$CONTAINER_NAME" bash -c "cd /argentum && ./contrib/guix/guix-build"
         ;;
         
     clean-build)
         echo "Cleaning previous build artifacts..."
-        docker exec -it "$CONTAINER_NAME" bash -c "cd /digibyte && ./contrib/guix/guix-clean"
+        docker exec -it "$CONTAINER_NAME" bash -c "cd /argentum && ./contrib/guix/guix-clean"
         ;;
         
     status)
@@ -262,35 +264,35 @@ case "$1" in
 esac
 EOF
 
-chmod +x ~/digibyte-guix-builds/guix-container.sh
+chmod +x ~/argentum-guix-builds/guix-container.sh
 ```
 
 ### Quick Build Script for Development
 
 ```bash
-cat > ~/digibyte-guix-builds/quick-build.sh << 'EOF'
+cat > ~/argentum-guix-builds/quick-build.sh << 'EOF'
 #!/bin/bash
 
 # Quick rebuild script for development
 # Assumes container is already running with caches populated
 
-CONTAINER_NAME="digibyte-guix-persistent"
+CONTAINER_NAME="argentum-guix-persistent"
 
 # Check if container is running
 if ! docker ps | grep -q "$CONTAINER_NAME"; then
     echo "Container not running. Starting..."
-    ~/digibyte-guix-builds/guix-container.sh start
+    ~/argentum-guix-builds/guix-container.sh start
     sleep 5
 fi
 
 # Clean only the current build outputs (keep dependencies)
 echo "Cleaning previous build outputs..."
-docker exec "$CONTAINER_NAME" bash -c "cd /digibyte && rm -rf guix-build-*"
+docker exec "$CONTAINER_NAME" bash -c "cd /argentum && rm -rf guix-build-*"
 
 # Run build with progress
 echo "Starting incremental build..."
 docker exec -it "$CONTAINER_NAME" bash -c '
-cd /digibyte
+cd /argentum
 export V=1
 export HOSTS="x86_64-apple-darwin arm64-apple-darwin x86_64-w64-mingw32 x86_64-linux-gnu"
 export SOURCES_PATH=/sources-cache
@@ -300,17 +302,17 @@ export SDK_PATH=/sdk
 '
 EOF
 
-chmod +x ~/digibyte-guix-builds/quick-build.sh
+chmod +x ~/argentum-guix-builds/quick-build.sh
 ```
 
-## Building DigiByte with Persistent Container
+## Building argentum with Persistent Container
 
 ### Initial Setup (First Time Only)
 
 ```bash
 # 1. Build the Docker image
-cd ~/digibyte-guix-builds
-docker build -t digibyte-guix-builder .
+cd ~/argentum-guix-builds
+docker build -t argentum-guix-builder .
 
 # 2. Start the persistent container
 ./guix-container.sh start
@@ -333,16 +335,16 @@ For ongoing development with code changes:
 
 ```bash
 # 1. Make your code changes in macOS
-cd ~/Code/digibyte
+cd ~/Code/argentum
 # Edit files, commit changes, etc.
 
 # 2. Run incremental build
-~/digibyte-guix-builds/quick-build.sh
+~/argentum-guix-builds/quick-build.sh
 
 # 3. Or manually control the build process
-~/digibyte-guix-builds/guix-container.sh shell
+~/argentum-guix-builds/guix-container.sh shell
 # Inside container:
-cd /digibyte
+cd /argentum
 git status  # See your changes
 ./contrib/guix/guix-build
 ```
@@ -351,35 +353,35 @@ git status  # See your changes
 
 ```bash
 # Start container (if stopped)
-~/digibyte-guix-builds/guix-container.sh start
+~/argentum-guix-builds/guix-container.sh start
 
 # Stop container (preserves state)
-~/digibyte-guix-builds/guix-container.sh stop
+~/argentum-guix-builds/guix-container.sh stop
 
 # Check container status and disk usage
-~/digibyte-guix-builds/guix-container.sh status
+~/argentum-guix-builds/guix-container.sh status
 
 # Open interactive shell
-~/digibyte-guix-builds/guix-container.sh shell
+~/argentum-guix-builds/guix-container.sh shell
 
 # Run full build
-~/digibyte-guix-builds/guix-container.sh build
+~/argentum-guix-builds/guix-container.sh build
 
 # Clean build artifacts (keeps caches)
-~/digibyte-guix-builds/guix-container.sh clean-build
+~/argentum-guix-builds/guix-container.sh clean-build
 
 # View container logs
-~/digibyte-guix-builds/guix-container.sh logs
+~/argentum-guix-builds/guix-container.sh logs
 
 # Remove container completely (keeps caches)
-~/digibyte-guix-builds/guix-container.sh remove
+~/argentum-guix-builds/guix-container.sh remove
 ```
 
 ### Step 3: Prepare Build Environment
 
 ```bash
 # Inside container
-cd /digibyte
+cd /argentum
 
 # Clean any previous builds
 git clean -xfd
@@ -402,7 +404,7 @@ ls -la $SDK_PATH/
 
 ```bash
 # Inside container
-cd /digibyte
+cd /argentum
 
 # Start the build (this will take several hours)
 ./contrib/guix/guix-build
@@ -410,7 +412,7 @@ cd /digibyte
 # Monitor progress
 # The build will:
 # 1. Build all dependencies
-# 2. Build DigiByte for each platform
+# 2. Build argentum for each platform
 # 3. Create distribution packages
 ```
 
@@ -428,10 +430,10 @@ ls -la /output/
 ```
 
 Expected output files:
-- `digibyte-<version>-x86_64-apple-darwin.tar.gz`
-- `digibyte-<version>-arm64-apple-darwin.tar.gz`
-- `digibyte-<version>-win64.zip`
-- `digibyte-<version>-x86_64-linux-gnu.tar.gz`
+- `argentum-<version>-x86_64-apple-darwin.tar.gz`
+- `argentum-<version>-arm64-apple-darwin.tar.gz`
+- `argentum-<version>-win64.zip`
+- `argentum-<version>-x86_64-linux-gnu.tar.gz`
 
 ## Build Optimizations
 
@@ -465,7 +467,7 @@ This significantly speeds up subsequent builds.
    guix gc
    
    # Clean build artifacts
-   cd /digibyte
+   cd /argentum
    ./contrib/guix/guix-clean
    ```
 
@@ -492,11 +494,11 @@ export KEEP_FAILED_BUILD_DIRS=1
 
 ## Version Management
 
-For test releases, update version in `/digibyte/configure.ac`:
+For test releases, update version in `/argentum/configure.ac`:
 
 ```bash
 # Inside container
-cd /digibyte
+cd /argentum
 vim configure.ac
 
 # Set version numbers
@@ -520,14 +522,14 @@ After successful build:
 
 ```bash
 # On host machine
-cd ~/digibyte-guix-builds/output
+cd ~/argentum-guix-builds/output
 
 # Verify file checksums
 shasum -a 256 *.tar.gz *.zip > SHA256SUMS
 
 # Extract and test a binary
-tar -xzf digibyte-*-x86_64-linux-gnu.tar.gz
-./digibyte-*/bin/digibyted --version
+tar -xzf argentum-*-x86_64-linux-gnu.tar.gz
+./argentum-*/bin/argentumd --version
 ```
 
 ## Clean Up
@@ -536,14 +538,14 @@ To remove Docker containers and images:
 
 ```bash
 # Stop and remove container
-docker stop digibyte-guix
-docker rm digibyte-guix
+docker stop argentum-guix
+docker rm argentum-guix
 
 # Remove image (optional)
-docker rmi digibyte-guix-builder
+docker rmi argentum-guix-builder
 
 # Clean build outputs (optional)
-rm -rf ~/digibyte-guix-builds/output/*
+rm -rf ~/argentum-guix-builds/output/*
 ```
 
 ## Directory Structure Summary
@@ -551,7 +553,7 @@ rm -rf ~/digibyte-guix-builds/output/*
 All build artifacts and caches are kept outside the git repository:
 
 ```
-~/digibyte-guix-builds/
+~/argentum-guix-builds/
 ├── SDKs/                    # macOS SDK files
 ├── output/                  # Final build outputs (.tar.gz, .zip)
 ├── cache/                   # General build cache
@@ -563,7 +565,7 @@ All build artifacts and caches are kept outside the git repository:
 ├── guix-container.sh        # Container management script
 └── quick-build.sh           # Quick rebuild script
 
-~/Code/digibyte/             # Your git repository (clean)
+~/Code/argentum/             # Your git repository (clean)
 ```
 
 ## Key Benefits of This Setup
@@ -577,7 +579,7 @@ All build artifacts and caches are kept outside the git repository:
 
 ## Summary
 
-This specification enables building DigiByte Core for four platforms using GUIX on macOS:
+This specification enables building argentum for four platforms using GUIX on macOS:
 1. Sets up Docker-based GUIX environment with persistent container
 2. Keeps all build artifacts outside git repository
 3. Handles macOS SDK requirements properly
@@ -590,4 +592,4 @@ Total build time:
 - Subsequent builds: 30-60 minutes (uses caches)
 - Incremental builds: 5-15 minutes (only changed files)
 
-Disk space required: ~40GB (mostly in ~/digibyte-guix-builds/)
+Disk space required: ~40GB (mostly in ~/argentum-guix-builds/)

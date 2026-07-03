@@ -1,9 +1,11 @@
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 Shared Libraries
 ================
 
 ## digibyteconsensus
 
-The purpose of this library is to make the verification functionality that is critical to DigiByte's consensus available to other applications, e.g. to language bindings.
+The purpose of this library is to make the verification functionality that is critical to argentum's consensus available to other applications, e.g. to language bindings.
 
 ### API
 

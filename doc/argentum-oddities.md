@@ -1,9 +1,10 @@
-# Argentum oddities — the non-obvious, easy-to-break things
+# argentum oddities — the non-obvious, easy-to-break things
 
-Argentum is a 2013 multi-algo PoW coin re-ported onto DigiByte Core v8.26.2. Its long history
-(three distinct codebases: **ARG v2.4** → **v14** dbkeys/argentum → this **port**) left a
-number of consensus quirks that are NOT obvious from the code and that a faithful replay must
-reproduce byte-for-byte. This file collects them in one place.
+argentum is a 2013 multi-algo PoW coin re-ported onto DigiByte Core v8.26.2. Its long history
+(three distinct codebases: **ARG v2.4** (`argentumproject/argentum-old`) → **v14**
+(`argentumproject/argentum`) → this **port**) left a number of consensus quirks that are NOT
+obvious from the code and that a faithful replay must reproduce byte-for-byte. This file collects
+them in one place.
 
 > **Authority for exact numbers is `src/kernel/chainparams.cpp`, never this file.** Heights/values
 > here are orientation; verify against the source before coding.
@@ -36,7 +37,7 @@ Core v8.26.2 (the base), and Namecoin (auxpow authority).
 `GetAlgo(nVersion)` reads bits 9-11 (`BLOCK_VERSION_ALGO = 7<<9`) as the PoW algorithm. **That same
 3-bit field meant different things in different eras**, because the algo set grew over time:
 
-| value (bits 9-11) | ARG v2.4 (2013-~2017) | v14 (dbkeys, ~2018+) | this port |
+| value (bits 9-11) | ARG v2.4 (2013-~2017) | v14 (argentumproject/argentum, ~2018+) | this port |
 |---|---|---|---|
 | 0 | scrypt | scrypt | scrypt |
 | 1 (`1<<9`) | sha256d | sha256d | sha256d |
@@ -47,7 +48,7 @@ Core v8.26.2 (the base), and Namecoin (auxpow authority).
 | 6 | **scrypt** (default) | **scrypt** (default) | **verushash** (algo-swap branch) |
 | 7 | scrypt (default) | scrypt (default) | scrypt (default) |
 
-**Argentum is a SCRYPT-ONLY coin at origin.** scrypt is the *only* original algorithm. EVERY other
+**argentum is a SCRYPT-ONLY coin at origin.** scrypt is the *only* original algorithm. EVERY other
 algo — including sha256d — was added later and assigned a value in the `7<<9` field over successive
 codebases.
 

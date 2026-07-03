@@ -1,43 +1,41 @@
-DigiByte Core
-=============
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
+argentum
+========
 
 Setup
 ---------------------
-DigiByte Core is the original DigiByte client and it builds the backbone of the network. It downloads and, by default, stores the entire history of DigiByte transactions, which requires a few hundred gigabytes of disk space. Depending on the speed of your computer and network connection, the synchronization process can take anywhere from a few hours to a day or more.
+argentum is a multi-algorithm proof-of-work cryptocurrency. The argentum daemon downloads and, by default, stores the entire history of argentum transactions, which requires a number of gigabytes of disk space. Depending on the speed of your computer and network connection, the synchronization process can take anywhere from a few hours to a day or more.
 
-To download DigiByte Core, visit [digibyte.org](https://digibyte.org/en/download/).
+To download argentum, visit [argentum925.github.io](https://argentum925.github.io).
 
 Running
 ---------------------
-The following are some helpful notes on how to run DigiByte Core on your native platform.
+The following are some helpful notes on how to run argentum on your native platform.
 
 ### Unix
 
 Unpack the files into a directory and run:
 
-- `bin/digibyte-qt` (GUI) or
-- `bin/digibyted` (headless)
+- `bin/argentum-qt` (GUI) or
+- `bin/argentumd` (headless)
 
 ### Windows
 
-Unpack the files into a directory, and then run digibyte-qt.exe.
+Unpack the files into a directory, and then run argentum-qt.exe.
 
 ### macOS
 
-Drag DigiByte Core to your applications folder, and then run DigiByte Core.
+Drag argentum to your applications folder, and then run argentum.
 
 ### Need Help?
 
-* See the documentation at the [DigiByte Wiki](https://dgbwiki.com/)
-for help and more information.
-* Ask for help on [DigiByte-Core](https://gitter.im/DigiByte-Core) Gitter.
-* Ask for help on the [DigiByte Official Discussion](https://t.me/DigiByteCoin) Telegram channels.
-* Ask for help on #digibyte on Libera Chat. If you don't have an IRC client, you can use [web.libera.chat](https://web.libera.chat/#digibyte).
-
+* See the documentation in this [doc folder](/doc) and on the [project website](https://argentum925.github.io).
+* Report a bug or ask a question by opening an issue on [GitHub](https://github.com/argentum925/argentum/issues).
 
 Building
 ---------------------
-The following are developer notes on how to build DigiByte Core on your native platform. They are not complete guides, but include notes on the necessary libraries, compile flags, etc.
+The following are developer notes on how to build argentum on your native platform. They are not complete guides, but include notes on the necessary libraries, compile flags, etc.
 
 - [Dependencies](dependencies.md)
 - [macOS Build Notes](build-osx.md)
@@ -47,17 +45,16 @@ The following are developer notes on how to build DigiByte Core on your native p
 - [OpenBSD Build Notes](build-openbsd.md)
 - [NetBSD Build Notes](build-netbsd.md)
 - [Android Build Notes](build-android.md)
-- [Gitian Building Guide (External Link)](https://github.com/digibyte-core/docs/blob/master/gitian-building.md)
+- [Gitian Building Guide](gitian-building.md)
 
 Development
 ---------------------
-The DigiByte repo's [root README](/README.md) contains relevant information on the development process and automated testing.
+The argentum repo's [root README](/README.md) contains relevant information on the development process and automated testing.
 
 - [Developer Notes](developer-notes.md)
 - [Productivity Notes](productivity.md)
 - [Release Notes](release-notes.md)
 - [Release Process](release-process.md)
-- [Source Code Documentation (External Link)](https://doxygen.digibyte.org/)
 - [Translation Process](translation_process.md)
 - [Translation Strings Policy](translation_strings_policy.md)
 - [JSON-RPC Interface](JSON-RPC-interface.md)
@@ -68,13 +65,12 @@ The DigiByte repo's [root README](/README.md) contains relevant information on t
 - [Benchmarking](benchmarking.md)
 
 ### Resources
-* Discuss on the [DigiByteTalk](https://digibytetalk.org/) forums, in the [Development & Technical Discussion board](https://digibytetalk.org/index.php?board=6.0).
-* Discuss project-specific development on #digibyte-core-dev on Libera Chat. If you don't have an IRC client, you can use [web.libera.chat](https://web.libera.chat/#digibyte-core-dev).
+* Development is coordinated on [GitHub](https://github.com/argentum925/argentum) — issues and pull requests are welcome.
 
 ### Miscellaneous
 
 - [Assets Attribution](assets-attribution.md)
-- [digibyte.conf Configuration File](argentum-conf.md)
+- [argentum.conf Configuration File](argentum-conf.md)
 - [Files](files.md)
 - [Fuzz-testing](fuzzing.md)
 - [I2P Support](i2p.md)

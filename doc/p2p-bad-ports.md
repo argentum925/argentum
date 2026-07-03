@@ -1,22 +1,22 @@
-When DigiByte Core automatically opens outgoing P2P connections, it chooses
+When argentum automatically opens outgoing P2P connections, it chooses
 a peer (address and port) from its list of potential peers. This list is
 populated with unchecked data gossiped over the P2P network by other peers.
 
-A malicious actor may gossip an address:port where no DigiByte node is listening,
-or one where a service is listening that is not related to the DigiByte network.
-As a result, this service may occasionally get connection attempts from DigiByte
+A malicious actor may gossip an address:port where no argentum node is listening,
+or one where a service is listening that is not related to the argentum network.
+As a result, this service may occasionally get connection attempts from argentum
 nodes.
 
 "Bad" ports are ones used by services which are usually not open to the public
-and usually require authentication. A connection attempt (by DigiByte Core,
-trying to connect because it thinks there is a DigiByte node on that
+and usually require authentication. A connection attempt (by argentum,
+trying to connect because it thinks there is an argentum node on that
 address:port) to such service may be considered a malicious action by an
 ultra-paranoid administrator. An example for such a port is 22 (ssh). On the
 other hand, connection attempts to public services that usually do not require
 authentication are unlikely to be considered a malicious action,
 e.g. port 80 (http).
 
-Below is a list of "bad" ports which DigiByte Core avoids when choosing a peer to
+Below is a list of "bad" ports which argentum avoids when choosing a peer to
 connect to. If a node is listening on such a port, it will likely receive fewer
 incoming connections.
 

@@ -52,14 +52,14 @@ and is also an effective way to request assistance if and when you need it.
 Communication Channels
 ----------------------
 
-Most communication about argentum development happens in the
-[Protocol](https://gitter.im/argentum-core/protocol) channel on Gitter. The easiest way to participate on Gitter is via one of the freely available clients, [Gitter Apps](https://gitter.im/apps).
+Most communication about argentum development happens publicly on
+[GitHub](https://github.com/argentum925/argentum).
 
 Discussion about codebase improvements happens in GitHub issues and pull
 requests.
 
-The developer mailing list should be used to discuss complicated or controversial consensus or P2P protocol changes before working on
-a patch set.
+Complicated or controversial consensus or P2P protocol changes should be
+discussed in a GitHub issue before working on a patch set.
 
 Contributor Workflow
 --------------------
@@ -68,16 +68,14 @@ The codebase is maintained using the "contributor workflow" where everyone
 without exception contributes patch proposals using "pull requests" (PRs). This
 facilitates social contribution, easy testing and peer review.
 
-Argentum uses the [GitFlow Branching Model](https://datasift.github.io/gitflow/IntroducingGitFlow.html). To contribute a patch, the workflow is as follows:
+argentum uses the [GitFlow Branching Model](https://datasift.github.io/gitflow/IntroducingGitFlow.html). To contribute a patch, the workflow is as follows:
 
   1. Fork repository ([only for the first time](https://docs.github.com/en/get-started/quickstart/fork-a-repo))
   1. Create feature branch
   1. Commit patches
 
-For GUI-related issues or pull requests, the https://github.com/argentum-core/gui repository should be used.
-For all other issues and pull requests, the https://github.com/argentum925/argentum node repository should be used.
-
-The master branch for all monotree repositories is identical.
+All issues and pull requests — including GUI-related ones — should be filed against the
+https://github.com/argentum925/argentum repository. argentum is a single monotree; the GUI lives in `src/qt`.
 
 As a rule of thumb, everything that only modifies `src/qt` is a GUI-only pull
 request. However:

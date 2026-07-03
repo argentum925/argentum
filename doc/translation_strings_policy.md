@@ -1,7 +1,9 @@
+> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+
 Translation Strings Policy
 ===========================
 
-This document provides guidelines for internationalization of the DigiByte Core software.
+This document provides guidelines for internationalization of the argentum software.
 
 How to translate?
 ------------------
@@ -76,10 +78,10 @@ In Qt code, use tr's third argument for optional plurality. For example:
 This adds `<numerusform>`s to the respective `.ts` file, which can be translated separately depending on the language. In English, this is simply:
 
     <message numerus="yes">
-        <source>%n active connection(s) to DigiByte network</source>
+        <source>%n active connection(s) to argentum network</source>
         <translation>
-            <numerusform>%n active connection to DigiByte network</numerusform>
-            <numerusform>%n active connections to DigiByte network</numerusform>
+            <numerusform>%n active connection to argentum network</numerusform>
+            <numerusform>%n active connections to argentum network</numerusform>
         </translation>
     </message>
 
@@ -97,4 +99,4 @@ The second example reduces the number of pluralized words that translators have 
 
 During a string freeze (often before a major release), no translation strings are to be added, modified or removed.
 
-This can be checked by executing `make translate` in the `src` directory, then verifying that `digibyte_en.ts` remains unchanged.
+This can be checked by executing `make translate` in the `src` directory, then verifying that `argentum_en.ts` remains unchanged.

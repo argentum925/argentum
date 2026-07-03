@@ -3,7 +3,7 @@
 ## Supported Versions
 
 argentum\* is under active development toward its initial release. Until a
-formal release and support schedule is published at <PLACEHOLDER>,
+formal release and support schedule is published at https://argentum925.github.io,
 only the latest build from the active development branch is supported with
 security fixes.
 
@@ -14,7 +14,7 @@ discussions, or pull requests.**
 
 Report security issues privately through GitHub's private vulnerability
 reporting: open the **Security** tab of
-<PLACEHOLDER> and choose **"Report a
+https://github.com/argentum925/argentum/security/advisories/new and choose **"Report a
 vulnerability"**. (This channel is for security issues only, not general
 support.)
 
