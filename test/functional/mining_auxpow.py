@@ -199,6 +199,43 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert "auxpow" not in node.getblock(native_hash, 2), "native block must not emit auxpow"
         assert "auxpow" not in node.getblockheader(native_hash, True), "native header must not emit auxpow"
 
+        # arg: getauxblock reserved-key LIFETIME. The coinbase key is kept
+        # immediately and cached as a plain per-wallet script (Namecoin's
+        # ReservedKeysForMining), so it can outlive nothing that it points into.
+        # The old code stored a live ReserveDestination in a process-global keyed
+        # by wallet POINTER and crashed (use-after-free) when the wallet was
+        # unloaded/reloaded or on shutdown before a submit.
+        self.log.info("getauxblock reserved-key survives poll / unload-reload / 2nd-wallet / shutdown (no UAF)")
+        wname = self.default_wallet_name
+        w = node.get_wallet_rpc(wname)
+        # (a) persists across no-arg polls with no submit -> same template/hash.
+        first = w.getauxblock()
+        assert_equal(w.getauxblock()["hash"], first["hash"])
+        # (b) unload + reload the wallet, then poll again. Old code: the global
+        # held a ReserveDestination into the freed wallet and the wallet-pointer
+        # mismatch destroyed it here -> UAF. New code: returns a work item.
+        node.unloadwallet(wname)
+        node.loadwallet(wname)
+        w = node.get_wallet_rpc(wname)
+        after = w.getauxblock()
+        assert "hash" in after, "getauxblock after wallet reload must return a work item"
+        # (c) a second wallet reserves its OWN key (per-wallet map, not a single
+        # global): distinct payout -> distinct template, and both work.
+        node.createwallet(wallet_name="aux_w2", descriptors=self.options.descriptors)
+        w2 = node.get_wallet_rpc("aux_w2")
+        aux_w2 = w2.getauxblock()
+        assert "hash" in aux_w2
+        assert aux_w2["hash"] != after["hash"], "distinct wallets must reserve distinct coinbase keys"
+        # (d) a private-keys-disabled (watch-only) wallet must not merge-mine:
+        # getauxblock refuses rather than hand out an unspendable template.
+        node.createwallet(wallet_name="aux_wo", disable_private_keys=True,
+                          descriptors=self.options.descriptors)
+        assert_raises_rpc_error(-4, "Private keys are disabled",
+                                node.get_wallet_rpc("aux_wo").getauxblock)
+        # (e) leave an un-submitted reservation outstanding so the node teardown
+        # exercises the shutdown path (old code: static-dtor UAF at process exit).
+        w.getauxblock()
+
 
 if __name__ == "__main__":
     AuxpowMiningTest().main()

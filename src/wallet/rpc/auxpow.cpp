@@ -16,7 +16,10 @@
 
 #include <univalue.h>
 
-#include <memory>
+#include <cassert>
+#include <map>
+#include <set>
+#include <string>
 
 namespace wallet {
 
@@ -29,14 +32,75 @@ namespace {
    would break the argentum-wallet tool link), so the engine is reached through
    the interfaces::Chain create/submitAuxBlock bridge (pwallet->chain()).
 
-   The reserved coinbase destination must persist across the no-arg polls so
-   that repeated calls return the SAME block template/hash until a block is
-   found (a fresh key each poll would change the hash out from under the miner).
-   This mirrors v14's static CReserveScript. */
-RecursiveMutex cs_aux_wallet;
-std::unique_ptr<ReserveDestination> g_aux_reservedest GUARDED_BY(cs_aux_wallet);
-CScript g_aux_script GUARDED_BY(cs_aux_wallet);
-const CWallet* g_aux_wallet GUARDED_BY(cs_aux_wallet) = nullptr;
+   Key management follows Namecoin -- the auxpow authority (ReservedKeysForMining):
+   the coinbase key is reserved and KEPT immediately, and only a plain CScript
+   (which owns no pointers into the wallet) is cached, keyed by wallet NAME. The
+   key persists across the no-arg polls so repeated calls return the SAME
+   template/hash, and is released only when a block actually built on it is
+   submitted. Because nothing that outlives the CWallet holds a pointer into it,
+   a wallet unload/reload/shutdown cannot dangle (worst case on a same-name
+   reload is mining once to the other wallet's address -- never a use-after-free). */
+class ReservedKeysForMining
+{
+private:
+    struct PerWallet
+    {
+        /* Coinbase script already taken out of the wallet and marked kept;
+           reused until a block built on it is submitted. */
+        CScript coinbaseScript;
+        /* Hex hashes of every block built on the current script. */
+        std::set<std::string> blockHashes;
+        explicit PerWallet(const CScript& scr) : coinbaseScript(scr) {}
+        PerWallet(PerWallet&&) = default;
+    };
+
+    /* Keyed by CWallet::GetName() (not a raw wallet pointer). */
+    std::map<std::string, PerWallet> data;
+    mutable RecursiveMutex cs;
+
+public:
+    ReservedKeysForMining() = default;
+
+    CScript GetCoinbaseScript(CWallet* pwallet)
+    {
+        LOCK2(cs, pwallet->cs_wallet);
+
+        const auto mit = data.find(pwallet->GetName());
+        if (mit != data.end())
+            return mit->second.coinbaseScript;
+
+        ReserveDestination rdest(pwallet, pwallet->m_default_address_type);
+        const auto op_dest = rdest.GetReservedDestination(/*internal=*/false);
+        if (!op_dest)
+            throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT,
+                               util::ErrorString(op_dest).original);
+        rdest.KeepDestination();
+
+        const CScript res = GetScriptForDestination(*op_dest);
+        data.emplace(pwallet->GetName(), PerWallet(res));
+        return res;
+    }
+
+    void AddBlockHash(const CWallet* pwallet, const std::string& hashHex)
+    {
+        LOCK(cs);
+        const auto mit = data.find(pwallet->GetName());
+        assert(mit != data.end());
+        mit->second.blockHashes.insert(hashHex);
+    }
+
+    void MarkBlockSubmitted(const CWallet* pwallet, const std::string& hashHex)
+    {
+        LOCK(cs);
+        const auto mit = data.find(pwallet->GetName());
+        if (mit == data.end())
+            return;
+        if (mit->second.blockHashes.count(hashHex) > 0)
+            data.erase(mit);
+    }
+};
+
+ReservedKeysForMining g_mining_keys;
 
 } // anonymous namespace
 
@@ -79,20 +143,19 @@ RPCHelpMan getauxblock()
     const std::shared_ptr<CWallet> pwallet = GetWalletForJSONRPCRequest(request);
     if (!pwallet) return UniValue::VNULL;
 
+    // A private-keys-disabled (watch-only) wallet cannot spend a coinbase, so it
+    // must not merge-mine. CanGetAddresses() alone is not enough -- a ranged
+    // watch-only descriptor reports true and would yield an unspendable template.
+    if (pwallet->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS))
+        throw JSONRPCError(RPC_WALLET_ERROR, "Error: Private keys are disabled for this wallet");
+
     /* Submit a block (two arguments). */
     if (!request.params[0].isNull() && !request.params[1].isNull()) {
+        const std::string& hash = request.params[0].get_str();
         const bool fAccepted = pwallet->chain().submitAuxBlock(
-            request.params[0].get_str(), request.params[1].get_str());
-        if (fAccepted) {
-            LOCK(cs_aux_wallet);
-            if (g_aux_reservedest) {
-                LOCK(pwallet->cs_wallet);
-                g_aux_reservedest->KeepDestination();
-            }
-            g_aux_reservedest.reset();
-            g_aux_wallet = nullptr;
-            g_aux_script.clear();
-        }
+            hash, request.params[1].get_str());
+        if (fAccepted)
+            g_mining_keys.MarkBlockSubmitted(pwallet.get(), hash);
         return fAccepted;
     }
 
@@ -100,26 +163,13 @@ RPCHelpMan getauxblock()
         throw JSONRPCError(RPC_INVALID_PARAMETER,
                            "getauxblock takes either zero or two arguments");
 
-    /* Create a block (no arguments). Reserve (once) a persistent coinbase
-       destination so repeated polls return the same template/hash. */
-    LOCK(cs_aux_wallet);
-    if (!g_aux_reservedest || g_aux_wallet != pwallet.get()) {
-        LOCK(pwallet->cs_wallet);
-        if (!pwallet->CanGetAddresses())
-            throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT,
-                               "Error: Keypool ran out, please call keypoolrefill first");
-        auto reservedest = std::make_unique<ReserveDestination>(
-            pwallet.get(), pwallet->m_default_address_type);
-        auto op_dest = reservedest->GetReservedDestination(/*internal=*/false);
-        if (!op_dest)
-            throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT,
-                               util::ErrorString(op_dest).original);
-        g_aux_script = GetScriptForDestination(*op_dest);
-        g_aux_reservedest = std::move(reservedest);
-        g_aux_wallet = pwallet.get();
-    }
-
-    return pwallet->chain().createAuxBlock(g_aux_script, ALGO_SHA256D);
+    /* Create a block (no arguments). The coinbase key is reserved+kept once per
+       wallet and cached as a plain script, so repeated polls return the same
+       template/hash until a block built on it is submitted. */
+    const CScript coinbase_script = g_mining_keys.GetCoinbaseScript(pwallet.get());
+    UniValue res = pwallet->chain().createAuxBlock(coinbase_script, ALGO_SHA256D);
+    g_mining_keys.AddBlockHash(pwallet.get(), res["hash"].get_str());
+    return res;
 },
     };
 }
