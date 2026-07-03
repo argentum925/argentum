@@ -90,7 +90,7 @@ public:
         // from the synced original-ARG node (getblockchaininfo csv since:3064320). Modeled
         // as a buried deployment. (Prior 2,977,000 placeholder was too early -> forks IBD.)
         consensus.CSVHeight = 3064320;
-        consensus.SegwitHeight = 0x7FFFFFFF;  // not yet activated -- planned for a future (upgrade) activation; kept buried (BIP90/upstream)
+        consensus.SegwitHeight = 0x7FFFFFFF;  // not yet activated -- planned for a future activation at the network upgrade; kept buried (BIP90/upstream)
         // arg: the BIP9 "unknown new rules" warning (validation.cpp WarningBitsConditionChecker)
         // is structurally inapplicable to Argentum -- every block stamps the auxpow chain ID
         // (bits 16+, which also sets the BIP9 top bit) and algo bits (9-11), none of which
@@ -113,7 +113,81 @@ public:
         // DigiByte Hard Fork Block Heights
         // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
         consensus.nStartAuxPow = 1825000;
+        // arg: 2,387,838 is a MULTI-EVENT fork height -- four consensus switches coincide here:
+        // BIP65/CLTV (BIP65Height, above), coinbase-maturity V2 10->100 (nCoinbaseMaturityV2Start),
+        // the geometric-mean chainwork start (nGeoAvgWork_Start, below), and a checkpoint. It is
+        // NOT the PoW-window boundary: the hash<=target recovery region is the narrower
+        // window [nPowWindowStart..nPowWindowEnd] = [1,796,711..2,387,742], ending 96
+        // blocks EARLIER (see pow.cpp / doc/argentum-oddities.md #2). Reference the specific param
+        // you mean; do NOT reuse nCoinbaseMaturityV2Start as a generic "fork height."
         consensus.nCoinbaseMaturityV2Start = 2387838;
+        consensus.nPowWindowStart = 1796711; // arg: IBD-measured PoW window (inclusive)
+        consensus.nPowWindowEnd   = 2387742; // -- validated in-window by CheckArgentumHeaderPoW; enforced normally elsewhere
+        // arg: the work-less residual of the window -- 59 blocks in [1,801,975..1,802,065] that carry no
+        // reconstructable PoW under any algo (the bounded pre-v14 botched-rebase defect). Accepted iff
+        // (height,hash) matches exactly; every other window block validates by real work (declared algo
+        // or sha256d). Verified against the v14 reference tree.
+        consensus.mapPowPinnedBlocks = {
+        {1801975, uint256S("0x6fc6e991f5cc4fcc907074d19cb542fc0917c7072120d2250c95ada3398fc1d5")},
+        {1801976, uint256S("0x8efa58338140defa313c76323d25fc64865b4ff1be07fd40457af0aa02606f63")},
+        {1801977, uint256S("0x046acfde854d18d9a02858296230a999058d9c5b82db565ef99421f8510541da")},
+        {1801978, uint256S("0x617c2cb25f19147b225807e5edb3f0945cc6b5edad6befb28847f56293f9c9f4")},
+        {1801983, uint256S("0x25e58a107f93b15262aec2972cc0c348bae61546323f5d94f123dc74acb47f69")},
+        {1801985, uint256S("0x57822d6a3584b8d1a5571eeda585f4a9482fafa605f5f26576dca626d394acf3")},
+        {1801986, uint256S("0xf73b85fa0b738ad3b0ed112c4e10423768576e342233008766004ec4b1cf8acf")},
+        {1801987, uint256S("0x003f72b7dab39b26a0d57d9bf3f92ae11be8295f8f0085b01589d41833bd9c4a")},
+        {1801988, uint256S("0x3a6b138f1186608cdd95183405ea52d3ee89e9432c9b9c19831923daafbcdf1e")},
+        {1801989, uint256S("0x52a4c31f2b3723dffdc3a4170ae63ed33515e5c1628b0dea0bd5b562da86da25")},
+        {1801990, uint256S("0x91dca403ec50f733ab2a5f98f082bee5ac4812674c549cda042b3533d86e96e4")},
+        {1801991, uint256S("0x524b19962b85c76cf476cf19b38ca6ac25b8134a0e78f10905dc456dcba96f2a")},
+        {1801992, uint256S("0x299c66a81c830946c00e9a64a82cae522e11f8f7c890a3248ba1583951ffc06c")},
+        {1801993, uint256S("0x43147cdf28771b23fd12d3328e133029a1376a59e7cf6094d2e91337347ac6ce")},
+        {1801996, uint256S("0x3ebded723d6869da73576def4a4095e2da3bf1fd5d82ff8e9f96a1e1c6963873")},
+        {1801997, uint256S("0x7eab64c219417051692e15ba32949e4cc6b51dd1bb2643a10f83f76f90133100")},
+        {1801998, uint256S("0xe4f58019a347871a417b7b6737b29e2901f5372bc37953595d05b4dfcdff4c53")},
+        {1802004, uint256S("0x7bc53b657fe19be7fef03aec9a7fc0091b618e46ec92d7b913a1aef7823e13f3")},
+        {1802006, uint256S("0xcf9202525879a9cf00f9c86414970f30d7148793cdcbfc9b35b36007287a0691")},
+        {1802009, uint256S("0xfcabb9285cb11c6c68605e3bf6bb19d2c5c49a5e02415809fed68ffb9a6dd6d8")},
+        {1802010, uint256S("0x61059b50d30c607b43f9a6bc963935f8dfa3dbdffeef0717cfca18e1135302f6")},
+        {1802012, uint256S("0xf5dcd987af50281f6a0c6ee8a85f3983bff17ccba6b084f7fcc477bb40e7bea4")},
+        {1802015, uint256S("0xfd684a5ae85b325127e0ebb6d27641685618098cecac426bb25ca4bf86c5b9e9")},
+        {1802016, uint256S("0xb28c512dc1fe91ceca3ebd56becf70eb4aa694b96b3866cc26da468c961f8690")},
+        {1802019, uint256S("0xc2d367cdde9c20dbf443434af3e88349235e6c2a059633a26159612443e90b30")},
+        {1802020, uint256S("0xc1d5f6b809e9c97486b44cca8a769c17f3480a126eca843a4499968c438911f7")},
+        {1802026, uint256S("0xd5b988540dffe66bcaf21c4f0e2d9d168a1c5b2ce509981a70d7bdec5b4b6de2")},
+        {1802027, uint256S("0x348a3f57527f64d7d5661c698294b8a03c28501f166b3d32d52058fd74d0c10d")},
+        {1802028, uint256S("0x5b9f4679799e585b155e3fc22a1bc5bc222e4b8462a496a978f096a34ab4b317")},
+        {1802029, uint256S("0x1d87edfc447f56ca225ee6fbb506a1d0439791edf94e3d2180a90fdf8de3f6a6")},
+        {1802032, uint256S("0x5f372ba669c52c4907a41f131bea6dfaf1ce0a0f3b066a4456fc2dc5d281c53f")},
+        {1802033, uint256S("0x619749a56b859e9023ba5217ff9ec0dc2b7d25c7c07dfa86ac23bf09503f3421")},
+        {1802034, uint256S("0x3eaefd689a93ce56a31c7c89863b911582d135c2c7803989f170247d5194a518")},
+        {1802035, uint256S("0xbf6460fa10af0c913573196ccdef7d1a9b686f1c07ea4fe5b883760074477c03")},
+        {1802036, uint256S("0x31e44f7ac7c5690378bb0014493b6f6d459a6d54e42b974c6ebde0a939565072")},
+        {1802037, uint256S("0x51c3f1d317b664e56849b05d34441acfdd01a55870386dac8898b0918a282644")},
+        {1802038, uint256S("0xfa198c7baf473ccc0d693a62e1e70758a49be7c12428ac03ad4c3e381ad7dd81")},
+        {1802040, uint256S("0x549b7da0c5c0344e21ca6d7a42c8362da73e727407258b393c13defcbf825c88")},
+        {1802041, uint256S("0x870fc19d6ddb910a2f66159b4e108ab5ff41a6804903849598a468fbac30224b")},
+        {1802043, uint256S("0xb9c508077639ffb5862c88821613cf9da290acdcfb63e7b127bf0d494e3c69b7")},
+        {1802044, uint256S("0x7bc22b1851fdfeca4be211e1747ec3d5e78dd3d625591d93f034da81d600ce98")},
+        {1802045, uint256S("0xbb2de322a3a713cb5064feabf64c57e508079548aae136680d1ce05fd2f5d584")},
+        {1802046, uint256S("0x159dcaee9d700924a54e1cf74d3ddfa177c07c821004cce88fa2c24025514500")},
+        {1802047, uint256S("0x68dc1c003fe08dfebb8ddfcdb683ab6baebdd08d135a5b01b500318d87f90a14")},
+        {1802048, uint256S("0x8b5009270e3c78b91dbb48d9eab2825bf85707ee46a7f6562dbace4ad00215e1")},
+        {1802049, uint256S("0xf1253fbf57aae74f5bce8d1fc011fa38a528451c2bc5a760d813ec64d63a8bc0")},
+        {1802050, uint256S("0x0066849eea6d04c6e1b31053f37d1925795dd09d398f8e18ce06757fb8703a51")},
+        {1802051, uint256S("0xc3dda8a55f0b6e9031dd9911b9c1703e7f565c62a796c96a5ac643eebce02ffa")},
+        {1802052, uint256S("0xbf803ca6455e49c968db1b92eafa0cc07aee25e385ba9945385d6f9bc6708af4")},
+        {1802053, uint256S("0xd0f108462b67b06b3752c2147bf6cf59f9170f706487806ca6bfeb4287787f53")},
+        {1802054, uint256S("0x4cb7823f258e928b5f9bfcbe2d702df30d79029a9d7bbad1f39f605714014d9e")},
+        {1802056, uint256S("0x2b34245e7a02d99745b90a1c25ac80948b9f663ff629acaca1be761929129eaf")},
+        {1802057, uint256S("0xccce334923a8ff45ed509dfdeb45a54a64765ac1ed6cdf31b031e94929cd3f30")},
+        {1802058, uint256S("0xd9e4c6c91c79c122d1b1261e0a235cf34ec4496e3ffe6d768dfdd2826a3a8947")},
+        {1802060, uint256S("0xbed26fb472c06d271d50b0af12f8418fd0efb76bb24fa7c37cc5747d52f539ec")},
+        {1802062, uint256S("0xfe76be365066dae3224e7fe057b8f5be6294dfe70759e8e94c230dba12c3a7f4")},
+        {1802063, uint256S("0x29124c363e296d0171f8e8bc41a2b925fe3fa734b187420276e1e28099274038")},
+        {1802064, uint256S("0x80293ccd470ea8ea855feebd053ab2022d604acbff7e511fff030ddefc247984")},
+        {1802065, uint256S("0xc668faa98f203cbf5d86a1544fc31b3ddf3698813cd89ac6b21a428a8bc7ea34")},
+        };
         // arg: multi-algo / retarget / auxpow params (v14 reference tree chainparams.cpp:78-148)
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 1635000;
@@ -144,7 +218,7 @@ public:
 
         // arg: nVersion bit map -- where versionbits/BIP9 deployment bits may live and what
         // each bit already carries. BIP9 signaling bits are 0-28; bits 29-31 are the top
-        // bits (fixed to 001). Prevalence from a FULL-CHAIN parse (7,206,087 blocks):
+        // bits (fixed to 001). Prevalence from a full-chain parse (7,206,087 blocks):
         //   bit 0      : 33.8% -- early v1/v3 blocks + CSV signaling window -- avoid reuse
         //   bit 1      :  8.2% -- early v2/v3 blocks -- avoid reuse
         //   bit 2      : set on EVERY block we mine (BLOCK_VERSION_DEFAULT=4 via
@@ -188,7 +262,7 @@ public:
         // pass cannot score for un-linked headers. Per-header PoW is the flood defense.
         consensus.nMinimumChainWork = uint256S("0x00");
 
-        // arg: defaultAssumeValid = block 7,100,000 (hash from a synced v14 node;
+        // arg: defaultAssumeValid = block 7,100,000 (hash from a fully-synced node;
         // ~106k buried, newer than the last checkpoint). Sig-skip optimization only -- PoW
         // and every non-signature rule are still fully checked, so it cannot weaken validity.
         consensus.defaultAssumeValid = uint256S("0x463a4c43eaf378431c7b8979d1a3fbe98be4c3f67d1657dc7dbbfff9bd2c048b");
@@ -205,7 +279,7 @@ public:
         pchMessageStart[3] = 0xdc;
         nDefaultPort = 13580;
         nPruneAfterHeight = 100000;
-        // arg: actual mainnet chain ~6.1 GB at tip 7,209,038 (v14 node 6.6 GB); was the
+        // arg: actual mainnet chain ~6.1 GB at tip 7,209,038 (a fully-synced v14 node reports 6.6 GB); was the
         // Bitcoin/DGB-inherited 32 GB over-estimate. 10 GB = real size + headroom.
         m_assumed_blockchain_size = 10;
         m_assumed_chain_state_size = 1;
@@ -223,7 +297,7 @@ public:
         // dnsseed.argentumcoin.cc are lapsed, unowned domains (re-registrable by
         // anyone -> a bootstrap/eclipse vector), so they are intentionally omitted.
         // Mainnet bootstraps from the hardcoded fixed seeds (chainparams_seed_main)
-        // below. Add owned DNS seed domains here at the upgrade.
+        // below. Add owned DNS seed domains here at the network upgrade.
 
         // arg: base58 prefixes traced to v14 reference tree src/chainparams.cpp:173-178.
         // Argentum had no old/new address migration, so *_OLD == the live value.
@@ -247,7 +321,7 @@ public:
 
         // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:182-205,
         // then extended toward the tip: the list now runs to height
-        // 7,000,000 at 500k cadence from a synced v14 node. Checkpoints make future
+        // 7,000,000 at 500k cadence from a fully-synced node. Checkpoints make future
         // IBD fast and are the surviving anti-deep-reorg protection on the v26 base.
         checkpointData = {
             {
@@ -272,7 +346,7 @@ public:
                 {2400814, uint256S("0x6b5b226b0f896a286c0768f51c128fa4d9be6bb985c264b19ecb180e8b81e4b4")},
                 {2855151, uint256S("0x43964064d8605d2bb89972f07919dc5b1a00457b3919eb6010003c8d0b242c93")},
                 {3056860, uint256S("0x5c05ff869078b2e545f0d927307b0ba3f20b0aaaebdb4eb19f37e1e6f94b74c2")},
-                // arg: extended toward tip from a synced v14 node (500k cadence).
+                // arg: extended toward the tip at 500k cadence.
                 {3500000, uint256S("0x20c0780bb4ec852aa4f966f12d3ac817d69abe087652a1307f19596e582b027e")},
                 {4000000, uint256S("0x16540477f62cf29e5ea02edf6d90a9e3931e6f25064da2259afeebfea54d33b2")},
                 {4500000, uint256S("0x17260f10b53942b6a31871ed3999a6e1ffa32a89a45a55f1954d0ee171b384ea")},
@@ -334,9 +408,11 @@ public:
         consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree)
         consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree)
 
-        // DigiByte Hard Fork Block Heights for testnet
+        // arg: hard fork block heights (testnet)
         consensus.nStartAuxPow = 1; // arg: v14 reference tree testnet (chainparams.cpp:238)
         consensus.nCoinbaseMaturityV2Start = 0; // arg: v14 reference tree testnet
+        consensus.nPowWindowStart = 1; // arg: fresh net (always-on PoW) -> empty PoW window
+        consensus.nPowWindowEnd   = 0;
         // arg: multi-algo / retarget / auxpow params (v14 reference tree testnet chainparams.cpp:233-302)
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 30;
@@ -497,6 +573,8 @@ public:
         // arg: fork heights for signet (mirror testnet; signet is unused by Argentum)
         consensus.nStartAuxPow = 1; // arg: signet unused by Argentum; safe defaults
         consensus.nCoinbaseMaturityV2Start = 0;
+        consensus.nPowWindowStart = 1; // arg: fresh net (always-on PoW) -> empty PoW window
+        consensus.nPowWindowEnd   = 0;
         // arg: multi-algo / retarget / auxpow params (signet sandbox; safe defaults)
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 0;
@@ -610,6 +688,8 @@ public:
         // DigiByte Hard Fork Block Heights for regtest
         consensus.nStartAuxPow = 1; // arg: regtest (test reward impact handled separately)
         consensus.nCoinbaseMaturityV2Start = 0;
+        consensus.nPowWindowStart = 1; // arg: fresh net (always-on PoW) -> empty PoW window
+        consensus.nPowWindowEnd   = 0;
         // arg: multi-algo / retarget / auxpow params (v14 reference tree regtest chainparams.cpp:362-381)
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 150;
@@ -659,6 +739,9 @@ public:
         if (opts.verus_swap_height) consensus.nVerusSwapHeight = *opts.verus_swap_height;
         // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P accept/reject tests).
         if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
+        // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).
+        if (opts.pow_window_start) consensus.nPowWindowStart = *opts.pow_window_start;
+        if (opts.pow_window_end)   consensus.nPowWindowEnd   = *opts.pow_window_end;
 
         for (const auto& [dep, height] : opts.activation_heights) {
             switch (dep) {

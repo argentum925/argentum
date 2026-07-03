@@ -9,6 +9,7 @@
 #include <pow.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -17,10 +18,6 @@
 struct HeadersGeneratorSetup : public RegTestingSetup {
     /** Search for a nonce to meet (regtest) proof of work */
     void FindProofOfWork(CBlockHeader& starting_header);
-    /** arg: search for a nonce that FAILS proof of work -- a header that
-     *  claims its nBits target but whose hash does NOT meet it (no real work
-     *  done). Used to exercise the height-gated presync hash<=target check. */
-    void FindBadProofOfWork(CBlockHeader& header);
     /**
      * Generate headers in a chain that build off a given starting hash, using
      * the given nVersion, advancing time by 1 second from the starting
@@ -35,15 +32,6 @@ void HeadersGeneratorSetup::FindProofOfWork(CBlockHeader& starting_header)
 {
     while (!CheckProofOfWork(GetPoWAlgoHash(starting_header), starting_header.nBits, Params().GetConsensus())) {
         ++(starting_header.nNonce);
-    }
-}
-
-void HeadersGeneratorSetup::FindBadProofOfWork(CBlockHeader& header)
-{
-    // On regtest (easy powLimit ~ top bit clear) roughly half of all nonces yield
-    // a hash ABOVE target, so a failing header is found in a couple of tries.
-    while (CheckProofOfWork(GetPoWAlgoHash(header), header.nBits, Params().GetConsensus())) {
-        ++(header.nNonce);
     }
 }
 
@@ -116,7 +104,7 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     // initially and then the rest.
     headers_batch.insert(headers_batch.end(), std::next(first_chain.begin()), first_chain.end());
 
-    hss.reset(new HeadersSyncState(0, Params().GetConsensus(), chain_start, chain_work));
+    hss.reset(new HeadersSyncState(0, Params().GetConsensus(),  chain_start, chain_work));
     (void)hss->ProcessNextHeaders({first_chain.front()}, true);
     // Pretend the first header is still "full", so we don't abort.
     auto result = hss->ProcessNextHeaders(headers_batch, true);
@@ -133,7 +121,7 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     BOOST_CHECK(hss->GetState() == HeadersSyncState::State::FINAL);
 
     // Now try again, this time feeding the first chain twice.
-    hss.reset(new HeadersSyncState(0, Params().GetConsensus(), chain_start, chain_work));
+    hss.reset(new HeadersSyncState(0, Params().GetConsensus(),  chain_start, chain_work));
     (void)hss->ProcessNextHeaders(first_chain, true);
     BOOST_CHECK(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
 
@@ -147,7 +135,7 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
 
     // Finally, verify that just trying to process the second chain would not
     // succeed (too little work)
-    hss.reset(new HeadersSyncState(0, Params().GetConsensus(), chain_start, chain_work));
+    hss.reset(new HeadersSyncState(0, Params().GetConsensus(),  chain_start, chain_work));
     BOOST_CHECK(hss->GetState() == HeadersSyncState::State::PRESYNC);
      // Pretend just the first message is "full", so we don't abort.
     (void)hss->ProcessNextHeaders({second_chain.front()}, true);
@@ -184,24 +172,28 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
 // confirming it exercises the carry itself and not merely the redownload path.
 BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
 {
-    // PRESYNC inside HeadersSyncState validates only the difficulty transition and header
-    // commitments -- it does no per-header PoW -- so the minimal unmined auxpow we attach to
-    // each header below rides through untouched. We are testing payload SURVIVAL through the
+    // PRESYNC inside HeadersSyncState validates the difficulty transition, the header
+    // commitments, AND the per-header PoW rule (CheckArgentumHeaderPoW); the minimal unmined
+    // auxpow we attach to each header below rides through only because every header is pinned
+    // by exact (height,hash) below. We are testing payload SURVIVAL through the
     // presync->redownload reconstruction, not auxpow PoW (that is auxpow_tests /
-    // mining_auxpow.py). As a forward guard we also raise nCoinbaseMaturityV2Start above the
-    // whole chain, so the test stays correct even if a height-gated presync PoW check is added
-    // (the dummy auxpow would then be grandfathered, not rejected). HeadersSyncState stores
-    // this params copy by reference, so it must outlive every HeadersSyncState below.
+    // mining_auxpow.py). The presync PoW rule VALIDATES every header (declared algo, or -- in-window --
+    // sha256d or an exact pin); real regtest's window is EMPTY, so these unmined dummy auxpow headers
+    // would be rejected. This test is about payload SURVIVAL, not PoW, so we set an in-window range AND
+    // pin every header by (height,hash) below (the pin arm accepts them without any work).
+    // HeadersSyncState stores this params copy by reference, so it must outlive every state below.
     Consensus::Params params = Params().GetConsensus();
     const size_t target_blocks = 1000;
-    params.nCoinbaseMaturityV2Start = target_blocks + 100;
+    params.nPowWindowStart = 1;
+    params.nPowWindowEnd   = target_blocks + 100;
 
     const uint32_t nBits = Params().GenesisBlock().nBits;
     const int nVersion = Params().GenesisBlock().nVersion;
 
     // Build a continuous chain off genesis. With attach_auxpow, every header gets a minimal
     // (non-null but unmined) auxpow via initAuxPow, which also sets the auxpow version flag.
-    // No PoW grind is needed (presync does no per-header PoW), so this is fast. Each chain
+    // No PoW grind is needed (every header is accepted via the exact-(height,hash) pin arm,
+    // which requires no work), so this is fast. Each chain
     // uses a distinct fixed merkle root so the two chains' header hashes never collide.
     auto build_chain = [&](bool attach_auxpow, const uint256& merkle_root) {
         std::vector<CBlockHeader> chain;
@@ -239,8 +231,19 @@ BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
 
     const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
 
+    // arg: the presync PoW rule VALIDATES in-window headers (declared / sha256d / pin), so pin this
+    // PoW-less test chain via the exact-hash pin arm (heights 1..1000).
+    // Keeps the test about auxpow payload survival without mining every header. Re-pin per chain (the two
+    // chains share heights but have distinct hashes).
+    auto pin_chain = [&](const std::vector<CBlockHeader>& c) {
+        params.mapPowPinnedBlocks.clear();
+        for (size_t i = 0; i < c.size(); ++i)
+            params.mapPowPinnedBlocks[static_cast<int>(i + 1)] = c[i].GetHash();
+    };
+    pin_chain(chain);
+
     // Phase 1: PRESYNC the full chain -> reach sufficient work -> REDOWNLOAD.
-    auto hss = std::make_unique<HeadersSyncState>(0, params, chain_start, chain_work);
+    auto hss = std::make_unique<HeadersSyncState>(0, params,  chain_start, chain_work);
     (void)hss->ProcessNextHeaders(chain, true);
     BOOST_CHECK(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
 
@@ -267,7 +270,8 @@ BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
     // carry only carries what was actually present (headerssync.h: "Null for native headers").
     // Guards against a test that would pass by always reporting an auxpow.
     std::vector<CBlockHeader> native = build_chain(/*attach_auxpow=*/false, ArithToUint256(1));
-    auto hss2 = std::make_unique<HeadersSyncState>(0, params, chain_start, chain_work);
+    pin_chain(native);
+    auto hss2 = std::make_unique<HeadersSyncState>(0, params,  chain_start, chain_work);
     (void)hss2->ProcessNextHeaders(native, true);
     BOOST_CHECK(hss2->GetState() == HeadersSyncState::State::REDOWNLOAD);
     auto result2 = hss2->ProcessNextHeaders(native, true);
@@ -279,62 +283,113 @@ BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
     }
 }
 
-// arg (negative control): the PRESYNC phase must apply the SAME height-gated
-// hash<=target rule as block acceptance (ContextualCheckBlockHeader) -- enforce
-// strictly ABOVE nCoinbaseMaturityV2Start, and GRANDFATHER (accept) headers at/below
-// it. We drive HeadersSyncState directly with a small custom gate so a short regtest
-// chain spans both sides, and make the chain's LAST header a forged "bad" header:
-// valid nBits, but a hash that does not meet target (no real PoW). Below the gate it
-// must be accepted (grandfathered, faithful to the bounded set of early blocks the gate
-// grandfathers -- the inherited PoW-enforcement defect explained at the
-// ContextualCheckBlockHeader gate, not the whole sub-gate range). Above
-// the gate it must be rejected. PRE-FIX (presync does no hash check) the above-gate
-// case is WRONGLY accepted -- that is exactly the DoS hole this case catches.
+// arg (P2P presync accept/reject): PRESYNC applies the SAME rule as block acceptance
+// (CheckArgentumHeaderPoW). A header is accepted iff its PoW meets target under the declared algo; or,
+// inside the PoW window [nPowWindowStart..nPowWindowEnd], under sha256d, or if its
+// exact (height,hash) is pinned. A forged in-window header with no valid work is REJECTED, and the
+// sha256d + pin arms are WINDOW-SCOPED -- a header OUTSIDE the window gets only the declared-algo arm.
+// Cases (f)/(g)/(h) are the negative controls proving the recovery arms do not leak past the window
+// (without them an unconditionally-lenient rule would pass every other case + the replay). We drive
+// HeadersSyncState directly with a small custom window and forge the chain's LAST header.
 BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
 {
-    // Custom params with a low PoW gate (real regtest default is 0 => gate is always
-    // on, so nothing is ever grandfathered there). HeadersSyncState reads this copy.
     Consensus::Params params = Params().GetConsensus();
-    params.nCoinbaseMaturityV2Start = 5;
+    params.nPowWindowStart = 3;
+    params.nPowWindowEnd   = 6;
 
     const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
 
-    // Keep the work target unreachable so we never leave PRESYNC; then the ONLY thing
-    // that can end the sync is a failed per-header check (isolating the PoW gate).
+    // Unreachable work target -> never leave PRESYNC, so the only thing that ends the sync is a failed
+    // per-header check (isolating the PoW rule).
     arith_uint256 unreachable_work{1};
     unreachable_work <<= 128;
 
-    // Build a valid regtest chain off genesis, then forge ONLY the last header to fail
-    // PoW. Nothing builds on the last header, so the chain linkage stays intact.
-    auto make_chain_with_bad_tip = [&](size_t count) {
+    // The sha256d recovery arm is only distinguishable from the declared arm when the chain's declared
+    // algo is not sha256d (else the two arms are the same hash). Assert that once so the sha256d cases
+    // below always run -- and fail loudly if the genesis algo decode ever changes.
+    {
+        std::vector<CBlockHeader> probe;
+        GenerateHeaders(probe, 1, Params().GenesisBlock().GetHash(), Params().GenesisBlock().nVersion,
+                Params().GenesisBlock().nTime, ArithToUint256(0), Params().GenesisBlock().nBits);
+        BOOST_REQUIRE(probe[0].GetAlgo() != ALGO_SHA256D);
+    }
+
+    // Build a valid chain of `count` headers off genesis, then grind the LAST header's nonce until it
+    // satisfies want(tip) -- lets each case forge a tip with the exact declared/sha256d pass-fail combo.
+    auto make_tip = [&](size_t count, auto&& want) {
         std::vector<CBlockHeader> chain;
         GenerateHeaders(chain, count, Params().GenesisBlock().GetHash(),
                 Params().GenesisBlock().nVersion, Params().GenesisBlock().nTime,
                 ArithToUint256(0), Params().GenesisBlock().nBits);
-        FindBadProofOfWork(chain.back());
+        while (!want(chain.back())) ++(chain.back().nNonce);
         return chain;
     };
-
-    // (a) BELOW the gate: bad header at height 3 (<= gate 5) must be GRANDFATHERED.
-    {
-        auto chain = make_chain_with_bad_tip(3); // heights 1,2,3
+    auto no_work = [&](const CBlockHeader& h) {   // fails BOTH declared and sha256d (only a pin rescues)
+        return !CheckProofOfWork(GetPoWAlgoHash(h), h.nBits, params)
+            && !CheckProofOfWork(h.GetPoWHash(ALGO_SHA256D, params), h.nBits, params);
+    };
+    auto sha_only = [&](const CBlockHeader& h) {  // fails declared but PASSES sha256d (mis-set algo field)
+        return !CheckProofOfWork(GetPoWAlgoHash(h), h.nBits, params)
+            && CheckProofOfWork(h.GetPoWHash(ALGO_SHA256D, params), h.nBits, params);
+    };
+    auto run = [&](std::vector<CBlockHeader>& chain) {
         HeadersSyncState hss(0, params, chain_start, unreachable_work);
-        auto result = hss.ProcessNextHeaders(chain, true);
-        BOOST_CHECK_MESSAGE(result.success,
-            "below-gate bad-PoW header must be grandfathered (accepted in presync)");
-        BOOST_CHECK(hss.GetState() == HeadersSyncState::State::PRESYNC);
-    }
+        const bool ok = hss.ProcessNextHeaders(chain, true).success;
+        return std::make_pair(ok, hss.GetState());
+    };
+    using St = HeadersSyncState::State;
 
-    // (b) ABOVE the gate: bad header at height 11 (> gate 5) must be REJECTED.
-    //     PRE-FIX this assertion FAILS (presync accepts it) -- the bug, demonstrated.
-    {
-        auto chain = make_chain_with_bad_tip(11); // heights 1..11
-        HeadersSyncState hss(0, params, chain_start, unreachable_work);
-        auto result = hss.ProcessNextHeaders(chain, true);
-        BOOST_CHECK_MESSAGE(!result.success,
-            "above-gate bad-PoW header must be rejected by the presync hash<=target check");
-        BOOST_CHECK(hss.GetState() == HeadersSyncState::State::FINAL);
-    }
+    // (a) IN-WINDOW, no valid work, NOT pinned -> REJECTED.
+    { auto c = make_tip(5, no_work); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(!ok, "in-window header with no valid work and no pin must be rejected");
+      BOOST_CHECK(st == St::FINAL); }
+
+    // (b) IN-WINDOW, same no-work header but PINNED (height,hash) -> ACCEPTED (pin arm).
+    { auto c = make_tip(5, no_work); params.mapPowPinnedBlocks = {{5, c.back().GetHash()}};
+      auto [ok, st] = run(c); params.mapPowPinnedBlocks.clear();
+      BOOST_CHECK_MESSAGE(ok, "an in-window header pinned by exact (height,hash) must be accepted");
+      BOOST_CHECK(st == St::PRESYNC); }
+
+    // (c) IN-WINDOW sha256d recovery arm: declared bad, sha256d valid -> ACCEPTED.
+    { auto c = make_tip(5, sha_only); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(ok, "an in-window header with valid sha256d work (declared algo mis-set) must be accepted");
+      BOOST_CHECK(st == St::PRESYNC); }
+
+    // (d) BELOW the window, no work -> REJECTED (normal enforcement).
+    { auto c = make_tip(2, no_work); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(!ok, "below-window header failing PoW must be rejected");
+      BOOST_CHECK(st == St::FINAL); }
+
+    // (e) ABOVE the window, no work -> REJECTED.
+    { auto c = make_tip(11, no_work); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(!ok, "above-window header failing PoW must be rejected");
+      BOOST_CHECK(st == St::FINAL); }
+
+    // (f) NEGATIVE CONTROL (sha256d arm window-scoped): BELOW the window, declared bad but sha256d valid
+    //     -> still REJECTED (the rescue must NOT leak below the window).
+    { auto c = make_tip(2, sha_only); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(!ok, "below-window sha256d-valid header must be rejected (rescue is window-scoped)");
+      BOOST_CHECK(st == St::FINAL); }
+
+    // (g) NEGATIVE CONTROL (the key new-block safety property): ABOVE the window, declared bad but sha256d
+    //     valid -> REJECTED. A mis-labeled sha256d block after the window is NOT rescued.
+    { auto c = make_tip(11, sha_only); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(!ok, "above-window sha256d-valid header must be rejected (rescue is window-scoped)");
+      BOOST_CHECK(st == St::FINAL); }
+
+    // (h) NEGATIVE CONTROL (pin arm window-scoped): a pin entry at an ABOVE-window height is ignored, so
+    //     the no-work header there is still REJECTED.
+    { auto c = make_tip(11, no_work); params.mapPowPinnedBlocks = {{11, c.back().GetHash()}};
+      auto [ok, st] = run(c); params.mapPowPinnedBlocks.clear();
+      BOOST_CHECK_MESSAGE(!ok, "an out-of-window pin must be ignored (pin arm is window-scoped)");
+      BOOST_CHECK(st == St::FINAL); }
+
+    // (i) PIN requires an EXACT hash: an in-window no-work header at a PINNED height but whose hash does
+    //     not match the pin -> REJECTED.
+    { auto c = make_tip(5, no_work); params.mapPowPinnedBlocks = {{5, Params().GenesisBlock().GetHash()}};
+      auto [ok, st] = run(c); params.mapPowPinnedBlocks.clear();
+      BOOST_CHECK_MESSAGE(!ok, "a pinned height with a non-matching hash must be rejected");
+      BOOST_CHECK(st == St::FINAL); }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

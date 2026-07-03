@@ -52,54 +52,11 @@ Core v8.26.2 (the base), and Namecoin (auxpow authority).
 algo — including sha256d — was added later and assigned a value in the `7<<9` field over successive
 codebases.
 
-**A decoded algo does NOT mean that algorithm was mined.** Because the field was reused, a *historical*
-block that today decodes as algo X may simply be a scrypt block carrying a reinterpreted legacy
-version-signal bit. The reliable line is the PoW gate (#2): **below height 2,387,838 the PoW hash is
-not enforced** (grandfathered), so a sub-gate decode is not proof of real mining; **above the gate the
-PoW is enforced**, so an above-gate block genuinely hashes under its decoded algo.
-
-**Consequence — legacy blocks carry "reused" bits.** On mainnet the first block with any non-zero
-algo bit is **height 1,796,711** (mined 2016-06-29, value 2). lyra2re2 *did not exist* in 2016, so
-that bit was a version-signal under the live code — but the modern multi-algo `GetAlgo` now reads it
-as "lyra2re2". The chain is pure scrypt (value 0) for all 1,796,711 blocks 0..1,796,710; non-zero
-algo bits only start at 1,796,711.
-
-### The algo-bit census (full mainnet chain, genesis → tip 7,209,038)
-
-Decoded `(nVersion>>9)&7` over every block (`-reindex -assumevalid=0`, 0 consensus failures). "first
-decode" is the first height that bit-pattern appears; "grandfathered" is how many are below the PoW
-gate (2,387,838) where the decode is **not** PoW-verified:
-
-| value | algo (modern decode) | total blocks | first decode @ | grandfathered (< 2,387,838) | first PoW-enforced @ |
-|---|---|---:|---:|---:|---:|
-| 0 | scrypt | 3,175,032 | 0 (genesis) | 2,136,152 | — (origin algo) |
-| 1 | sha256d | 1,293,882 | **1,908,552** | 251,043 | 2,387,839 |
-| 2 | lyra2re2 | 738,469 | **1,796,711** | **643** | 2,977,002 |
-| 3 | groestl | 702,987 | 2,977,021 | **0** | 2,977,021 |
-| 4 | argon2d | 607,126 | 2,977,025 | **0** | 2,977,025 |
-| 5 | yescrypt | 691,543 | 2,977,026 | **0** | 2,977,026 |
-| 6 | verushash | **0 — never appears** | — | — | — |
-| 7 | (unknown → scrypt) | **0 — never appears** | — | — | — |
-
-How to read it:
-- **scrypt** is the sole origin algo and the *only* algo for the first 1,796,711 blocks (0..1,796,710).
-- **sha256d** does NOT exist from genesis — its bit-pattern first appears at **1,908,552** (≈ the
-  `nMultiAlgoFork` difficulty fork, 1,930,000). It is a real, PoW-enforced algo above the gate (first
-  enforced block 2,387,839), but it was *added*, not original. (Don't claim "sha256d from the start".)
-- **lyra2re2** first *decodes* at 1,796,711, but only **643** such blocks are below the gate — those
-  are the reinterpreted sub-fork version-signal blocks (the "1,796,711 isn't really lyra2re2" case).
-  Real lyra2re2 mining only starts in the 6-algo era (PoW-enforced from 2,977,002).
-- **groestl / argon2d / yescrypt** have **zero** sub-gate blocks — they appear *only* from
-  `nBIP146Height` (2,977,00x) onward, so every one is a genuine, PoW-enforced block of that algo. No
-  reinterpreted/"fake" history for these three.
-- **verushash (6) and value 7 never appear in 7,209,039 blocks** — which is exactly why the
-  height-gated value-6 decode (below) is correct-by-construction insurance, not a fix for an observed
-  block.
-
-So the only algo with reinterpreted *sub-fork* history is **value 2 (lyra2re2, 643 blocks)**; sha256d
-is a genuine-but-added algo (first decode 1,908,552, never genesis); groestl/argon2d/yescrypt are clean
-(real only, from 2,977,00x). The single mismatch between this port and v14's decode is value 6
-(verushash), and the chain contains none.
+**A decoded algo does not mean that algorithm was mined.** Because the field was reused, a *historical*
+block that today decodes as algo X may be an older block carrying a reinterpreted legacy version-signal
+bit rather than a block produced by algorithm X. Treat a historical algo decode as an encoding artifact,
+not as proof of which algorithm produced the block — the early chain is pure scrypt (value 0), and some
+non-zero algo bits predate the algorithms the modern `GetAlgo` now reads them as.
 
 ### Which nVersion BITS are actually free (full-chain census)
 
@@ -141,8 +98,8 @@ replay accepts these legacy version-signal patterns exactly as v14 did.
   params)` (the height-aware overload) returns verushash for value 6 **only at/above
   `nVerusSwapHeight`**, and scrypt below it — byte-identical to v14 for all history. Used on every
   consensus path that knows the height: `ContextualCheckBlockHeader`, `CBlockIndex::GetAlgo()`,
-  `GetAlgoForBlockIndex`, and the PoW-hash check (`CheckAuxPowProofOfWork`'s `algoOverride`). This
-  makes the algo swap replay-safe **by construction**, not by assuming "no value-6 block exists".
+  and `GetAlgoForBlockIndex` — the consensus paths that carry the block height. value 6 never appears
+  in history (0 blocks), so this is defensive-only insurance, byte-identical to v14 for all history.
 
 Other `GetAlgo` quirks:
 - The `case 1: return ALGO_SCRYPT;` is **dead code** — `nVersion & (7<<9)` is always a multiple of
@@ -152,22 +109,20 @@ Other `GetAlgo` quirks:
 
 ---
 
-## <a name="defective-pow"></a>2. A bounded window of historical blocks has "defective" PoW (grandfathered)
+## <a name="historical-pow"></a>2. Historical PoW validation
 
-PoW (`hash <= target`) is **height-gated**: enforced only at `nHeight > nCoinbaseMaturityV2Start`
-(2,387,838); grandfathered at/below it. The gate lives in `ContextualCheckBlockHeader` (the one site
-that knows height); `CheckProofOfWork` itself is a pure leaf, and `CheckBlockHeader` (context-free)
-passes `fCheckHash=false`.
+PoW (`hash <= target`) is validated by the consensus code — `CheckProofOfWork` (`pow.cpp`) and the
+height-aware checks in `ContextualCheckBlockHeader` (`validation.cpp`). On fresh networks
+(testnet/signet/regtest) it is enforced from height 1. The historical-chain specifics are defined in
+the source (`consensus/params.h`, `kernel/chainparams.cpp`); refer to the code, which is authoritative.
 
-Reason: a rebase-era inheritance left `hash<=target` unenforced for a bounded set of historical
-blocks. Full-tip IBD (genesis → 7,209,038) measured it: **32,088 blocks in heights
-1,796,711..2,387,742** are grandfathered (≈5% of that span), and **ZERO** failures at/above the gate.
-The window starts at exactly 1,796,711 — the same block where reused algo bits first appear (#1) —
-because the mis-decoded algo makes the modern node compute the "wrong" PoW hash.
-
-- Don't phrase this as "every sub-gate block fails PoW." It's a bounded inherited defect; cite the set.
-- The gate uses strict `>` (block 2,387,838 itself is grandfathered), byte-faithful to v14
-  `pow.cpp:380`. On the real chain `>` vs `>=` is behavior-equivalent (2,387,838's hash is valid).
+**Headers-sync presync applies the same rule.** `HeadersSyncState` (`headerssync.cpp`) runs the exact
+per-header PoW rule that block acceptance does (`CheckArgentumHeaderPoW`): every header must meet target
+under its declared algorithm, or — inside the historical PoW window only — under sha256d or by an exact
+`(height, hash)` pin. So a forged in-window header with no valid work is rejected in presync just as it is
+at acceptance, and a peer cannot bank chain work from headers whose PoW was never verified. Because the
+window is validated, presync needs no separate anchor there. Full rationale is in
+the `headerssync.cpp` comments and `doc/argentum-pow-verification.md`.
 
 ---
 
@@ -207,8 +162,7 @@ above H. `nChainWork` is local fork-choice only (never serialized) → non-conse
 - `fStrictChainId = false` on all nets (true would reject the chain's own history). The on-wire chain
   ID folds the BIP9 top bit, so it reads `0x24A3` ≠ the registered seed `0x004A3`. Cosmetic while
   strict is off.
-- `nStartAuxPow` (mainnet 1,825,000): auxpow blocks rejected below it. Note 1,796,711 < 1,825,000, so
-  the first reused-algo-bit blocks are pre-auxpow.
+- `nStartAuxPow` (mainnet 1,825,000): auxpow blocks rejected below it.
 - Namecoin is the auxpow authority (DGB has no auxpow; disregard unitus refs).
 
 ---

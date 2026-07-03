@@ -26,8 +26,8 @@ of all 7.2M blocks + BIP9 RPC state).
 
 **CSV is resolved (not an open versionbits item):** CSV (BIP68/112/113) signaled on bit 0 and
 activated at height **3,064,320** (buried `consensus.CSVHeight`), determined from the bit-0
-signaling that stopped exactly there. It is set; the only sync-derived params still outstanding
-are `defaultAssumeValid` / checkpoints / chainTxData.
+signaling that stopped exactly there. It is set; the remaining sync-derived params (`defaultAssumeValid`, checkpoints, `chainTxData`)
+have since been filled in from a fully-synced node.
 
 ## Algorithm field & numbering
 
@@ -77,7 +77,7 @@ auxpow payload proving work done on a parent chain. These are *mining modes*, no
 - Enforced in `CheckAuxPowProofOfWork` (`validation.cpp`): any algo other than sha256d/scrypt
   carrying auxpow is rejected with `AUX POW is not allowed on this algo`.
 
-Verified on-chain (a full-tip v14 node): **native** scrypt at heights 1,000,000
+Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
 (`verHex 00000001`) and 1,850,000 (`04a30003`, i.e. native even after the auxpow start height
 1,825,000); **merge-mined** scrypt at 2,000,000 (`04a30103`); **merge-mined** sha256d at
 1,960,000 (`04a30303`); and lyra2re2 / argon2d / groestl blocks (3,064,320 / 5,000,000 /
@@ -128,16 +128,16 @@ position (`getExpectedIndex`), independent of `fStrictChainId`.
 
 ## Soft-fork script-flag handling
 
-- **Segwit and Taproot are not yet activated on argentum** (planned for the upgrade). The
+- **Segwit and Taproot are not yet activated on argentum** (planned for the network upgrade). The
   historical chain validated every block *without* witness/taproot script rules, so
   `GetBlockScriptFlags` gates `SCRIPT_VERIFY_WITNESS` on `DEPLOYMENT_SEGWIT` (buried,
   `SegwitHeight`) and `SCRIPT_VERIFY_TAPROOT` on `DEPLOYMENT_TAPROOT` (versionbits) — upstream
   Bitcoin behaviour. They are **off through the historical/replay phase** and switch on
-  automatically when the upgrade sets the segwit height / taproot activation. The base flag
+  automatically when the network upgrade sets the segwit height / taproot activation. The base flag
   set is `P2SH` only (matching v14 `validation.cpp:1813`). DGB shipped `P2SH|WITNESS|TAPROOT`
   always-on because DigiByte had activated both; that hardcode was removed for argentum.
-  (Segwit is buried in v26 per BIP90 — *not* a versionbits deployment — so its upgrade
-  activation is a future `SegwitHeight`, set above the upgrade tip and at/before taproot.)
+  (Segwit is buried in v26 per BIP90 — *not* a versionbits deployment — so its argentum
+  activation is a future `SegwitHeight`, set above the tip at upgrade time and at/before taproot.)
   Validate end-to-end in the full block-connect IBD.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
   **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,

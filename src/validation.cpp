@@ -2409,7 +2409,7 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     // Argentum has NOT YET activated either, so applying their script rules to historical
     // blocks would diverge from how the real chain validated them. WITNESS and TAPROOT are
     // therefore gated on their deployments below (upstream Bitcoin behaviour): off through the
-    // historical/replay phase, and they switch on automatically when the upgrade sets the
+    // historical/replay phase, and they switch on automatically when the network upgrade sets the
     // segwit height / taproot activation. (No script_flag_exceptions on Argentum.)
     uint32_t flags{SCRIPT_VERIFY_P2SH};
     const auto it{consensusparams.script_flag_exceptions.find(*Assert(block_index.phashBlock))};
@@ -2434,7 +2434,7 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
 
     // arg: SEGWIT script rules (BIP141/143 WITNESS) + BIP147 NULLDUMMY activate together.
     // Gated on DEPLOYMENT_SEGWIT (buried, SegwitHeight) -> OFF through the historical/replay
-    // phase (not yet activated), ON automatically once the upgrade sets the segwit height.
+    // phase (not yet activated), ON automatically once the network upgrade sets the segwit height.
     if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_SEGWIT)) {
         flags |= SCRIPT_VERIFY_WITNESS;
         flags |= SCRIPT_VERIFY_NULLDUMMY;
@@ -3967,10 +3967,10 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
         return error("%s : block does not have our chain ID (got %d, expected %d, full nVersion %d)",
                      __func__, block.GetChainId(), params.nAuxpowChainId, block.nVersion);
 
-    // arg: prefer the caller's height-gated algo (ContextualCheckBlockHeader passes it so a
-    // legacy value-6 block below nVerusSwapHeight hashes as SCRYPT, not premature verushash);
-    // fall back to the raw decode for the context-free callers (fCheckHash=false). See
-    // doc/argentum-oddities.md (#algo-field-reuse).
+    // arg: algoOverride is ALGO_UNKNOWN at every call site (no caller passes it), so this
+    // decodes the algo raw from nVersion. value 6 (verushash) never appears in history (0 blocks),
+    // so the raw decode is inert; context-free callers pass fCheckHash=false, so the algo only
+    // feeds the auxpow restriction, never the hash. See doc/argentum-oddities.md.
     const int algo = (algoOverride == ALGO_UNKNOWN) ? block.GetAlgo() : algoOverride;
 
     // No auxpow -> just check the block's own PoW. Branch on the DATA POINTER.
@@ -4004,14 +4004,44 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
     return true;
 }
 
+// arg: the complete Argentum header proof-of-work rule at a known height. Valid if the PoW meets target
+// under the block's DECLARED algorithm; or, ONLY inside the historical PoW window, if it
+// meets target under sha256d (auxpow-aware -- recovers blocks carrying valid sha256d work under a mis-set
+// nVersion algo field) or its (height,hash) matches an exact pin (the work-less residual). Outside the
+// window only the declared-algo arm applies -- new blocks get no leniency. See
+// doc/argentum-pow-verification.md. Structure (chain-ID / auxpow consistency / allowed algo) is checked
+// once via CheckAuxPowProofOfWork(fCheckHash=false); the hash arms call CheckProofOfWork directly so an
+// in-window declared-algo miss does not log a spurious per-block error.
+bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight)
+{
+    if (!CheckAuxPowProofOfWork(block, params, /*fCheckHash=*/false))
+        return false; // malformed auxpow structure (a real defect, already logged)
+    const auto meetsTarget = [&](int algo) {
+        const uint256 powHash = block.auxpow ? block.auxpow->getParentBlockPoWHash(algo, params)
+                                             : block.GetPoWHash(algo, params);
+        return CheckProofOfWork(powHash, block.nBits, params);
+    };
+    if (meetsTarget(block.GetAlgo()))                        // normal rule: declared algorithm
+        return true;
+    const bool inWindow = params.nPowWindowEnd >= params.nPowWindowStart
+                       && nHeight >= params.nPowWindowStart
+                       && nHeight <= params.nPowWindowEnd;
+    if (!inWindow)
+        return false;
+    if (meetsTarget(ALGO_SHA256D))                           // window: valid sha256d, mis-set algo field
+        return true;
+    const auto it = params.mapPowPinnedBlocks.find(nHeight); // window: exact pin (work-less residual)
+    return it != params.mapPowPinnedBlocks.end() && it->second == block.GetHash();
+}
+
 static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true)
 {
     // arg: auxpow STRUCTURE check only (chain ID / flag-pointer guards / merkle / algo
     // restriction). hash<=target is intentionally NOT enforced here -- it is height-GATED
     // and lives in ContextualCheckBlockHeader, which runs on every accepted header. This
-    // context-free site has no block height, so it grandfathers the hash check by passing
-    // fCheckHash=false (matches the IBD-validated behavior: historical blocks below
-    // nCoinbaseMaturityV2Start may not meet target).
+    // context-free site has no block height, so it defers the hash check by passing
+    // fCheckHash=false (in-window recovery needs the height: historical blocks inside the
+    // PoW window [nPowWindowStart..nPowWindowEnd] may not meet target under their declared algo).
     if (fCheckPOW && !CheckAuxPowProofOfWork(block, consensusParams, /*fCheckHash=*/false))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
@@ -4206,7 +4236,7 @@ std::vector<unsigned char> ChainstateManager::GenerateCoinbaseCommitment(CBlock&
 bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams)
 {
     // arg: anti-DoS pre-filter during headers (pre)sync -- auxpow STRUCTURE only. There
-    // is no block height here, so hash<=target is grandfathered (fCheckHash=false); the
+    // is no block height here, so hash<=target is deferred (fCheckHash=false); the
     // authoritative height-gated hash check is in ContextualCheckBlockHeader at accept time.
     return std::all_of(headers.cbegin(), headers.cend(),
             [&](const auto& header) { return CheckAuxPowProofOfWork(header, consensusParams, /*fCheckHash=*/false);});
@@ -4273,39 +4303,28 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // arg: HEIGHT-GATED algo decode (this is the authoritative consensus path and knows
     // nHeight). Gates the verushash value (6) -> SCRYPT below nVerusSwapHeight so a legacy/
     // reused-bit block can't be mis-read as a premature verushash block; byte-faithful to
-    // v14 for all history. One decode feeds the diffbits check, the auxpow-aware PoW hash
-    // (passed as the override below), and IsAlgoAllowedAtHeight. See doc/argentum-oddities.md.
+    // v14 for all history. This decode feeds the diffbits check and IsAlgoAllowedAtHeight;
+    // the PoW-hash arm decodes independently in CheckArgentumHeaderPoW. See doc/argentum-oddities.md.
     int algo = GetAlgo(block.nVersion, nHeight, consensusParams);
     unsigned int nBitsExpected = GetNextWorkRequired(pindexPrev, &block, consensusParams, algo);
 
     if (block.nBits != nBitsExpected)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-diffbits", "incorrect proof of work");
 
-    // arg: AUTHORITATIVE proof-of-work hash<=target enforcement. This is the one site
-    // that knows the block height, so it owns the Argentum height-gate: enforce only at
-    // nHeight > nCoinbaseMaturityV2Start (mainnet: first enforced block 2,387,839);
-    // grandfather at or below 2,387,838. The strict ">" is byte-faithful to v14
-    // pow.cpp:380 ("if (nHeight > params.nCoinbaseMaturityV2Start)"), so block 2,387,838
-    // itself is grandfathered, not checked. v14 normally enforced hash<=target, but a
-    // rebase error left it unenforced for a window of historical blocks below the gate
-    // (reinstated above 2,387,838) -- a faithful replay must accept those. Full-tip IBD
-    // (genesis->7,205,554) found that window bounded: 32,088 sub-gate blocks grandfathered
-    // (heights 1,796,711..2,387,742, all well below the gate), ZERO hash failures at/above
-    // the gate -- so block 2,387,838's own hash is in fact valid, making the ">" vs ">="
-    // choice behavior-equivalent on the real chain; ">" is the faithful one.
-    // CheckAuxPowProofOfWork (default fCheckHash=true) selects the auxpow-aware hash
-    // (native own hash vs merge-mined parent hash) and runs the strict leaf. The auxpow
-    // STRUCTURE was already validated context-free in CheckBlockHeader (fCheckHash=false),
-    // which runs before this. fCheckPOW=false (template assembly via TestBlockValidity /
-    // CreateNewBlock) skips the hash check because the block is not mined yet (nNonce=0);
-    // the real paths (AcceptBlockHeader, disk-read) take the default true. On regtest/
-    // testnet nCoinbaseMaturityV2Start=0 and nHeight is always >=1, so "nHeight > 0" stays
-    // true for every block => the gate is effectively always-on there (the ">" fix changes
-    // only mainnet block 2,387,838, which is grandfathered to match v14 pow.cpp:380).
-    if (fCheckPOW && nHeight > consensusParams.nCoinbaseMaturityV2Start) {
-        // arg: pass the height-gated `algo` so the hash<=target leaf uses the same algo the rest
-        // of this function does (value-6 below nVerusSwapHeight -> scrypt, not premature verushash).
-        if (!CheckAuxPowProofOfWork(block, consensusParams, /*fCheckHash=*/true, /*algoOverride=*/algo))
+    // arg: AUTHORITATIVE proof-of-work enforcement -- the one site that knows the block height, so it
+    // owns the PoW-window recovery arms. CheckArgentumHeaderPoW enforces hash<=target at EVERY height
+    // via the block's declared algorithm; inside the closed window [nPowWindowStart ..
+    // nPowWindowEnd] (main 1,796,711..2,387,742) two recovery arms also apply -- valid sha256d under
+    // a mis-set nVersion algo field, or an exact (height,hash) pin for the work-less residual -- so the
+    // historical blocks a bounded pre-v14 defect admitted still replay (measured EXACTLY at full-tip IBD:
+    // 32,088 in-window, ZERO outside). Outside the window only the declared-algo arm runs, so NEW blocks
+    // get no leniency; the recovery arms are frozen to the historical window/heights. Fresh nets
+    // (testnet/signet/regtest) have an empty window + empty pins, so the check is normal from height 1.
+    // Full rule (full node + SPV): doc/argentum-pow-verification.md. fCheckPOW=false (template assembly
+    // via TestBlockValidity / CreateNewBlock) skips this because the block is not mined yet (nNonce=0);
+    // the real paths (AcceptBlockHeader, disk-read) take true. Genesis (height 0) is hash-pinned.
+    if (fCheckPOW && nHeight > 0) {
+        if (!CheckArgentumHeaderPoW(block, consensusParams, nHeight))
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
     }
 

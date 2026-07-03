@@ -2,19 +2,21 @@
 # Copyright (c) 2026 The Argentum Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Argentum PoW height-gate -- positive 'high-hash' rejection (regtest).
+"""Argentum PoW rule -- positive 'high-hash' rejection (regtest).
 
-The Argentum PoW height-gate (validation.cpp ContextualCheckBlockHeader) enforces
-hash<=target only at height >= consensus.nCoinbaseMaturityV2Start, grandfathering
-blocks below it (v14 faithful: a window of historical blocks below 2,387,838 did
-not meet target). On regtest nCoinbaseMaturityV2Start == 0, so the gate is always-on:
-a block whose PoW hash exceeds the target MUST be rejected with 'high-hash'.
+The Argentum PoW rule (validation.cpp CheckArgentumHeaderPoW, called from
+ContextualCheckBlockHeader) enforces hash<=target under the declared algorithm at EVERY
+height. Inside the empirically-measured PoW window [nPowWindowStart ..
+nPowWindowEnd] (mainnet [1,796,711 .. 2,387,742]) it ALSO accepts a block whose
+sha256d meets target or whose exact (height,hash) is pinned -- so those historical blocks
+are VALIDATED with real work (or a pin), not skipped. On regtest that window is EMPTY
+(nPowWindowStart=1 > nPowWindowEnd=0) and there are no pins, so only the declared
+arm applies: a block whose PoW hash exceeds target MUST be rejected with 'high-hash'.
 
-The full mainnet IBD proved the gate never *falsely* rejects a valid historical block
-(0 high-hash across genesis..tip, with the grandfather window below the gate). This test
-proves the other direction -- that the gate *does* reject an above-target block when it
-is active. It uses a sha256d block: sha256d is the only algo with a pure-Python PoW, so
-the framework can craft an above-target hash without the daemon's miner.
+The full mainnet IBD proves the rule never *falsely* rejects a valid historical block
+(0 high-hash across genesis..tip). This test proves the other direction -- that it *does*
+reject an above-target block. It uses a sha256d block: sha256d is the only algo with a
+pure-Python PoW, so the framework can craft an above-target hash without the daemon's miner.
 """
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal

@@ -406,17 +406,23 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
  * The auxpow STRUCTURE checks (chain ID, flag/pointer consistency, parent-auxpow,
  * merkle, algo restriction) always run; fCheckHash gates only the hash<=target leaf
  * comparison. Context-free callers (CheckBlockHeader / HasValidProofOfWork / disk-read)
- * pass fCheckHash=false because the hash<=target enforcement is height-GATED and lives
- * in ContextualCheckBlockHeader (the one site that knows the block height), which calls
- * this with the default fCheckHash=true only at height > nCoinbaseMaturityV2Start
- * (mainnet first enforced block 2,387,839; ">" is byte-faithful to v14 pow.cpp:380).
+ * pass fCheckHash=false because the authoritative hash<=target enforcement needs the block
+ * height and lives in CheckArgentumHeaderPoW (called from ContextualCheckBlockHeader and
+ * from headers-sync presync) -- which uses the STRUCTURE result from here (fCheckHash=false)
+ * and applies the declared/sha256d/pin hash arms itself. The fCheckHash=true default is
+ * retained for the auxpow unit tests.
  */
-// arg: algoOverride lets the height-aware caller (ContextualCheckBlockHeader) pass the
-// height-GATED algo so a legacy value-6 block below nVerusSwapHeight is hashed as SCRYPT (not
-// mis-read as premature verushash). Default ALGO_UNKNOWN -> decode raw from nVersion, preserving
-// behavior for the context-free callers (which pass fCheckHash=false, so the algo only feeds the
-// auxpow restriction, never the hash). See doc/argentum-oddities.md.
+// arg: algoOverride can force the algo instead of decoding raw from nVersion; it is ALGO_UNKNOWN
+// at every call site here (decode raw), so it is currently a no-op. value 6 (verushash) never
+// appears in history (0 blocks), so raw decode is inert. Context-free callers pass fCheckHash=false,
+// so the algo only feeds the auxpow restriction, never the hash. See doc/argentum-oddities.md.
 bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true, int algoOverride = ALGO_UNKNOWN);
+
+/** arg: the complete Argentum header proof-of-work rule at a known height -- hash<=target under the
+ *  declared algorithm, plus (in the historical PoW window only) an auxpow-aware sha256d
+ *  recovery arm and an exact (height,hash) pin. The authoritative acceptance check (ContextualCheckBlock-
+ *  Header) and the presync anti-DoS check both call it. See validation.cpp + doc/argentum-pow-verification.md. */
+bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight);
 
 /** Check if a block has been mutated (with respect to its merkle root and witness commitments). */
 bool IsBlockMutated(const CBlock& block, bool check_witness_root);

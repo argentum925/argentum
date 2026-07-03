@@ -352,6 +352,7 @@ BASE_SCRIPTS = [
     'rpc_dumptxoutset.py',
     'feature_minchainwork.py',
     'feature_pow_height_gate.py',
+    'feature_pow_height_gate_p2p.py',
     'rpc_estimatefee.py',
     'rpc_getblockstats.py',
     'feature_bind_port_externalip.py',

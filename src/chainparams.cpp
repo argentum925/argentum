@@ -49,6 +49,11 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
     // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P tests).
     if (args.IsArgSet("-digitalsilverheight")) options.digital_silver_height = static_cast<int>(args.GetIntArg("-digitalsilverheight", 0));
 
+    // arg: regtest-only override of the PoW window [start,end] so a functional test can
+    // exercise the in-window PoW rule (declared/sha256d/pin accept + forged-no-work reject) over the wire.
+    if (args.IsArgSet("-powwindowstart")) options.pow_window_start = static_cast<int>(args.GetIntArg("-powwindowstart", 0));
+    if (args.IsArgSet("-powwindowend"))   options.pow_window_end   = static_cast<int>(args.GetIntArg("-powwindowend", 0));
+
     for (const std::string& arg : args.GetArgs("-testactivationheight")) {
         const auto found{arg.find('@')};
         if (found == std::string::npos) {

@@ -1103,9 +1103,9 @@ bool BlockManager::ReadBlockFromDisk(CBlock& block, const FlatFilePos& pos) cons
 
     // Check the header (auxpow-aware) -- STRUCTURE only. This is a re-read of a block we
     // already accepted, and there is no height context here, so hash<=target is
-    // grandfathered (fCheckHash=false); it was authoritatively height-gated at accept time
-    // in ContextualCheckBlockHeader. (Enforcing hash here would reject historical blocks
-    // below nCoinbaseMaturityV2Start on disk-read.)
+    // deferred (fCheckHash=false); it was authoritatively height-gated at accept time
+    // in ContextualCheckBlockHeader. (Enforcing the declared-algo hash here would reject the recovered
+    // in-window blocks [nPowWindowStart..nPowWindowEnd] on disk-read.)
     if (!CheckAuxPowProofOfWork(block, GetConsensus(), /*fCheckHash=*/false)) {
         return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
     }
@@ -1160,8 +1160,8 @@ bool BlockManager::ReadBlockHeader(CBlockHeader& block, const CBlockIndex& index
 
     // Auxpow STRUCTURE check only (chain-ID / merkle branches / algo allow-list) --
     // fCheckHash=false, exactly like ReadBlockFromDisk: there is no height context
-    // here and hash<=target is height-gated (grandfathered below
-    // nCoinbaseMaturityV2Start) at accept time in ContextualCheckBlockHeader.
+    // here and hash<=target is height-gated (with recovery arms only inside the window
+    // [nPowWindowStart..nPowWindowEnd]) at accept time in ContextualCheckBlockHeader.
     if (!CheckAuxPowProofOfWork(block, GetConsensus(), /*fCheckHash=*/false)) {
         return error("%s: Errors in block header at %s", __func__, block_pos.ToString());
     }

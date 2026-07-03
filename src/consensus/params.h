@@ -141,6 +141,24 @@ struct Params {
     // DEPLOYMENT_ODO/RESERVEALGO slots were removed in the deployment cleanup.
     int nStartAuxPow;                   // subsidy boundary + AuxPoW start (main 1,825,000)
     int64_t nCoinbaseMaturityV2Start;   // coinbase maturity 10->100 gate (main 2,387,838)
+    int nPowWindowStart;           // arg: historical PoW window (inclusive). Most of the
+    int nPowWindowEnd;             // chain is properly PoW-checked, but a bounded defect in inherited
+                                        // pre-v14 code left hash<=target unenforced for a period, and
+                                        // 32,088 blocks in [1,796,711 .. 2,387,742] fail it under their
+                                        // declared algo -- real history that must replay. Nearly all of
+                                        // them DO carry real work: they meet target under sha256d (the
+                                        // algo field in nVersion was set wrong at production; for the
+                                        // merge-mined ones the parent meets sha256d). Only the 59 pinned
+                                        // below have no reconstructable work at all. In-window blocks are
+                                        // therefore VALIDATED (declared algo, or sha256d, or the pin), not skipped;
+                                        // hash<=target is enforced normally at EVERY other
+                                        // height. Empty (end<start) on fresh nets. Full verifier + SPV
+                                        // rule: doc/argentum-pow-verification.md.
+    std::map<int, uint256> mapPowPinnedBlocks; // arg: the work-less residual of the window (main: 59
+                                        // blocks in [1,801,975..1,802,065]) with no reconstructable PoW
+                                        // under any algo -- accepted iff (height,hash) matches exactly, so a
+                                        // forgery at the height (a different hash) is rejected. Empty on
+                                        // fresh nets.
     int64_t nPowTargetSpacingV2;        // StabilX/DigiShield spacing (45s main)
     int nBlockDiffAdjustV2;             // DarkGravityWave3 dispatch height (1,635,000)
     int nMultiAlgoFork;                 // StabilX dispatch + spacing V1->V2 switch (1,930,000)

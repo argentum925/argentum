@@ -312,21 +312,21 @@ bool CheckProofOfWork(uint256 hash, unsigned int nBits, const Consensus::Params&
     if (fNegative || bnTarget == 0 || fOverflow || bnTarget > UintToArith256(params.powLimit))
         return false;
 
-    // arg: pure strict PoW primitive -- range + hash<=target are ALWAYS enforced
-    // here; this leaf has no chain/height context and never grandfathers. v14
-    // normally DID enforce hash<=target, but a rebase error left it unenforced for a
-    // window of historical blocks at or below nCoinbaseMaturityV2Start (mainnet 2,387,838),
-    // where enforcement was later reinstated -- so a faithful replay must grandfather
-    // those sub-gate blocks (they may not meet target). The height-gate that does so
-    // lives one level up in ContextualCheckBlockHeader (the only site that knows the
-    // block height); it enforces strictly at "nHeight > nCoinbaseMaturityV2Start" (first
-    // enforced block 2,387,839, byte-faithful to v14 pow.cpp:380) and decides WHETHER
-    // to invoke this strict leaf. Full-tip IBD (genesis->7,205,554) found that window
-    // bounded: 32,088 sub-gate blocks grandfathered (heights 1,796,711..2,387,742, all
-    // well below the gate), ZERO failures at/above the gate. Because the mining grind loop (rpc/mining.cpp) calls this
-    // leaf directly, it enforces by default with no extra wiring. The auxpow-aware
-    // hash selection (native own hash vs merge-mined parent hash) happens in
-    // CheckAuxPowProofOfWork before the chosen hash reaches this primitive.
+    // arg: pure strict PoW primitive -- range + hash<=target are ALWAYS enforced here; this leaf has no
+    // chain/height context of its own. A bounded defect in inherited pre-v14 code left hash<=target
+    // unenforced for a period, so ~32,088 historical mainnet blocks in [1,796,711..2,387,742] do not meet
+    // target under their declared algo. The height-aware rule CheckArgentumHeaderPoW (validation.cpp)
+    // owns that: inside that closed window it also accepts a block whose sha256d meets target (32,023
+    // native + 6 auxpow-parent, whose nVersion algo field was mis-set) or whose exact (height,hash) is
+    // one of 59 pinned work-less blocks -- so the window is VALIDATED with real work (or a pin), not skipped.
+    // This strict leaf is enforced at EVERY height, including below 1,796,711 and the 96 blocks
+    // in [2,387,743..2,387,838]. Do NOT widen the window to a simple "nHeight > nCoinbaseMaturityV2Start"
+    // bound -- that would silently re-open ~1.8M early heights to unchecked PoW; the window is only ~591k.
+    // Full-tip IBD (genesis->7,205,554) found the window bounded: 32,088 blocks, all within
+    // [1,796,711..2,387,742], ZERO failures elsewhere. Because the mining grind loop (rpc/mining.cpp)
+    // calls this leaf directly, it enforces by default with no extra wiring. The auxpow-aware hash
+    // selection (native own hash vs merge-mined parent hash) is done by the meetsTarget lambda in
+    // CheckArgentumHeaderPoW / by CheckAuxPowProofOfWork before the chosen hash reaches this primitive.
     if (UintToArith256(hash) > bnTarget)
         return false;
 
