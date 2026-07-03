@@ -137,6 +137,14 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert_raises_rpc_error(-8, "block hash unknown",
                                 node.submitauxblock, "00" * 32,
                                 build_auxpow(aux["hash"], aux["target"]))
+        # arg: a malformed hash (non-hex, or valid hex but not 64 chars) must be a
+        # clean ParseHashStr RPC error -- never a permissive SetHex parse that reaches
+        # submitAuxBlock's GetHash().GetHex()==hashHex assert and aborts the node.
+        # Regression for the FromHex/SetHex hardening (auxpow_miner.cpp lookupSavedBlock).
+        for bad in ("not-a-hex-string!", "abcd", "00" * 31):
+            assert_raises_rpc_error(-8, "invalid block hash hex",
+                                    node.submitauxblock, bad,
+                                    build_auxpow(aux["hash"], aux["target"]))
         # Disallowed algo on createauxblock.
         assert_raises_rpc_error(-8, None, node.createauxblock, addr, "groestl")
         # Valid format but the parent coinbase commits to the wrong block hash.

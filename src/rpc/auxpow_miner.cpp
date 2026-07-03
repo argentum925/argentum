@@ -11,6 +11,7 @@
 #include <arith_uint256.h>
 #include <auxpow.h>
 #include <chainparams.h>
+#include <core_io.h>
 #include <net.h>
 #include <node/context.h>
 #include <node/miner.h>
@@ -141,8 +142,15 @@ AuxpowMiner::lookupSavedBlock(const std::string& hashHex) const
 {
     AssertLockHeld(cs);
 
+    // arg: validate the hash hex with ParseHashStr (checks IsHex + exact
+    // 64-char length) instead of the permissive uint256::SetHex -- a non-canonical
+    // or short string must be a clean RPC error, never a parse that later trips
+    // submitAuxBlock's GetHex()==hashHex assert (node abort). Namecoin uses
+    // uint256::FromHex; this v26 base predates it, and ParseHashStr gives the same
+    // hex+length guarantee (core_read.cpp).
     uint256 hash;
-    hash.SetHex(hashHex);
+    if (!ParseHashStr(hashHex, hash))
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "invalid block hash hex");
 
     const auto iter = mapBlocks.find(hash);
     if (iter == mapBlocks.end())
