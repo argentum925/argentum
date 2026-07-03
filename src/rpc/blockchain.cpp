@@ -701,7 +701,14 @@ static RPCHelpMan getblockheader()
     {
         ChainstateManager& chainman = EnsureAnyChainman(request.context);
         DataStream ssBlock{};
-        ssBlock << pblockindex->GetBlockHeader(chainman.m_blockman);
+        // A null header means the merge-mined auxpow could not be read (e.g. pruned); do not
+        // serialize 80 zero bytes. Mirror the IsNull guard on the getheaders serve path
+        // (net_processing.cpp).
+        const CBlockHeader header{pblockindex->GetBlockHeader(chainman.m_blockman)};
+        if (header.IsNull()) {
+            throw JSONRPCError(RPC_MISC_ERROR, "Block header not available (pruned data)");
+        }
+        ssBlock << header;
         std::string strHex = HexStr(ssBlock);
         return strHex;
     }

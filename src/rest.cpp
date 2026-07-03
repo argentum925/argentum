@@ -244,7 +244,16 @@ static bool rest_headers(const std::any& context,
     case RESTResponseFormat::BINARY: {
         DataStream ssHeader{};
         for (const CBlockIndex *pindex : headers) {
-            ssHeader << pindex->GetBlockHeader(blockman);
+            // A merge-mined block whose auxpow cannot be read from disk (e.g. pruned) yields
+            // a null header from GetBlockHeader(); serializing it would emit 80 zero bytes.
+            // Mirror the IsNull guard on the getheaders serve path (net_processing.cpp) and
+            // drop the request rather than serve a bogus header.
+            const CBlockHeader header{pindex->GetBlockHeader(blockman)};
+            if (header.IsNull()) {
+                return RESTERR(req, HTTP_SERVICE_UNAVAILABLE,
+                               strprintf("Block header %s not available (pruned data)", pindex->GetBlockHash().ToString()));
+            }
+            ssHeader << header;
         }
 
         std::string binaryHeader = ssHeader.str();
@@ -256,7 +265,14 @@ static bool rest_headers(const std::any& context,
     case RESTResponseFormat::HEX: {
         DataStream ssHeader{};
         for (const CBlockIndex *pindex : headers) {
-            ssHeader << pindex->GetBlockHeader(blockman);
+            // As in the BINARY case: guard the null (pruned/unreadable auxpow) header so it
+            // is not serialized as 80 zero bytes -- mirror the getheaders IsNull guard.
+            const CBlockHeader header{pindex->GetBlockHeader(blockman)};
+            if (header.IsNull()) {
+                return RESTERR(req, HTTP_SERVICE_UNAVAILABLE,
+                               strprintf("Block header %s not available (pruned data)", pindex->GetBlockHash().ToString()));
+            }
+            ssHeader << header;
         }
 
         std::string strHex = HexStr(ssHeader) + "\n";
