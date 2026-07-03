@@ -219,10 +219,11 @@ public:
         // When adding a new MAINNET Seed Server URL below, please include the name of the person in charge of it
         // and their Github handle so they can be contacted in an emergency.
 
-        // arg: Argentum DNS seeds (v14 reference tree src/chainparams.cpp:170-172; verify alive)
-        vSeeds.emplace_back("seed.argentum.cc");
-        vSeeds.emplace_back("dnsseed.argentum.cc");
-        vSeeds.emplace_back("dnsseed.argentumcoin.cc");
+        // arg: no DNS seeds. v14's seed.argentum.cc / dnsseed.argentum.cc /
+        // dnsseed.argentumcoin.cc are lapsed, unowned domains (re-registrable by
+        // anyone -> a bootstrap/eclipse vector), so they are intentionally omitted.
+        // Mainnet bootstraps from the hardcoded fixed seeds (chainparams_seed_main)
+        // below. Add owned DNS seed domains here at the upgrade.
 
         // arg: base58 prefixes traced to v14 reference tree src/chainparams.cpp:173-178.
         // Argentum had no old/new address migration, so *_OLD == the live value.
