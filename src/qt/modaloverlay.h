@@ -10,8 +10,8 @@
 #include <QWidget>
 
 //! The required delta of headers to the estimated number of available headers until we show the IBD progress
-//! DigiByte: Increased from 24 to 960 (24 * 40) to account for 40x faster blocks (15s vs 10min)
-static constexpr int HEADER_HEIGHT_DELTA_SYNC = 960;
+//! arg: 24 * (600/45) ~= 320 to account for argentum's 45s blocks (vs Bitcoin's 24 at 10-min blocks)
+static constexpr int HEADER_HEIGHT_DELTA_SYNC = 320;
 
 namespace Ui {
     class ModalOverlay;
