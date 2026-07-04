@@ -107,8 +107,8 @@ public:
         consensus.fRbfEnabled = false;
 
         // arg: consensus parameters
-        consensus.nRuleChangeActivationThreshold = 28224; // 28224 - 70% of 40320 blocks
-        consensus.nMinerConfirmationWindow = 40320; // nPowTargetTimespan / nPowTargetSpacing 40320 blocks main net - 1 week
+        consensus.nRuleChangeActivationThreshold = 20160; // arg: 75% of 26880
+        consensus.nMinerConfirmationWindow = 26880; // arg: nPowTargetTimespan / nPowTargetSpacing = 1,209,600 / 45 (2 weeks @ 45s)
 
         // arg: hard fork block heights
         // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
@@ -397,8 +397,8 @@ public:
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = true;
-        consensus.nRuleChangeActivationThreshold = 4032; // 4032 - 70% of 5760
-        consensus.nMinerConfirmationWindow = 5760; // 1 day of blocks on testnet
+        consensus.nRuleChangeActivationThreshold = 1440; // arg: 75% of 1920
+        consensus.nMinerConfirmationWindow = 1920; // arg: 1 day of blocks on testnet (86,400 / 45)
         consensus.fRbfEnabled = false;
         
         // arg: consensus parameters (testnet)
@@ -439,7 +439,7 @@ public:
         // arg: Taproot not yet activated on Argentum -> NEVER_ACTIVE on this net.
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 3; // arg: bit 3 like mainnet; NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT; // arg: never-active is signalled by nStartTime; nTimeout stays NO_TIMEOUT (convention; inert)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
 
         consensus.nMinimumChainWork = uint256S("0x00");
