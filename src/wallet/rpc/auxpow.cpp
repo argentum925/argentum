@@ -132,7 +132,7 @@ RPCHelpMan getauxblock()
                     {RPCResult::Type::NUM, "chainid", "chain ID for this block"},
                     {RPCResult::Type::STR_HEX, "previousblockhash", "hash of the previous block"},
                     {RPCResult::Type::NUM, "coinbasevalue", "value of the block's coinbase"},
-                    {RPCResult::Type::STR, "bits", "compressed target of the block"},
+                    {RPCResult::Type::STR_HEX, "bits", "compressed target of the block"},
                     {RPCResult::Type::NUM, "height", "height of the block"},
                     {RPCResult::Type::STR_HEX, "target", "target in reversed byte order, deprecated"},
                 }},

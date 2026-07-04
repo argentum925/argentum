@@ -22,9 +22,13 @@ namespace {
    Parse the optional algo argument and enforce that restriction. */
 int ParseAuxAlgo(const UniValue& param)
 {
+    // arg: strict-parse. GetAlgoByName returns the fallback for an UNRECOGNIZED name, so passing the
+    // sha256d default there means a typo (e.g. "scrpyt") silently resolves to sha256d and hands a
+    // scrypt pool the wrong templates -- 100% silent share rejection. Use a -1 sentinel so an
+    // unknown (or disallowed) algo is rejected explicitly below.
     const int algo = param.isNull()
         ? ALGO_SHA256D
-        : GetAlgoByName(param.get_str(), ALGO_SHA256D);
+        : GetAlgoByName(param.get_str(), -1);
     if (algo != ALGO_SHA256D && algo != ALGO_SCRYPT)
         throw JSONRPCError(RPC_INVALID_PARAMETER,
                            "auxpow is only allowed on the sha256d and scrypt algorithms");
@@ -48,7 +52,7 @@ static RPCHelpMan createauxblock()
                 {RPCResult::Type::NUM, "chainid", "chain ID for this block"},
                 {RPCResult::Type::STR_HEX, "previousblockhash", "hash of the previous block"},
                 {RPCResult::Type::NUM, "coinbasevalue", "value of the block's coinbase"},
-                {RPCResult::Type::STR, "bits", "compressed target of the block"},
+                {RPCResult::Type::STR_HEX, "bits", "compressed target of the block"},
                 {RPCResult::Type::NUM, "height", "height of the block"},
                 {RPCResult::Type::STR_HEX, "target", "target in reversed byte order, deprecated"},
             },

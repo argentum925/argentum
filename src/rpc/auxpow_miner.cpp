@@ -112,7 +112,10 @@ AuxpowMiner::getCurrentBlock(ChainstateManager& chainman,
 
             /* Save in our map of constructed blocks. */
             pblockCur = &newBlock;
-            curBlocks.emplace(key, pblockCur);
+            // arg: insert_or_assign, not emplace -- on the 60s mempool refresh the key already
+            // exists and emplace is a no-op there, so the cache would keep handing back the stale
+            // pre-refresh template until the next tip change. Overwrite it.
+            curBlocks.insert_or_assign(key, pblockCur);
             mapBlocks[pblockCur->GetHash()] = pblockCur;
 
             /* pindexPrev is updated last: it is only ever set together with a

@@ -147,6 +147,9 @@ class AuxpowMiningTest(DigiByteTestFramework):
                                     build_auxpow(aux["hash"], aux["target"]))
         # Disallowed algo on createauxblock.
         assert_raises_rpc_error(-8, None, node.createauxblock, addr, "groestl")
+        # arg: a TYPO'd algo must be rejected, not silently resolved to the sha256d default
+        # (which would hand a scrypt pool sha256d templates -> silent share rejection).
+        assert_raises_rpc_error(-8, None, node.createauxblock, addr, "scrpyt")
         # Valid format but the parent coinbase commits to the wrong block hash.
         aux2 = node.createauxblock(addr)
         forged = build_auxpow(aux2["hash"], aux2["target"], commit_hash_hex="11" * 32)
