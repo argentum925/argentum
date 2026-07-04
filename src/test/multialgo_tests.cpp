@@ -89,6 +89,34 @@ BOOST_AUTO_TEST_CASE(all_algos_accepted)
     }
 }
 
+// arg: per-algo high-hash REJECTION. all_algos_accepted proves each algo's hash can MEET a
+// target; this proves it is also CHECKED against one. For every algo the mined block passes PoW at
+// its own (ground) target, but the SAME per-algo hash against a target well below it (h >> 8) is
+// rejected (hash > target). Guards the reject direction for the 4 extended algos too, not just the
+// 2 auxpow ones -- e.g. a hash wired into GetPoWHash but never compared would pass this loop's first
+// check yet fail the second only if the comparison is real.
+BOOST_AUTO_TEST_CASE(all_algos_high_hash_rejected)
+{
+    ChainstateManager& chainman = *Assert(m_node.chainman);
+    const Consensus::Params& params = chainman.GetConsensus();
+
+    for (const int algo : ALL_ALGOS) {
+        std::shared_ptr<const CBlock> block = MineAlgoBlock(chainman, algo);
+        const uint256 powhash = GetPoWAlgoHash(*block);
+
+        // the mined block passes PoW at its own target
+        BOOST_CHECK_MESSAGE(CheckProofOfWork(powhash, block->nBits, params),
+                            "mined block should pass PoW for algo " << GetAlgoName(algo));
+
+        // the same per-algo hash against a target well below it is REJECTED (hash > target)
+        arith_uint256 target = UintToArith256(powhash);
+        target >>= 8;  // target ~ hash/256, well below the hash -> hash > target
+        const unsigned int tight_bits = target.GetCompact();
+        BOOST_CHECK_MESSAGE(!CheckProofOfWork(powhash, tight_bits, params),
+                            "high-hash block must be rejected for algo " << GetAlgoName(algo));
+    }
+}
+
 // nVersion must round-trip the algo id (bits 9-11), and the algo<->name mapping
 // must be consistent for all six algos. (The chain-id field is also stamped in
 // bits 16+, but GetChainId() returns it OR'd with the BIP9 top bits and
@@ -347,39 +375,32 @@ BOOST_AUTO_TEST_CASE(verus_swap_num_algos3)
     BOOST_CHECK(b == 32 || b == 33);
 }
 
-// arg: the HEIGHT-GATED algo decode -- the replay-safety guard for the algo-field REUSE
-// (ARG v2.4 defined only sha256d=1; v14 extended values 2-5; verushash=6 is NEW, so
-// v14/ARG v2.4 mapped value 6 -> SCRYPT by default). A legacy/reused version bit that lands
-// on value 6 must decode as SCRYPT below nVerusSwapHeight and only as VERUSHASH at/above it, so
-// it can never be mis-read as a premature verushash block (consensus divergence). See
-// doc/argentum-oddities.md.
-BOOST_AUTO_TEST_CASE(verus_swap_height_gated_decode)
+// arg: verushash uses a DEDICATED never-set bit (value 8 = bit 12, 8<<9), so its decode is
+// unambiguous at every height. Legacy blocks reused the old 3-bit field (bits 9-11) but a full-chain
+// census found bit 12 never set, so no legacy/reused-version-bit block can be mis-read as a
+// premature verushash block. See doc/argentum-version-bits.md.
+BOOST_AUTO_TEST_CASE(verus_dedicated_bit_decode)
 {
-    Consensus::Params p = Params().GetConsensus();
-    p.nVerusSwapHeight = 3000;
+    // verushash is bit 12 (8<<9), disjoint from the 6 historical values 0-5 in bits 9-11.
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_VERUSHASH, 8 << 9);
+    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_VERUSHASH), BLOCK_VERSION_VERUSHASH);
 
-    const int vh_version = GetVersionForAlgo(ALGO_VERUSHASH); // 6<<9
+    const int vh_version = GetVersionForAlgo(ALGO_VERUSHASH); // 8<<9 (bit 12)
 
-    // Raw (height-agnostic) decode always reads value 6 as verushash.
+    // Decodes as verushash regardless of height -- height-independent.
     BOOST_CHECK_EQUAL(GetAlgo(vh_version), ALGO_VERUSHASH);
 
-    // Height-gated: SCRYPT below H, VERUSHASH at/above H (the swap boundary).
-    BOOST_CHECK_EQUAL(GetAlgo(vh_version, 2999, p), ALGO_SCRYPT);    // below H -> v14 default
-    BOOST_CHECK_EQUAL(GetAlgo(vh_version, 3000, p), ALGO_VERUSHASH); // == H -> admitted
-    BOOST_CHECK_EQUAL(GetAlgo(vh_version, 5000, p), ALGO_VERUSHASH); // above H
-
-    // Mainnet placeholder (H = 0x7FFFFFFF): value 6 reads as SCRYPT across all realistic heights
-    // -> a legacy value-6 block replays byte-identically to v14.
-    Consensus::Params mp = Params().GetConsensus();
-    mp.nVerusSwapHeight = 0x7FFFFFFF;
-    BOOST_CHECK_EQUAL(GetAlgo(vh_version, 7300000, mp), ALGO_SCRYPT);
-
-    // The gate touches ONLY value 6 -- every other algo decodes height-independently.
+    // The 6 historical algos (values 0-5, bit 12 clear) never collide with verushash's bit 12.
     for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT}) {
         const int ver = GetVersionForAlgo(algo);
-        BOOST_CHECK_EQUAL(GetAlgo(ver, 1, p), GetAlgo(ver));    // below H: unchanged
-        BOOST_CHECK_EQUAL(GetAlgo(ver, 9999, p), GetAlgo(ver)); // above H: unchanged
+        BOOST_CHECK_EQUAL(ver & (8 << 9), 0);        // bit 12 clear
+        BOOST_CHECK(GetAlgo(ver) != ALGO_VERUSHASH); // never mis-decodes as verushash
     }
+
+    // Legacy patterns in the old 3-bit field (now-unassigned values 6, 7 -- bit 12 clear) decode as
+    // SCRYPT (default), NOT verushash: a legacy/reused-version-bit block replays byte-identically.
+    BOOST_CHECK_EQUAL(GetAlgo(6 << 9), ALGO_SCRYPT);
+    BOOST_CHECK_EQUAL(GetAlgo(7 << 9), ALGO_SCRYPT);
 }
 
 // arg: RUNTIME exercise of the DigiShield nAlgos retarget MATH across the swap (the deferred

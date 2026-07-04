@@ -39,7 +39,7 @@ from test_framework.messages import BLOCK_VERSION_ALGO
 
 H = 250                          # regtest nVerusSwapHeight (src/kernel/chainparams.cpp)
 ALGO_ID_VERUSHASH = 6            # ALGO_VERUSHASH (src/primitives/pureheader.h)
-BLOCK_VERSION_VERUSHASH = 6 << 9  # nVersion algo bits 9-11 for verushash
+BLOCK_VERSION_VERUSHASH = 8 << 9  # nVersion algo bit 12 for verushash (dedicated, never-set bit)
 
 RETIRED = ("lyra2re2", "argon2d", "yescrypt")            # retired at H
 POST_SWAP = ("sha256d", "scrypt", "groestl", "verushash")  # active at/above H

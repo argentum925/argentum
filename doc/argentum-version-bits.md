@@ -18,8 +18,8 @@ of all 7.2M blocks + BIP9 RPC state).
 | 2 | **LEGBIT** + `BLOCK_VERSION_DEFAULT` | set on ~all blocks — historically by legbit, and on **every block we mine** via `BLOCK_VERSION_DEFAULT = 4` (`0b100`) in `ComputeBlockVersion`; **NEVER reuse** |
 | 3–7 | **free** | **verified never set across all 7,209,039 mainnet blocks** (full-chain census) — safe for future BIP9 deployments (preferred) |
 | 8 | **auxpow flag** (`VERSION_AUXPOW = 1<<8`) | gates auxpow payload (de)serialization; set **only on merge-mined scrypt/sha256d** blocks |
-| 9–11 | **algo selector** (`BLOCK_VERSION_ALGO = 7<<9`) | field values 0–6 used (see below; 6=verushash on the algo-swap branch); only **value 7 free** for one more algo |
-| 12–13 | **reserved (algo expansion)** | earmarked to widen the algo field to bits 9–13 if a 9th+ algo is ever added; **verified never set on-chain** — do **not** use for deployments |
+| 9–12 | **algo selector** (`BLOCK_VERSION_ALGO = 15<<9`) | bits 9–11 hold the 6 historical algos (values 0–5); verushash = the dedicated **bit 12** (value 8), a never-set bit → unambiguous decode, no height gate — see below |
+| 13 | **reserved (algo expansion)** | bit 12 is now the verushash algo bit; bit 13 stays reserved to widen the field further; **verified never set on-chain** — do **not** use for deployments |
 | 14–15 | **free** | **verified never set on-chain**, but version-roll-exposed (inside `0x1fffe000`) |
 | 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in |
 | 29–31 | **BIP9 versionbits top bits** | fixed `001` |
@@ -31,20 +31,26 @@ have since been filled in from a fully-synced node.
 
 ## Algorithm field & numbering
 
-The algo is a 3-bit **value** field at bits 9–11 (8 possible values). `GetAlgo()` masks bits
-9–11, so unrelated bits never misdirect the algo. Values **0–6 are assigned** (0 scrypt, 1 sha256d,
-2 lyra2re2, 3 groestl, 4 argon2d, 5 yescrypt, 6 verushash on the algo-swap branch); only **value 7
-is free** for one more algo (no new bit needed). To exceed 8 algos, widen the field into the reserved
-bits 12–13 (9–11 → 9–13).
+The algo is a **value** field at bits 9–12 (`BLOCK_VERSION_ALGO = 15<<9`). `GetAlgo()` masks it, so
+unrelated bits never misdirect the algo. The **6 historical algos are values 0–5** in bits 9–11 (0
+scrypt, 1 sha256d, 2 lyra2re2, 3 groestl, 4 argon2d, 5 yescrypt). **Verushash is a DEDICATED bit:
+value 8 = bit 12** (`8<<9`).
+
+**Why a dedicated bit (not value 6/7 in the old field).** Bits 9–11 were historically *reused* for
+legacy version-signal bits (see `doc/argentum-oddities.md` #algo-field-reuse), so legacy blocks carry
+arbitrary patterns there. But the full-chain census found **zero blocks with bit 12 or 13 set** across
+all 7,209,039 blocks. Putting verushash on the never-set **bit 12** makes its decode **unambiguous at
+every height** — no legacy block can read as verushash — so there is **no height-gated decode**.
+Verushash's height RESTRICTION (mineable only ≥ `nVerusSwapHeight`) lives solely in the acceptance rule
+`IsAlgoAllowedAtHeight`, not the decode. (This replaced an earlier value-6 + height-gate scheme, whose
+gate had to be applied on every decode path and was a recurring bug source — the headers presync path, the auxpow
+algoOverride, the getblock RPC.)
 
 **"Assigned" ≠ "mineable", and assigned values can NEVER be reclaimed.** The algo-swap retires
 lyra2re2/argon2d/yescrypt (values 2, 4, 5) from *mining* at `nVerusSwapHeight`, but those values stay
 permanently assigned — historical blocks carry them and `GetAlgo` must keep decoding them for replay.
-So a future algo can only take **value 7**; you cannot recycle a retired algo's value. Value 6
-(verushash) and value 7 were both confirmed safe to (re)assign: the full-chain census found **zero
-blocks** at either value across all 7,209,039 blocks. ⚠️ Note the field was historically *reused*
-(this 3-bit field also carried legacy version-signal bits — see `doc/argentum-oddities.md`
-#algo-field-reuse), which is why the verushash (value 6) decode is height-gated below `nVerusSwapHeight`.
+The now-unassigned old values 6–7 (bits 9–11) decode as SCRYPT (default). A 9th+ algo widens the field
+into bit 13 (9–12 → 9–13), replay-safe for the same never-set reason.
 
 **Two numbering schemes — do not confuse them.** The internal `ALGO_*` enum and the nVersion
 field value disagree on scrypt vs sha256d:

@@ -3956,7 +3956,7 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
 // Namecoin. fCheckHash gates ONLY the hash<=target leaf calls: the auxpow STRUCTURE
 // checks always run, while hash<=target is height-gated by the caller
 // (ContextualCheckBlockHeader). Logic is otherwise unchanged from the pow.cpp original.
-bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash, int algoOverride)
+bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash)
 {
     // Except for legacy blocks (full version 1), ensure the chain ID is correct.
     // Inert while fStrictChainId == false (Argentum's historical setting), kept
@@ -3967,11 +3967,9 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
         return error("%s : block does not have our chain ID (got %d, expected %d, full nVersion %d)",
                      __func__, block.GetChainId(), params.nAuxpowChainId, block.nVersion);
 
-    // arg: algoOverride is ALGO_UNKNOWN at every call site (no caller passes it), so this
-    // decodes the algo raw from nVersion. value 6 (verushash) never appears in history (0 blocks),
-    // so the raw decode is inert; context-free callers pass fCheckHash=false, so the algo only
-    // feeds the auxpow restriction, never the hash. See doc/argentum-oddities.md.
-    const int algo = (algoOverride == ALGO_UNKNOWN) ? block.GetAlgo() : algoOverride;
+    // arg: raw algo decode -- verushash is the dedicated bit 12 (never set in history), so the
+    // block's own nVersion algo is unambiguous at every height.
+    const int algo = block.GetAlgo();
 
     // No auxpow -> just check the block's own PoW. Branch on the DATA POINTER.
     if (!block.auxpow) {
@@ -4300,12 +4298,10 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
 
     // Check proof of work
     const Consensus::Params& consensusParams = chainman.GetConsensus();
-    // arg: HEIGHT-GATED algo decode (this is the authoritative consensus path and knows
-    // nHeight). Gates the verushash value (6) -> SCRYPT below nVerusSwapHeight so a legacy/
-    // reused-bit block can't be mis-read as a premature verushash block; byte-faithful to
-    // v14 for all history. This decode feeds the diffbits check and IsAlgoAllowedAtHeight;
-    // the PoW-hash arm decodes independently in CheckArgentumHeaderPoW. See doc/argentum-oddities.md.
-    int algo = GetAlgo(block.nVersion, nHeight, consensusParams);
+    // arg: raw algo decode -- verushash is the dedicated bit 12 (never set in history), so the
+    // decode is unambiguous at every height. One decode feeds the diffbits check, the
+    // auxpow-aware PoW hash, and IsAlgoAllowedAtHeight.
+    int algo = GetAlgo(block.nVersion);
     unsigned int nBitsExpected = GetNextWorkRequired(pindexPrev, &block, consensusParams, algo);
 
     if (block.nBits != nBitsExpected)
@@ -4343,9 +4339,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // verushash admitted). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC.
     // INERT in mainnet replay -- nVerusSwapHeight is a far-future placeholder (0x7FFFFFFF), so all
     // history is < H and the post-swap tier never fires; it stays byte-faithful to v14 below H.
-    // `algo` here is the HEIGHT-GATED decode (above), so a legacy/reused value-6 bit pattern below H
-    // has already collapsed to SCRYPT and can never be mis-rejected as premature verushash -- replay
-    // safety is by construction, not by assuming "no value-6 block exists". See doc/argentum-oddities.md.
+    // `algo` here is the raw nVersion decode (above): verushash is the dedicated bit 12, so a
+    // legacy/reused value-6 bit pattern (bit 12 clear) decodes as SCRYPT and can never be
+    // mis-rejected as premature verushash -- replay safety is by construction. See doc/argentum-oddities.md.
     if (!IsAlgoAllowedAtHeight(algo, nHeight, consensusParams)) {
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
     }

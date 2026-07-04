@@ -265,8 +265,10 @@ UniValue blockToJSON(node::BlockManager& blockman, const CBlock& block, const CB
     int algo = block.GetAlgo();
     result.pushKV("pow_algo_id", algo);
     result.pushKV("pow_algo", GetAlgoName(algo));
-    // arg/auxpow: for a merge-mined block the REAL PoW is the parent's hash (the aux
-    // header's own hash can't meet target); mirror v14 and report the parent's.
+    // arg/auxpow: for a merge-mined block the REAL PoW is the PARENT block's hash -- the aux
+    // header's own hash can't meet target, so report the parent's (as v14 does; the parent
+    // hash is the actual PoW that met target). Namecoin exposes the parent only via the auxpow
+    // object, not a pow_hash field.
     const uint256 pow_hash = block.auxpow
         ? block.auxpow->getParentBlockPoWHash(block.GetAlgo(), Params().GetConsensus())
         : block.GetPoWAlgoHash(Params().GetConsensus());

@@ -90,8 +90,7 @@ CBlockHeader CBlockIndex::GetBlockHeader(const node::BlockManager& blockman) con
 uint256 CBlockIndex::GetBlockPoWHash() const
 {
     const CPureBlockHeader header = GetPureHeader();
-    // arg: use the index's HEIGHT-GATED algo (not header.GetAlgo()) so a legacy value-6 block
-    // below nVerusSwapHeight hashes as SCRYPT, matching v14 (see CBlockIndex::GetAlgo).
+    // arg: decode this block's algo from its nVersion (see CBlockIndex::GetAlgo).
     return header.GetPoWHash(GetAlgo(), Params().GetConsensus());
 }
 
@@ -152,28 +151,23 @@ CBlockIndex* CChain::FindEarliestAtLeast(int64_t nTime, int height) const
     return (lower == vChain.end() ? nullptr : *lower);
 }
 
-/**
- * Return recognized mining algo for this block, forcibly mapping blocks
- * below height 145,000 to ALGO_SCRYPT. If none recognized, logs a warning.
- */
 int CBlockIndex::GetAlgo() const
 {
-    // arg: HEIGHT-GATED decode (this index knows its own nHeight). Identical to the raw
-    // nVersion decode for values 0-5/7; the verushash value (6) only reads as VERUSHASH at/
-    // above nVerusSwapHeight and as SCRYPT below it -- byte-faithful to v14/ARG v2.4, whose
-    // algo field (7<<9) was reused over time (see GetAlgo in pureheader.cpp +
-    // doc/argentum-oddities.md). This is the chokepoint for every per-algo difficulty /
-    // chainwork / sequential-algo lookup that iterates CBlockIndex, so the gate is uniform.
-    return ::GetAlgo(nVersion, nHeight, Params().GetConsensus());
+    // arg: raw nVersion decode at EVERY height -- deliberately NO pre-fork height override (some
+    // multi-algo chains force early blocks to one algo; this chain never did, so an override would
+    // corrupt byte-exact replay). The raw decode reproduces the chain's own history; verushash =
+    // dedicated bit 12, never set historically, so it stays unambiguous too. This is the chokepoint
+    // for every per-algo difficulty / chainwork / sequential-algo lookup that iterates CBlockIndex.
+    return ::GetAlgo(nVersion);
 }
 
-// arg: kept for rpc/blockchain.cpp. HEIGHT-GATED decode (value-6 reads as VERUSHASH only
-// at/above nVerusSwapHeight, else SCRYPT) so RPC reports the same algo the consensus path sees.
-int GetAlgoForBlockIndex(const CBlockIndex* blockindex, const Consensus::Params& consensus)
+// arg: kept for rpc/blockchain.cpp. Raw nVersion decode (verushash = dedicated bit 12, unambiguous
+// at every height) so RPC reports the same algo the consensus path sees.
+int GetAlgoForBlockIndex(const CBlockIndex* blockindex, [[maybe_unused]] const Consensus::Params& consensus)
 {
     if (!blockindex)
         return ALGO_SCRYPT;
-    return ::GetAlgo(blockindex->nVersion, blockindex->nHeight, consensus);
+    return ::GetAlgo(blockindex->nVersion);
 }
 
 
@@ -308,7 +302,7 @@ arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
                 bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS2);
         }
     }
-    bnRes <<= 8; // arg: scale to roughly match old work calc (v14 reference tree)
+    bnRes <<= 8; // arg: v14's exact <<8 chainwork shift for the 6-algo era (v14 reference tree pow/chain)
     return bnRes;
 }
 

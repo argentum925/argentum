@@ -43,39 +43,32 @@ enum {
     // primary version
     BLOCK_VERSION_DEFAULT        = 4,
 
-    // algo -- bits 9-11 (mask 7<<9 = an 8-value field). Bit 8 (1<<8) is the auxpow
-    // flag; chain ID is bits 16+. SCRYPT has NO algo bits set (value 0). Values 0-6
-    // are ASSIGNED (below; 6=verushash) = 7 algos; value 7 is the ONLY free slot left
-    // in this 3-bit field, so an 8th algo takes value 7 (height-gated like verushash --
-    // value 7 has 0 historical blocks). A 9th+ algo must WIDEN the field into the RESERVED
-    // bits 12-13 (mask 7<<9 -> 31<<9, i.e. 9-11 -> 9-13; +24 values, replay-safe since
-    // bits 12-13 are never set on-chain). Assigned values can NEVER be reclaimed -- the algo
-    // swap RETIRES lyra2re2/argon2d/yescrypt (values 2,4,5) from mining at nVerusSwapHeight,
-    // but history carries 100,000s of blocks at each, so GetAlgo must keep decoding them.
-    // (Full-chain census confirmed 0 blocks at value 6 or 7, so both were safe to assign;
-    // this 3-bit field was historically reused for version-signal bits -- see
-    // doc/argentum-oddities.md #algo-field-reuse -- hence the height-gated value-6 decode.)
-    // NB: this nVersion algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/
-    // SHA256D=1, but in the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum.
-    // Full bit map + mining/deployment rules: doc/argentum-version-bits.md.
-    BLOCK_VERSION_ALGO           = (7 << 9),
+    // algo -- a value field at bits 9-12 (mask 15<<9). Bit 8 (1<<8) is the auxpow flag; chain ID
+    // is bits 16+. The 6 HISTORICAL algos are values 0-5 in bits 9-11 (0=scrypt with NO bits set,
+    // 1=sha256d, 2=lyra2re2, 3=groestl, 4=argon2d, 5=yescrypt). Bits 9-11 were historically reused
+    // for version-signal bits, so legacy blocks carry arbitrary patterns there -- but a full-chain
+    // census found 0 blocks with bit 12 or 13 set. VERUSHASH therefore takes a DEDICATED never-set
+    // bit: value 8 = bit 12 (8<<9), so no legacy block can read as verushash and the decode is
+    // unambiguous at every height. Values 6-7 (bits 9-11, bit 12
+    // clear) stay UNASSIGNED -> SCRYPT default; a 9th+ algo widens the mask again into bit 13
+    // (31<<9), replay-safe for the same never-set reason. Assigned values can NEVER be reclaimed --
+    // history carries 100,000s of blocks at values 1-5, so GetAlgo must keep decoding them. NB: this
+    // nVersion algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/SHA256D=1, but in the
+    // enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum. Full bit map +
+    // mining/deployment rules: doc/argentum-version-bits.md.
+    BLOCK_VERSION_ALGO           = (15 << 9),
     BLOCK_VERSION_SHA256D        = (1 << 9),
     BLOCK_VERSION_LYRA2RE2       = (2 << 9),
     BLOCK_VERSION_GROESTL        = (3 << 9),
     BLOCK_VERSION_ARGON2D        = (4 << 9),
     BLOCK_VERSION_YESCRYPT       = (5 << 9),
-    BLOCK_VERSION_VERUSHASH      = (6 << 9), // arg: verushash branch (algo-swap fork)
+    BLOCK_VERSION_VERUSHASH      = (8 << 9), // arg: dedicated bit 12 (never set in history) -> unambiguous decode
 };
 
-/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h). Raw decode:
- *  value 6 (BLOCK_VERSION_VERUSHASH) -> ALGO_VERUSHASH unconditionally. */
+/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h). Raw, height-INDEPENDENT
+ *  decode: verushash = value 8 (bit 12, never set in history) so it is unambiguous at every height;
+ *  values 6-7 and any other unassigned pattern -> SCRYPT. */
 int GetAlgo(int nVersion);
-
-/** arg: HEIGHT-GATED algo decode (replay-safe). Same as GetAlgo(nVersion) but value 6 only
- *  reads as VERUSHASH at/above nVerusSwapHeight; below it -> SCRYPT (v14/ARG v2.4 default,
- *  since the 3-bit algo field was reused -- see pureheader.cpp + doc/argentum-oddities.md).
- *  Use this on every consensus path that knows the block height. */
-int GetAlgo(int nVersion, int nHeight, const Consensus::Params& params);
 
 std::string GetAlgoName(int Algo);
 

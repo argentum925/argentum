@@ -25,10 +25,11 @@ DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 > reindex stalls at 1,796,710. A consensus *rule* error, not a decode error. Fix: window-only
 > `IsAlgoAllowedAtHeight`.
 >
-> **B. value-6 decode divergence (value 6 — empty).** v14 `default → SCRYPT`; S2 added
-> `6 → VERUSHASH`. Divergent only on a value-6 block; census = 0/7,209,039 → inert in replay (the
-> window-only fix passes with or without it). `GetAlgo(nVersion, nHeight, params)` gates `6 → SCRYPT`
-> below `nVerusSwapHeight` → replay-safe by construction, not by census.
+> **B. value-6 decode divergence — RESOLVED (verushash moved off value 6).** Historically S2 assigned
+> verushash to value 6, which diverged from v14's `6 → SCRYPT` default and needed a height-gated
+> decode (`GetAlgo(nVersion, nHeight, params)` → `6 → SCRYPT` below `nVerusSwapHeight`). That gate was
+> DELETED: verushash now uses the DEDICATED never-set **bit 12** (value 8), so value 6
+> decodes as SCRYPT unconditionally — byte-identical to v14, no gate. See doc/argentum-version-bits.md.
 >
 > Discriminator: **A is a consensus rule on a populated value** (load-bearing; broke replay); **B is a
 > decode on an empty value** (inert; defensive). "Reuse" applies only to value 2 — a 2016 version-signal
@@ -212,15 +213,17 @@ construction, not by census.)
 **Touch-list (what to edit — mirror the verushash branch):**
 1. `src/primitives/pureheader.h` — add `ALGO_NEW` to the enum (bumps `NUM_ALGOS_IMPL`), `BLOCK_VERSION_NEW
    = (N<<9)`, and a `GetVersionForAlgo` case. If widening past value 7, also change `BLOCK_VERSION_ALGO`.
-2. `src/primitives/pureheader.cpp` — `GetAlgo` raw case (value N → `ALGO_NEW`); the **height-gated**
-   `GetAlgo(nVersion,nHeight,params)` (gate value N below `nNewAlgoHeight`); `GetPoWHash` dispatch to the
-   new hash; `GetAlgoName` / `GetAlgoByName` (+ aliases).
+2. `src/primitives/pureheader.cpp` — `GetAlgo` raw case (value N → `ALGO_NEW`); `GetPoWHash` dispatch to
+   the new hash; `GetAlgoName` / `GetAlgoByName` (+ aliases). Put the new algo on a dedicated never-set
+   nVersion bit so the single-arg `GetAlgo(nVersion)` decodes it unambiguously at every height — there is
+   no height-gated decode (activation is enforced separately, item 5).
 3. `src/crypto/` + `src/Makefile.am` — the hash implementation (convenience lib; **`-fno-strict-aliasing`**;
    if it has an opt+port path, prove opt==port determinism with a KAT).
 4. `src/consensus/params.h` + `src/kernel/chainparams.cpp` — `nNewAlgoHeight` per net (mainnet = far-future
    placeholder until scheduled, like `nVerusSwapHeight`).
-5. `src/validation.cpp` — `IsAlgoAllowedAtHeight` (add the activation tier); the algo decode in
-   `ContextualCheckBlockHeader` already routes through the gated `GetAlgo`.
+5. `src/validation.cpp` — `IsAlgoAllowedAtHeight` (add the activation tier); this is what gates the algo
+   below its activation height (`bad-algo-for-height`). The decode in `ContextualCheckBlockHeader` is the
+   raw single-arg `GetAlgo(block.nVersion)` — unambiguous at every height, NOT height-gated.
 6. **Active-count / difficulty** (only if the *number of active algos changes*): add a height-gated era
    pointer like `NUM_ALGOS3`, wire `pow.cpp DigiShield` (per-algo spacing/window/adjust) and
    `chain.cpp GetGeometricMeanPrevWork*` (the geo-mean exponent + the count-scaled trailing shift,
