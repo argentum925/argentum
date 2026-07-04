@@ -152,6 +152,13 @@ class AuxpowMiningTest(DigiByteTestFramework):
         forged = build_auxpow(aux2["hash"], aux2["target"], commit_hash_hex="11" * 32)
         assert_equal(node.submitauxblock(aux2["hash"], forged), False)
         assert_equal(node.getblockcount(), 6)  # tip unchanged
+        # arg: a VALID hash in UPPER/mixed case must NOT abort the node. lookupSavedBlock
+        # matches it case-insensitively (ParseHashStr/IsHex), so submitAuxBlock compares the parsed
+        # uint256 rather than GetHash().GetHex()==hashHex -- a mixed-case hash used to reach that
+        # string assert and SIGABRT the node. Forged auxpow -> clean False; the point is no crash.
+        assert_equal(node.submitauxblock(aux2["hash"].upper(),
+                     build_auxpow(aux2["hash"], aux2["target"], commit_hash_hex="22" * 32)), False)
+        assert_equal(node.getblockcount(), 6)  # tip unchanged, node survived the mixed-case submit
 
         self.log.info("wallet getauxblock round-trip")
         work = node.getauxblock()

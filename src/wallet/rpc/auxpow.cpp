@@ -85,7 +85,13 @@ public:
     {
         LOCK(cs);
         const auto mit = data.find(pwallet->GetName());
-        assert(mit != data.end());
+        // arg: tolerate a concurrently-erased entry. GetCoinbaseScript releases cs before the caller's
+        // unlocked createAuxBlock; a concurrent MarkBlockSubmitted (below) can erase this wallet's entry
+        // in that window, so asserting it is present aborts the node (SIGABRT) under normal pool
+        // create+submit concurrency. Match the sibling's end() handling and skip -- the block was
+        // already built, and not tracking its hash only delays reserved-key cleanup (never a correctness issue).
+        if (mit == data.end())
+            return;
         mit->second.blockHashes.insert(hashHex);
     }
 

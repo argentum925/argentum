@@ -209,7 +209,13 @@ AuxpowMiner::submitAuxBlock(const NodeContext& node,
     std::unique_ptr<CAuxPow> pow(new CAuxPow());
     ss >> *pow;
     shared_block->SetAuxpow(std::move(pow));
-    assert(shared_block->GetHash().GetHex() == hashHex);
+    // arg: assert on the parsed uint256, not the hex string. lookupSavedBlock matched hashHex
+    // case-INsensitively (ParseHashStr/IsHex), so a mixed-case-but-valid hash would fail a raw
+    // GetHex()==hashHex string compare and abort the node (SIGABRT) on otherwise-valid RPC input.
+    // The block was looked up by this same hash, so the identity always holds.
+    uint256 hashExpected;
+    const bool fParsed = ParseHashStr(hashHex, hashExpected);
+    assert(fParsed && shared_block->GetHash() == hashExpected);
 
     return chainman.ProcessNewBlock(shared_block, /*force_processing=*/true,
                                     /*min_pow_checked=*/true, nullptr);
