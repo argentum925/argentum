@@ -207,7 +207,7 @@ public:
         consensus.fStrictChainId = false;
 
         // arg: difficulty adjustment parameters
-        consensus.nTargetSpacing = 60; // 60 seconds
+        consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
 
         consensus.nAveragingInterval = 10; // 10 blocks
 
@@ -402,7 +402,7 @@ public:
         consensus.fRbfEnabled = false;
         
         // arg: consensus parameters (testnet)
-        consensus.nTargetSpacing = 60; // 60 seconds
+        consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree)
         consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree)
@@ -564,7 +564,7 @@ public:
         consensus.fRbfEnabled = false; // RBF disabled (mirrors testnet/mainnet)
 
         // arg: difficulty params for signet (mirror testnet; signet is unused by Argentum)
-        consensus.nTargetSpacing = 60; // 60 seconds
+        consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 40; // 40% adjustment down
         consensus.nMaxAdjustUp = 20; // 20% adjustment up
