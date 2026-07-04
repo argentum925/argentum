@@ -76,13 +76,29 @@ It is not necessary to build wallet functionality to run `argentumd` or  `argent
 macOS ships with a useable `sqlite` package, meaning you don't need to
 install anything.
 
-###### Legacy Wallet Support
+###### Legacy Wallet Support (Berkeley DB 5.1.29)
 
-`berkeley-db@4` is only required to support for legacy wallets.
-Skip if you don't intend to use legacy wallets.
+Berkeley DB is only required to open or migrate a *legacy* `wallet.dat`. Skip if you only use new
+(descriptor / SQLite) wallets.
+
+> ⚠️ **ARGENTUM:** legacy argentum wallets were written with **Berkeley DB 5.1.29**, not the
+> Bitcoin/DigiByte default of 4.8. A [`depends`](../depends/README.md) build compiles 5.1.29 for you;
+> for a **system-library** build, do **not** use Homebrew's `berkeley-db@4` — build 5.1.29 from
+> source (below), or `migratewallet` cannot read the original `wallet.dat`. This mirrors the Linux
+> procedure in [build-unix.md](build-unix.md#berkeley-db); it must be done **before** `./configure`.
+> 5.1.29 is argentum's native version, so no `--with-incompatible-bdb` is needed.
 
 ``` bash
-brew install berkeley-db@4
+# Berkeley DB 5.1.29 (the version the original argentum used), static + C++.
+# Obtain db-5.1.29.NC.tar.gz (Oracle Berkeley DB 5.1.29 source) first.
+export BDB_PREFIX="$HOME/bdb5"          # absolute path of your choice
+tar -xzf db-5.1.29.NC.tar.gz
+cd db-5.1.29.NC
+# Modern-compiler fix: rename the clashing __atomic_compare_exchange macro (perl -> portable on macOS).
+perl -i -pe 's/__atomic_compare_exchange\b/__atomic_compare_exchange_db/g' src/dbinc/atomic.h
+cd build_unix
+../dist/configure --enable-cxx --disable-shared --disable-replication --prefix="${BDB_PREFIX}"
+make -j"$(sysctl -n hw.ncpu)" && make install
 ```
 ---
 
@@ -174,16 +190,18 @@ It is required that you have `python` installed.
 
 There are many ways to configure argentum, here are a few common examples:
 
-##### Wallet (BDB + SQlite) Support, No GUI:
+##### Wallet (BDB 5.1.29 + SQlite) Support, No GUI:
 
-If `berkeley-db@4` is installed, then legacy wallet support will be built.
-If `berkeley-db@4` is not installed, then this will throw an error.
-If `sqlite` is installed, then descriptor wallet support will also be built.
-Additionally, this explicitly disables the GUI.
+Legacy (Berkeley DB) wallet support requires the argentum-specific **BDB 5.1.29** built above (see
+[Legacy Wallet Support](#legacy-wallet-support-berkeley-db-5129)); point `configure` at it with
+`--with-bdb` (no `--with-incompatible-bdb` — 5.1.29 is argentum's native version). `sqlite`
+(descriptor wallets) is picked up automatically. This explicitly disables the GUI.
 
 ``` bash
 ./autogen.sh
-./configure --with-gui=no
+./configure --with-gui=no --with-bdb \
+    BDB_CFLAGS="-I${BDB_PREFIX}/include" \
+    BDB_LIBS="-L${BDB_PREFIX}/lib -ldb_cxx-5.1"
 ```
 
 ##### Wallet (only SQlite) and GUI Support:

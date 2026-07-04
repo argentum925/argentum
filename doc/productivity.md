@@ -58,7 +58,7 @@ After running `./autogen.sh`, which generates the `./configure` file, use `./con
 --without-gui
 ```
 
-If you do need the wallet enabled, it is common for devs to add `--with-incompatible-bdb`. This uses your system bdb version for the wallet, so you don't have to find a copy of bdb 4.8. Wallets from such a build will be incompatible with any release binary (and vice versa), so use with caution on mainnet.
+If you do need the wallet enabled but only for descriptor/SQLite wallets, that works with no extra flags. For **legacy** BDB wallets, argentum's native version is **5.1.29** (a `depends` build compiles it for you). Adding `--with-incompatible-bdb` lets you build against your system's BDB (e.g. 5.3) instead, so you don't have to provide 5.1.29 — but legacy wallets from such a build are incompatible with any release binary (and vice versa), so use with caution on mainnet.
 
 ### Make use of your threads with `make -j`
 

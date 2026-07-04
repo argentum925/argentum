@@ -60,11 +60,10 @@ pkgin install sqlite3
 
 ###### Legacy Wallet Support
 
-`db4` is required to enable support for legacy wallets.
-
-```bash
-pkgin install db4
-```
+Legacy wallets need **Berkeley DB 5.1.29** (not the pkgsrc `db4`/4.x, which cannot open argentum's
+wallets). Build 5.1.29 with [depends](/depends) — it compiles 5.1.29 for argentum — and point
+`configure` at it (`BDB_CFLAGS`/`BDB_LIBS ... -ldb_cxx-5.1`). New descriptor wallets use SQLite and
+need no Berkeley DB.
 
 #### GUI Dependencies
 

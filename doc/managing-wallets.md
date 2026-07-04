@@ -127,11 +127,13 @@ The restored wallet can also be loaded in the GUI via `File` ->`Open wallet`.
 > ## ⚠️ ARGENTUM — requires a Berkeley DB **5.1.29** build
 >
 > Original argentum wallets are **Berkeley DB 5.1.29** files. `migratewallet` can only open one if
-> the node (`argentumd` / `argentum-qt`) was built **`--with-bdb` against libdb 5.1.29** with
-> `--with-incompatible-bdb` — see
-> [Berkeley DB 5.1.29 (build-unix)](build-unix.md#berkeley-db). A descriptor/SQLite-only build
-> (`--without-bdb`) **cannot open or migrate a legacy `wallet.dat`**. If you only have such a
-> build, use the `dumpwallet` → `importdescriptors` fallback from an original argentum client.
+> the node (`argentumd` / `argentum-qt`) was built **`--with-bdb` against libdb 5.1.29**. The default
+> (release / `depends`) build already includes BDB 5.1.29, so it opens and migrates a legacy
+> `wallet.dat` out of the box; a system-library build needs a from-source 5.1.29 — see
+> [Berkeley DB 5.1.29 (build-unix)](build-unix.md#berkeley-db). 5.1.29 is argentum's native version,
+> so no `--with-incompatible-bdb` is needed. A descriptor/SQLite-only build (`--without-bdb`)
+> **cannot open or migrate a legacy `wallet.dat`**; from such a build, use the `dumpwallet` →
+> `importdescriptors` fallback from an original argentum client.
 
 > ## ⚠️ ARGENTUM — load and unlock an original wallet before migrating it
 >

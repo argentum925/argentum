@@ -1,0 +1,27 @@
+Fix modern-compiler build of Berkeley DB 5.1.29 (argentum legacy-wallet backend).
+
+BDB 5.1.29 defines a static function __atomic_compare_exchange, which collides with
+the GCC/Clang __atomic_compare_exchange builtin (reserved since GCC 4.7). Rename it
+and its macro call site to __atomic_compare_exchange_db -- the same fix upstream applies
+to 4.8 (clang_cxx_11.patch), adapted to 5.1.29 src/dbinc/atomic.h layout.
+
+--- a/src/dbinc/atomic.h
++++ b/src/dbinc/atomic.h
+@@ -144,7 +144,7 @@
+ #define	atomic_inc(env, p)	__atomic_inc(p)
+ #define	atomic_dec(env, p)	__atomic_dec(p)
+ #define	atomic_compare_exchange(env, p, o, n)	\
+-	__atomic_compare_exchange((p), (o), (n))
++	__atomic_compare_exchange_db((p), (o), (n))
+ static inline int __atomic_inc(db_atomic_t *p)
+ {
+ 	int	temp;
+@@ -176,7 +176,7 @@
+  * http://gcc.gnu.org/onlinedocs/gcc-4.1.0/gcc/Atomic-Builtins.html
+  * which configure could be changed to use.
+  */
+-static inline int __atomic_compare_exchange(
++static inline int __atomic_compare_exchange_db(
+ 	db_atomic_t *p, atomic_value_t oldval, atomic_value_t newval)
+ {
+ 	atomic_value_t was;
