@@ -90,7 +90,12 @@ class DigitalSilverSubsidyP2PRejectTest(DigiByteTestFramework):
         assert_equal(honest.getblock(bad)["confirmations"], -1)              # block 24 known but off the active chain
         assert_equal(rogue.getblockcount(), BAD_HEIGHT)                       # rogue keeps its own (locally-valid) chain
 
-        self.log.info("P2P REJECTION OK: honest rejected the rogue's over-claiming coinbase (bad-cb-amount), kept the valid prefix")
+        # A7 (P2P-both-ways REJECT leg): prove the peer was PUNISHED, not merely that the block was
+        # dropped. bad-cb-amount is a BLOCK_CONSENSUS failure, so the honest node marks the rogue
+        # misbehaving and disconnects it -- assert the connection is gone.
+        self.wait_until(lambda: len(honest.getpeerinfo()) == 0, timeout=30)
+
+        self.log.info("P2P REJECTION OK: honest rejected the over-claiming coinbase (bad-cb-amount), kept the valid prefix, and disconnected the rogue")
 
 
 if __name__ == "__main__":

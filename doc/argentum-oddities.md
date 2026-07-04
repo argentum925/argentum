@@ -172,7 +172,7 @@ above H. `nChainWork` is local fork-choice only (never serialized) → non-conse
 
 - **Subsidy RNG**: heights 1500..1,825,000 pay a random 1–5 COIN seeded from the prev-hash via
   `boost::mt19937` / `uniform_int` (NOT `std::`). Overrides: h==1 → 200,000 premine, h<500 → 0,
-  h<1000 → 1, h<1500 → 2; above 1,825,000 → flat 3 COIN. `MAX_MONEY = 64,000,000 × COIN`.
+  h<1000 → 1, h<1500 → 2; above 1,825,000 → flat 3 COIN. `MAX_MONEY = 47,000,000 × COIN` (DigitalSilver economics).
 - **Coinbase maturity** 10 → 100 at `nCoinbaseMaturityV2Start` (2,387,838) — same height as the PoW
   gate, BIP65, and the geo-mean chainwork start.
 - **Sequential-algo rule**: max 3 same-algo blocks in a row from 1,930,000, max 6 from 2,032,000.
