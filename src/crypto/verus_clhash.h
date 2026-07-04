@@ -38,7 +38,7 @@
 #else
 #include "crypto/sse2neon.h"
 #endif
-#if !defined(__APPLE__)
+#if defined(__linux__)
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
 #endif
@@ -119,15 +119,19 @@ __m128i __verusclmulwithoutreduction64alignedrepeat_sv2_2_port(__m128i *randomso
 inline bool IsCPUVerusOptimized()
 {
     #if defined(__arm__)  || defined(__aarch64__)
-    #if defined(__APPLE__)
-    __cpuverusoptimized = true;
-#else
+    #if defined(__linux__)
     long hwcaps= getauxval(AT_HWCAP);
 
     if((hwcaps & HWCAP_AES) && (hwcaps & HWCAP_PMULL))
         __cpuverusoptimized = true;
     else
         __cpuverusoptimized = false;
+#else
+    // arg: non-Linux ARM (Apple Silicon + the ARM BSDs) has no getauxval/<asm/hwcap.h>;
+    // assume the AES+PMULL extensions the opt path needs are present, as the original
+    // code did for __APPLE__. opt and portable paths hash identically, so this is a
+    // dispatch/perf choice, not a consensus one.
+    __cpuverusoptimized = true;
 #endif
     #else
     if (__cpuverusoptimized & 0x80)

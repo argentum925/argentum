@@ -7,8 +7,8 @@ export LC_ALL=C
 set -e
 
 ROOTDIR=dist
-BUNDLE="${ROOTDIR}/DigiByte-Qt.app"
-BINARY="${BUNDLE}/Contents/MacOS/DigiByte-Qt"
+BUNDLE="${ROOTDIR}/argentum-qt.app"
+BINARY="${BUNDLE}/Contents/MacOS/argentum-qt"
 SIGNAPPLE=signapple
 TEMPDIR=sign.temp
 ARCH=$(${SIGNAPPLE} info ${BINARY} | head -n 1 | cut -d " " -f 1)

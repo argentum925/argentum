@@ -35,8 +35,8 @@ static const unsigned char pchMergedMiningHeader[] = { 0xfa, 0xbe, 'm', 'm' };
  * header to the parent block header, which is mined to satisfy the PoW.
  *
  * arg: ported from modern Namecoin (standalone, no CMerkleTx) and kept
- * multi-algo (getParentBlockPoWHash takes the AUX block's algo). An earlier commit added the
- * verification (check); this adds the creation helpers (createAuxPow/initAuxPow)
+ * multi-algo (getParentBlockPoWHash takes the AUX block's algo). It provides the
+ * verification (check) and the creation helpers (createAuxPow/initAuxPow)
  * together with the auxpow test suite.
  */
 class CAuxPow

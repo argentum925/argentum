@@ -349,9 +349,9 @@ mkdir -p "$DISTSRC"
                 ;;
         esac
 
-        # copy over the example digibyte.conf file. if contrib/devtools/gen-digibyte-conf.sh
+        # copy over the example argentum.conf file. if contrib/devtools/gen-argentum-conf.sh
         # has not been run before buildling, this file will be a stub
-        cp "${DISTSRC}/share/examples/digibyte.conf" "${DISTNAME}/"
+        cp "${DISTSRC}/share/examples/argentum.conf" "${DISTNAME}/"
 
         cp -r "${DISTSRC}/share/rpcauth" "${DISTNAME}/share/"
 

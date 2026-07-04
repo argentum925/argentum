@@ -9,9 +9,9 @@ them in one place.
 > **Authority for exact numbers is `src/kernel/chainparams.cpp`, never this file.** Heights/values
 > here are orientation; verify against the source before coding.
 
-Reference sources (external projects): ARG v2.4 (`argentumproject/argentum-old`, Bitcoin-0.8
-era), v4.14.x (`argentumproject/argentum`, the legacy consensus source of truth), DigiByte
-Core v8.26.2 (the base), and Namecoin (auxpow authority).
+Reference sources (external projects): ARG v2.4 (`argentumproject/argentum-old`,
+Bitcoin-0.8 era), v14 (`argentumproject/argentum`, the legacy consensus source of truth),
+DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 
 ---
 

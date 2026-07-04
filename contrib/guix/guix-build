@@ -74,7 +74,12 @@ mkdir -p "$VERSION_BASE"
 ################
 
 # Default to building for all supported HOSTs (overridable by environment)
-export HOSTS="${HOSTS:-x86_64-linux-gnu arm-linux-gnueabihf aarch64-linux-gnu riscv64-linux-gnu powerpc64-linux-gnu powerpc64le-linux-gnu
+# arg: HOSTS trimmed to x86_64 + aarch64 + Windows + macOS. The VerusHash opt/portable
+# crypto only builds on x86 (AES-NI/CLMUL) and ARM64 (NEON via sse2neon). Omitted:
+# riscv64/powerpc64(le) (no in-tree portable build path yet); 32-bit arm-linux-gnueabihf
+# (sse2neon needs -mfpu=neon, not set by depends, and aarch64 already covers modern ARM).
+# Re-add a host once its crypto build is arch-gated + hash-verified (portable impl exists).
+export HOSTS="${HOSTS:-x86_64-linux-gnu aarch64-linux-gnu
                        x86_64-w64-mingw32
                        x86_64-apple-darwin arm64-apple-darwin}"
 

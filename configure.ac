@@ -813,6 +813,7 @@ case $host in
            AC_PATH_PROGS([RSVG_CONVERT], [rsvg-convert rsvg], [rsvg-convert])
            AC_PATH_PROGS([IMAGEMAGICK_CONVERT], [convert], [convert])
            AC_PATH_PROGS([TIFFCP], [tiffcp], [tiffcp])
+           AC_PATH_PROGS([XORRISOFS], [xorrisofs], [xorrisofs])
 
            dnl libtool will try to strip the static lib, which is a problem for
            dnl cross-builds because strip attempts to call a hard-coded ld,

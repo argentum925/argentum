@@ -106,11 +106,11 @@ public:
         consensus.fPowNoRetargeting = false;
         consensus.fRbfEnabled = false;
 
-        // DigiByte Specific Consensus Code
+        // arg: consensus parameters
         consensus.nRuleChangeActivationThreshold = 28224; // 28224 - 70% of 40320 blocks
         consensus.nMinerConfirmationWindow = 40320; // nPowTargetTimespan / nPowTargetSpacing 40320 blocks main net - 1 week
 
-        // DigiByte Hard Fork Block Heights
+        // arg: hard fork block heights
         // arg: subsidy boundary + maturity gate (v14 reference tree chainparams.cpp:83,111)
         consensus.nStartAuxPow = 1825000;
         // arg: 2,387,838 is a MULTI-EVENT fork height -- four consensus switches coincide here:
@@ -206,7 +206,7 @@ public:
         consensus.nAuxpowChainId = 0x004A3;
         consensus.fStrictChainId = false;
 
-        // DigiByte-specific difficulty adjustment parameters
+        // arg: difficulty adjustment parameters
         consensus.nTargetSpacing = 60; // 60 seconds
 
         consensus.nAveragingInterval = 10; // 10 blocks
@@ -364,7 +364,7 @@ public:
 
         // arg: chainTxData = tx-rate estimate for the IBD progress % only (NON-consensus).
         // From OUR fully-synced node's getchaintxstats at block 7,200,000 (IBD
-        // acceptance run; v14 4.14.5 has no getchaintxstats).
+        // acceptance run; v14 (4.14.5) has no getchaintxstats).
         chainTxData = ChainTxData{
             .nTime    = 1777397865,  // block 7,200,000 (bf2da027...061bd9)
             .nTxCount = 7876740,
@@ -401,7 +401,7 @@ public:
         consensus.nMinerConfirmationWindow = 5760; // 1 day of blocks on testnet
         consensus.fRbfEnabled = false;
         
-        // DigiByte Specific Consensus Code from v8.22.2
+        // arg: consensus parameters (testnet)
         consensus.nTargetSpacing = 60; // 60 seconds
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree)
@@ -495,7 +495,7 @@ public:
         };
 
         chainTxData = ChainTxData{
-            // DigiByte testnet: Estimated data
+            // arg: testnet estimated data
             .nTime    = 1700000000,  // Approximate November 2023
             .nTxCount = 1000000,     // Approximate testnet transactions
             .dTxRate  = 0.01,        // Lower rate for testnet
@@ -674,18 +674,18 @@ public:
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
         consensus.nPowTargetSpacing = 60; // arg: = nPowTargetSpacingV2 (regtest)
         consensus.fPowAllowMinDifficultyBlocks = true;
-        consensus.fEasyPow = true; // DigiByte setting - allow easy pow for regtest
+        consensus.fEasyPow = true; // arg: allow easy pow for regtest
         consensus.fPowNoRetargeting = true; // No retargeting in regtest for faster mining
-        consensus.fRbfEnabled = false; // DigiByte RBF disabled
+        consensus.fRbfEnabled = false; // arg: RBF disabled
         
-        // DigiByte Specific Consensus Code
+        // arg: consensus parameters
         consensus.nTargetSpacing = 60; // 60 seconds
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 4; // arg: 4% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
         consensus.nMaxAdjustUp = 2; // arg: 2% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
         consensus.nLocalDifficultyAdjustment = 4; // difficulty adjustment per algo
         
-        // DigiByte Hard Fork Block Heights for regtest
+        // arg: hard fork block heights (regtest)
         consensus.nStartAuxPow = 1; // arg: regtest (test reward impact handled separately)
         consensus.nCoinbaseMaturityV2Start = 0;
         consensus.nPowWindowStart = 1; // arg: fresh net (always-on PoW) -> empty PoW window

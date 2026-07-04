@@ -8,7 +8,7 @@
 #include <coins.h>
 #include <dbwrapper.h>
 #include <logging.h>
-#include <node/ui_interface.h>
+#include <node/interface_ui.h>
 #include <pow.h>
 #include <primitives/transaction.h>
 #include <random.h>

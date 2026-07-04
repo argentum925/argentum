@@ -107,12 +107,12 @@ jobs:
         uses: actions/cache@v3
         with:
           path: |
-            src/digibyte
-            src/digibyte-cli
-            src/digibyte-tx
-            src/qt/digibyte-qt
-            src/test/test_digibyte
-            src/bench/bench_digibyte
+            src/argentumd
+            src/argentum-cli
+            src/argentum-tx
+            src/qt/argentum-qt
+            src/test/test_argentum
+            src/bench/bench_argentum
           key: ${{ github.job }}-build-${{ github.sha }}
           restore-keys: ${{ github.job }}-build-
 
@@ -128,7 +128,7 @@ jobs:
           make -j2
 
       - name: Run Unit Tests
-        run: ./src/test/test_digibyte --show_progress
+        run: ./src/test/test_argentum --show_progress
 
       - name: Run Functional Tests
         run: test/functional/test_runner.py --jobs=1
@@ -218,12 +218,12 @@ jobs:
         uses: actions/cache@v3
         with:
           path: |
-            src/digibyte
-            src/digibyte-cli
-            src/digibyte-tx
-            src/qt/digibyte-qt
-            src/test/test_digibyte
-            src/bench/bench_digibyte
+            src/argentumd
+            src/argentum-cli
+            src/argentum-tx
+            src/qt/argentum-qt
+            src/test/test_argentum
+            src/bench/bench_argentum
           key: ${{ github.job }}-build-${{ github.sha }}
           restore-keys: ${{ github.job }}-build-
 
@@ -234,7 +234,7 @@ jobs:
           make -j$(nproc)
 
       - name: Run Unit Tests
-        run: ./src/test/test_digibyte --show_progress
+        run: ./src/test/test_argentum --show_progress
 
       - name: Run Functional Tests
         run: test/functional/test_runner.py --jobs=1

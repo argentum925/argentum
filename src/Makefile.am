@@ -154,8 +154,10 @@ DIGIBYTE_CORE_H = \
   compat/compat.h \
   compat/cpuid.h \
   compat/endian.h \
+  compat/sanity.h \
   common/settings.h \
   common/system.h \
+  compat.h \
   compressor.h \
   consensus/consensus.h \
   consensus/tx_check.h \
@@ -163,7 +165,6 @@ DIGIBYTE_CORE_H = \
   core_io.h \
   core_memusage.h \
   cuckoocache.h \
-  dandelion.h \
   dbwrapper.h \
   deploymentinfo.h \
   deploymentstatus.h \
@@ -282,6 +283,7 @@ DIGIBYTE_CORE_H = \
   script/sign.h \
   script/signingprovider.h \
   script/solver.h \
+  script/standard.h \
   shutdown.h \
   signet.h \
   streams.h \
@@ -329,11 +331,13 @@ DIGIBYTE_CORE_H = \
   util/readwritefile.h \
   util/result.h \
   util/serfloat.h \
+  util/settings.h \
   util/signalinterrupt.h \
   util/sock.h \
   util/spanparsing.h \
   util/string.h \
   util/syserror.h \
+  util/system.h \
   util/thread.h \
   util/threadinterrupt.h \
   util/threadnames.h \
@@ -357,6 +361,7 @@ DIGIBYTE_CORE_H = \
   wallet/external_signer_scriptpubkeyman.h \
   wallet/feebumper.h \
   wallet/fees.h \
+  wallet/ismine.h \
   wallet/load.h \
   wallet/receive.h \
   wallet/rpc/util.h \
@@ -700,6 +705,7 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/odocrypt.cpp \
   crypto/odocrypt.h \
   crypto/KeccakP-800-reference.cpp \
+  crypto/brg_endian.h \
   crypto/argon2/argon2.c \
   crypto/argon2/argon2.h \
   crypto/argon2/best.c \

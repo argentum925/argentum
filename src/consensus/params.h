@@ -138,7 +138,7 @@ struct Params {
     // and chainwork (chain.cpp) use the fields above (nTargetSpacing/
     // nAveragingInterval/nMaxAdjustDown/Up/nLocalDifficultyAdjustment) plus the
     // heights below. The DigiByte-only dead difficulty/Odo/ReserveAlgo fields + the
-    // DEPLOYMENT_ODO/RESERVEALGO slots were removed in the deployment cleanup.
+    // DEPLOYMENT_ODO/RESERVEALGO slots were removed during cleanup.
     int nStartAuxPow;                   // subsidy boundary + AuxPoW start (main 1,825,000)
     int64_t nCoinbaseMaturityV2Start;   // coinbase maturity 10->100 gate (main 2,387,838)
     int nPowWindowStart;           // arg: historical PoW window (inclusive). Most of the

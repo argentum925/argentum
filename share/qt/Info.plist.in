@@ -5,11 +5,6 @@
   <key>LSMinimumSystemVersion</key>
   <string>11</string>
 
-  <key>LSArchitecturePriority</key>
-  <array>
-    <string>x86_64</string>
-  </array>
-
   <key>CFBundleIconFile</key>
   <string>argentum.icns</string>
 
@@ -34,16 +29,16 @@
   <string>????</string>
 
   <key>CFBundleExecutable</key>
-  <string>DigiByte-Qt</string>
+  <string>argentum-qt</string>
 
   <key>CFBundleName</key>
-  <string>DigiByte-Qt</string>
+  <string>argentum-qt</string>
 
   <key>LSHasLocalizedDisplayName</key>
   <true/>
 
   <key>CFBundleIdentifier</key>
-  <string>org.digibytefoundation.DigiByte-Qt</string>
+  <string>org.argentum.argentum-qt</string>
 
   <key>CFBundleURLTypes</key>
   <array>
@@ -51,7 +46,7 @@
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>CFBundleURLName</key>
-      <string>org.digibyte.BitcoinPayment</string>
+      <string>org.argentum.BitcoinPayment</string>
       <key>CFBundleURLSchemes</key>
       <array>
         <string>argentum</string>
