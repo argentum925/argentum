@@ -40,8 +40,9 @@ pkg install sqlite3
 ###### Legacy Wallet Support
 BerkeleyDB is only required if legacy wallet support is required.
 
-It is required to use Berkeley DB 4.8. You **cannot** use the BerkeleyDB library
-from ports. However, you can build DB 4.8 yourself [using depends](/depends).
+argentum's legacy wallets are **Berkeley DB 5.1.29** files (not the Bitcoin/DigiByte 4.8) — the
+BerkeleyDB from ports cannot open them. Build 5.1.29 yourself [using depends](/depends), which
+compiles it for you; a build that finds 5.1.29 enables BDB with **no `--with-incompatible-bdb`**.
 
 ```
 gmake -C depends NO_BOOST=1 NO_LIBEVENT=1 NO_QT=1 NO_SQLITE=1 NO_NATPMP=1 NO_UPNP=1 NO_ZMQ=1 NO_USDT=1
@@ -110,11 +111,11 @@ This explicitly enables the GUI and disables legacy wallet support, assuming `sq
 
 ##### Descriptor & Legacy Wallet. No GUI:
 This enables support for both wallet types and disables the GUI, assuming
-`sqlite3` and `db4` are both installed.
+`sqlite3` and BDB **5.1.29** (built above via depends) are both installed.
 ```bash
 ./autogen.sh
 ./configure --with-gui=no \
-    BDB_LIBS="-L${BDB_PREFIX}/lib -ldb_cxx-4.8" \
+    BDB_LIBS="-L${BDB_PREFIX}/lib -ldb_cxx-5.1" \
     BDB_CFLAGS="-I${BDB_PREFIX}/include" \
     MAKE=gmake
 ```

@@ -23,7 +23,7 @@
 #include <tuple>
 
 const std::string UNIX_EPOCH_TIME = "UNIX epoch time";
-const std::string EXAMPLE_ADDRESS[2] = {"dgb1qw508d6qejxtdg4y5r3zarvary0c5xw7kgmn8c9", "D7VF9t8VJKdwqFbcw9JJVmdZXN1Eoiq3qK"};
+const std::string EXAMPLE_ADDRESS[2] = {"ag1qw508d6qejxtdg4y5r3zarvary0c5xw7kzkrqur", "AQns2WW1QYvoUgECv37zcDLXpNqoYvfGUc"};
 
 std::string GetAllOutputTypes()
 {
