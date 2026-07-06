@@ -30,10 +30,19 @@ struct CompressedHeader {
     // modern Namecoin's CompressedHeader. Null for native headers (~zero cost); only
     // populated for auxpow headers in the bounded redownload window, so the memory bound holds.
     std::shared_ptr<CAuxPow> auxpow;
+    // arg: likewise carry the equihash header's self-declared nHeight + 256-bit nonce + solution
+    // through presync, or the reconstructed header omits committed fields -> its hash differs and it
+    // fails PoW / fails to connect. nReserved is consensus-zero, so it is rebuilt as zeros rather than
+    // carried. Same bounded-cost tradeoff as auxpow: near-zero for non-equihash headers, populated
+    // only for equihash headers in the redownload window.
+    uint32_t nBlockHeight{0};
+    uint256 nNonce256;
+    std::vector<unsigned char> nSolution;
 
     CompressedHeader()
     {
         hashMerkleRoot.SetNull();
+        nNonce256.SetNull();
     }
 
     CompressedHeader(const CBlockHeader& header)
@@ -44,6 +53,9 @@ struct CompressedHeader {
         nBits = header.nBits;
         nNonce = header.nNonce;
         auxpow = header.auxpow;
+        nBlockHeight = header.nHeight;
+        nNonce256 = header.nNonce256;
+        nSolution = header.nSolution;
     }
 
     CBlockHeader GetFullHeader(const uint256& hash_prev_block) {
@@ -55,6 +67,10 @@ struct CompressedHeader {
         ret.nBits = nBits;
         ret.nNonce = nNonce;
         ret.auxpow = auxpow;
+        ret.nHeight = nBlockHeight;
+        ret.nReserved.fill(0);
+        ret.nNonce256 = nNonce256;
+        ret.nSolution = nSolution;
         return ret;
     };
 };

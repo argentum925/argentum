@@ -26,7 +26,7 @@ uint256 CPureBlockHeader::GetHash() const
 }
 
 // arg: historical algo decode -- ported verbatim from v14 reference tree
-// primitives/pureheader.cpp. The dead `case 1:` (the 7<<9 mask can never yield
+// primitives/pureheader.cpp. The dead `case 1:` (the 31<<9 mask can never yield
 // 1) and the SCRYPT default are preserved EXACTLY: any unrecognized version
 // pattern decodes as SCRYPT, which is consensus-critical for historical blocks.
 int GetAlgo(int nVersion)
@@ -47,6 +47,8 @@ int GetAlgo(int nVersion)
             return ALGO_YESCRYPT;
         case BLOCK_VERSION_VERUSHASH:
             return ALGO_VERUSHASH;
+        case BLOCK_VERSION_EQUIHASH:
+            return ALGO_EQUIHASH;
     }
     return ALGO_SCRYPT;
 }
@@ -119,8 +121,48 @@ uint256 CPureBlockHeader::GetPoWHash(int algo, const Consensus::Params& params) 
             vh.Finalize2b(reinterpret_cast<unsigned char*>(thash.data()));
             return thash;
         }
+        case ALGO_EQUIHASH:
+            // arg: Equihash-BTG (144,5). The DIFFICULTY leaf = dbl-SHA256 over the full header
+            // INCLUDING the algo-gated nHeight + nReserved[7] + nNonce256 + nSolution (binds the
+            // solution to the block id and the PoW target). GetHash() auto-covers them because the
+            // equihash branch of CPureBlockHeader::SERIALIZE_METHODS writes nHeight + nReserved +
+            // nNonce256 + nSolution. The Wagner solution-VALIDITY check is separate
+            // (CheckEquihashSolution, validation.cpp).
+            return GetHash();
     }
     return GetHash();
+}
+
+uint256 CPureBlockHeader::GetBaseHash() const
+{
+    // arg: dbl-SHA256 over the base 80-byte header (SerializeBase == the else-branch of
+    // SERIALIZE_METHODS), so byte-identical to the pre-equihash GetHash() for any base header.
+    CHashWriter ss{PROTOCOL_VERSION};
+    SerializeBase(ss);
+    return ss.GetHash();
+}
+
+uint256 CPureBlockHeader::GetBasePoWHash(int algo, const Consensus::Params& params) const
+{
+    // arg: the auxpow PARENT is ALWAYS a base 80-byte foreign header; hash the base bytes with the
+    // AUX block's algo. Only scrypt/sha256d are merge-mined (CheckAuxPowProofOfWork), so only those
+    // two are reachable; the base id is a safe fallback. NEVER applies the equihash layout, whatever
+    // the parent's version bits say. Reproduces the pre-equihash parent PoW exactly (replay-safe).
+    switch (algo)
+    {
+        case ALGO_SHA256D:
+            return GetBaseHash();
+        case ALGO_SCRYPT:
+        {
+            uint256 thash;
+            DataStream ss{};
+            SerializeBase(ss);
+            scrypt_1024_1_1_256(reinterpret_cast<const char*>(ss.data()), reinterpret_cast<char*>(thash.data()));
+            return thash;
+        }
+        default:
+            return GetBaseHash();
+    }
 }
 
 // arg: lowercase algo display names, matching DGB's GetAlgoName convention
@@ -145,6 +187,8 @@ std::string GetAlgoName(int Algo)
             return std::string("yescrypt");
         case ALGO_VERUSHASH:
             return std::string("verushash");
+        case ALGO_EQUIHASH:
+            return std::string("equihash");
     }
     return std::string("unknown");
 }
@@ -168,6 +212,8 @@ int GetAlgoByName(std::string strAlgo, int fallback)
         return ALGO_YESCRYPT;
     else if (strAlgo == "verushash" || strAlgo == "verus" || strAlgo == "verushash2.2" || strAlgo == "verushash2b")
         return ALGO_VERUSHASH;
+    else if (strAlgo == "equihash" || strAlgo == "equihash144" || strAlgo == "equihash1445" || strAlgo == "equihash144_5" || strAlgo == "144_5" || strAlgo == "2g" || strAlgo == "btg" || strAlgo == "equihashbtg")
+        return ALGO_EQUIHASH;
     else
         return fallback;
 }

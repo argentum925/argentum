@@ -398,10 +398,10 @@ BOOST_AUTO_TEST_CASE( root )
 {
     // arg: cover n up to 6. ARG's chainwork (chain.cpp GetBlockProof) takes
     // ApproxNthRoot(NUM_ALGOS=2) in the StabilX era, ApproxNthRoot(NUM_ALGOS2=6) in the
-    // DigiShield era (>= nBIP146Height, i.e. the live chain), and ApproxNthRoot(NUM_ALGOS3=4)
-    // in the post-swap era (>= nVerusSwapHeight, verushash branch). DGB's upstream test stops
-    // at n<=5 (its max algo count); ARG's 6th algo makes ApproxNthRoot(6) a consensus exponent,
-    // so it must be exercised here too. n=2..6 covers all three era pointers (2, 4, 6).
+    // DigiShield era (>= nBIP146Height, i.e. the live chain), and ApproxNthRoot(NUM_ALGOS3=5)
+    // in the post-swap era (>= nVerusSwapHeight, verushash+equihash upgrade). DGB's upstream test
+    // stops at n<=5 (its max algo count); ARG's 6th algo makes ApproxNthRoot(6) a consensus exponent,
+    // so it must be exercised here too. n=2..6 covers all three era pointers (2, 5, 6).
     for (int n = 2; n <= 6; n++)
     {
         BOOST_CHECK(ZeroL.ApproxNthRoot(n) == ZeroL);

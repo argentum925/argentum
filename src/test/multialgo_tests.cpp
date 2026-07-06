@@ -242,7 +242,7 @@ BOOST_AUTO_TEST_CASE(mining_algo_disable_policy)
 // restriction is the early-algo WINDOW (nMultiAlgoFork, nBIP146Height) = SHA256D + SCRYPT; OUTSIDE
 // that window any (historical) algo is allowed -- extended algos legitimately appear BELOW the fork
 // (mainnet block 1,796,711 is lyra2re2). The post-swap tier (>= nVerusSwapHeight) RETIRES
-// lyra2re2/argon2d/yescrypt and ADMITS verushash, dropping the active set 6 -> 4. None of this can
+// lyra2re2/argon2d/yescrypt and ADMITS verushash + equihash, dropping the active set 6 -> 5. None of this can
 // be provoked from a regtest accept path with default params, so it is exercised here with synthetic
 // per-net heights (the mainnet placeholder H = 0x7FFFFFFF keeps every realistic height < H).
 BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
@@ -281,22 +281,26 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 2000, p)); // premature verushash
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 2999, p));
 
-    // Post-swap (>= nVerusSwapHeight): {SHA256D, SCRYPT, GROESTL, VERUSHASH}; retired-3 refused.
+    // Post-swap (>= nVerusSwapHeight): {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH}; retired-3 refused.
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SHA256D,   3000, p)); // == H
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SCRYPT,    3000, p));
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_GROESTL,   3000, p));
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 3000, p)); // verushash admitted at H
+    BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  3000, p)); // equihash admitted at H
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  3000, p)); // retired
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_ARGON2D,   3000, p)); // retired
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_YESCRYPT,  3000, p)); // retired
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 9999, p));
+    BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  9999, p));
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  9999, p));
 
     // The exact swap flip at the H boundary (H-1 vs H): lyra2re2 <-> verushash trade places.
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  2999, p)); // H-1: still valid
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 2999, p)); // H-1: not yet
+    BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  2999, p)); // H-1: equihash not yet
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  3000, p)); // H:   retired
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 3000, p)); // H:   admitted
+    BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  3000, p)); // H:   equihash admitted
 
     // Mainnet placeholder (H = 0x7FFFFFFF): reduces EXACTLY to v14's IsEarlyAlgoViolation. The
     // sub-fork extended-algo block that the reindex flagged (lyra2re2 @ 1,796,711, below nMultiAlgoFork
@@ -312,6 +316,7 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  7300000, mp)); // far past tip (>nBIP146Height): valid
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_YESCRYPT,  7300000, mp));
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 7300000, mp)); // never admitted pre-schedule
+    BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  7300000, mp)); // equihash never admitted pre-schedule
 }
 
 // arg: IsAlgoActive (mining/RPC guide) must agree with IsAlgoAllowedAtHeight (consensus reject) at
@@ -350,63 +355,80 @@ BOOST_AUTO_TEST_CASE(verus_swap_isalgoactive_matches_timeline)
 // arg: NUM_ALGOS3 is the post-swap era pointer (active algo count >= nVerusSwapHeight). It drives
 // BOTH the DigiShield retarget count (pow.cpp) and the chainwork geo-mean exponent (chain.cpp
 // GetGeometricMeanPrevWork3 -> ApproxNthRoot(NUM_ALGOS3)). This pins the value + the height-gated
-// 6 -> 4 selection (the same inline gate DigiShield/GetBlockProof use) and the ^(1/4) exponent.
+// 6 -> 5 selection (the same inline gate DigiShield/GetBlockProof use) and the ^(1/5) exponent.
 BOOST_AUTO_TEST_CASE(verus_swap_num_algos3)
 {
     BOOST_CHECK_EQUAL(NUM_ALGOS2, 6);
-    BOOST_CHECK_EQUAL(NUM_ALGOS3, 4);     // sha256d/scrypt/groestl/verushash
-    BOOST_CHECK(NUM_ALGOS3 < NUM_ALGOS2); // the swap REDUCES the active count
+    BOOST_CHECK_EQUAL(NUM_ALGOS3, 5);     // sha256d/scrypt/groestl/verushash/equihash
+    BOOST_CHECK(NUM_ALGOS3 < NUM_ALGOS2); // the swap still REDUCES the active count (retire 3, add 2)
 
-    // The DigiShield / GetBlockProof height gate: candidate height >= H -> 4 algos, else 6.
+    // The DigiShield / GetBlockProof height gate: candidate height >= H -> 5 algos, else 6.
     const int H = 3000;
     auto algos_at = [H](int candidate_height) {
         return (candidate_height >= H) ? NUM_ALGOS3 : NUM_ALGOS2;
     };
     BOOST_CHECK_EQUAL(algos_at(H - 1), NUM_ALGOS2); // last pre-swap block: 6 algos
-    BOOST_CHECK_EQUAL(algos_at(H),     NUM_ALGOS3); // first post-swap block: 4 algos
+    BOOST_CHECK_EQUAL(algos_at(H),     NUM_ALGOS3); // first post-swap block: 5 algos
 
-    // Per-algo target spacing scales with the active count: 45s * 4 = 180s post-swap (vs 270s @ 6).
+    // Per-algo target spacing scales with the active count: 45s * 5 = 225s post-swap (vs 270s @ 6).
     const int64_t spacingV2 = Params().GetConsensus().nPowTargetSpacingV2;
-    BOOST_CHECK_EQUAL(spacingV2 * NUM_ALGOS3, spacingV2 * 4);
+    BOOST_CHECK_EQUAL(spacingV2 * NUM_ALGOS3, spacingV2 * 5);
 
-    // ApproxNthRoot(NUM_ALGOS3) is the chainwork exponent: (2^128)^(1/4) ~= 2^32 (32 or 33 bits,
+    // ApproxNthRoot(NUM_ALGOS3) is the chainwork exponent: (2^128)^(1/5) ~= 2^25.6 (~26 bits;
     // the root is approximate -- see CheckNthRoot in arith_uint256_tests).
     const unsigned b = (arith_uint256(1) << 128).ApproxNthRoot(NUM_ALGOS3).bits();
-    BOOST_CHECK(b == 32 || b == 33);
+    BOOST_CHECK(b >= 25 && b <= 27);
 }
 
-// arg: verushash uses a DEDICATED never-set bit (value 8 = bit 12, 8<<9), so its decode is
-// unambiguous at every height. Legacy blocks reused the old 3-bit field (bits 9-11) but a full-chain
-// census found bit 12 never set, so no legacy/reused-version-bit block can be mis-read as a
-// premature verushash block. See doc/argentum-version-bits.md.
+// arg: equihash + verushash each use a DEDICATED never-set bit, so their decode is unambiguous at
+// every height. Legacy blocks reused the old 3-bit field (bits 9-11), but a full-chain census found
+// bits 12 AND 13 never set, so no legacy/reused-version-bit block can be mis-read as a premature
+// equihash or verushash block. EQUIHASH = bit 12 (8<<9, below the BIP320 roll range; the only
+// layout-changing algo), VERUSHASH = bit 13 (16<<9). See doc/argentum-version-bits.md.
 BOOST_AUTO_TEST_CASE(verus_dedicated_bit_decode)
 {
-    // verushash is bit 12 (8<<9), disjoint from the 6 historical values 0-5 in bits 9-11.
-    BOOST_CHECK_EQUAL(BLOCK_VERSION_VERUSHASH, 8 << 9);
+    // equihash = bit 12 (8<<9), verushash = bit 13 (16<<9): disjoint from the 6 historical values
+    // 0-5 in bits 9-11, and disjoint from each other.
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_EQUIHASH, 8 << 9);
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_VERUSHASH, 16 << 9);
     BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_VERUSHASH), BLOCK_VERSION_VERUSHASH);
 
-    const int vh_version = GetVersionForAlgo(ALGO_VERUSHASH); // 8<<9 (bit 12)
+    const int vh_version = GetVersionForAlgo(ALGO_VERUSHASH); // 16<<9 (bit 13)
 
     // Decodes as verushash regardless of height -- height-independent.
     BOOST_CHECK_EQUAL(GetAlgo(vh_version), ALGO_VERUSHASH);
 
-    // The 6 historical algos (values 0-5, bit 12 clear) never collide with verushash's bit 12.
+    // The 6 historical algos (values 0-5, bits 12-13 clear) never collide with verushash or equihash.
     for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT}) {
         const int ver = GetVersionForAlgo(algo);
-        BOOST_CHECK_EQUAL(ver & (8 << 9), 0);        // bit 12 clear
+        BOOST_CHECK_EQUAL(ver & (24 << 9), 0);       // bits 12-13 clear
         BOOST_CHECK(GetAlgo(ver) != ALGO_VERUSHASH); // never mis-decodes as verushash
+        BOOST_CHECK(GetAlgo(ver) != ALGO_EQUIHASH);  // never mis-decodes as equihash
     }
 
-    // Legacy patterns in the old 3-bit field (now-unassigned values 6, 7 -- bit 12 clear) decode as
-    // SCRYPT (default), NOT verushash: a legacy/reused-version-bit block replays byte-identically.
+    // Legacy patterns in the old 3-bit field (now-unassigned values 6, 7 -- bits 12-13 clear) decode as
+    // SCRYPT (default), NOT verushash/equihash: a legacy/reused-version-bit block replays byte-identically.
     BOOST_CHECK_EQUAL(GetAlgo(6 << 9), ALGO_SCRYPT);
     BOOST_CHECK_EQUAL(GetAlgo(7 << 9), ALGO_SCRYPT);
+
+    // arg: the algo mask is WIDENED 15<<9 -> 31<<9 to cover both bit 12 (equihash) and bit 13
+    // (verushash). Widening is decode-neutral for history (bits 12-13 = 0 in every historical block).
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_ALGO, 31 << 9);                              // mask covers bits 12-13
+    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_EQUIHASH), BLOCK_VERSION_EQUIHASH);
+    BOOST_CHECK_EQUAL(GetAlgo(8 << 9), ALGO_EQUIHASH);                           // equihash = bit 12, height-independent
+    BOOST_CHECK_EQUAL(GetAlgo(16 << 9), ALGO_VERUSHASH);                         // verushash = bit 13
+    BOOST_CHECK_EQUAL(GetAlgo(GetVersionForAlgo(ALGO_EQUIHASH)), ALGO_EQUIHASH); // round-trip
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_EQUIHASH & BLOCK_VERSION_VERUSHASH, 0);      // bit 12 disjoint from bit 13
+    // none of the historical algos nor verushash mis-decode as equihash (equihash's bit 12 is unique).
+    for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT, ALGO_VERUSHASH}) {
+        BOOST_CHECK(GetAlgo(GetVersionForAlgo(algo)) != ALGO_EQUIHASH);
+    }
 }
 
 // arg: RUNTIME exercise of the DigiShield nAlgos retarget MATH across the swap (the deferred
 // "h=1000 testnet crossing" gap). num_algos3 above only pins the COUNT-selection logic + the
 // chainwork exponent; it never calls DigiShield, so it cannot prove the retarget OUTPUT actually
-// changes when the gate flips 6 -> 4. regtest can't show this either (fEasyPow / fPowAllowMinDiff
+// changes when the gate flips 6 -> 5. regtest can't show this either (fEasyPow / fPowAllowMinDiff
 // make GetNextWorkRequired early-return powLimit, bypassing DigiShield entirely). Here we drive the
 // REAL DigiShield on a synthetic chain with retargeting forced on (fPowAllowMinDifficultyBlocks =
 // false), flipping ONLY nVerusSwapHeight between two calls -- nVerusSwapHeight is read NOWHERE else in
@@ -455,19 +477,19 @@ BOOST_AUTO_TEST_CASE(verus_swap_digishield_retarget_math)
 
     // Two params identical except for the swap height: candidate height N+1.
     Consensus::Params p6 = p; p6.nVerusSwapHeight = N + 2; // N+1 <  H -> 6 algos (pre-swap)
-    Consensus::Params p4 = p; p4.nVerusSwapHeight = N + 1; // N+1 >= H -> 4 algos (post-swap)
+    Consensus::Params p5 = p; p5.nVerusSwapHeight = N + 1; // N+1 >= H -> 5 algos (post-swap)
 
     const unsigned int t6 = DigiShield(tip, nullptr, p6, ALGO_SCRYPT);
-    const unsigned int t4 = DigiShield(tip, nullptr, p4, ALGO_SCRYPT);
+    const unsigned int t5 = DigiShield(tip, nullptr, p5, ALGO_SCRYPT);
 
     // (1) The gate MATERIALLY changes the retarget output -- the whole point (regtest can't show this).
-    BOOST_CHECK(t6 != t4);
+    BOOST_CHECK(t6 != t5);
 
-    // (2) Direction: post-swap drops the active count 6 -> 4, so the per-algo adjustment loop runs 2
-    //     FEWER downward steps (nAlgos-1: 3 vs 5). Each down-step multiplies by 100/(100+adj) < 1, so
-    //     FEWER steps => LARGER (easier) target. Hence the 4-algo target > the 6-algo target.
-    arith_uint256 a6, a4; a6.SetCompact(t6); a4.SetCompact(t4);
-    BOOST_CHECK(a6 < a4);
+    // (2) Direction: post-swap drops the active count 6 -> 5, so the per-algo adjustment loop runs 1
+    //     FEWER downward step (nAlgos-1: 4 vs 5). Each down-step multiplies by 100/(100+adj) < 1, so
+    //     FEWER steps => LARGER (easier) target. Hence the 5-algo target > the 6-algo target.
+    arith_uint256 a6, a5; a6.SetCompact(t6); a5.SetCompact(t5);
+    BOOST_CHECK(a6 < a5);
 
     // (3) Exact algebra. On target the global term is the identity, leaving only the per-algo loop.
     auto expect_on_target = [&](int nAlgos) {
@@ -476,25 +498,25 @@ BOOST_AUTO_TEST_CASE(verus_swap_digishield_retarget_math)
         return e.GetCompact();
     };
     BOOST_CHECK_EQUAL(t6, expect_on_target(NUM_ALGOS2)); // 6 algos: 5 down-steps
-    BOOST_CHECK_EQUAL(t4, expect_on_target(NUM_ALGOS3)); // 4 algos: 3 down-steps
+    BOOST_CHECK_EQUAL(t5, expect_on_target(NUM_ALGOS3)); // 5 algos: 4 down-steps
 
     // (4) The PRODUCTION entrypoint reaches the gated code: GetNextWorkRequired dispatches to
     //     DigiShield (tip->nHeight >= nBIP146Height) and returns the same gated targets.
     BOOST_CHECK_EQUAL(GetNextWorkRequired(tip, nullptr, p6, ALGO_SCRYPT), t6);
-    BOOST_CHECK_EQUAL(GetNextWorkRequired(tip, nullptr, p4, ALGO_SCRYPT), t4);
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(tip, nullptr, p5, ALGO_SCRYPT), t5);
 
-    // (5) The GLOBAL term is gate-sensitive too (the 270s -> 180s averaging-timespan change, not just
+    // (5) The GLOBAL term is gate-sensitive too (the 270s -> 225s averaging-timespan change, not just
     //     the per-algo count). Off-target (faster blocks) the averaging window depth (nAlgos*interval =
-    //     60 vs 40) AND the target timespan both shift, so the two regimes diverge here as well, and
+    //     60 vs 50) AND the target timespan both shift, so the two regimes diverge here as well, and
     //     differ from the on-target results above.
     std::vector<CBlockIndex> fast = build_chain(30); // 30s < 45s target -> below-target timespan
     CBlockIndex* ftip = &fast.back();
     ftip->nBits = nBitsStart;
     const unsigned int f6 = DigiShield(ftip, nullptr, p6, ALGO_SCRYPT);
-    const unsigned int f4 = DigiShield(ftip, nullptr, p4, ALGO_SCRYPT);
-    BOOST_CHECK(f6 != f4); // gate still splits the result with the global term engaged
+    const unsigned int f5 = DigiShield(ftip, nullptr, p5, ALGO_SCRYPT);
+    BOOST_CHECK(f6 != f5); // gate still splits the result with the global term engaged
     BOOST_CHECK(f6 != t6); // faster spacing changed the 6-algo target vs on-target
-    BOOST_CHECK(f4 != t4); // ... and the 4-algo target
+    BOOST_CHECK(f5 != t5); // ... and the 5-algo target
 }
 
 BOOST_AUTO_TEST_SUITE_END()

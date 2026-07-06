@@ -17,8 +17,8 @@ using node::NodeContext;
 
 namespace {
 
-/* arg: merge-mining (auxpow) is permitted only on SHA256D and SCRYPT; the other
-   four algos are always native (matches the CheckAuxPowProofOfWork rule).
+/* arg: merge-mining (auxpow) is permitted only on SHA256D and SCRYPT; every other
+   algo is always native (matches the CheckAuxPowProofOfWork rule).
    Parse the optional algo argument and enforce that restriction. */
 int ParseAuxAlgo(const UniValue& param)
 {

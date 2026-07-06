@@ -107,8 +107,21 @@ public:
            TX_WITH_WITNESS), exactly as CBlock::vtx is serialised. */
         READWRITE(obj.coinbaseTx, hashBlock, obj.vMerkleBranch, nIndex);
 
-        /* Additional data for the auxpow itself. */
-        READWRITE(obj.vChainMerkleBranch, obj.nChainIndex, obj.parentBlock);
+        /* Additional data for the auxpow itself. arg: the parent header is a FOREIGN chain header
+           (Bitcoin for sha256d, Litecoin for scrypt) whose version bits are outside our control --
+           it is ALWAYS the base 80-byte header, never an ARG equihash block (equihash is native-only),
+           so (de)serialize it via SerializeBase/UnserializeBase, NOT the algo-gated
+           CPureBlockHeader::SERIALIZE_METHODS. Otherwise its equihash branch would fire on a parent
+           whose (uncontrolled, BIP320 version-rolled) version happens to carry the equihash algo bit,
+           reading the extended layout out of a plain 80-byte header -> deserialize throw + wrong parent
+           PoW. Byte-identical on the wire to the historical 80-byte parent, so replay-safe. */
+        READWRITE(obj.vChainMerkleBranch, obj.nChainIndex);
+        /* arg: the parent's base 80-byte fields, in the SAME order as CPureBlockHeader::SerializeBase.
+           READWRITE is bidirectional (works for every stream type incl. size/hash writers), so the
+           parent is always read/written as the plain historical header -- never the algo-gated
+           equihash layout, whatever its (foreign, version-rolled) version bits. */
+        READWRITE(obj.parentBlock.nVersion, obj.parentBlock.hashPrevBlock, obj.parentBlock.hashMerkleRoot,
+                  obj.parentBlock.nTime, obj.parentBlock.nBits, obj.parentBlock.nNonce);
     }
 
     /**
@@ -123,16 +136,18 @@ public:
     bool check(const uint256& hashAuxBlock, int nChainId,
                const Consensus::Params& params) const;
 
-    /** Returns the parent block hash (SHA256d), used to validate the PoW. */
+    /** Returns the parent block hash (SHA256d), used to validate the PoW. arg: over the BASE 80-byte
+     *  header -- the parent is a foreign header, never an ARG equihash block (see the serializer). */
     inline uint256 getParentBlockHash() const
     {
-        return parentBlock.GetHash();
+        return parentBlock.GetBaseHash();
     }
 
-    /** arg: the parent block's true PoW hash for the given (AUX block's) algo. */
+    /** arg: the parent block's true PoW hash for the given (AUX block's) algo, over the BASE 80-byte
+     *  header (the foreign parent is never the equihash layout, whatever its version bits). */
     inline uint256 getParentBlockPoWHash(int algo, const Consensus::Params& params) const
     {
-        return parentBlock.GetPoWHash(algo, params);
+        return parentBlock.GetBasePoWHash(algo, params);
     }
 
     /**

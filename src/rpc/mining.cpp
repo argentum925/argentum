@@ -16,6 +16,7 @@
 #include <key_io.h>
 #include <net.h>
 #include <node/context.h>
+#include <node/equihash_miner.h>
 #include <node/miner.h>
 #include <pow.h>
 #include <rpc/blockchain.h>
@@ -161,15 +162,25 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock& block, uint64_t& 
     block_out.reset();
     block.hashMerkleRoot = BlockMerkleRoot(block);
 
-    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !CheckProofOfWork(block.GetPoWAlgoHash(chainman.GetConsensus()), block.nBits, chainman.GetConsensus()) && !ShutdownRequested()) {
-        ++block.nNonce;
-        --max_tries;
-    }
-    if (max_tries == 0 || ShutdownRequested()) {
-        return false;
-    }
-    if (block.nNonce == std::numeric_limits<uint32_t>::max()) {
-        return true;
+    if (GetAlgo(block.nVersion) == ALGO_EQUIHASH) {
+        // arg: Equihash blocks are solved by the Wagner solver, not nonce-grinding. The template
+        // already carries nHeight/nReserved (CreateNewBlock); GenerateEquihashSolution fills
+        // nNonce256 + nSolution with a pair whose GetHash() <= target. false = max_tries exhausted
+        // (or shutdown) before a block was found.
+        if (!GenerateEquihashSolution(block, chainman.GetConsensus(), max_tries)) {
+            return false;
+        }
+    } else {
+        while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !CheckProofOfWork(block.GetPoWAlgoHash(chainman.GetConsensus()), block.nBits, chainman.GetConsensus()) && !ShutdownRequested()) {
+            ++block.nNonce;
+            --max_tries;
+        }
+        if (max_tries == 0 || ShutdownRequested()) {
+            return false;
+        }
+        if (block.nNonce == std::numeric_limits<uint32_t>::max()) {
+            return true;
+        }
     }
 
     block_out = std::make_shared<const CBlock>(block);
@@ -688,7 +699,7 @@ static RPCHelpMan getblocktemplate()
             RPCResult{"If the proposal was not accepted with mode=='proposal'", RPCResult::Type::STR, "", "According to BIP22"},
             RPCResult{"Otherwise", RPCResult::Type::OBJ, "", "",
             {
-                {RPCResult::Type::NUM, "version", "The preferred block version. ARGENTUM: nVersion encodes consensus data -- algo selector (bits 9-11), auxpow flag (bit 8), merge-mining chain ID (bits 16-28), BIP9 top bits (29-31). Use it VERBATIM. Do NOT version-roll any of bits 8-31 (consensus data); in particular the default BIP320 mask 0x1fffe000 (bits 13-28) overlaps the chain ID and algo bits and would corrupt them. SHA256D AsicBoost belongs on the merge-mined parent, not here. See doc/argentum-version-bits.md"},
+                {RPCResult::Type::NUM, "version", "The preferred block version. ARGENTUM: nVersion encodes consensus data -- algo selector (bits 9-13), auxpow flag (bit 8), merge-mining chain ID (bits 16-28), BIP9 top bits (29-31). Use it VERBATIM. Do NOT version-roll any of bits 8-31 (consensus data); in particular the default BIP320 mask 0x1fffe000 (bits 13-28) overlaps the chain ID and algo bits and would corrupt them. SHA256D AsicBoost belongs on the merge-mined parent, not here. See doc/argentum-version-bits.md"},
                 {RPCResult::Type::ARR, "rules", "specific block rules that are to be enforced",
                 {
                     {RPCResult::Type::STR, "", "name of a rule the client must understand to some extent; see BIP 9 for format"},
@@ -731,7 +742,7 @@ static RPCHelpMan getblocktemplate()
                 {
                     {RPCResult::Type::STR, "value", "A way the block template may be changed, e.g. 'time', 'transactions', 'prevblock'"},
                 }},
-                {RPCResult::Type::STR_HEX, "noncerange", "A range of valid nonces"},
+                {RPCResult::Type::STR_HEX, "noncerange", "A range of valid nonces (the legacy 4-byte nNonce; not applicable to equihash blocks, which use a miner-chosen 256-bit nNonce256)"},
                 {RPCResult::Type::NUM, "sigoplimit", "limit of sigops in blocks"},
                 {RPCResult::Type::NUM, "sizelimit", "limit of block size"},
                 {RPCResult::Type::NUM, "weightlimit", /*optional=*/true, "limit of block weight"},
@@ -740,6 +751,13 @@ static RPCHelpMan getblocktemplate()
                 {RPCResult::Type::NUM, "height", "The height of the next block"},
                 {RPCResult::Type::NUM, "pow_algo_id", "The mining algorithm ID (argentum multi-algo)"},
                 {RPCResult::Type::STR, "pow_algo", "The mining algorithm name (argentum multi-algo)"},
+                {RPCResult::Type::OBJ, "equihash", /*optional=*/true, "Equihash solver parameters, only present when pow_algo is 'equihash'",
+                {
+                    {RPCResult::Type::NUM, "n", "Equihash n parameter"},
+                    {RPCResult::Type::NUM, "k", "Equihash k parameter"},
+                    {RPCResult::Type::STR, "personalization", "BLAKE2b personalization tag (pass to the solver, e.g. --pers)"},
+                    {RPCResult::Type::NUM, "solution_size", "byte length of the minimal-encoded solution carried in the header"},
+                }},
                 {RPCResult::Type::STR_HEX, "signet_challenge", /*optional=*/true, "Only on signet"},
                 {RPCResult::Type::STR_HEX, "default_witness_commitment", /*optional=*/true, "a valid witness commitment for the unmodified block template"},
             }},
@@ -1068,6 +1086,21 @@ static RPCHelpMan getblocktemplate()
     // arg: algorithm information (Argentum has no Odo/odokey).
     result.pushKV("pow_algo_id", algo);
     result.pushKV("pow_algo", GetAlgoName(algo));
+
+    // arg: equihash pool hints -- the compile-time Equihash parameters a pool/stratum server
+    // needs to build the 241-byte extended header and drive a stock zhash solver. Sources of
+    // truth: the Equihash<144,5> verifier instance (CheckEquihashSolution, validation.cpp),
+    // the "argentum" personalization tag (crypto/equihash.cpp), and EQUIHASH_SOLUTION_SIZE
+    // (primitives/pureheader.h). NB "noncerange" above describes the legacy 4-byte nNonce and
+    // does not apply to equihash blocks, which carry a miner-chosen 256-bit nNonce256.
+    if (algo == ALGO_EQUIHASH) {
+        UniValue eqh(UniValue::VOBJ);
+        eqh.pushKV("n", 144);
+        eqh.pushKV("k", 5);
+        eqh.pushKV("personalization", "argentum");
+        eqh.pushKV("solution_size", (int64_t)EQUIHASH_SOLUTION_SIZE);
+        result.pushKV("equihash", eqh);
+    }
 
     if (consensusParams.signet_blocks) {
         result.pushKV("signet_challenge", HexStr(consensusParams.signet_challenge));

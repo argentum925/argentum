@@ -206,6 +206,15 @@ public:
     uint32_t nBits{0};
     uint32_t nNonce{0};
 
+    //! arg: equihash-only nonce/solution (algo == ALGO_EQUIHASH). Needed in the index so the block
+    //! hash can be reconstructed on reload (GetHash commits them) and served to peers. Default/empty
+    //! for every other algo; persisted only for equihash entries (CDiskBlockIndex), so existing
+    //! on-disk index entries are byte-identical. The equihash header's nHeight is reconstructed from
+    //! THIS index entry's nHeight (equal by consensus) and nReserved from zeros (consensus all-zero),
+    //! so neither needs its own index field.
+    uint256 nNonce256{};
+    std::vector<unsigned char> nSolution{};
+
     //! (memory only) Sequential id assigned to distinguish order in which blocks are received.
     int32_t nSequenceId{0};
 
@@ -258,6 +267,14 @@ public:
         block.nTime = nTime;
         block.nBits = nBits;
         block.nNonce = nNonce;
+        // arg: equihash commits nHeight + nReserved + nNonce256 + nSolution into GetHash()/GetPoWHash(),
+        // so the index-load PoW recheck must rebuild them: nHeight == this index's chain height (equal
+        // by consensus), nReserved all-zero (consensus), nNonce256/nSolution from the stored fields.
+        // Empty/zero for every other algo.
+        block.nHeight = static_cast<uint32_t>(nHeight);
+        block.nReserved.fill(0);
+        block.nNonce256 = nNonce256;
+        block.nSolution = nSolution;
         return block;
     }
 
@@ -458,6 +475,22 @@ public:
         READWRITE(obj.nTime);
         READWRITE(obj.nBits);
         READWRITE(obj.nNonce);
+        // arg: equihash entries additionally persist nNonce256 + nSolution (nNonce above stays,
+        // unused, so the on-disk layout for every non-equihash entry is byte-identical -> existing
+        // block index DBs reload unchanged). nHeight is already persisted (VARINT above) and nReserved
+        // is consensus-zero, so ConstructBlockHash rebuilds those without extra storage. Without the
+        // nonce/solution the reconstructed hash disagrees with phashBlock -> assert on reload
+        // (validation.cpp). Read is exact-checked.
+        if (::GetAlgo(obj.nVersion) == ALGO_EQUIHASH) {
+            READWRITE(obj.nNonce256, obj.nSolution);
+            SER_READ(obj, obj.CheckDiskSolutionSizeOrThrow());
+        }
+    }
+
+    void CheckDiskSolutionSizeOrThrow() const
+    {
+        if (nSolution.size() != EQUIHASH_SOLUTION_SIZE)
+            throw std::ios_base::failure("CDiskBlockIndex: bad equihash solution size");
     }
 
     uint256 ConstructBlockHash() const
@@ -469,6 +502,15 @@ public:
         block.nTime = nTime;
         block.nBits = nBits;
         block.nNonce = nNonce;
+        // arg: equihash blocks commit nHeight + nReserved + nNonce256 + nSolution into GetHash();
+        // rebuild them here or the reconstructed hash won't match phashBlock on reload. nHeight ==
+        // this entry's chain height (equal by consensus), nReserved all-zero. Empty for others.
+        if (::GetAlgo(nVersion) == ALGO_EQUIHASH) {
+            block.nHeight = static_cast<uint32_t>(nHeight);
+            block.nReserved.fill(0);
+            block.nNonce256 = nNonce256;
+            block.nSolution = nSolution;
+        }
         return block.GetHash();
     }
 

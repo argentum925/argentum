@@ -8,12 +8,15 @@ sync past them.
 
 ## Normal rule (every height except the window below)
 
-Argentum is multi-algo. Each block names its PoW algorithm in the `nVersion` algo field (bits 9–11;
+Argentum is multi-algo. Each block names its PoW algorithm in the `nVersion` algo field (bits 9–13;
 see `doc/argentum-version-bits.md`). A block is valid when:
 
     PoW_hash(block, declared_algo)  ≤  target(block.nBits)
 
-- **Native block:** `PoW_hash` is that algorithm applied to the block's serialized 80-byte header.
+- **Native block:** `PoW_hash` is that algorithm applied to the block's serialized header — 80 bytes
+  for every algorithm except equihash, whose extended 241-byte header (nHeight, nReserved[7],
+  nNonce256, nSolution) is the pre-image; the equihash difficulty hash is dbl-SHA256 over that full
+  header, with the Wagner solution's validity checked separately.
 - **Merge-mined (auxpow) block** (sha256d or scrypt only): the algorithm is applied to the **parent**
   block's header (`getParentBlockPoWHash`), after validating the auxpow structure.
 
@@ -64,12 +67,12 @@ General recipe (all client types):
    better anchor for keeping clients small (see next paragraph). History below the anchor is trusted via
    the checkpoint chain.
 2. **Verify block-header PoW normally above the anchor** — compute each header's declared-algo hash
-   (header is the standard 80 bytes).
+   (header is the standard 80 bytes, 241 for equihash).
 
 **Anchor past the algo fork to avoid implementing the retired algorithms.** Argentum's algo-swap fork (at
-`nVerusSwapHeight`) retires lyra2re2/argon2d/yescrypt and activates verushash, leaving
-the active set **{sha256d, scrypt, groestl, verushash}**. A light client whose anchor is **at or after
-that fork height only ever verifies post-fork headers, so it only needs those four algorithms — it never
+`nVerusSwapHeight`) retires lyra2re2/argon2d/yescrypt and activates verushash + equihash, leaving
+the active set **{sha256d, scrypt, groestl, verushash, equihash}**. A light client whose anchor is **at or after
+that fork height only ever verifies post-fork headers, so it only needs those five algorithms — it never
 has to implement the three retired ones.** Checkpoints are placed to make this easy: there is a checkpoint
 at height **7,000,000** today (near the tip; hash
 `03f3d9df99bfecae16ca89d6741c106c6116636bb7fc21966ade1651eaf4738e`), and a checkpoint will be published

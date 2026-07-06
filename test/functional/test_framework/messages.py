@@ -45,17 +45,18 @@ try:
 except ImportError:
     digibyte_scrypt = None
 
-# arg: multi-algo nVersion encoding -- algo id in bits 9-11 (mask 7<<9), matching
+# arg: multi-algo nVersion encoding -- algo id in bits 9-13 (mask 31<<9), matching
 # src/primitives/pureheader.h. SCRYPT has NO algo bits set (value 0). Bit 8 is the
 # auxpow flag and bits 16+ are the chain ID (not decoded here).
-BLOCK_VERSION_ALGO     = (15 << 9)  # bits 9-12 (verushash = dedicated bit 12)
+BLOCK_VERSION_ALGO     = (31 << 9)  # bits 9-13 (equihash = bit 12, verushash = bit 13)
 BLOCK_VERSION_SCRYPT   = (0 << 9)
 BLOCK_VERSION_SHA256D  = (1 << 9)
 BLOCK_VERSION_LYRA2RE2 = (2 << 9)
 BLOCK_VERSION_GROESTL  = (3 << 9)
 BLOCK_VERSION_ARGON2D  = (4 << 9)
 BLOCK_VERSION_YESCRYPT = (5 << 9)
-BLOCK_VERSION_VERUSHASH = (8 << 9)  # dedicated bit 12 (never set in history)
+BLOCK_VERSION_EQUIHASH  = (8 << 9)   # dedicated bit 12 (never set in history; below the roll range)
+BLOCK_VERSION_VERUSHASH = (16 << 9)  # dedicated bit 13 (never set in history)
 # arg/auxpow: bit 8 of nVersion flags a merge-mined (auxpow) block. Mirrors
 # CPureBlockHeader::VERSION_AUXPOW (src/primitives/pureheader.h) and the bit-8-keyed
 # (de)serialization in CBlockHeader (src/primitives/block.h). When set, a CAuxPow blob
@@ -756,7 +757,9 @@ class CAuxPow:
         r += struct.pack("<i", self.nIndex)
         r += ser_uint256_vector(self.vChainMerkleBranch)
         r += struct.pack("<i", self.nChainIndex)
-        r += self.parentBlock.serialize()
+        # arg: the parent is ALWAYS the base 80-byte header, never the equihash extension, whatever its
+        # (foreign, version-rolled) version bits -- mirrors CAuxPow's READWRITE of the parent's base fields.
+        r += self.parentBlock.serialize_base()
         return r
 
     def __repr__(self):
@@ -767,7 +770,8 @@ class CAuxPow:
 
 class CBlockHeader:
     __slots__ = ("hash", "hashMerkleRoot", "hashPrevBlock", "nBits", "nNonce",
-                 "nTime", "nVersion", "sha256", "powHash", "auxpow")
+                 "nTime", "nVersion", "sha256", "powHash", "auxpow",
+                 "nHeight", "nReserved", "nNonce256", "nSolution")
 
     def __init__(self, header=None):
         if header is None:
@@ -782,6 +786,13 @@ class CBlockHeader:
             self.sha256 = header.sha256
             self.hash = header.hash
             self.auxpow = getattr(header, "auxpow", None)
+            # arg: carry the equihash extension fields on the copy-ctor too. msg_headers wraps each header
+            # in CBlock(header) -> this path; without them, serialize() of an equihash header (algo bit 12)
+            # AttributeErrors on self.nHeight. getattr-defaults keep plain-header sources working.
+            self.nHeight = getattr(header, "nHeight", 0)
+            self.nReserved = list(getattr(header, "nReserved", [0] * 7))
+            self.nNonce256 = getattr(header, "nNonce256", 0)
+            self.nSolution = getattr(header, "nSolution", b"")
             self.calc_sha256()
 
     def set_null(self):
@@ -795,25 +806,44 @@ class CBlockHeader:
         self.hash = None
         self.powHash = None
         self.auxpow = None
+        # arg: equihash-only extended fields (algo == equihash / bit 12); default/empty for every other algo.
+        self.nHeight = 0
+        self.nReserved = [0] * 7
+        self.nNonce256 = 0
+        self.nSolution = b""
 
     def deserialize(self, f, *, pure=False):
         self.nVersion = struct.unpack("<i", f.read(4))[0]
         self.hashPrevBlock = deser_uint256(f)
         self.hashMerkleRoot = deser_uint256(f)
-        self.nTime = struct.unpack("<I", f.read(4))[0]
-        self.nBits = struct.unpack("<I", f.read(4))[0]
-        self.nNonce = struct.unpack("<I", f.read(4))[0]
-        # arg/auxpow: when the bit-8 auxpow flag is set, a CAuxPow blob follows the
-        # 80-byte header (mirrors CBlockHeader's bit-8-keyed serializer,
-        # src/primitives/block.h). It MUST be consumed here -- before any caller
-        # (CBlock / msg_headers) reads the vtx count. `pure=True` forces the plain
-        # 80-byte CPureBlockHeader read, used for an auxpow PARENT block (which is
-        # never itself auxpow-keyed, so its version bits must not be interpreted).
-        if (not pure) and self.is_auxpow():
-            self.auxpow = CAuxPow()
-            self.auxpow.deserialize(f)
+        # arg: equihash (algo bit 12) uses the Equihash-BTG extended header (nHeight + nReserved[7] +
+        # nTime + nBits + 256-bit nNonce256 + nSolution). NEVER for an auxpow PARENT (pure=True) -- a
+        # foreign parent is always the plain 80-byte header whatever its version bits (mirrors
+        # src/primitives/pureheader.h SERIALIZE_METHODS + CPureBlockHeader::SerializeBase).
+        if (not pure) and self.getAlgo() == "equihash":
+            self.nHeight = struct.unpack("<I", f.read(4))[0]
+            self.nReserved = [struct.unpack("<I", f.read(4))[0] for _ in range(7)]
+            self.nTime = struct.unpack("<I", f.read(4))[0]
+            self.nBits = struct.unpack("<I", f.read(4))[0]
+            self.nNonce256 = deser_uint256(f)
+            self.nSolution = deser_string(f)
+            self.nNonce = 0
+            self.auxpow = None   # equihash is native-only
         else:
-            self.auxpow = None
+            self.nTime = struct.unpack("<I", f.read(4))[0]
+            self.nBits = struct.unpack("<I", f.read(4))[0]
+            self.nNonce = struct.unpack("<I", f.read(4))[0]
+            self.nHeight = 0
+            self.nReserved = [0] * 7
+            self.nNonce256 = 0
+            self.nSolution = b""
+            # arg/auxpow: bit-8 auxpow blob follows the 80-byte header; consumed here before the caller
+            # reads vtx. pure=True forces the plain 80-byte read (an auxpow PARENT is never auxpow-keyed).
+            if (not pure) and self.is_auxpow():
+                self.auxpow = CAuxPow()
+                self.auxpow.deserialize(f)
+            else:
+                self.auxpow = None
         self.sha256 = None
         self.hash = None
 
@@ -822,14 +852,36 @@ class CBlockHeader:
         r += struct.pack("<i", self.nVersion)
         r += ser_uint256(self.hashPrevBlock)
         r += ser_uint256(self.hashMerkleRoot)
+        if self.getAlgo() == "equihash":
+            # arg: Equihash-BTG extended header (matches src/primitives/pureheader.h). Native-only,
+            # so no auxpow blob ever follows an equihash header.
+            r += struct.pack("<I", self.nHeight)
+            for x in self.nReserved:
+                r += struct.pack("<I", x)
+            r += struct.pack("<I", self.nTime)
+            r += struct.pack("<I", self.nBits)
+            r += ser_uint256(self.nNonce256)
+            r += ser_string(self.nSolution)
+        else:
+            r += struct.pack("<I", self.nTime)
+            r += struct.pack("<I", self.nBits)
+            r += struct.pack("<I", self.nNonce)
+            # arg/auxpow: append the CAuxPow blob iff the flag is set and one is attached
+            # (mirrors src/primitives/block.h). A non-auxpow header stays exactly 80 bytes.
+            if self.is_auxpow() and getattr(self, "auxpow", None) is not None:
+                r += self.auxpow.serialize()
+        return r
+
+    def serialize_base(self):
+        # arg: the plain 80-byte header (nVersion..nNonce), NEVER the equihash extension -- used to
+        # serialize an auxpow PARENT (a foreign header), mirroring CPureBlockHeader::SerializeBase.
+        r = b""
+        r += struct.pack("<i", self.nVersion)
+        r += ser_uint256(self.hashPrevBlock)
+        r += ser_uint256(self.hashMerkleRoot)
         r += struct.pack("<I", self.nTime)
         r += struct.pack("<I", self.nBits)
         r += struct.pack("<I", self.nNonce)
-        # arg/auxpow: append the CAuxPow blob iff the flag is set and one is attached
-        # (mirrors src/primitives/block.h). A non-auxpow header stays exactly 80 bytes,
-        # so calc_sha256() (over the 80 bytes only) and BLOCK_HEADER_SIZE are unaffected.
-        if self.is_auxpow() and getattr(self, "auxpow", None) is not None:
-            r += self.auxpow.serialize()
         return r
 
     def calc_sha256(self):
@@ -838,16 +890,27 @@ class CBlockHeader:
             r += struct.pack("<i", self.nVersion)
             r += ser_uint256(self.hashPrevBlock)
             r += ser_uint256(self.hashMerkleRoot)
-            r += struct.pack("<I", self.nTime)
-            r += struct.pack("<I", self.nBits)
-            r += struct.pack("<I", self.nNonce)
+            if self.getAlgo() == "equihash":
+                # arg: equihash block id/PoW = dbl-SHA over the full 241-byte header (solution included).
+                r += struct.pack("<I", self.nHeight)
+                for x in self.nReserved:
+                    r += struct.pack("<I", x)
+                r += struct.pack("<I", self.nTime)
+                r += struct.pack("<I", self.nBits)
+                r += ser_uint256(self.nNonce256)
+                r += ser_string(self.nSolution)
+            else:
+                r += struct.pack("<I", self.nTime)
+                r += struct.pack("<I", self.nBits)
+                r += struct.pack("<I", self.nNonce)
             self.sha256 = uint256_from_str(hash256(r))
             self.hash = hash256(r)[::-1].hex()
             self.powHash = uint256_from_str(self.calcPowHash(r))
 
     def getAlgo(self):
-        # arg: mirror GetAlgo(nVersion) in src/primitives/pureheader.cpp -- decode algo bits 9-12
-        # (verushash = dedicated bit 12); any unrecognized pattern (incl. value 0) is scrypt.
+        # arg: mirror GetAlgo(nVersion) in src/primitives/pureheader.cpp -- decode algo bits 9-13
+        # (equihash = dedicated bit 12, verushash = dedicated bit 13); any unrecognized pattern
+        # (incl. value 0) is scrypt.
         algoBits = (self.nVersion & BLOCK_VERSION_ALGO)
 
         if algoBits == BLOCK_VERSION_SHA256D:   return "sha256d"
@@ -855,6 +918,7 @@ class CBlockHeader:
         if algoBits == BLOCK_VERSION_GROESTL:   return "groestl"
         if algoBits == BLOCK_VERSION_ARGON2D:   return "argon2d"
         if algoBits == BLOCK_VERSION_YESCRYPT:  return "yescrypt"
+        if algoBits == BLOCK_VERSION_EQUIHASH:  return "equihash"
         if algoBits == BLOCK_VERSION_VERUSHASH: return "verushash"
         return "scrypt"
 

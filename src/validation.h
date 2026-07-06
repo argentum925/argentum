@@ -114,9 +114,12 @@ CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusP
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo);
 
 /** arg: single source-of-truth algo-timeline predicate -- whether `algo` is a valid PoW algorithm
- *  for a block at `nHeight` (the block's OWN height). 4 tiers: SCRYPT-only <= nMultiAlgoFork;
- *  SHA256D+SCRYPT < nBIP146Height; the 6 historical algos < nVerusSwapHeight; the post-swap set
- *  {SHA256D,SCRYPT,GROESTL,VERUSHASH} >= nVerusSwapHeight. Read by BOTH the consensus reject in
+ *  for a block at `nHeight` (the block's OWN height). 3 tiers, mirroring the impl (validation.cpp):
+ *  (1) post-swap >= nVerusSwapHeight -> {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH} (lyra2re2/
+ *  argon2d/yescrypt retired, verushash + equihash admitted); (2) the early-algo window
+ *  (nMultiAlgoFork, nBIP146Height) -> SHA256D + SCRYPT only; (3) everywhere else below H
+ *  (<= nMultiAlgoFork, or [nBIP146Height, nVerusSwapHeight)) -> the 6 historical algos {SHA256D,
+ *  SCRYPT, LYRA2RE2, GROESTL, ARGON2D, YESCRYPT}. Read by BOTH the consensus reject in
  *  ContextualCheckBlockHeader and the mining/RPC guide IsAlgoActive, so they cannot disagree. */
 bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params);
 
@@ -412,9 +415,9 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
  * and applies the declared/sha256d/pin hash arms itself. The fCheckHash=true default is
  * retained for the auxpow unit tests.
  */
-// arg: the algo is decoded raw from block.nVersion (verushash = dedicated bit 12, never set in
-// history -> unambiguous at every height); verushash's height restriction is enforced separately
-// by IsAlgoAllowedAtHeight, not here.
+// arg: the algo is decoded raw from block.nVersion (equihash = dedicated bit 12, verushash =
+// dedicated bit 13, both never set in history -> unambiguous at every height); their height
+// restriction is enforced separately by IsAlgoAllowedAtHeight, not here.
 bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true);
 
 /** arg: the complete Argentum header proof-of-work rule at a known height -- hash<=target under the
@@ -422,6 +425,11 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
  *  recovery arm and an exact (height,hash) pin. The authoritative acceptance check (ContextualCheckBlock-
  *  Header) and the presync anti-DoS check both call it. See validation.cpp + doc/argentum-pow-verification.md. */
 bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight);
+
+/** arg: verify the Equihash 144,5 Wagner solution committed in an equihash block header. A pure
+ *  predicate (no height context) -- ContextualCheckBlockHeader decides when to enforce it, gated
+ *  like hash<=target. Returns false for a wrong-length or invalid solution. See validation.cpp. */
+bool CheckEquihashSolution(const CBlockHeader& block);
 
 /** Check if a block has been mutated (with respect to its merkle root and witness commitments). */
 bool IsBlockMutated(const CBlock& block, bool check_witness_root);

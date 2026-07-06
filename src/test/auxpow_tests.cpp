@@ -516,4 +516,42 @@ BOOST_AUTO_TEST_CASE(auxpow_serialization)
 
 /* ************************************************************************** */
 
+BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_bit_stays_base)
+{
+    /* arg: regression for the equihash x auxpow-parent-header collision -- the bug that stalled the
+       mainnet network IBD at height 3,328,000. An auxpow PARENT is a FOREIGN chain header whose version
+       bits are outside our control (BIP320 version-rolling sets bits 13-28, and the equihash algo bit
+       can land in a parent's version). The parent MUST always (de)serialize + hash as the base 80-byte
+       header, NEVER the equihash extended layout. Pre-fix the parent went through the algo-gated
+       CPureBlockHeader::SERIALIZE_METHODS, so a parent whose version carried the equihash bit was read
+       as the extended layout -> 'bad equihash solution size' throw + wrong parent PoW. */
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+
+    // A parent header whose version decodes as ALGO_EQUIHASH -- exactly the trigger condition.
+    CAuxpowBuilder builder(BLOCK_VERSION_DEFAULT | BLOCK_VERSION_EQUIHASH, 0x00);
+    builder.setCoinbase(CScript() << 5);
+    const CAuxPow auxpow = builder.get();
+    BOOST_CHECK_EQUAL(auxpow.getParentBlock().GetAlgo(), ALGO_EQUIHASH);
+
+    // The base path genuinely diverges from the (buggy) algo-gated path for this bit-set parent.
+    BOOST_CHECK(auxpow.getParentBlock().GetBaseHash() != auxpow.getParentBlock().GetHash());
+    // getParentBlockHash / PoW are taken over the BASE 80-byte header (never the equihash layout).
+    BOOST_CHECK(auxpow.getParentBlockHash() == auxpow.getParentBlock().GetBaseHash());
+    BOOST_CHECK(auxpow.getParentBlockPoWHash(ALGO_SHA256D, params) == auxpow.getParentBlock().GetBaseHash());
+
+    // Round-trip the CAuxPow through serialization: must NOT throw, and the parent must come back as an
+    // 80-byte base header (no equihash extension fields populated), stream consumed exactly.
+    DataStream ss;
+    ss << auxpow;
+    CAuxPow auxpow2;
+    BOOST_REQUIRE_NO_THROW(ss >> auxpow2);          // pre-fix: threw 'bad equihash solution size'
+    BOOST_CHECK(ss.empty());                        // parent read as base 80 bytes, not the extended layout
+    BOOST_CHECK(auxpow2.getParentBlock().nSolution.empty());
+    BOOST_CHECK_EQUAL(auxpow2.getParentBlock().nVersion, auxpow.getParentBlock().nVersion);
+    BOOST_CHECK(auxpow2.getParentBlockHash() == auxpow.getParentBlockHash());
+}
+
+/* ************************************************************************** */
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -150,6 +150,15 @@ bool BlockTreeDB::LoadBlockIndexGuts(const Consensus::Params& consensusParams, s
                 pindexNew->nTime          = diskindex.nTime;
                 pindexNew->nBits          = diskindex.nBits;
                 pindexNew->nNonce         = diskindex.nNonce;
+                // arg: equihash nNonce256/nSolution are LOAD-BEARING header fields (committed into
+                // CPureBlockHeader::GetHash). CDiskBlockIndex persists them for equihash entries and the
+                // CBlockIndex(CBlockHeader) ctor copies them on the live accept path -- the reload path
+                // MUST mirror the ctor, or after a plain restart a served equihash header has an empty
+                // solution and mis-hashes its own index key (peers reject the HEADERS message -> breaks
+                // headers-first IBD/relay from this node; RPC/REST emit self-inconsistent hex). Empty/
+                // zero for every non-equihash entry (diskindex only deserializes them for equihash).
+                pindexNew->nNonce256      = diskindex.nNonce256;
+                pindexNew->nSolution      = diskindex.nSolution;
                 pindexNew->nStatus        = diskindex.nStatus;
                 pindexNew->nTx            = diskindex.nTx;
 

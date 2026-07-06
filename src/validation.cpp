@@ -35,8 +35,10 @@
 #include <policy/settings.h>
 #include <pow.h>
 #include <auxpow.h>
+#include <crypto/equihash.h>
 #include <primitives/block.h>
 #include <primitives/transaction.h>
+#include <streams.h>
 #include <random.h>
 #include <reverse_iterator.h>
 #include <script/script.h>
@@ -1875,22 +1877,23 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 // restricted "<= nMultiAlgoFork" to SCRYPT-only was a consensus regression -- it rejected those
 // sub-fork extended-algo blocks; the mainnet reindex caught it.) Tiers:
 //   (nMultiAlgoFork, nBIP146Height)   : SHA256D + SCRYPT only (the early-algo window)
-//   >= nVerusSwapHeight               : post-swap {SHA256D, SCRYPT, GROESTL, VERUSHASH}
-//   everywhere else (below H)         : the 6 historical algos (verushash excluded until H)
+//   >= nVerusSwapHeight               : post-swap {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH}
+//   everywhere else (below H)         : the 6 historical algos (verushash + equihash excluded until H)
 // BOTH the consensus rule (ContextualCheckBlockHeader) and the mining/RPC guide (IsAlgoActive) read
 // this one table, so they cannot disagree at a tier boundary (the pprev-vs-own-height off-by-one
 // trap). On mainnet H is a far-future placeholder (0x7FFFFFFF), so ALL history is < H, the post-swap
 // tier never fires in replay, and this reduces EXACTLY to v14's IsEarlyAlgoViolation (history has
-// no value-6/7 algo blocks, so excluding verushash below H rejects nothing in replay).
+// no value-6/7 or bit-13 algo blocks, so excluding verushash + equihash below H rejects nothing in replay).
 bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params)
 {
     // post-swap tier (nVerusSwapHeight > nBIP146Height on every net): retire lyra2re2/argon2d/
-    // yescrypt, admit verushash.
+    // yescrypt, admit verushash + equihash -> 5 active {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH}.
     if (nHeight >= params.nVerusSwapHeight)
         return algo == ALGO_SHA256D
             || algo == ALGO_SCRYPT
             || algo == ALGO_GROESTL
-            || algo == ALGO_VERUSHASH;
+            || algo == ALGO_VERUSHASH
+            || algo == ALGO_EQUIHASH;
     // early-algo window (nMultiAlgoFork, nBIP146Height): SHA256D + SCRYPT only.
     if (nHeight > params.nMultiAlgoFork && nHeight < params.nBIP146Height)
         return algo == ALGO_SHA256D || algo == ALGO_SCRYPT;
@@ -3967,8 +3970,8 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
         return error("%s : block does not have our chain ID (got %d, expected %d, full nVersion %d)",
                      __func__, block.GetChainId(), params.nAuxpowChainId, block.nVersion);
 
-    // arg: raw algo decode -- verushash is the dedicated bit 12 (never set in history), so the
-    // block's own nVersion algo is unambiguous at every height.
+    // arg: raw algo decode -- equihash (dedicated bit 12) and verushash (dedicated bit 13) are never
+    // set in history, so the block's own nVersion algo is unambiguous at every height.
     const int algo = block.GetAlgo();
 
     // No auxpow -> just check the block's own PoW. Branch on the DATA POINTER.
@@ -4030,6 +4033,42 @@ bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& 
         return true;
     const auto it = params.mapPowPinnedBlocks.find(nHeight); // window: exact pin (work-less residual)
     return it != params.mapPowPinnedBlocks.end() && it->second == block.GetHash();
+}
+
+// arg: verify the Equihash 144,5 Wagner solution carried by an equihash block header. This is a
+// SEPARATE proof-of-work leaf from hash<=target: the solution proves work over the header pre-image
+// I (every serialized field EXCEPT nSolution), while hash<=target binds that same solution because
+// GetHash() hashes the FULL header (nSolution included). 144,5 is fixed, so the verifier is the
+// compile-time Equihash<144,5> instance (the class is templated on N,K -- they are not runtime
+// values). Cheap regardless of the memory-hard SOLVE: it does 2^K = 32 personalized BLAKE2b hashes
+// and checks the collision tree. Caller decides WHEN to run it (height/PoW-gated in the contextual
+// header check), so this is a pure predicate with no height context.
+bool CheckEquihashSolution(const CBlockHeader& block)
+{
+    static_assert(EQUIHASH_SOLUTION_SIZE == equihash_solution_size(144, 5),
+                  "EQUIHASH_SOLUTION_SIZE must equal the 144,5 solution width");
+
+    // Length is also enforced at deserialization, but re-check: an in-memory header (e.g. a mined
+    // block before relay) reaches here too, and IsValidSolution assumes the exact width.
+    if (block.nSolution.size() != EQUIHASH_SOLUTION_SIZE)
+        return false;
+
+    // Personalized ("argentum") BLAKE2b state seeded with the standard 140-byte Equihash-BTG input:
+    // the 108-byte CEquihashInput (SerializeEquihashInput -- nVersion, prevhash, merkle, nHeight,
+    // nReserved[7], nTime, nBits; no nonce) followed by the 256-bit nonce. This is exactly how a stock
+    // zhash solver seeds its state (it reuses the 108-byte base across nonces), so field order matches
+    // the mining ecosystem. SerializeEquihashInput is the single source of truth for the pre-image --
+    // the miner seeds the solver identically.
+    Equihash<144, 5> eh;
+    eh_HashState state;
+    eh.InitialiseState(state);
+
+    DataStream ss{};
+    block.SerializeEquihashInput(ss);   // 108 bytes: nVersion, prevhash, merkle, nHeight, nReserved[7], nTime, nBits
+    ss << block.nNonce256;              // + 32-byte nonce -> the standard 140-byte input
+    crypto_generichash_blake2b_update(&state, reinterpret_cast<const unsigned char*>(ss.data()), ss.size());
+
+    return eh.IsValidSolution(state, block.nSolution);
 }
 
 static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true)
@@ -4298,14 +4337,58 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
 
     // Check proof of work
     const Consensus::Params& consensusParams = chainman.GetConsensus();
-    // arg: raw algo decode -- verushash is the dedicated bit 12 (never set in history), so the
-    // decode is unambiguous at every height. One decode feeds the diffbits check, the
+    // arg: raw algo decode -- equihash (dedicated bit 12) and verushash (bit 13) are never set in
+    // history, so the decode is unambiguous at every height. One decode feeds the diffbits check, the
     // auxpow-aware PoW hash, and IsAlgoAllowedAtHeight.
     int algo = GetAlgo(block.nVersion);
+
+    // arg: algo-timeline consensus gate -- HOISTED above GetNextWorkRequired (below). IsAlgoAllowedAtHeight
+    // is the single source of truth for which PoW algos are valid at this height: < nBIP146Height = the
+    // early-algo window (SHA256D/SCRYPT); [nBIP146Height, nVerusSwapHeight) = the 6 historical algos;
+    // >= nVerusSwapHeight = the post-swap set {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH} (lyra2re2/
+    // argon2d/yescrypt retired). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC. This
+    // is also argentum's defense against the DGB Groestl-revival bug (DGB gated retired algos for mining/
+    // chainwork but NOT acceptance).
+    //   MUST run BEFORE the retarget: GetNextWorkRequired -> GetLastBlockIndexForAlgo is an UNCAPPED pprev
+    // walk, and for an algo with ZERO blocks below H (equihash/verushash below nVerusSwapHeight -- the first
+    // "declared-but-never-mined" algos) it would walk the full chain to genesis under cs_main, so a remote
+    // below-H header could stall cs_main (DoS). Rejecting a not-allowed algo here, before any retarget work,
+    // closes that. ACCEPTANCE-NEUTRAL: an allowed algo passes unchanged; only an already-rejected not-allowed
+    // algo changes its reject order. INERT in mainnet replay (nVerusSwapHeight = far-future placeholder
+    // 0x7FFFFFFF, so all history is < H and the post-swap tier never fires). `algo` is the raw nVersion
+    // decode: equihash is the dedicated bit 12 / verushash bit 13, never set in history, so no legacy block
+    // is mis-rejected as a premature extended algo -- replay-safe by construction.
+    if (!IsAlgoAllowedAtHeight(algo, nHeight, consensusParams)) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
+    }
+
     unsigned int nBitsExpected = GetNextWorkRequired(pindexPrev, &block, consensusParams, algo);
 
     if (block.nBits != nBitsExpected)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-diffbits", "incorrect proof of work");
+
+    // arg: Equihash-BTG consensus checks. Per BTG's validation contract these run BEFORE the regular
+    // double-SHA256 hash<=target leaf (below), and are NOT subject to the historical PoW window
+    // -- equihash is upgrade-only (activated at nVerusSwapHeight, far above that window), so the window's
+    // recovery arms never apply to it; every equihash block is fully checked. Gated by fCheckPOW (like hash<=target) so
+    // template assembly (TestBlockValidity / CreateNewBlock, before the block is finalized/solved) is
+    // not rejected; the real paths (AcceptBlockHeader, disk-read) enforce. INERT in mainnet replay
+    // (no equihash blocks exist below the algo-swap fork). Each failure has its OWN reject reason so a
+    // rogue peer is scored precisely rather than lumped under high-hash. NB the nHeight/nReserved
+    // fields exist ONLY on equihash blocks (algo-gated serialization); for every other algo they are
+    // default-zero and never serialized, so this branch never touches them.
+    if (fCheckPOW && nHeight > 0 && algo == ALGO_EQUIHASH) {
+        // nReserved[7] is consensus-required all-zero (BTCGPU spec: "always be zero").
+        if (std::any_of(block.nReserved.begin(), block.nReserved.end(), [](uint32_t r){ return r != 0; }))
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-equihash-reserved", "equihash nReserved must be zero");
+        // The header's self-declared nHeight MUST equal the block's actual height (BTG mandate; binds
+        // the solution to the height since nHeight is inside the equihash pre-image).
+        if (block.nHeight != static_cast<uint32_t>(nHeight))
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-equihash-height", "equihash nHeight does not match block height");
+        // The Wagner solution must be valid for the header pre-image (checked before hash<=target).
+        if (!CheckEquihashSolution(block))
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-equihash-solution", "equihash solution invalid");
+    }
 
     // arg: AUTHORITATIVE proof-of-work enforcement -- the one site that knows the block height, so it
     // owns the PoW-window recovery arms. CheckArgentumHeaderPoW enforces hash<=target at EVERY height
@@ -4331,20 +4414,10 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     if (block.IsAuxpow() && nHeight < consensusParams.nStartAuxPow)
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-auxpow-block", "auxpow blocks are not allowed at this height");
 
-    // arg: algo-timeline consensus rule. The single source-of-truth predicate
-    // IsAlgoAllowedAtHeight (above) decides which PoW algos are valid at this height: below
-    // nBIP146Height the historical "early-algo" window (SHA256D/SCRYPT only); in
-    // [nBIP146Height, nVerusSwapHeight) the 6 historical algos; at/after nVerusSwapHeight the
-    // post-swap set {SHA256D, SCRYPT, GROESTL, VERUSHASH} (lyra2re2/argon2d/yescrypt retired,
-    // verushash admitted). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC.
-    // INERT in mainnet replay -- nVerusSwapHeight is a far-future placeholder (0x7FFFFFFF), so all
-    // history is < H and the post-swap tier never fires; it stays byte-faithful to v14 below H.
-    // `algo` here is the raw nVersion decode (above): verushash is the dedicated bit 12, so a
-    // legacy/reused value-6 bit pattern (bit 12 clear) decodes as SCRYPT and can never be
-    // mis-rejected as premature verushash -- replay safety is by construction. See doc/argentum-oddities.md.
-    if (!IsAlgoAllowedAtHeight(algo, nHeight, consensusParams)) {
-        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
-    }
+    // arg: the algo-timeline gate (IsAlgoAllowedAtHeight -> bad-algo-for-height) was HOISTED to run BEFORE
+    // GetNextWorkRequired near the top of this function, so a not-allowed / never-mined-below-H algo is
+    // rejected before the uncapped per-algo retarget walk (avoids a remote cs_main DoS). See the comment
+    // there. Replay-safety + the DGB-Groestl-revival defense rationale live at the hoisted site.
 
     // Check against checkpoints
     if (chainman.m_options.checkpoints_enabled) {

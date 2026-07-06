@@ -39,7 +39,7 @@ from test_framework.messages import BLOCK_VERSION_ALGO
 
 H = 250                          # regtest nVerusSwapHeight (src/kernel/chainparams.cpp)
 ALGO_ID_VERUSHASH = 6            # ALGO_VERUSHASH (src/primitives/pureheader.h)
-BLOCK_VERSION_VERUSHASH = 8 << 9  # nVersion algo bit 12 for verushash (dedicated, never-set bit)
+BLOCK_VERSION_VERUSHASH = 16 << 9  # nVersion algo bit 13 for verushash (dedicated, never-set bit)
 
 RETIRED = ("lyra2re2", "argon2d", "yescrypt")            # retired at H
 POST_SWAP = ("sha256d", "scrypt", "groestl", "verushash")  # active at/above H
@@ -127,6 +127,17 @@ class VerusSwapBoundaryTest(DigiByteTestFramework):
         self.log.info("post-swap: retired algos stay refused above H")
         for algo in RETIRED:
             self.assert_refused(node, addr, algo)
+
+        # --- getblocktemplate equihash pool hints (post-swap, template-only; no solving). ---
+        # Pools build the 241-byte extended header themselves; the hints carry the compile-time
+        # Equihash parameters so they need no hardcoded constants. Non-equihash templates must
+        # not carry the object.
+        self.log.info("post-swap: getblocktemplate serves equihash with solver hints")
+        gbt = node.getblocktemplate({"rules": ["segwit"]}, "equihash")
+        assert_equal(gbt["pow_algo"], "equihash")
+        assert_equal(gbt["equihash"],
+                     {"n": 144, "k": 5, "personalization": "argentum", "solution_size": 100})
+        assert "equihash" not in node.getblocktemplate({"rules": ["segwit"]}, "scrypt")
 
         # --- Grandfathering: a full -reindex re-validates the entire chain. ---
         # Every block re-runs ContextualCheckBlockHeader at its own height, so the pre-H

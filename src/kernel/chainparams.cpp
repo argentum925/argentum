@@ -93,7 +93,7 @@ public:
         consensus.SegwitHeight = 0x7FFFFFFF;  // not yet activated -- planned for a future activation at the network upgrade; kept buried (BIP90/upstream)
         // arg: the BIP9 "unknown new rules" warning (validation.cpp WarningBitsConditionChecker)
         // is structurally inapplicable to Argentum -- every block stamps the auxpow chain ID
-        // (bits 16+, which also sets the BIP9 top bit) and algo bits (9-11), none of which
+        // (bits 16+, which also sets the BIP9 top bit) and algo bits (9-13), none of which
         // ComputeBlockVersion expects, so it would false-fire on every block above this height.
         // Set effectively-never (warning-only / non-consensus). DGB used the Odo height 9152640,
         // which has no meaning on Argentum and the chain would exceed in ~2M blocks.
@@ -225,12 +225,13 @@ public:
         //                ComputeBlockVersion) + historically by LEGBIT -- NEVER reuse
         //   bits 3-7   : 0.00% -- FREE for BIP9 deployments (PREFERRED -- see below)
         //   bit 8      : AUXPOW flag (CPureBlockHeader::VERSION_AUXPOW = 1<<8)
-        //   bits 9-11  : ALGO selector (BLOCK_VERSION_ALGO = 7<<9). Values 0-5 used; 6-7
-        //                free for the next two algos. NB the nVersion algo VALUE differs
-        //                from the ALGO_* enum (nVersion: scrypt=0/sha256d=1; enum:
-        //                sha256d=0/scrypt=1); GetAlgo() bridges. See doc/argentum-version-bits.md.
-        //   bits 12-13 : RESERVED for future algo-field expansion (widen 9-11 -> 9-13 only
-        //                if a 9th+ algo is ever added) -- do NOT use for deployments
+        //   bits 9-13  : ALGO selector (BLOCK_VERSION_ALGO = 31<<9). Bits 9-11 = the 6 historical
+        //                algos (values 0-5; scrypt=0/sha256d=1/lyra2re2=2/groestl=3/argon2d=4/
+        //                yescrypt=5; values 6-7 free); bit 12 = equihash (8<<9, BELOW the BIP320 roll
+        //                range); bit 13 = verushash (16<<9, roll-EXPOSED but layout-neutral). All of
+        //                bits 12-13 are 0.00% across history. NB the nVersion algo VALUE differs from the
+        //                ALGO_* enum (nVersion: scrypt=0/sha256d=1; enum: sha256d=0/scrypt=1); GetAlgo()
+        //                bridges. See doc/argentum-version-bits.md.
         //   bits 14-15 : 0.00% -- free but version-roll-EXPOSED (inside 0x1fffe000)
         //   bits 16-28 : CHAIN ID field (on-wire 0x24A3) -- reserved; touching it corrupts it
         //   bits 29-31 : BIP9 top bits (001)
@@ -245,8 +246,9 @@ public:
         // arg: Taproot is NOT YET activated on Argentum. This is a future PLACEHOLDER for its
         // planned activation, configured so it cannot mis-activate before then:
         //   - bit 3: legbit (bit 2) is set on 100% of recent/live blocks and STILL mined,
-        //     bit 8 is the auxpow flag, bits 9-11 the algo selector (12-13 reserved for algo
-        //     expansion); bit 3 is the lowest bit never set anywhere on-chain (full 7.2M-block
+        //     bit 8 is the auxpow flag, bits 9-13 the algo selector (bits 12-13 = the upgrade
+        //     equihash/verushash algos, unset across history); bit 3 is the lowest bit never set
+        //     anywhere on-chain (full 7.2M-block
         //     chain parse; bits 4-7 are equally free). Do NOT use bit 2.
         //   - nStartTime 2027-01-01 UTC: future (past the ~Apr-2026 tip) so it stays
         //     DEFINED through IBD replay; NO_TIMEOUT leaves it open-ended.

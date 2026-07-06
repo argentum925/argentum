@@ -25,18 +25,20 @@ DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 > reindex stalls at 1,796,710. A consensus *rule* error, not a decode error. Fix: window-only
 > `IsAlgoAllowedAtHeight`.
 >
-> **B. value-6 decode divergence — RESOLVED (verushash moved off value 6).** Historically S2 assigned
-> verushash to value 6, which diverged from v14's `6 → SCRYPT` default and needed a height-gated
-> decode (`GetAlgo(nVersion, nHeight, params)` → `6 → SCRYPT` below `nVerusSwapHeight`). That gate was
-> DELETED: verushash now uses the DEDICATED never-set **bit 12** (value 8), so value 6
-> decodes as SCRYPT unconditionally — byte-identical to v14, no gate. See doc/argentum-version-bits.md.
+> **B. value-6 decode divergence — RESOLVED (upgrade algos moved onto dedicated never-set bits).**
+> Historically a draft assigned verushash to value 6, which diverged from v14's `6 → SCRYPT` default
+> and needed a height-gated decode (`GetAlgo(nVersion, nHeight, params)` → `6 → SCRYPT` below the fork).
+> That gate was DELETED: the two upgrade algos now use DEDICATED never-set bits —
+> **equihash = bit 12 (value 8)**, **verushash = bit 13 (value 16)** (mask widened `7<<9` → `31<<9`) — so
+> values 6-7 decode as SCRYPT unconditionally, byte-identical to v14, no gate. See doc/argentum-version-bits.md.
 >
 > Discriminator: **A is a consensus rule on a populated value** (load-bearing; broke replay); **B is a
 > decode on an empty value** (inert; defensive). "Reuse" applies only to value 2 — a 2016 version-signal
 > bit later assigned to lyra2re2; value 6 was never set.
 
-`GetAlgo(nVersion)` reads bits 9-11 (`BLOCK_VERSION_ALGO = 7<<9`) as the PoW algorithm. **That same
-3-bit field meant different things in different eras**, because the algo set grew over time:
+`GetAlgo(nVersion)` reads the algo field (`BLOCK_VERSION_ALGO`, historically bits 9-11 / `7<<9`, since
+widened to bits 9-13 / `31<<9`) as the PoW algorithm. **That original 3-bit field meant different things
+in different eras**, because the algo set grew over time:
 
 | value (bits 9-11) | ARG v2.4 (2013-~2017) | v14 (argentumproject/argentum, ~2018+) | this port |
 |---|---|---|---|
@@ -46,8 +48,13 @@ DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 | 3 | **scrypt** (default) | groestl | groestl |
 | 4 | **scrypt** (default) | argon2d | argon2d |
 | 5 | **scrypt** (default) | yescrypt | yescrypt |
-| 6 | **scrypt** (default) | **scrypt** (default) | **verushash** (algo-swap branch) |
+| 6 | **scrypt** (default) | **scrypt** (default) | **scrypt** (default) |
 | 7 | scrypt (default) | scrypt (default) | scrypt (default) |
+
+> The two **upgrade** algos are NOT 3-bit values: the field was widened to bits 9-13 (`31<<9`) and they
+> took dedicated never-set bits — **equihash = value 8 (bit 12)**, **verushash = value 16 (bit 13)**. They
+> are absent from all history (bits 12-13 are 0 on every historical block), so the 3-bit table above still
+> fully describes the historical decode.
 
 **argentum is a SCRYPT-ONLY coin at origin.** scrypt is the *only* original algorithm. EVERY other
 algo — including sha256d — was added later and assigned a value in the `7<<9` field over successive
@@ -69,8 +76,8 @@ historical block. This is the authoritative "available bits" record (cited by `d
 | 0,1,2 | legacy version / CSV signal / LEGBIT+`BLOCK_VERSION_DEFAULT` | **set** — never reuse |
 | **3–7** | free (preferred BIP9 deployment bits) | **0 blocks — free** ✓ |
 | 8 | auxpow flag | set |
-| 9,10,11 | algo field (`7<<9`) | set (all three) |
-| **12,13** | reserved for algo-field widening | **0 blocks — free** ✓ |
+| 9,10,11 | historical algo field (`7<<9`) | set (all three) |
+| **12,13** | algo-field extension — equihash bit 12 / verushash bit 13 (upgrade-only) | **0 blocks in history** ✓ |
 | **14,15** | free (but version-roll-exposed) | **0 blocks — free** ✓ |
 | 16,17,21,23,26 | auxpow chain ID `0x004A3` | set (these are the `0x4A3` bits) |
 | 22 | — | set on 13,371 blocks (anomalous chain-ID/signal bit; noted, not reused) |
@@ -78,10 +85,11 @@ historical block. This is the authoritative "available bits" record (cited by `d
 | 29 | BIP9 top bit (folds into on-wire chain ID) | set |
 | **30,31** | BIP9 top region | 0 blocks (top bits, not for deployments) |
 
-Takeaway: the documented free deployment bits (**3–7**, **14–15**) and the reserved algo-expansion bits
-(**12–13**) are all **empirically confirmed** never-set. In the algo *value* field, only **value 7**
-remains (values 0–6 assigned; 6 = verushash). Re-run this census before relying on any "free" bit at a
-future upgrade.
+Takeaway: the documented free deployment bits (**3–7**, **14–15**) and bits **12–13** (now the
+equihash/verushash algo bits) are all **empirically confirmed** never-set in history. In the original
+3-bit value field, values **6–7** are unassigned (→ scrypt); the upgrade algos took the widened bits
+12–13 (equihash value 8, verushash value 16) instead of a 3-bit value. Re-run this census before relying
+on any "free" bit at a future upgrade.
 
 **Why it still validates:** the algo is unrestricted below `nMultiAlgoFork`, so a faithful
 replay accepts these legacy version-signal patterns exactly as v14 did.
@@ -93,17 +101,18 @@ replay accepts these legacy version-signal patterns exactly as v14 did.
   restricted (to sha256d+scrypt); outside it, any historical algo is valid. An earlier draft that
   made it "scrypt-only ≤ nMultiAlgoFork" rejected the value-2 block at 1,796,711 — caught only by a
   full mainnet reindex (unit + regtest tests passed because regtest has `nMultiAlgoFork=0`).
-- **Height-gate the value-6 → verushash decode.** v14/ARG v2.4 map value 6 → scrypt; this port
-  maps it → verushash. A legacy block whose reused bits happen to read as value 6 would therefore be
-  mis-decoded as a *premature verushash* block and wrongly rejected. So `GetAlgo(nVersion, nHeight,
-  params)` (the height-aware overload) returns verushash for value 6 **only at/above
-  `nVerusSwapHeight`**, and scrypt below it — byte-identical to v14 for all history. Used on every
-  consensus path that knows the height: `ContextualCheckBlockHeader`, `CBlockIndex::GetAlgo()`,
-  and `GetAlgoForBlockIndex` — the consensus paths that carry the block height. value 6 never appears
-  in history (0 blocks), so this is defensive-only insurance, byte-identical to v14 for all history.
+- **Upgrade algos use dedicated never-set bits (no height gate).** Rather than reuse an ambiguous 3-bit
+  value (an early draft put verushash at value 6, which collided with v14's `6 → SCRYPT` default and
+  needed a height-gated decode), equihash and verushash were placed on **dedicated bits the full-chain
+  census proved are never set** — equihash bit 12 (value 8), verushash bit 13 (value 16), mask widened
+  `7<<9` → `31<<9`. So `GetAlgo(nVersion)` decodes them unambiguously at EVERY height with NO height
+  gate, byte-identical to v14 for all history (which never sets bits 12-13). The earlier height-gated
+  `GetAlgo(nVersion, nHeight, params)` overload was DELETED. Their *height* restriction (not
+  valid below `nVerusSwapHeight`) is enforced separately by `IsAlgoAllowedAtHeight` in
+  `ContextualCheckBlockHeader`, not by the decode — so the swap is replay-safe **by construction**.
 
 Other `GetAlgo` quirks:
-- The `case 1: return ALGO_SCRYPT;` is **dead code** — `nVersion & (7<<9)` is always a multiple of
+- The `case 1: return ALGO_SCRYPT;` is **dead code** — `nVersion & (31<<9)` is always a multiple of
   `1<<9`, so it can never equal `1`. Preserved verbatim from v14 for fidelity.
 - The nVersion algo VALUE differs from the `ALGO_*` enum: in nVersion scrypt=0/sha256d=1, but in the
   enum `ALGO_SHA256D=0`/`ALGO_SCRYPT=1`. `GetAlgo()` bridges. Don't conflate them.
@@ -139,19 +148,23 @@ It is NOT when algos first appeared. Enforced active set by height:
 | `(nMultiAlgoFork, nBIP146Height)` = (1,930,000, 2,977,000) | **sha256d + scrypt only** | early-algo window |
 | `≥ nBIP146Height` (2,977,000) | all 6 (lyra2re2/groestl/argon2d/yescrypt admitted) | DigiShield, `NUM_ALGOS2=6` |
 
-`NUM_ALGOS`(2) / `NUM_ALGOS2`(6) / `NUM_ALGOS3`(4, algo-swap) are difficulty/chainwork **era
+`NUM_ALGOS`(2) / `NUM_ALGOS2`(6) / `NUM_ALGOS3`(5, post-swap) are difficulty/chainwork **era
 pointers**, not algo counts. Difficulty regimes by height: Legacy (250-block) → DarkGravityWave3
 (≥1,635,000) → StabilX (≥1,930,000) → DigiShield (≥2,977,000).
 
 ---
 
-## 4. The algo swap (verushash branch) — retire 3, add 1, at `nVerusSwapHeight`
+## 4. The algo swap (upgrade fork) — retire 3, add 2, at `nVerusSwapHeight`
 
-At `nVerusSwapHeight` (H): retire lyra2re2/argon2d/yescrypt, admit verushash → active set
-`{sha256d, scrypt, groestl, verushash}` = 4 (`NUM_ALGOS3`). Per-net H: mainnet/signet `0x7FFFFFFF`
+At `nVerusSwapHeight` (H): retire lyra2re2/argon2d/yescrypt, admit **verushash + equihash** → active set
+`{sha256d, scrypt, groestl, verushash, equihash}` = 5 (`NUM_ALGOS3`). Per-net H: mainnet/signet `0x7FFFFFFF`
 (placeholder, set to a real height > tip at the upgrade), testnet 1000, regtest 250. Below H the rule is
-byte-faithful to v14 (#1, #3). The retarget count and the chainwork exponent drop from 6 to 4
+byte-faithful to v14 (#1, #3). The retarget count and the chainwork exponent drop from 6 to 5
 above H. `nChainWork` is local fork-choice only (never serialized) → non-consensus.
+Equihash is the only upgrade algo that CHANGES the header byte-layout (241-byte extended header:
+nHeight + nReserved[7] + 256-bit nNonce256 + committed nSolution); verushash is layout-neutral (base
+80-byte). Both are native-only (the auxpow allow-list stays sha256d/scrypt). Detail:
+`doc/argentum-version-bits.md`.
 
 ---
 
@@ -188,27 +201,31 @@ above H. `nChainWork` is local fork-choice only (never serialized) → non-conse
 
 ## <a name="adding-an-algo"></a>7. Adding a future algorithm (the clean-split rule)
 
-**Capacity.** The algo field (bits 9-11) is 3 bits = 8 values. Values 0-6 are assigned (scrypt,
-sha256d, lyra2re2, groestl, argon2d, yescrypt, verushash) — **value 7 is the only free slot.** Beyond
-that, **widen the field into the reserved bits 12-13** (mask `7<<9` → `31<<9`, i.e. bits 9-13): +24
-values (8-31), replay-safe because bits 12-13 are never set on-chain (census-verified). So real
-headroom is **1 immediate value + 24 via widening = 25 more algos** — you never need to reuse a value.
+**Capacity.** The algo field was originally 3 bits (9-11, `7<<9` = 8 values 0-7) and has already been
+**widened to 5 bits (9-13, `31<<9`)** for the upgrade algos. Historical values 0-5 are the 6 legacy algos;
+values 6-7 are unassigned (→ scrypt); the two upgrade algos took dedicated widened bits — **equihash =
+value 8 (bit 12), verushash = value 16 (bit 13)** — chosen because the full-chain census proved bits 12-13
+are never set (so the decode is unambiguous with NO height gate). Remaining headroom: the unassigned values
+6-7 plus the other bit-12/13 combinations, and the field can widen further into bit 14+ — you never need to
+reuse a populated value.
 
 **Clean split vs dirty split — never reuse a populated value.** Adding a new algo at a *free* value is a
 "clean split": old clients folded that value into scrypt, but **zero historical blocks** carry it, so the
 gate's "below activation → scrypt" branch is a phantom (no block takes it) and the value has effectively
-one live meaning. That is exactly the verushash-at-value-6 situation. **Reusing a retired algo's value**
+one live meaning. That is exactly the equihash/verushash situation — placed on dedicated never-set bits
+(12/13), zero historical blocks carry them, so each value has exactly one live meaning. **Reusing a retired algo's value**
 (2 lyra2re2 / 4 argon2d / 5 yescrypt) is a "dirty split": those values carry 600k-740k *real* blocks
 each, so a gate there would be load-bearing and the value would mean two live algos (two PoW functions)
 split by height — genuinely ambiguous. Don't. Retired-from-mining ≠ free; assigned values are permanent.
 
-**The height-gate is mandatory for any new value.** Old/legacy clients decode every unknown value as
-scrypt. So a new algo's decode MUST be gated by its activation height: pre-activation blocks at that
-value decode as scrypt (the inherited default), and the value flips to the new algo at/above activation.
-`GetAlgo(nVersion, nHeight, params)` (pureheader.cpp) is the template — add another gated `if (algo ==
-ALGO_NEW && nHeight < params.nNewAlgoHeight) return ALGO_SCRYPT;`. (For a *brand-new* chain with no
-history the gate is optional, but keep it: it costs one compare and makes the value unambiguous by
-construction, not by census.)
+**Prefer a dedicated never-set bit over a height-gated decode.** Two ways to make a new value unambiguous:
+(1) **dedicated never-set bit (preferred — what equihash/verushash do):** place the algo on a bit the
+full-chain census proves is never set (bits 12-13 were used; widen further for more). `GetAlgo(nVersion)`
+then decodes it correctly at EVERY height with NO height gate — the value simply never appears in history.
+(2) **height-gated decode (only if forced to reuse an ambiguous value):** gate the decode by activation
+height so pre-activation blocks read as scrypt. A `GetAlgo(nVersion, nHeight, params)` overload once
+existed for verushash-at-value-6 but was DELETED once verushash moved to a dedicated bit. Whichever decode
+you pick, the *activation-height* restriction is still enforced separately by `IsAlgoAllowedAtHeight`.
 
 **Touch-list (what to edit — mirror the verushash branch):**
 1. `src/primitives/pureheader.h` — add `ALGO_NEW` to the enum (bumps `NUM_ALGOS_IMPL`), `BLOCK_VERSION_NEW
@@ -231,8 +248,8 @@ construction, not by census.)
 7. `src/node/miner.cpp` — `IsAlgoMineable` policy (is the new algo mineable on live nets?).
 8. AuxPoW: only if the new algo is merge-mineable — extend the `CheckAuxPowProofOfWork` allow-list
    (currently sha256d/scrypt only). Otherwise it's native-only, no change.
-9. Tests — `src/test/multialgo_tests.cpp` (timeline + height-gated decode), a `*_tests.cpp` for the hash,
-   `src/test/auxpow_tests.cpp` if mergeable, and a `test/functional/feature_argentum_*_swap.py` boundary test.
+9. Tests — `src/test/multialgo_tests.cpp` (timeline + dedicated-bit decode), a `*_tests.cpp` for the hash,
+   `src/test/auxpow_tests.cpp` if mergeable, and a `test/functional/feature_argentum_*.py` boundary test.
 10. **Prove it**: full mainnet `-reindex -assumevalid=0` must replay 0-fail (the new tier/decode is inert
     below the placeholder height), and a census must confirm 0 historical blocks at the new value.
 
@@ -240,13 +257,13 @@ construction, not by census.)
 
 ## Where these live in code
 
-- Algo decode + height gate: `src/primitives/pureheader.{h,cpp}` (`GetAlgo`), `src/chain.cpp`
+- Algo decode: `src/primitives/pureheader.{h,cpp}` (`GetAlgo`), `src/chain.cpp`
   (`CBlockIndex::GetAlgo`, `GetAlgoForBlockIndex`).
 - Algo validity / PoW gate / diffbits: `src/validation.cpp` (`IsAlgoAllowedAtHeight`,
   `ContextualCheckBlockHeader`, `CheckAuxPowProofOfWork`).
 - Difficulty / chainwork: `src/pow.cpp` (`DigiShield`, era dispatch), `src/chain.cpp`
   (`GetBlockProof`, `GetGeometricMeanPrevWork*`).
 - nVersion bit map + deployment bits: `doc/argentum-version-bits.md`.
-- Tests: `src/test/multialgo_tests.cpp` (algo timeline, height-gated decode, NUM_ALGOS3),
-  `src/test/verushash_tests.cpp`, `src/test/auxpow_tests.cpp`,
-  `test/functional/feature_argentum_verus_swap.py`.
+- Tests: `src/test/multialgo_tests.cpp` (algo timeline, NUM_ALGOS3), `src/test/verushash_tests.cpp`,
+  `src/test/equihash_tests.cpp`, `src/test/auxpow_tests.cpp`,
+  `test/functional/feature_argentum_verus_swap.py` + the `feature_argentum_equihash_*.py` suite.

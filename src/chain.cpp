@@ -31,7 +31,11 @@ CBlockIndex::CBlockIndex(const CBlockHeader& block)
       hashMerkleRoot(block.hashMerkleRoot),
       nTime(block.nTime),
       nBits(block.nBits),
-      nNonce(block.nNonce)
+      nNonce(block.nNonce),
+      // arg: equihash nonce/solution (empty for every other algo; see CBlockIndex members). nHeight +
+      // nReserved are NOT stored here -- reconstructed from the chain height + zeros (both consensus-fixed).
+      nNonce256(block.nNonce256),
+      nSolution(block.nSolution)
 {
     // Initialize lastAlgoBlocks to null.
     for (unsigned i = 0; i < NUM_ALGOS_IMPL; i++) {
@@ -82,10 +86,17 @@ CBlockHeader CBlockIndex::GetBlockHeader(const node::BlockManager& blockman) con
     block.nTime = nTime;
     block.nBits = nBits;
     block.nNonce = nNonce;
+    // arg: equihash is native-only (auxpow is disallowed on it), so it always takes this cheap
+    // in-memory serve path -- rebuild the committed header fields or the served header mis-hashes.
+    // nHeight == this index's chain height (equal by consensus), nReserved all-zero.
+    block.nHeight = static_cast<uint32_t>(nHeight);
+    block.nReserved.fill(0);
+    block.nNonce256 = nNonce256;
+    block.nSolution = nSolution;
     return block;
 }
 
-/* arg: multi-algo PoW hash over this block's own 80-byte header (out-of-line so we
+/* arg: multi-algo PoW hash over this block's own header (out-of-line so we
    can reach Params()). Used by the index-load PoW re-check (blockstorage). */
 uint256 CBlockIndex::GetBlockPoWHash() const
 {
@@ -155,14 +166,14 @@ int CBlockIndex::GetAlgo() const
 {
     // arg: raw nVersion decode at EVERY height -- deliberately NO pre-fork height override (some
     // multi-algo chains force early blocks to one algo; this chain never did, so an override would
-    // corrupt byte-exact replay). The raw decode reproduces the chain's own history; verushash =
-    // dedicated bit 12, never set historically, so it stays unambiguous too. This is the chokepoint
+    // corrupt byte-exact replay). The raw decode reproduces the chain's own history; equihash (bit 12)
+    // and verushash (bit 13) are never set historically, so they stay unambiguous too. This is the chokepoint
     // for every per-algo difficulty / chainwork / sequential-algo lookup that iterates CBlockIndex.
     return ::GetAlgo(nVersion);
 }
 
-// arg: kept for rpc/blockchain.cpp. Raw nVersion decode (verushash = dedicated bit 12, unambiguous
-// at every height) so RPC reports the same algo the consensus path sees.
+// arg: kept for rpc/blockchain.cpp. Raw nVersion decode (equihash bit 12 / verushash bit 13, both
+// unambiguous at every height) so RPC reports the same algo the consensus path sees.
 int GetAlgoForBlockIndex(const CBlockIndex* blockindex, [[maybe_unused]] const Consensus::Params& consensus)
 {
     if (!blockindex)
@@ -306,15 +317,21 @@ arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
     return bnRes;
 }
 
-// arg: post-swap chainwork geo-mean over the 4 active algos (NUM_ALGOS3 =
-// sha256d/scrypt/groestl/verushash; lyra2re2/argon2d/yescrypt retired at nVerusSwapHeight).
-// Identical to GetGeometricMeanPrevWork2 but with ^(1/4) and a SMALLER trailing shift (<<4,
-// not <<8): v14 scaled the shift with the active-algo count -- NONE at 2 algos, <<8 at 6
-// -- so the 2n-4 trend gives <<4 at n=4, and an empirical continuity computation on the real
-// per-algo work spread agrees (s = 8 + log2(GM6/GM4) ~= 4-5 for a low-difficulty CPU algo like
-// verushash). nChainWork is a LOCAL fork-choice metric (never serialized) -> non-consensus. The
-// retired-3 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3 -> 0 once no
-// recent block of that algo exists; the != 0 guard then skips them) -> the mean is over the 4 active.
+// arg: post-swap chainwork geo-mean over the 5 active algos (NUM_ALGOS3 = sha256d/scrypt/groestl/
+// verushash/equihash; lyra2re2/argon2d/yescrypt retired at nVerusSwapHeight). Identical to
+// GetGeometricMeanPrevWork2 but with ^(1/5) and a trailing shift <<6 (vs v14's <<8 for the 6-algo
+// era): v14 scaled the shift with the active-algo count -- NONE at 2 algos, <<8 at 6 -- so the
+// 2n-4 trend self-scales to <<6 at n=5.
+// RECALC: the EXACT continuity shift is s = 8 + log2(GM6/GM5) -- it keeps chainwork-per-
+// block continuous across the swap boundary (GM6<<8 == GM5<<s) -- so <<6 is exact IFF GM5 = 4*GM6.
+// GM5 now includes verushash + equihash, BOTH inert on mainnet (never mined historically; they
+// activate only at nVerusSwapHeight, placeholder 0x7FFFFFFF), so GM5 -- and thus the exact s -- is
+// COUPLED to their upgrade DIFFICULTY regime and is NOT measurable from history. <<6 is the principled
+// self-scaling default; recompute GM5 and confirm/adjust the shift once the upgrade difficulties are
+// set (upgrade-calibration gate).
+// nChainWork is a LOCAL fork-choice metric (never serialized) -> non-consensus, INERT below
+// nVerusSwapHeight. The retired-3 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3
+// -> 0 once no recent block of that algo exists; the != 0 guard then skips them) -> mean over the 5 active.
 arith_uint256 GetGeometricMeanPrevWork3(const CBlockIndex& block)
 {
     int nAlgo = block.GetAlgo();
@@ -326,7 +343,7 @@ arith_uint256 GetGeometricMeanPrevWork3(const CBlockIndex& block)
                 bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS3);
         }
     }
-    bnRes <<= 4; // arg: count-scaled shift (2n-4 @ n=4; ~continuity for low-diff verushash)
+    bnRes <<= (2 * NUM_ALGOS3 - 4); // arg: count-scaled shift (2n-4; self-scales with NUM_ALGOS3 -> <<6 @ n=5)
     return bnRes;
 }
 

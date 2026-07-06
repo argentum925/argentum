@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 The argentum* developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+"""Argentum VerusHash — below-H verushash header rejected bad-algo-for-height (regtest, mininode).
+Regression guard for the hoisted algo-timeline gate, verushash arm.
+
+arg: verushash is a "declared-but-never-mined-below-H" algo (valid only >= nVerusSwapHeight). The gate
+hoist moved IsAlgoAllowedAtHeight to run right after the algo decode -- BEFORE GetNextWorkRequired. GetNextWorkRequired
+-> GetLastBlockIndexForAlgo is an UNCAPPED pprev walk; for an algo with ZERO blocks below H it would
+traverse the whole chain to genesis under cs_main (a remote-triggerable cs_main DoS). Rejecting a
+not-allowed algo before any retarget work closes that.
+
+On this (equihash) branch verushash sits on the DEDICATED bit 13 (BLOCK_VERSION_VERUSHASH = 16<<9) and is
+LAYOUT-NEUTRAL (base 80-byte header), so a below-H verushash header, connecting to the tip, must be
+rejected `bad-algo-for-height`, the peer marked misbehaving + disconnected, and never adopted. The
+companion feature_argentum_equihash_premature_reject.py proves the same hoist for the equihash arm (bit
+12); this one covers verushash. Post-hoist the gate sits ahead of GetNextWorkRequired AND the PoW leaf, so
+the reject is the algo gate regardless of nBits/hash. (Regtest sets fPowNoRetargeting, so the uncapped
+walk itself is bypassed here -- the DoS is a mainnet property argued from the loop; regtest locks the
+release-line behavior: verushash below H is gate-rejected, acceptance-neutral.)
+"""
+
+from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_VERUSHASH
+from test_framework.p2p import P2PInterface
+from test_framework.test_framework import DigiByteTestFramework
+from test_framework.util import assert_equal
+
+H = 250                       # regtest nVerusSwapHeight (verushash NOT allowed below this)
+MAX_TRIES = 100_000_000
+
+
+class VerusPrematureRejectTest(DigiByteTestFramework):
+    def add_options(self, parser):
+        self.add_wallet_options(parser)
+
+    def set_test_params(self):
+        self.num_nodes = 1
+        self.setup_clean_chain = True
+
+    def skip_test_if_missing_module(self):
+        self.skip_if_no_wallet()
+
+    def init_wallet(self, *, node):
+        self.nodes[0].createwallet(
+            wallet_name=self.default_wallet_name,
+            descriptors=self.options.descriptors,
+            load_on_startup=True)
+
+    def run_test(self):
+        node = self.nodes[0]
+        addr = node.getnewaddress()
+
+        # Tip well BELOW H, where verushash is not a valid algo.
+        node.generatetoaddress(10, addr, MAX_TRIES, "scrypt", invalid_call=False)
+        tip = node.getbestblockhash()
+        tipheight = node.getblockcount()
+        assert tipheight < H
+
+        peer = node.add_p2p_connection(P2PInterface())
+
+        # Craft a below-H verushash header connecting to the tip. The hoisted gate must reject it
+        # bad-algo-for-height before GetNextWorkRequired's uncapped per-algo walk (and the PoW leaf).
+        h = CBlockHeader()
+        h.nVersion = 4 | BLOCK_VERSION_VERUSHASH         # bit 2 default + bit 13 -> decodes to verushash
+        h.hashPrevBlock = int(tip, 16)
+        h.hashMerkleRoot = 0x1234                        # unchecked at header level
+        h.nTime = node.getblockheader(tip)["time"] + 1
+        h.nBits = 0x207fffff                             # regtest powLimit (irrelevant: gate is now first)
+        h.nNonce = 0
+        h.rehash()
+
+        self.log.info("send a below-H verushash header -> expect bad-algo-for-height (hoisted gate, before the retarget walk)")
+        with node.assert_debug_log(["bad-algo-for-height"]):
+            peer.send_message(msg_headers([h]))
+            peer.wait_for_disconnect()
+        assert_equal(node.getblockcount(), tipheight)    # never adopted
+
+        self.log.info("PREMATURE REJECT OK: below-H verushash header rejected bad-algo-for-height (gate ahead of the retarget walk)")
+
+
+if __name__ == "__main__":
+    VerusPrematureRejectTest().main()

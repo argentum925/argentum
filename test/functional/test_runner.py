@@ -109,6 +109,14 @@ BASE_SCRIPTS = [
     'feature_argentum_verus_swap.py',
     'feature_argentum_verus_swap_p2p.py',
     'feature_argentum_verus_swap_p2p_reject.py',
+    'feature_argentum_verus_swap_premature_reject.py',  # below-H verushash header -> bad-algo-for-height (hoisted gate)
+    # arg: Equihash 144,5 upgrade algo — mine/serve, P2P accept/reject, header-field reject,
+    # restart-serve (index-reload regression), premature-algo reject (hoisted-gate regression)
+    'feature_argentum_equihash_p2p.py',
+    'feature_argentum_equihash_p2p_reject.py',
+    'feature_argentum_equihash_field_reject.py',
+    'feature_argentum_equihash_restart_serve.py',
+    'feature_argentum_equihash_premature_reject.py',
     # arg: DigitalSilver economics — block-subsidy boundary + P2P accept/reject (DigitalSilver branch)
     'feature_argentum_digitalsilver_subsidy.py',
     'feature_argentum_digitalsilver_subsidy_p2p.py',

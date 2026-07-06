@@ -159,7 +159,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     // arg: stamp Argentum's registered auxpow chain ID into nVersion (bits 16+),
     // matching v14's SetBaseVersion(ComputeBlockVersion, nChainId). It ORs the
     // chain ID onto the BIP9-based version (keeping the top / signaling bits); the
-    // algo bits (9-11) are already set by ComputeBlockVersion(..., algo). The chain
+    // algo bits (9-13) are already set by ComputeBlockVersion(..., algo). The chain
     // ID is only consensus-enforced when fStrictChainId is set (false on all nets) --
     // mainnet IBD confirms the exact on-wire value. Applies to all mined blocks so
     // native and auxpow blocks share one version format, as v14 did.
@@ -179,6 +179,17 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
         // submitauxblock). Never let -blockversion leave the auxpow flag (bit 8) set with
         // no payload -- a bit-8 header with a null auxpow aborts the serializer (block.h).
         pblock->SetAuxpowVersion(false);
+    }
+
+    // arg: Equihash-BTG blocks carry the block height (nHeight) + a zeroed nReserved[7] in the header,
+    // both consensus-validated (ContextualCheckBlockHeader) and part of the hashed pre-image. Stamp them
+    // into the template so the solver (GenerateEquihashSolution) hashes them and the mined block passes
+    // validation; nNonce256 + nSolution are filled by the solver. No-op for every other algo.
+    if (GetAlgo(pblock->nVersion) == ALGO_EQUIHASH) {
+        pblock->nHeight = static_cast<uint32_t>(nHeight);
+        pblock->nReserved.fill(0);
+        pblock->nNonce256.SetNull();
+        pblock->nSolution.clear();
     }
 
     pblock->nTime = TicksSinceEpoch<std::chrono::seconds>(GetAdjustedTime());

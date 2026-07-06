@@ -131,6 +131,12 @@ public:
         block.nTime          = nTime;
         block.nBits          = nBits;
         block.nNonce         = nNonce;
+        // arg: carry the equihash nHeight/nReserved/nonce/solution so the extracted header hashes
+        // identically (all committed into GetHash). Empty/zero for every non-equihash algo.
+        block.nHeight        = nHeight;
+        block.nReserved      = nReserved;
+        block.nNonce256      = nNonce256;
+        block.nSolution      = nSolution;
         block.auxpow         = auxpow;
         return block;
     }

@@ -188,7 +188,12 @@ UniValue blockheaderToJSON(const CBlockIndex* tip, const CBlockIndex* blockindex
 static UniValue blockheaderToJSON(const CPureBlockHeader& h)
 {
     UniValue result(UniValue::VOBJ);
-    result.pushKV("hash", h.GetHash().GetHex());
+    // arg: the auxpow parent is ALWAYS a base 80-byte header (an ARG equihash block is
+    // native-only, so a parent is never equihash) -- hash it via the base path, NOT the
+    // algo-gated GetHash(), which would fire the equihash layout on a foreign parent whose
+    // (version-rolled) nVersion happens to carry the equihash algo bit. Matches the on-wire
+    // serialization CAuxPow uses for the parent (auxpow.h).
+    result.pushKV("hash", h.GetBaseHash().GetHex());
     result.pushKV("version", h.nVersion);
     result.pushKV("versionHex", strprintf("%08x", h.nVersion));
     result.pushKV("merkleroot", h.hashMerkleRoot.GetHex());
@@ -206,7 +211,8 @@ UniValue AuxpowToJSON(const CAuxPow& auxpow, bool verbose)
     UniValue result(UniValue::VOBJ);
 
     UniValue tx(UniValue::VOBJ);
-    TxToUniv(*auxpow.coinbaseTx, /*block_hash=*/auxpow.parentBlock.GetHash(), tx, /*include_hex=*/true, RPCSerializationFlags());
+    // arg: parent is always base 80-byte -> GetBaseHash (see blockheaderToJSON above).
+    TxToUniv(*auxpow.coinbaseTx, /*block_hash=*/auxpow.parentBlock.GetBaseHash(), tx, /*include_hex=*/true, RPCSerializationFlags());
     result.pushKV("tx", std::move(tx));
 
     UniValue mb(UniValue::VARR);
@@ -223,7 +229,8 @@ UniValue AuxpowToJSON(const CAuxPow& auxpow, bool verbose)
         result.pushKV("parentblock", blockheaderToJSON(auxpow.parentBlock));
     } else {
         DataStream ss{};
-        ss << auxpow.parentBlock;
+        // arg: base 80-byte serialize (parent is never equihash; matches CAuxPow's on-wire form).
+        auxpow.parentBlock.SerializeBase(ss);
         result.pushKV("parentblock", HexStr(ss));
     }
 

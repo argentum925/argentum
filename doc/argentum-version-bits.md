@@ -18,9 +18,8 @@ of all 7.2M blocks + BIP9 RPC state).
 | 2 | **LEGBIT** + `BLOCK_VERSION_DEFAULT` | set on ~all blocks — historically by legbit, and on **every block we mine** via `BLOCK_VERSION_DEFAULT = 4` (`0b100`) in `ComputeBlockVersion`; **NEVER reuse** |
 | 3–7 | **free** | **verified never set across all 7,209,039 mainnet blocks** (full-chain census) — safe for future BIP9 deployments (preferred) |
 | 8 | **auxpow flag** (`VERSION_AUXPOW = 1<<8`) | gates auxpow payload (de)serialization; set **only on merge-mined scrypt/sha256d** blocks |
-| 9–12 | **algo selector** (`BLOCK_VERSION_ALGO = 15<<9`) | bits 9–11 hold the 6 historical algos (values 0–5); verushash = the dedicated **bit 12** (value 8), a never-set bit → unambiguous decode, no height gate — see below |
-| 13 | **reserved (algo expansion)** | bit 12 is now the verushash algo bit; bit 13 stays reserved to widen the field further; **verified never set on-chain** — do **not** use for deployments |
-| 14–15 | **free** | **verified never set on-chain**, but version-roll-exposed (inside `0x1fffe000`) |
+| 9–13 | **algo selector** (`BLOCK_VERSION_ALGO = 31<<9`) | bits 9–11 hold the 6 historical algos (values 0–5); equihash = dedicated **bit 12** (value 8); verushash = dedicated **bit 13** (value 16) — both never-set bits → unambiguous decode, no height gate — see below |
+| 14–15 | **free** | **verified never set on-chain**, but version-roll-exposed (inside `0x1fffe000`); a *10th* algo would widen the field into bit 14, removing it from deployment use |
 | 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in |
 | 29–31 | **BIP9 versionbits top bits** | fixed `001` |
 
@@ -31,16 +30,21 @@ have since been filled in from a fully-synced node.
 
 ## Algorithm field & numbering
 
-The algo is a **value** field at bits 9–12 (`BLOCK_VERSION_ALGO = 15<<9`). `GetAlgo()` masks it, so
+The algo is a **value** field at bits 9–13 (`BLOCK_VERSION_ALGO = 31<<9`). `GetAlgo()` masks it, so
 unrelated bits never misdirect the algo. The **6 historical algos are values 0–5** in bits 9–11 (0
-scrypt, 1 sha256d, 2 lyra2re2, 3 groestl, 4 argon2d, 5 yescrypt). **Verushash is a DEDICATED bit:
-value 8 = bit 12** (`8<<9`).
+scrypt, 1 sha256d, 2 lyra2re2, 3 groestl, 4 argon2d, 5 yescrypt). **Equihash is a DEDICATED bit:
+value 8 = bit 12** (`8<<9`) — deliberately BELOW the BIP320 version-roll range (`0x1fffe000` = bits
+13–28), since equihash is the only layout-changing algo. **Verushash is the next dedicated bit:
+value 16 = bit 13** (`16<<9`) — roll-exposed but harmless, being layout-neutral. The mask was widened
+`15<<9`→`31<<9` — decode-neutral for history, since bits 12–13 are 0 in every historical block (so
+`nVersion & 31<<9 == nVersion & 15<<9` for all pre-fork blocks).
 
 **Why a dedicated bit (not value 6/7 in the old field).** Bits 9–11 were historically *reused* for
 legacy version-signal bits (see `doc/argentum-oddities.md` #algo-field-reuse), so legacy blocks carry
 arbitrary patterns there. But the full-chain census found **zero blocks with bit 12 or 13 set** across
-all 7,209,039 blocks. Putting verushash on the never-set **bit 12** makes its decode **unambiguous at
-every height** — no legacy block can read as verushash — so there is **no height-gated decode**.
+all 7,209,039 blocks. Putting each on a never-set bit (**equihash bit 12, verushash bit 13**) makes
+their decode **unambiguous at every height** — no legacy block can read as equihash/verushash — so
+there is **no height-gated decode**.
 Verushash's height RESTRICTION (mineable only ≥ `nVerusSwapHeight`) lives solely in the acceptance rule
 `IsAlgoAllowedAtHeight`, not the decode. (This replaced an earlier value-6 + height-gate scheme, whose
 gate had to be applied on every decode path and was a recurring bug source — the headers presync path, the auxpow
@@ -49,8 +53,9 @@ algoOverride, the getblock RPC.)
 **"Assigned" ≠ "mineable", and assigned values can NEVER be reclaimed.** The algo-swap retires
 lyra2re2/argon2d/yescrypt (values 2, 4, 5) from *mining* at `nVerusSwapHeight`, but those values stay
 permanently assigned — historical blocks carry them and `GetAlgo` must keep decoding them for replay.
-The now-unassigned old values 6–7 (bits 9–11) decode as SCRYPT (default). A 9th+ algo widens the field
-into bit 13 (9–12 → 9–13), replay-safe for the same never-set reason.
+The now-unassigned old values 6–7 (bits 9–11) decode as SCRYPT (default). **Equihash takes dedicated
+bit 12 (value 8) and verushash bit 13 (value 16); the field was widened `15<<9`→`31<<9` (bits 9–13)**,
+replay-safe for the same never-set reason; a further algo would widen once more into bit 14.
 
 **Two numbering schemes — do not confuse them.** The internal `ALGO_*` enum and the nVersion
 field value disagree on scrypt vs sha256d:
@@ -63,6 +68,8 @@ field value disagree on scrypt vs sha256d:
 | groestl | 3 | 3 |
 | argon2d | 4 | 4 |
 | yescrypt | 5 | 5 |
+| verushash | 6 | 16 (bit 13) |
+| equihash | 7 | 8 (bit 12) |
 
 `GetAlgo(nVersion)` reads the field value and returns the enum id (bridging the swap). Software
 that parses/selects an algo **from the block version** must use the **nVersion field** numbering
@@ -114,7 +121,8 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
   7.2M-block chain. **Bit 3 is already earmarked** for the placeholder Taproot deployment (see
   below), so a *new* deployment should take **4–7** (then 14–15). Do **not** use bits 0, 1, or 2
   (legacy version-number bits / legbit — set on historical and/or live blocks, would spuriously
-  lock in during replay or live mining), and **not** bits 12–13 (reserved for algo-field expansion).
+  lock in during replay or live mining), and **not** bits 9–13 (the algo-selector field — historical
+algos on 9–11, equihash on bit 12, verushash on bit 13).
 - **Prefer bits 3–7.** They sit *below* the BIP320 version-rolling mask `0x1fffe000` (bits
   13–28), so a miner rolling versions cannot randomize their signaling. Bits 14–15 are free
   but roll-exposed.
@@ -148,3 +156,57 @@ position (`getExpectedIndex`), independent of `fStrictChainId`.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
   **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,
   which is lyra2re2 in argentum's algo enum). The per-algo `difficulties{}` object is unchanged.
+
+## Header serialization — byte-exact, per algo (SPV / wallet / explorer spec)
+
+argentum's block header is **variable-length by algo**. A light client / wallet / explorer MUST parse
+per-algo (the algo is bits 9–13 of `nVersion`; see the bit map above). This is the same obligation AuxPoW
+already imposed since 2016 (merge-mined headers are variable-length), so equihash's solution field is one
+more branch, not a new category. Source of truth: `src/primitives/pureheader.h` `SERIALIZE_METHODS`.
+
+**Every algo EXCEPT equihash — the historical 80-byte header (unchanged since genesis):**
+
+| field | bytes | notes |
+|-------|-------|-------|
+| nVersion | 4 | LE int32 (algo/auxpow-flag/chain-ID packed) |
+| hashPrevBlock | 32 | |
+| hashMerkleRoot | 32 | |
+| nTime | 4 | LE uint32 |
+| nBits | 4 | LE uint32 (compact target) |
+| nNonce | 4 | LE uint32 |
+| **total** | **80** | |
+
+Then, if `nVersion` bit 8 (auxpow) is set (scrypt/sha256d only), the AuxPoW blob follows (variable-length).
+
+**Equihash (algo == equihash, bit 12) — the Equihash-BTG 241-byte header:**
+
+| field | bytes | notes |
+|-------|-------|-------|
+| nVersion | 4 | |
+| hashPrevBlock | 32 | |
+| hashMerkleRoot | 32 | |
+| nHeight | 4 | LE uint32 — the block's OWN height, consensus-validated == chain height |
+| nReserved[7] | 28 | 7 × LE uint32, consensus all-zero (no length prefix) |
+| nTime | 4 | |
+| nBits | 4 | |
+| nNonce256 | 32 | 256-bit nonce (replaces the 4-byte `nNonce`) |
+| nSolution | 1 + 100 | CompactSize(100) + the 100-byte Wagner solution |
+| **total** | **241** | |
+
+- **`CEquihashInput`** = the first **108 bytes** (nVersion … through nBits, i.e. everything EXCEPT nNonce256
+  + nSolution). The BLAKE2b PoW pre-image = `CEquihashInput ‖ nNonce256` = **140 bytes**; personalization =
+  `"argentum"` (8 bytes) ‖ LE(N=144) ‖ LE(K=5). Solution size is fixed at 100 bytes = `2^K·(N/(K+1)+1)/8`.
+- Equihash blocks are **native-only** (never auxpow) → no AuxPoW blob ever follows an equihash header.
+- The **block id + PoW leaf** = double-SHA256 over the full 241-byte header (solution included).
+
+**AuxPoW PARENT header — ALWAYS the base 80-byte format, regardless of its version bits.** The parent is a
+FOREIGN chain header (Bitcoin for sha256d, Litecoin for scrypt); its `nVersion` is outside argentum's control
+(BIP320 version-rolling sets bits 13–28, which overlap the algo field). A parser MUST read the parent as the
+plain 80-byte header and MUST NOT apply argentum's algo-gating to it — exactly as Namecoin/DigiByte do.
+(`src/auxpow.h` `CAuxPow` serializes the parent's base fields directly; a bug where the parent went through
+the algo-gated path — so a version-rolled parent mis-decoded as the equihash layout — was fixed.)
+
+**Pre/post-cutover duality.** Equihash is INERT below `nVerusSwapHeight` (mainnet placeholder `0x7FFFFFFF`):
+no mainnet block below it is equihash, so a client parsing the historical chain only needs the 80-byte +
+AuxPoW forms; the 241-byte equihash form appears only at/after the upgrade fork. BIP157/158 compact block
+filters are unaffected (they cover block *content*, not header layout).
