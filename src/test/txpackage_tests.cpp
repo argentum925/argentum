@@ -14,15 +14,13 @@
 #include <boost/test/unit_test.hpp>
 
 BOOST_AUTO_TEST_SUITE(txpackage_tests)
-// A fee amount that results in a feerate below the mocked mempool min fee (50000 sat/kvB) 
-// but above the min relay feerate (10000 sat/kvB) when used with transactions in these tests.
-// DigiByte: With 10x higher fees than Bitcoin, we need to carefully balance this value.
-// For tiny witness transactions (~150 bytes), we need:
-// - More than 10000 * 0.15 = 1500 sats (relay minimum)
-// - Less than 50000 * 0.15 = 7500 sats (mempool minimum)
-// Using 3000 to provide a safe margin above relay minimum.
-// DigiByte: Scale low_fee_amt by 100x to match DigiByte's fee structure (Bitcoin uses 200)
-static const CAmount low_fee_amt{20000};
+// A fee amount that results in a feerate below the mocked mempool min fee (500000 sat/kvB via
+// MockMempoolMinFee) but above the min relay feerate (200000 sat/kvB) when used with transactions
+// in these tests. For the ~150-200 vB parents used here:
+// - per-tx relay minimum: 200000 * ~0.155 = ~31000-39000 sats (packages can NEVER bridge this)
+// - mocked mempool minimum: 500000 * ~0.155 = ~77000+ sats (CPFP CAN bridge this)
+// 40000 sits between the two, preserving the "valid alone for relay, needs CPFP for mempool" shape.
+static const CAmount low_fee_amt{40000};
 
 // Create placeholder transactions that have no meaning.
 inline CTransactionRef create_placeholder_tx(size_t num_inputs, size_t num_outputs)

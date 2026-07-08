@@ -19,9 +19,9 @@
 
 namespace wallet {
 //! lower bound for randomly-chosen target change amount
-static constexpr CAmount CHANGE_LOWER{50000};
+static constexpr CAmount CHANGE_LOWER{500000}; // arg: rescaled — must exceed worst-case min_viable_change (dust at the discard rate, 182,000-364,000 sat) or selection aims at change GetChange() then burns to fee
 //! upper bound for randomly-chosen target change amount
-static constexpr CAmount CHANGE_UPPER{1000000};
+static constexpr CAmount CHANGE_UPPER{10000000}; // arg: rescaled with CHANGE_LOWER, keeping upstream's 20x band
 
 /** A UTXO under consideration for use in funding a new transaction. */
 struct COutput {

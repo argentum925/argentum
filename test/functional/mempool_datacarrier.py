@@ -34,7 +34,7 @@ class DataCarrierTest(DigiByteTestFramework):
         tx = self.wallet.create_self_transfer(fee_rate=0)["tx"]
         data = [] if data is None else [data]
         tx.vout.append(CTxOut(nValue=0, scriptPubKey=CScript([OP_RETURN] + data)))
-        tx.vout[0].nValue -= tx.get_vsize() * 100  # DigiByte: 100 sat/vB fee
+        tx.vout[0].nValue -= tx.get_vsize() * 400  # argentum: 400 sat/vB, 2x the 200 sat/vB launch floor
 
         tx_hex = tx.serialize().hex()
 

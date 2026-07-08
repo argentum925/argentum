@@ -168,7 +168,9 @@ class TestDigiByteCli(DigiByteTestFramework):
 
             # Setup to test -getinfo, -generate, and -rpcwallet= with multiple wallets.
             wallets = [self.default_wallet_name, 'Encrypted', 'secret']
-            amounts = [BALANCE + 3 - Decimal('40.000072'), Decimal(9), Decimal(31)]
+            # arg: launch fee floors — the deterministic bech32 send below pays 0.00072
+            # (360 vB at the 0.002/kvB wallet minimum), 10x the old-era literal
+            amounts = [BALANCE + 3 - Decimal('40.00072'), Decimal(9), Decimal(31)]
             self.nodes[0].createwallet(wallet_name=wallets[1])
             self.nodes[0].createwallet(wallet_name=wallets[2])
             w1 = self.nodes[0].get_wallet_rpc(wallets[0])

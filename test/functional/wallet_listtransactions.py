@@ -31,6 +31,14 @@ class ListTransactionsTest(DigiByteTestFramework):
         # Disable Dandelion++ to prevent transaction propagation issues
         self.extra_args = [["-whitelist=noban@127.0.0.1", "-walletrbf=0", "-dandelion=0"]] * self.num_nodes
 
+        # arg: launch fee floors -- this test's fee arithmetic is written for Bitcoin-era
+        # defaults; pin them (the shipped floors themselves are covered by mempool_fee_floor.py)
+        fee_era_args = ["-minrelaytxfee=0.00001", "-incrementalrelayfee=0.00001",
+                        "-dustrelayfee=0.00001", "-blockmintxfee=0.00001", "-mintxfee=0.00001"]
+        if not getattr(self, "extra_args", None):
+            self.extra_args = [[] for _ in range(self.num_nodes)]
+        self.extra_args = [list(a) + fee_era_args for a in self.extra_args]
+
     def skip_test_if_missing_module(self):
         self.skip_if_no_wallet()
 

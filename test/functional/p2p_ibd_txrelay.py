@@ -28,7 +28,7 @@ from test_framework.p2p import (
 )
 from test_framework.test_framework import DigiByteTestFramework
 
-MAX_FEE_FILTER = Decimal(9640123377) / COIN
+MAX_FEE_FILTER = Decimal(9270906881) / COIN  # arg: ARG FeeFilterRounder top bucket (DGB was 9640123377)
 NORMAL_FEE_FILTER = Decimal(100) / COIN
 
 

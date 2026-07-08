@@ -34,7 +34,7 @@ from test_framework.wallet import MiniWallet
 from test_framework.wallet_util import generate_keypair
 
 
-DUST_RELAY_TX_FEE = 1000  # Argentum default setting [sat/kvB] - v14 low (daemon policy.h DUST_RELAY_TX_FEE)
+DUST_RELAY_TX_FEE = 1000000  # argentum default [sat/kvB] - launch-protective dust rate (daemon policy.h DUST_RELAY_TX_FEE)
 
 
 class DustRelayFeeTest(DigiByteTestFramework):

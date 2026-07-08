@@ -49,14 +49,14 @@ class CreateTxWalletTest(DigiByteTestFramework):
         assert 0 < tx['locktime'] <= 201
 
     def test_tx_size_too_large(self):
-        # More than 10kB of outputs, so that we hit -maxtxfee with a high feerate
-        outputs = {self.nodes[0].getnewaddress(address_type='bech32'): 0.00025 for _ in range(400)}
+        # Enough outputs that we hit -maxtxfee with a high feerate
+        # arg: launch fee bundle — each output must clear P2WPKH dust (98,000 sat) and the
+        # tx must be big enough that 0.01 ARG/kvB x vsize exceeds maxtxfee (0.5 ARG):
+        # 2000 outputs x 0.0011 -> ~62 kvB -> ~0.62 ARG fee. Using exactly 0.01 as the
+        # feerate avoids the "is set very high" stderr warning (threshold is > 0.01).
+        outputs = {self.nodes[0].getnewaddress(address_type='bech32'): 0.0011 for _ in range(2000)}
         raw_tx = self.nodes[0].createrawtransaction(inputs=[], outputs=outputs)
 
-        # arg: Argentum wallet maxtxfee is 0.01 ARG total and the high-fee warning /
-        # settxfee cap is 0.01 ARG/kvB. A 0.01 ARG/kvB feerate on this ~14 kvB tx is
-        # ~0.14 ARG, which exceeds maxtxfee -> still exercises the guard. Using exactly
-        # 0.01 avoids the "is set very high" stderr warning (threshold is > 0.01).
         for fee_setting in ['-minrelaytxfee=0.01', '-mintxfee=0.01', '-paytxfee=0.01']:
             self.log.info('Check maxtxfee in combination with {}'.format(fee_setting))
             self.restart_node(0, extra_args=[fee_setting])

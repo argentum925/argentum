@@ -22,6 +22,14 @@ class MempoolUnbroadcastTest(DigiByteTestFramework):
         self.num_nodes = 2
         self.extra_args = [["-dandelion=0", "-maxtxfee=10"], ["-dandelion=0", "-maxtxfee=10"]]  # Argentum: maxtxfee <= HIGH_MAX_TX_FEE (10 ARG) to avoid "set very high" stderr warning
 
+        # arg: launch fee floors -- this test's fee arithmetic is written for Bitcoin-era
+        # defaults; pin them (the shipped floors themselves are covered by mempool_fee_floor.py)
+        fee_era_args = ["-minrelaytxfee=0.00001", "-incrementalrelayfee=0.00001",
+                        "-dustrelayfee=0.00001", "-blockmintxfee=0.00001"]
+        if not getattr(self, "extra_args", None):
+            self.extra_args = [[] for _ in range(self.num_nodes)]
+        self.extra_args = [list(a) + fee_era_args for a in self.extra_args]
+
     def run_test(self):
         self.wallet = MiniWallet(self.nodes[0])
         self.test_broadcast()

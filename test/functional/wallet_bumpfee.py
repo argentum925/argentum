@@ -65,6 +65,14 @@ class BumpFeeTest(DigiByteTestFramework):
             "-dandelion=0",
         ] for i in range(self.num_nodes)]
 
+        # arg: launch fee floors -- this test's fee arithmetic is written for Bitcoin-era
+        # defaults; pin them (the shipped floors themselves are covered by mempool_fee_floor.py)
+        fee_era_args = ["-minrelaytxfee=0.00001", "-incrementalrelayfee=0.00001",
+                        "-dustrelayfee=0.00001", "-blockmintxfee=0.00001", "-mintxfee=0.00001"]
+        if not getattr(self, "extra_args", None):
+            self.extra_args = [[] for _ in range(self.num_nodes)]
+        self.extra_args = [list(a) + fee_era_args for a in self.extra_args]
+
     def skip_test_if_missing_module(self):
         self.skip_if_no_wallet()
 
@@ -138,10 +146,10 @@ class BumpFeeTest(DigiByteTestFramework):
         assert_raises_rpc_error(-8, "Insufficient total fee", rbf_node.bumpfee, rbfid, fee_rate=INSUFFICIENT)
 
         self.log.info("Test invalid fee rate settings")
-        # Argentum enforces the low v14 -maxtxfee (0.01 COIN); a TOO_HIGH fee_rate
+        # Argentum's -maxtxfee default is 0.50 COIN (launch fee bundle); a TOO_HIGH fee_rate
         # is rejected for exceeding it (faithful upstream behavior, not DGB's "Unable to
         # create transaction" which only differs because DGB ships an inflated maxtxfee).
-        assert_raises_rpc_error(-4, "is too high (cannot be higher than -maxtxfee 0.01)",
+        assert_raises_rpc_error(-4, "is too high (cannot be higher than -maxtxfee 0.50)",
             rbf_node.bumpfee, rbfid, fee_rate=TOO_HIGH)
         # Test fee_rate with zero values.
         msg = "Insufficient total fee 0.00"
@@ -549,7 +557,7 @@ def test_dust_to_fee(self, rbf_node, dest_address):
 def test_settxfee(self, rbf_node, dest_address):
     self.log.info('Test settxfee')
     assert_raises_rpc_error(-8, "txfee cannot be less than min relay tx fee", rbf_node.settxfee, Decimal('0.000005'))
-    assert_raises_rpc_error(-8, "txfee cannot be less than", rbf_node.settxfee, Decimal('0.000015'))  # DigiByte shows different message
+    assert_raises_rpc_error(-8, "txfee cannot be less than", rbf_node.settxfee, Decimal('0.000009'))  # below the test's -minrelaytxfee=0.00001 override
     # check that bumpfee reacts correctly to the use of settxfee (paytxfee)
     rbfid = spend_one_input(rbf_node, dest_address)
     requested_feerate = Decimal("0.0025000")  # Higher for DigiByte's min relay fee requirements

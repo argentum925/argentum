@@ -156,6 +156,14 @@ class CompactBlocksTest(DigiByteTestFramework):
         self.rpc_timeout *= 4  # DigiByte: Scale RPC timeouts for 15s vs 600s blocks
         self.utxos = []
 
+        # arg: launch fee floors -- this test's fee arithmetic is written for Bitcoin-era
+        # defaults; pin them (the shipped floors themselves are covered by mempool_fee_floor.py)
+        fee_era_args = ["-minrelaytxfee=0.00001", "-incrementalrelayfee=0.00001",
+                        "-dustrelayfee=0.00001", "-blockmintxfee=0.00001"]
+        if not getattr(self, "extra_args", None):
+            self.extra_args = [[] for _ in range(self.num_nodes)]
+        self.extra_args = [list(a) + fee_era_args for a in self.extra_args]
+
     def build_block_on_tip(self, node):
         block = create_block(tmpl=node.getblocktemplate(NORMAL_GBT_REQUEST_PARAMS))
         block.solve()

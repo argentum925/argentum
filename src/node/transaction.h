@@ -23,7 +23,7 @@ struct NodeContext;
  * By default, a transaction with a fee rate higher than this will be rejected
  * by these RPCs and the GUI. This can be overridden with the maxfeerate argument.
  */
-static const CFeeRate DEFAULT_MAX_RAW_TX_FEE_RATE{COIN * 100};
+static const CFeeRate DEFAULT_MAX_RAW_TX_FEE_RATE{COIN / 2};   // arg: absurd-feerate broadcast ceiling (was an unprotective inherited value); kept EQUAL to DEFAULT_TRANSACTION_MAXFEE like upstream: qt/psbtoperationsdialog passes GetFeePerK() as an ABSOLUTE cap, so equality keeps GUI PSBT broadcast coherent with the wallet cap; overridable via maxfeerate
 
 /**
  * Submit a transaction to the mempool and (optionally) relay it to all P2P peers.

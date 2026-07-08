@@ -43,7 +43,7 @@ VERSIONBITS_DEPLOYMENT_TAPROOT_BIT = 0x02  # DigiByte taproot bit
 # value upstream expects.
 REGTEST_AUXPOW_CHAINID = 0x5A
 VERSION_AUXPOW_FLAG = 1 << 8
-DEFAULT_BLOCK_MIN_TX_FEE = 1000  # arg: matches the node default in policy.h (v14 low fee, reverted from DGB's 100000)
+DEFAULT_BLOCK_MIN_TX_FEE = 200000  # arg: matches the node default in policy.h (launch-protective floor)
 
 
 def assert_template(node, block, expect, rehash=True):

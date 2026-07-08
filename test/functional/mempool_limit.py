@@ -33,6 +33,14 @@ class MempoolLimitTest(DigiByteTestFramework):
             "-maxmempool=5",
             "-dandelion=0",
             "-maxtxfee=100000",  # DigiByte: Very high limit for mempool eviction tests
+            # argentum: explicit low floors — this test exercises the TrimToSize/rolling-min
+            # RATCHET MECHANISM, which is incremental-fee-relative; at the launch-protective
+            # defaults (200k sat/kvB) its 75-batch fee ladder would need ~740 ARG of funding.
+            # The shipped default VALUES are covered by mempool_fee_floor.py.
+            "-minrelaytxfee=0.00001",
+            "-incrementalrelayfee=0.00001",
+            "-dustrelayfee=0.00001",
+            "-blockmintxfee=0.00001",  # blocks must sweep the low-fee pool between sections
         ]]
         self.supports_cli = False
 

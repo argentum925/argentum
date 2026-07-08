@@ -42,12 +42,22 @@ class ReplaceByFeeTest(DigiByteTestFramework):
                 "-dandelion=0",
                 "-maxtxfee=10000",  # DigiByte: Higher limit for RBF tests with large fees
                 "-mintxfee=0.0045",
+                # arg: launch fee floors — RBF increment arithmetic here is written for
+                # Bitcoin-era values; pin them (shipped defaults covered by mempool_fee_floor.py)
+                "-minrelaytxfee=0.00001",
+                "-incrementalrelayfee=0.00001",
+                "-dustrelayfee=0.00001",
+                "-blockmintxfee=0.00001",
             ],
             # second node has default mempool parameters
             [
                 "-dandelion=0",
                 "-maxtxfee=10000",  # DigiByte: Higher limit for RBF tests with large fees
                 "-mintxfee=0.0045",
+                "-minrelaytxfee=0.00001",  # arg: see node 0
+                "-incrementalrelayfee=0.00001",
+                "-dustrelayfee=0.00001",
+                "-blockmintxfee=0.00001",
             ],
         ]
         self.supports_cli = False
@@ -738,9 +748,9 @@ class ReplaceByFeeTest(DigiByteTestFramework):
 
         # Higher fee, higher feerate, different txid, but the replacement does not provide a relay
         # fee conforming to node's `incrementalrelayfee` policy.
-        # Argentum: fees reverted to the low v14 values (1000 sat/kvB), so the
-        # incremental relay fee is 0.00001 ARG/kvB (the Bitcoin default), not the
-        # inflated DigiByte 0.0001.
+        # Argentum: this run pins -incrementalrelayfee=0.00001 (the Bitcoin default) via
+        # extra_args, since the shipped launch floor (0.002) would need 200x
+        # larger increments; the shipped default itself is covered by mempool_fee_floor.py.
         assert_equal(self.nodes[0].getmempoolinfo()["incrementalrelayfee"], Decimal("0.00001"))
         tx.vout[0].nValue -= 1
         assert_raises_rpc_error(-26, "insufficient fee", self.nodes[0].sendrawtransaction, tx.serialize().hex())

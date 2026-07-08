@@ -45,8 +45,14 @@ DEFAULT_BYTES_PER_SIGOP = 20  # default setting
 class BytesPerSigOpTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
-        # allow large datacarrier output to pad transactions
-        self.extra_args = [['-datacarriersize=100000', '-dandelion=0', '-maxtxfee=100000', '-minrelaytxfee=0']]  # DigiByte: Higher limit for large sigop tests, disable min relay fee
+        # allow large datacarrier output to pad transactions; -minrelaytxfee=0 keeps the sigops-
+        # adjusted-vsize package-limit path (not the fee floor) the thing under test, and
+        # -dustrelayfee=0 keeps the 50000-sat bare-multisig output from tripping the 1M dust floor.
+        # arg: launch fee floors -- do NOT append the fee_era override quartet here (it would
+        # overwrite -minrelaytxfee=0 and change the package-acceptance path); the shipped floors are
+        # covered by mempool_fee_floor.py.
+        self.extra_args = [['-datacarriersize=100000', '-dandelion=0', '-maxtxfee=100000',
+                            '-minrelaytxfee=0', '-dustrelayfee=0']]  # DigiByte: large sigop tests, disable relay+dust floors
 
     def create_p2wsh_spending_tx(self, witness_script, output_script):
         """Create a 1-input-1-output P2WSH spending transaction with only the

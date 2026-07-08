@@ -28,6 +28,16 @@ class WalletFastRescanTest(DigiByteTestFramework):
         self.num_nodes = 1
         self.extra_args = [[f'-keypool={KEYPOOL_SIZE}', '-blockfilterindex=1']]
 
+        # arg: launch fee floors -- this test's fee arithmetic is written for Bitcoin-era
+        # defaults; pin them (the shipped floors themselves are covered by mempool_fee_floor.py)
+        fee_era_args = ["-minrelaytxfee=0.00001", "-incrementalrelayfee=0.00001",
+                        "-dustrelayfee=0.00001", "-blockmintxfee=0.00001", "-mintxfee=0.00001",
+                        # -dandelion=0: the stempool acceptance ignores -dustrelayfee (uses the default)
+                        "-dandelion=0"]
+        if not getattr(self, "extra_args", None):
+            self.extra_args = [[] for _ in range(self.num_nodes)]
+        self.extra_args = [list(a) + fee_era_args for a in self.extra_args]
+
     def skip_test_if_missing_module(self):
         self.skip_if_no_wallet()
         self.skip_if_no_sqlite()
@@ -78,7 +88,11 @@ class WalletFastRescanTest(DigiByteTestFramework):
             w.importdescriptors([{"desc": descriptor['desc'], "timestamp": 0} for descriptor in descriptors])
         txids_fast_nonactive = self.get_wallet_txids(node, 'rescan_fast_nonactive')
 
-        self.restart_node(0, [f'-keypool={KEYPOOL_SIZE}', '-blockfilterindex=0'])
+        # arg: keep the fee-era dust override + -dandelion=0 across this mid-test restart
+        # (else sends route to the stempool which uses the 1M dust floor)
+        self.restart_node(0, [f'-keypool={KEYPOOL_SIZE}', '-blockfilterindex=0',
+                              '-dustrelayfee=0.00001', '-minrelaytxfee=0.00001', '-mintxfee=0.00001',
+                              '-dandelion=0'])
         self.log.info("Import wallet backup w/o block filter index")
         with node.assert_debug_log(['slow variant inspecting all blocks']):
             node.restorewallet("rescan_slow", WALLET_BACKUP_FILENAME)

@@ -783,10 +783,10 @@ BOOST_AUTO_TEST_CASE(test_IsStandard)
     // Check dust with default relay fee:
     // P2PKH output dust threshold calculation:
     // Size = 34 (output) + 148 (input to spend) = 182 bytes
-    // With DigiByte's dustRelayFee of 30000 sat/kvB: 182 * 30000 / 1000 = 5460
+    // With argentum's dustRelayFee of 1000000 sat/kvB: 182 * 1000000 / 1000 = 182000
+    // (launch-protective provisional policy: DUST_RELAY_TX_FEE = 1000000, 5x the relay floor.)
     CAmount nDustThreshold = 182 * g_dust.GetFeePerK() / 1000;
-    // DigiByte: Dust threshold is 10x higher due to different fee structure
-    BOOST_CHECK_EQUAL(nDustThreshold, 5460);
+    BOOST_CHECK_EQUAL(nDustThreshold, 182000);
     // dust:
     t.vout[0].nValue = nDustThreshold - 1;
     CheckIsNotStandard(t, "dust");
@@ -943,62 +943,66 @@ BOOST_AUTO_TEST_CASE(test_IsStandard)
     CheckIsNotStandard(t, "bare-multisig");
     g_bare_multi = DEFAULT_PERMIT_BAREMULTISIG;
 
+    // Per-script-type dust thresholds at argentum's dustRelayFee = DUST_RELAY_TX_FEE (1000000 sat/kvB,
+    // launch-protective provisional policy): threshold = spend-footprint bytes x 1000 sat;
+    // value == threshold is standard, value == threshold-1 is dust.
+
     // Check compressed P2PK outputs dust threshold (must have leading 02 or 03)
     t.vout[0].scriptPubKey = CScript() << std::vector<unsigned char>(33, 0x02) << OP_CHECKSIG;
-    t.vout[0].nValue = 5760;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 192000;  // argentum dustRelayFee 1000000
     CheckIsStandard(t);
-    t.vout[0].nValue = 5759;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 191999;
     CheckIsNotStandard(t, "dust");
 
     // Check uncompressed P2PK outputs dust threshold (must have leading 04/06/07)
     t.vout[0].scriptPubKey = CScript() << std::vector<unsigned char>(65, 0x04) << OP_CHECKSIG;
-    t.vout[0].nValue = 6720;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 224000;
     CheckIsStandard(t);
-    t.vout[0].nValue = 6719;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 223999;
     CheckIsNotStandard(t, "dust");
 
     // Check P2PKH outputs dust threshold
     t.vout[0].scriptPubKey = CScript() << OP_DUP << OP_HASH160 << std::vector<unsigned char>(20, 0) << OP_EQUALVERIFY << OP_CHECKSIG;
-    t.vout[0].nValue = 5460;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 182000;
     CheckIsStandard(t);
-    t.vout[0].nValue = 5459;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 181999;
     CheckIsNotStandard(t, "dust");
 
     // Check P2SH outputs dust threshold
     t.vout[0].scriptPubKey = CScript() << OP_HASH160 << std::vector<unsigned char>(20, 0) << OP_EQUAL;
-    t.vout[0].nValue = 5400;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 180000;
     CheckIsStandard(t);
-    t.vout[0].nValue = 5399;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 179999;
     CheckIsNotStandard(t, "dust");
 
     // Check P2WPKH outputs dust threshold
     t.vout[0].scriptPubKey = CScript() << OP_0 << std::vector<unsigned char>(20, 0);
-    t.vout[0].nValue = 2940;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 98000;
     CheckIsStandard(t);
-    t.vout[0].nValue = 2939;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 97999;
     CheckIsNotStandard(t, "dust");
 
     // Check P2WSH outputs dust threshold
     t.vout[0].scriptPubKey = CScript() << OP_0 << std::vector<unsigned char>(32, 0);
-    t.vout[0].nValue = 3300;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 110000;
     CheckIsStandard(t);
-    t.vout[0].nValue = 3299;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 109999;
     CheckIsNotStandard(t, "dust");
 
     // Check P2TR outputs dust threshold (Invalid xonly key ok!)
     t.vout[0].scriptPubKey = CScript() << OP_1 << std::vector<unsigned char>(32, 0);
-    t.vout[0].nValue = 3300;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 110000;
     CheckIsStandard(t);
-    t.vout[0].nValue = 3299;  // DigiByte: 10x Bitcoin value
+    t.vout[0].nValue = 109999;
     CheckIsNotStandard(t, "dust");
 
     // Check future Witness Program versions dust threshold (non-32-byte pushes are undefined for version 1)
     for (int op = OP_1; op <= OP_16; op += 1) {
         t.vout[0].scriptPubKey = CScript() << (opcodetype)op << std::vector<unsigned char>(2, 0);
-        t.vout[0].nValue = 2400;  // DigiByte: 10x Bitcoin value
+        t.vout[0].nValue = 80000;
         CheckIsStandard(t);
 
-        t.vout[0].nValue = 2399;  // DigiByte: 10x Bitcoin value
+        t.vout[0].nValue = 79999;
         CheckIsNotStandard(t, "dust");
     }
 }

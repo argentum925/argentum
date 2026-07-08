@@ -110,13 +110,13 @@ std::unique_ptr<WalletDatabase> MakeWalletDatabase(const std::string& name, cons
 //! -paytxfee default
 constexpr CAmount DEFAULT_PAY_TX_FEE = 0;
 //! -fallbackfee default
-static const CAmount DEFAULT_FALLBACK_FEE = 1000000; // 0.01 DGB/kb, moderate value between v7's 0.001 and v8's 0.1
+static const CAmount DEFAULT_FALLBACK_FEE = 200000; // arg: provisional, = relay floor — the de-facto rate every default wallet pays while the estimator has no data (the normal state on a low-traffic chain); 100kvB max-standard tx = 0.2 COIN, under DEFAULT_TRANSACTION_MAXFEE; non-zero keeps fallback ENABLED on mainnet
 //! -discardfee default
-static const CAmount DEFAULT_DISCARD_FEE = 10000;
+static const CAmount DEFAULT_DISCARD_FEE = 1000000; // arg: provisional, = dust relay rate — GetDiscardRate floors the effective rate at relayDustFee regardless, so a lower constant would be dead; equal keeps it honest
 //! -mintxfee default
-static const CAmount DEFAULT_TRANSACTION_MINFEE = 10000000;
+static const CAmount DEFAULT_TRANSACTION_MINFEE = 200000; // arg: provisional launch-protective floor — aligned with DEFAULT_MIN_RELAY_TX_FEE
 //! -consolidatefeerate default
-static const CAmount DEFAULT_CONSOLIDATE_FEERATE{10000}; // 10 sat/vbyte
+static const CAmount DEFAULT_CONSOLIDATE_FEERATE{200000}; // arg: provisional, = relay floor — consolidation stays subsidized whenever fees sit at the floor (the expected low-traffic state)
 /**
  * maximum fee increase allowed to do partial spend avoidance, even for nodes with this feature disabled by default
  *
@@ -128,7 +128,7 @@ static const CAmount DEFAULT_MAX_AVOIDPARTIALSPEND_FEE = 0;
 //! discourage APS fee higher than this amount
 constexpr CAmount HIGH_APS_FEE{COIN / 100000000};
 //! minimum recommended increment for replacement txs
-static const CAmount WALLET_INCREMENTAL_RELAY_FEE = 1000000;
+static const CAmount WALLET_INCREMENTAL_RELAY_FEE = 200000; // arg: provisional — must stay >= DEFAULT_INCREMENTAL_RELAY_FEE
 //! Default for -spendzeroconfchange
 static const bool DEFAULT_SPEND_ZEROCONF_CHANGE = true;
 //! Default for -walletrejectlongchains
@@ -142,9 +142,9 @@ static const bool DEFAULT_DISABLE_WALLET = false;
 static const bool DEFAULT_DISABLE_DANDELION = false;
 static const bool DEFAULT_WALLETCROSSCHAIN = false;
 //! -maxtxfee default
-constexpr CAmount DEFAULT_TRANSACTION_MAXFEE{COIN * 100};
+constexpr CAmount DEFAULT_TRANSACTION_MAXFEE{COIN / 2};   // arg: 0.5 COIN cap — must clear a max-standard 100kvB tx at EVERY rate a default wallet can pay: relay floor AND DEFAULT_FALLBACK_FEE (both 0.002/kvB -> 0.2 COIN, 2.5x headroom); fat-finger guard, overridable via -maxtxfee
 //! Discourage users to set fees higher than this amount (in satoshis) per kB
-constexpr CAmount HIGH_TX_FEE_PER_KB{COIN};
+constexpr CAmount HIGH_TX_FEE_PER_KB{COIN / 100};   // arg: Bitcoin-v26 default (reverted DGB's COIN); HIGH_MAX_TX_FEE follows = 10 COIN
 //! -maxtxfee will warn if called with a higher fee than this amount (in satoshis)
 constexpr CAmount HIGH_MAX_TX_FEE{1000 * HIGH_TX_FEE_PER_KB};
 //! Pre-calculated constants for input size estimation in *virtual size*

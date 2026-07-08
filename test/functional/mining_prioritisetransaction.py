@@ -187,21 +187,26 @@ class PrioritiseTransactionTest(DigiByteTestFramework):
         # vsize, so 90 utxos (30/batch ~= 2MB) is far too small; scale up 10x to
         # 900 (300/batch ~= 20MB) to keep a ~2x margin as upstream.
         utxo_count = 900
-        # Argentum coinbase is only 3 ARG (vs Bitcoin regtest 25-50). One coinbase
-        # cannot fund 900 outputs each large enough to pay the batch-3 fee
-        # (3 * base_fee). Spend a handful of mature coinbase utxos so every funded
-        # output comfortably covers the highest batch fee. Use get_utxo() (singular)
-        # so the wallet keeps spare utxos for the free-tx subtest further below.
-        funding_utxos = [self.wallet.get_utxo() for _ in range(4)]
+        base_fee = self.relayfee*100 # our transactions are smaller than 100kb
+        # Argentum coinbase is only 3 ARG (vs Bitcoin regtest 25-50), and at the launch
+        # relay floor the batch-3 fee is 3 * base_fee = 0.6 ARG per transaction. Mine
+        # enough MiniWallet coinbases first, then gather mature utxos until every one
+        # of the 900 funded outputs comfortably covers the highest batch fee, leaving
+        # spare utxos for the free-tx subtest further below.
+        per_output_sat = int((3 * base_fee + Decimal("0.05")) * COIN)
+        budget_sat = utxo_count * per_output_sat
+        self.generate(self.wallet, 320)
+        funding_utxos = []
+        while sum(int(u["value"] * COIN) for u in funding_utxos) < budget_sat + COIN:
+            funding_utxos.append(self.wallet.get_utxo())
         utxos = self.wallet.send_self_transfer_multi(
             from_node=self.nodes[0],
             utxos_to_spend=funding_utxos,
             num_outputs=utxo_count,
+            amount_per_output=per_output_sat,
         )['new_utxos']
         self.generate(self.wallet, 1)
         assert_equal(len(self.nodes[0].getrawmempool()), 0)
-
-        base_fee = self.relayfee*100 # our transactions are smaller than 100kb
         txids = []
 
         # Create 3 batches of transactions at 3 different fee rate levels
