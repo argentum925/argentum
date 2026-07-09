@@ -2,7 +2,7 @@
 # Copyright (c) 2014-2026 The DigiByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Version-gated byte-SIZE bound and a raised COUNT cap on 'headers' messages.
+"""Version-gated byte-SIZE and COUNT limits on 'headers' messages.
 
 Background
 ----------
@@ -17,10 +17,14 @@ that advertise nVersion >= SIZE_HEADERS_LIMIT_VERSION (1100000 = "new"), a byte-
              rejected (Misbehaving).
   * HAS-MORE: IsHeadersListMax() treats a batch >= THRESHOLD_HEADERS_SIZE as "peer has
              more" even with < its count cap, so size-limited sync keeps going.
-There is ALSO a COUNT cap: MAX_HEADERS_RESULTS = 20000 headers per batch (serve / has-more /
-receive-reject), for every peer. Phase-2 below shrinks it via the -maxheadersresults test knob (with
-the size thresholds set huge) so the count paths are exercised on a small chain.
-LEGACY peers (nVersion == 1090000, i.e. v14) get no size logic (just the count cap).
+There is ALSO a version-gated COUNT cap: NEW peers get MAX_HEADERS_RESULTS = 20000 headers per
+batch (serve / has-more / receive-reject), while LEGACY peers keep MAX_HEADERS_RESULTS_LEGACY =
+8000 (v14's own value). HeadersCountCap() picks per peer, and the has-more heuristic compares a
+batch against the peer's OWN cap -- so a legacy full 8000-batch still reads as "has more" (else
+legacy header sync would stall after one batch, the exact bug a flat 20000 cap once caused). Phase-2
+below shrinks BOTH caps via the -maxheadersresults / -legacymaxheadersresults test knobs (with the
+size thresholds set huge) so the count paths are exercised on a small chain.
+LEGACY peers (nVersion == 1090000, i.e. v14) get no size logic and the 8000 count cap.
 
 Why the test-only knobs
 -----------------------
@@ -59,9 +63,10 @@ NATIVE_HEADER_BYTES = 80
 SOFT_HEADERS = SOFT // NATIVE_HEADER_BYTES   # 25
 CHAIN_LEN = 50                               # > SOFT_HEADERS and 50*80=4000 > HARD
 
-# Phase-2 (COUNT gate) shrunk cap. The size thresholds are set huge (BIG_SIZE) so COUNT is the
-# binding limit; every peer caps at NEW_COUNT (< CHAIN_LEN).
+# Phase-2 (COUNT gate) shrunk caps. The size thresholds are set huge (BIG_SIZE) so COUNT is the
+# binding limit; new peers cap at NEW_COUNT, legacy v14 peers at LEGACY_COUNT (< NEW_COUNT < CHAIN_LEN).
 NEW_COUNT = 30
+LEGACY_COUNT = 20
 BIG_SIZE = 64 << 20                          # effectively disables the size gate for 80-byte headers
 
 
@@ -182,24 +187,30 @@ class HeadersSizeLimitTest(DigiByteTestFramework):
             p_guard.sync_with_ping()
         assert p_guard.last_headers is None, "hard guard should have suppressed the 'headers' push"
 
-        # ==================== COUNT gate (20000 headers per batch) ====================
-        # Shrink the count cap and set the size thresholds huge so COUNT is the binding limit.
+        # ==================== COUNT gate (version-gated 20000 new / 8000 legacy) ====================
+        # Shrink both count caps and set the size thresholds huge so COUNT is the binding limit.
         count_args = [
             "-dandelion=0", "-whitelist=127.0.0.1", "-debug=net",
             f"-thresholdheaderssize={BIG_SIZE}", f"-maxheaderssize={BIG_SIZE}",
-            f"-maxheadersresults={NEW_COUNT}",
+            f"-maxheadersresults={NEW_COUNT}", f"-legacymaxheadersresults={LEGACY_COUNT}",
         ]
         self.restart_node(0, extra_args=count_args)
 
-        # ---- (5) SEND count cap: a peer is served at most NEW_COUNT headers ----
-        self.log.info("(5) SEND: the served batch count-caps at NEW_COUNT")
+        # ---- (5) SEND count cap: new peer served NEW_COUNT, legacy served LEGACY_COUNT ----
+        self.log.info("(5) SEND: new peer count-caps at NEW_COUNT, legacy at LEGACY_COUNT")
         new_served = self.new_peer().get_served_headers([genesis])
-        assert_equal(len(new_served), NEW_COUNT)         # 30
+        legacy_served = self.legacy_peer().get_served_headers([genesis])
+        assert_equal(len(new_served), NEW_COUNT)         # new peer: 30
+        assert_equal(len(legacy_served), LEGACY_COUNT)   # legacy peer: 8000-class cap, shrunk to 20
+        assert len(new_served) > len(legacy_served), "new count cap must exceed legacy"
 
-        # ---- (6) HAS-MORE: a batch AT the count cap makes the node ask for more; a sub-cap batch
-        #          does not (nCount == cap => "peer has more, keep asking"). ----
-        self.log.info("(6) HAS-MORE: a full batch at the count cap => node fetches more")
-        for label, ver, cap in (("new", SIZE_HEADERS_LIMIT_VERSION, NEW_COUNT),):
+        # ---- (6) HAS-MORE: a batch AT the peer's OWN count cap makes the node ask for more; a
+        #          sub-cap batch does not. The legacy case is the compat-critical one: a legacy
+        #          full-batch (== its 8000-class cap) must read as "has more" even though the new
+        #          cap is larger -- else legacy header sync stalls after one batch. ----
+        self.log.info("(6) HAS-MORE: a full batch at the peer's own count cap => node fetches more")
+        for label, ver, cap in (("new", SIZE_HEADERS_LIMIT_VERSION, NEW_COUNT),
+                                 ("legacy", LEGACY_PROTO_VERSION, LEGACY_COUNT)):
             p_full = self.nodes[0].add_p2p_connection(SizeLimitPeer(ver), services=P2P_SERVICES)
             p_full.last_message.pop("getheaders", None)
             p_full.send_message(msg_headers(own_headers[:cap]))          # == cap -> "has more"

@@ -295,7 +295,7 @@ because the largest thing on argentum's wire is not a block — it's an auxpow `
 | `MAX_BLOCK_WEIGHT` / `MAX_BLOCK_SERIALIZED_SIZE` (`consensus/consensus.h`) | **40,000,000** | Consensus block size: **10 MB base** (== v14 `MAX_BLOCK_BASE_SIZE` × `WITNESS_SCALE_FACTOR`) |
 | `MAX_PROTOCOL_MESSAGE_LENGTH` (`net.h`) == `MAX_SIZE` (`serialize.h`) | **64 MiB** | Largest single P2P message |
 | `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **64 / 62 MiB** | Hard / soft byte cap on a `headers` message |
-| `MAX_HEADERS_RESULTS` (`net_processing.h`) | **20,000** | Headers per batch |
+| `MAX_HEADERS_RESULTS` / `MAX_HEADERS_RESULTS_LEGACY` (`net_processing.h`) | **20,000 / 8,000** | Headers per batch, **version-gated** (new / legacy) |
 
 **Block = 10 MB base.** `MAX_BLOCK_WEIGHT = 40,000,000` restores v14's flat 10 MB block cap as
 the segwit-weight generalisation (base ≤ 10 MB, witness discounted 4:1, exactly as BTC's 1 MB→4 MB).
@@ -309,10 +309,13 @@ auxpow `headers` batch dwarfs a block: a **20,000-header** batch is **~57 MiB** 
 block therefore always fits one message with room to spare. This is why v2 needed the 4-byte packet
 length (§8): its ceiling must clear 64 MiB, not just the block.
 
-**20,000 headers per batch.** `MAX_HEADERS_RESULTS = 20,000` — a full 20,000-header auxpow batch is
-~57 MiB, which is what sizes the 64 MiB envelope. New↔new sync gets ~2.5× fewer round-trips than an
-8,000 cap. `nCount == MAX_HEADERS_RESULTS` is the "peer has more, keep asking" heuristic, so changing
-the value is a protocol upgrade. The receive-side reject accepts up to 20,000 from any peer.
+**20,000 headers is version-gated.** The DGB base once shipped a flat 20,000 count cap; against legacy
+v14 peers (which cap at 8,000) that made the node read every 8,000-batch as "peer done" and stall
+header sync after one batch — so it was reverted to a flat 8,000 + the byte-size bound. argentum now
+re-raises the count to **20,000 for new peers only** (`nVersion >= SIZE_HEADERS_LIMIT_VERSION`), while
+**legacy peers keep 8,000** (`HeadersCountCap()` picks per peer, and `IsHeadersListMax()` /
+`ProcessGetHeaders()` compare against the peer's own cap). New↔new sync gets ~2.5× fewer round-trips;
+legacy compatibility is preserved. The receive-side reject accepts up to 20,000 from any peer.
 
 **Flow-control buffers** (`DEFAULT_MAXRECEIVEBUFFER` / `DEFAULT_MAXSENDBUFFER`, `net.h`) are **kept at
 the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the completed-message queue

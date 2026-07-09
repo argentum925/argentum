@@ -40,11 +40,19 @@ static const unsigned int MAX_HEADERS_SIZE = (64 << 20); // 64 MiB = MAX_PROTOCO
  *  < MAX_HEADERS_SIZE so a batch that stops at the soft target never trips the hard receive reject. */
 static const unsigned int THRESHOLD_HEADERS_SIZE = (62 << 20); // 62 MiB soft
 /** Number of headers sent in one getheaders result. We rely on the assumption that if a peer sends
- *  fewer than this, we reached its tip (nCount == MAX_HEADERS_RESULTS => "has more, keep asking").
- *  MAX_HEADERS_RESULTS = 20,000 cuts headers-sync round-trips ~2.5x. A full 20,000-header auxpow batch
- *  is ~57 MiB, which is why the message envelope (MAX_PROTOCOL_MESSAGE_LENGTH/MAX_SIZE) is 64 MiB.
- *  Changing this value is a protocol upgrade. (Full context: doc/argentum-version-bits.md.) */
+ *  fewer than its cap, we reached its tip (nCount == cap => "has more, keep asking"). Version-gated:
+ *   - NEW peers (nVersion >= SIZE_HEADERS_LIMIT_VERSION): MAX_HEADERS_RESULTS = 20,000, cutting
+ *     headers-sync round-trips ~2.5x between new nodes. A full 20,000-header auxpow batch is ~57 MiB,
+ *     which is why the message envelope (MAX_PROTOCOL_MESSAGE_LENGTH/MAX_SIZE) is 64 MiB.
+ *   - LEGACY v14 peers (nVersion == 1090000): MAX_HEADERS_RESULTS_LEGACY = 8,000, v14's own
+ *     value -- it MUST stay 8,000 or the count-only "has-more" heuristic misfires and legacy sync stalls.
+ *  History: the DGB base shipped a FLAT 20,000 for every peer; against legacy 8,000-batches that read as
+ *  "peer done" and stalled sync after one batch, so it was reverted to a flat 8,000 + the version-gated
+ *  byte-SIZE bound (THRESHOLD/MAX_HEADERS_SIZE). This re-introduces 20,000 but ONLY for new peers, behind
+ *  the same version gate, so the legacy stall cannot recur. Changing a peer-class's value is a protocol
+ *  upgrade. (Full context: doc/argentum-v2-transport.md.) */
 static const unsigned int MAX_HEADERS_RESULTS = 20000;
+static const unsigned int MAX_HEADERS_RESULTS_LEGACY = 8000;
 
 struct CNodeStateStats {
     int nSyncHeight = -1;
@@ -85,9 +93,12 @@ public:
         //! Byte-size threshold at which a size-limit peer's served 'headers' batch
         //! is assumed to have more, i.e. the soft send-stop (this is a test-only option).
         uint32_t threshold_headers_size{THRESHOLD_HEADERS_SIZE};
-        //! Per-'headers'-message COUNT cap: serve/continuation/receive-reject bound
-        //! (this is a test-only override; default 20,000).
+        //! Per-'headers'-message COUNT cap for NEW peers (nVersion >= SIZE_HEADERS_LIMIT_VERSION):
+        //! serve/continuation/receive-reject bound (this is a test-only override; default 20,000).
         uint32_t max_headers_results{MAX_HEADERS_RESULTS};
+        //! Per-'headers'-message COUNT cap for LEGACY (v14, nVersion == 1090000) peers, which
+        //! must stay at v14's 8,000 for the count-only "has-more" heuristic (test-only override).
+        uint32_t legacy_max_headers_results{MAX_HEADERS_RESULTS_LEGACY};
     };
 
     static std::unique_ptr<PeerManager> make(CConnman& connman, AddrMan& addrman,

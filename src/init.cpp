@@ -609,7 +609,8 @@ void SetupServerArgs(ArgsManager& argsman)
     argsman.AddArg("-capturemessages", "Capture all P2P messages to disk", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-maxheaderssize=<n>", strprintf("Hard byte-size cap on a 'headers' message from a size-limit peer (default: %u). Test-only.", MAX_HEADERS_SIZE), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thresholdheaderssize=<n>", strprintf("Soft byte-size threshold at which a served 'headers' batch to a size-limit peer stops (default: %u). Test-only.", THRESHOLD_HEADERS_SIZE), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
-    argsman.AddArg("-maxheadersresults=<n>", strprintf("Per-'headers'-message count cap (default: %u). Test-only.", MAX_HEADERS_RESULTS), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-maxheadersresults=<n>", strprintf("Per-'headers'-message count cap for new (size-limit) peers (default: %u). Test-only.", MAX_HEADERS_RESULTS), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-legacymaxheadersresults=<n>", strprintf("Per-'headers'-message count cap for legacy v14 peers (default: %u). Test-only.", MAX_HEADERS_RESULTS_LEGACY), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-mocktime=<n>", "Replace actual time with " + UNIX_EPOCH_TIME + " (default: 0)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-maxsigcachesize=<n>", strprintf("Limit sum of signature cache and script execution cache sizes to <n> MiB (default: %u)", DEFAULT_MAX_SIG_CACHE_BYTES >> 20), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-maxtipage=<n>",

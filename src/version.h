@@ -9,7 +9,7 @@
  * network protocol versioning
  */
 
-// arg: v5 advertises 1100000, one tier above v14 4.14.5's on-wire protocolversion
+// arg: v5 advertises 1100000, one tier above v14's on-wire protocolversion
 // (1090000 -- verified against v14's src/version.h and a live legacy node's
 // getnetworkinfo). The bump lets a peer distinguish a v5 node (>=1100000) from a legacy
 // v14 node (==1090000) so size-based "headers" can be enabled only between new nodes (see
@@ -29,12 +29,12 @@ static const int MIN_PEER_PROTO_VERSION = 1090000;
 //! BIP 0031, pong message, is enabled for all versions AFTER this one
 static const int BIP0031_VERSION = 60000;
 
-//! Version at/above which a peer gets the version-gated byte-SIZE bound on 'headers' messages
-//! (on top of the flat MAX_HEADERS_RESULTS count cap).
-// arg: v5 only. Peers >= this (other v5 nodes) get the byte-size bound
-// (THRESHOLD/MAX_HEADERS_SIZE), wired in net_processing.cpp (the size guards in
-// ProcessGetHeaders/IsHeadersListMax); legacy v14 peers (==1090000) get no size logic. The
-// COUNT cap is a flat MAX_HEADERS_RESULTS for every peer.
+//! Version at/above which a peer gets the v5 'headers' limits (both the version-gated byte-SIZE
+//! bound and the raised 20,000 COUNT cap).
+// arg: v5 only. Peers >= this (other v5 nodes) get MAX_HEADERS_RESULTS = 20,000 per batch
+// AND the byte-size bound (THRESHOLD/MAX_HEADERS_SIZE); legacy v14 peers (==1090000) keep the
+// count-only MAX_HEADERS_RESULTS_LEGACY = 8,000 path (v14's own value). Both gates are wired in
+// net_processing.cpp (HeadersCountCap + the size guards in ProcessGetHeaders/IsHeadersListMax).
 static const int SIZE_HEADERS_LIMIT_VERSION = 1100000;
 
 //! "sendheaders" command and announcing blocks with headers starts with this version
@@ -51,7 +51,7 @@ static const int INVALID_CB_NO_BAN_VERSION = 70015;
 
 //! "wtxidrelay" command for wtxid-based relay starts with this version
 // arg: raised from DGB/BTC's 70018 to the v5 floor (1100000) so wtxidrelay (BIP339) and
-// txreconciliation are only offered to other v5 nodes. Legacy v14 4.14.5 peers advertise
+// txreconciliation are only offered to other v5 nodes. Legacy v14 (4.14.5) peers advertise
 // 1090000 but predate BIP339, so the stock low gate made us push them wtxidrelay at handshake -- an
 // unknown message they don't support. Gating at 1100000 stops that. NON-consensus (networking only).
 static const int WTXID_RELAY_VERSION = 1100000;
