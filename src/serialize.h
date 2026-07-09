@@ -27,10 +27,18 @@
 /**
  * The maximum size of a serialized object in bytes or number of elements
  * (for eg vectors) when the size is encoded as CompactSize.
+ * arg: 0x04000000 == 64 MiB == MAX_PROTOCOL_MESSAGE_LENGTH (raised from the DGB/BTC 0x02000000
+ * 32 MiB). Both must move together: the P2P message cap and the v2 MAX_CONTENTS_LEN take the
+ * min() of the two, and the envelope is sized to carry a ~57 MiB 20,000-header auxpow batch.
+ * This is a serialization DoS backstop only (not a consensus rule); no historical object is near it.
  */
-static constexpr uint64_t MAX_SIZE = 0x02000000;
+static constexpr uint64_t MAX_SIZE = 0x04000000;
 
-/** Maximum amount of memory (in bytes) to allocate at once when deserializing vectors. */
+/** Maximum amount of memory (in bytes) to allocate at once when deserializing vectors.
+ * arg: deliberately NOT scaled with the 64 MiB MAX_SIZE/envelope — this is an incremental
+ * allocation batch, not a size cap: any vector up to MAX_SIZE still deserializes fully, in
+ * 5 MB reserve() steps as data actually arrives. Raising it would only weaken the DoS bound
+ * (a forged length claim could pin more memory per byte provided) for negligible speedup. */
 static const unsigned int MAX_VECTOR_ALLOCATE = 5000000;
 
 /**

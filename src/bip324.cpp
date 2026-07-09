@@ -33,9 +33,13 @@ BIP324Cipher::BIP324Cipher(const CKey& key, const EllSwiftPubKey& pubkey) noexce
 
 void BIP324Cipher::Initialize(const EllSwiftPubKey& their_pubkey, bool initiator, bool self_decrypt) noexcept
 {
-    // Determine salt (fixed string + network magic bytes)
+    // Determine salt (fixed string + network magic bytes).
+    // arg: coin-scoped salt string -- BIP324 uses "<coin>_v2_shared_secret" (Bitcoin) so v2 keys are
+    // network-scoped; renamed digibyte->argentum so the string is not a DigiByte brand token embedded
+    // in argentum's wire protocol. Combined with the argentum magic below, argentum v2 keys never
+    // match a Bitcoin/DigiByte peer's. Full spec: doc/argentum-v2-transport.md.
     const auto& message_header = Params().MessageStart();
-    std::string salt = std::string{"digibyte_v2_shared_secret"} + std::string(std::begin(message_header), std::end(message_header));
+    std::string salt = std::string{"argentum_v2_shared_secret"} + std::string(std::begin(message_header), std::end(message_header));
 
     // Perform ECDH to derive shared secret.
     ECDHSecret ecdh_secret = m_key.ComputeBIP324ECDHSecret(their_pubkey, m_our_pubkey, initiator);
@@ -75,10 +79,12 @@ void BIP324Cipher::Encrypt(Span<const std::byte> contents, Span<const std::byte>
     assert(output.size() == contents.size() + EXPANSION);
 
     // Encrypt length.
+    // arg: 4-byte little-endian length (stock BIP324 stops at len[2]; see LENGTH_LEN in bip324.h).
     std::byte len[LENGTH_LEN];
     len[0] = std::byte{(uint8_t)(contents.size() & 0xFF)};
     len[1] = std::byte{(uint8_t)((contents.size() >> 8) & 0xFF)};
     len[2] = std::byte{(uint8_t)((contents.size() >> 16) & 0xFF)};
+    len[3] = std::byte{(uint8_t)((contents.size() >> 24) & 0xFF)};
     m_send_l_cipher->Crypt(len, output.first(LENGTH_LEN));
 
     // Encrypt plaintext.
@@ -94,7 +100,8 @@ uint32_t BIP324Cipher::DecryptLength(Span<const std::byte> input) noexcept
     // Decrypt length
     m_recv_l_cipher->Crypt(input, buf);
     // Convert to number.
-    return uint32_t(buf[0]) + (uint32_t(buf[1]) << 8) + (uint32_t(buf[2]) << 16);
+    // arg: 4-byte little-endian length (stock BIP324 stops at buf[2]; see LENGTH_LEN in bip324.h).
+    return uint32_t(buf[0]) + (uint32_t(buf[1]) << 8) + (uint32_t(buf[2]) << 16) + (uint32_t(buf[3]) << 24);
 }
 
 bool BIP324Cipher::Decrypt(Span<const std::byte> input, Span<const std::byte> aad, bool& ignore, Span<std::byte> contents) noexcept

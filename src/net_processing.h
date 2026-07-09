@@ -30,15 +30,21 @@ static const int DISCOURAGEMENT_THRESHOLD{100};
 /** Maximum number of outstanding CMPCTBLOCK requests for the same block. */
 static const unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
 /** Maximum byte size of a 'headers' message. Enforced (send + receive) only against peers at
- *  nVersion >= SIZE_HEADERS_LIMIT_VERSION; bounds very large auxpow headers. A full batch of 8000
- *  honest auxpow headers can reach ~23 MiB (measured serving v14 history), so this hard cap is
- *  set to the 32 MiB MAX_PROTOCOL_MESSAGE_LENGTH wire ceiling -- any headers message that fits in a
- *  protocol message is accepted; a larger one is already rejected at the wire layer. */
-static const unsigned int MAX_HEADERS_SIZE = (32 << 20); // 32 MiB = MAX_PROTOCOL_MESSAGE_LENGTH
+ *  nVersion >= SIZE_HEADERS_LIMIT_VERSION; bounds very large auxpow headers. A full batch of 20,000
+ *  honest auxpow headers can reach ~57 MiB (each merge-mined header carries its CAuxPow), so this hard
+ *  cap is set to the 64 MiB MAX_PROTOCOL_MESSAGE_LENGTH wire ceiling -- any headers message that fits
+ *  in a protocol message is accepted; a larger one is already rejected at the wire layer. */
+static const unsigned int MAX_HEADERS_SIZE = (64 << 20); // 64 MiB = MAX_PROTOCOL_MESSAGE_LENGTH
 /** Soft byte-size "has-more" target: a NEW peer whose served batch reaches this is assumed to have
  *  more headers even with < MAX_HEADERS_RESULTS of them, and the send loop stops here. Must be
  *  < MAX_HEADERS_SIZE so a batch that stops at the soft target never trips the hard receive reject. */
-static const unsigned int THRESHOLD_HEADERS_SIZE = (30 << 20); // 30 MiB soft
+static const unsigned int THRESHOLD_HEADERS_SIZE = (62 << 20); // 62 MiB soft
+/** Number of headers sent in one getheaders result. We rely on the assumption that if a peer sends
+ *  fewer than this, we reached its tip (nCount == MAX_HEADERS_RESULTS => "has more, keep asking").
+ *  MAX_HEADERS_RESULTS = 20,000 cuts headers-sync round-trips ~2.5x. A full 20,000-header auxpow batch
+ *  is ~57 MiB, which is why the message envelope (MAX_PROTOCOL_MESSAGE_LENGTH/MAX_SIZE) is 64 MiB.
+ *  Changing this value is a protocol upgrade. (Full context: doc/argentum-version-bits.md.) */
+static const unsigned int MAX_HEADERS_RESULTS = 20000;
 
 struct CNodeStateStats {
     int nSyncHeight = -1;
@@ -79,6 +85,9 @@ public:
         //! Byte-size threshold at which a size-limit peer's served 'headers' batch
         //! is assumed to have more, i.e. the soft send-stop (this is a test-only option).
         uint32_t threshold_headers_size{THRESHOLD_HEADERS_SIZE};
+        //! Per-'headers'-message COUNT cap: serve/continuation/receive-reject bound
+        //! (this is a test-only override; default 20,000).
+        uint32_t max_headers_results{MAX_HEADERS_RESULTS};
     };
 
     static std::unique_ptr<PeerManager> make(CConnman& connman, AddrMan& addrman,

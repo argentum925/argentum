@@ -1415,8 +1415,8 @@ BOOST_AUTO_TEST_CASE(v2transport_test)
 
         // Then send a too-large message.
         // arg: must exceed V2 MAX_CONTENTS_LEN = 1 + 12 + min(MAX_SIZE, MAX_PROTOCOL_MESSAGE_LENGTH)
-        // = 13 + 32 MiB (net.cpp). BTC/DGB capped at ~4 MB (used 4005000). 32 MiB + 5000 clears it.
-        auto msg_data_3 = g_insecure_rand_ctx.randbytes<uint8_t>(32 * 1024 * 1024 + 5000);
+        // = 13 + 64 MiB (net.cpp). BTC/DGB capped at ~4 MB (used 4005000). 64 MiB + 5000 clears it.
+        auto msg_data_3 = g_insecure_rand_ctx.randbytes<uint8_t>(64 * 1024 * 1024 + 5000);
         tester.SendMessage(uint8_t(11), msg_data_3); // getdata short id
         ret = tester.Interact();
         BOOST_CHECK(!ret);
@@ -1564,6 +1564,81 @@ BOOST_AUTO_TEST_CASE(v2transport_test)
         tester.SendV1Version(CChainParams::Main()->MessageStart());
         auto ret = tester.Interact();
         BOOST_CHECK(!ret);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
+{
+    // arg: argentum widened the v2 packet length field to 4 bytes so a single message can exceed
+    // stock BIP324's 3-byte / 16,777,215-byte ceiling (auxpow `headers` batches reach ~57 MiB;
+    // see doc/argentum-v2-transport.md). Prove a >16.7 MiB message round-trips through the real
+    // V2Transport receive AND send state machines in BOTH directions, and that a length claim
+    // above MAX_CONTENTS_LEN is rejected before allocation -- a safety check that was UNREACHABLE
+    // with the 3-byte field (max 16,777,215 < MAX_CONTENTS_LEN) and only becomes live at 4 bytes.
+    const size_t big = size_t{18} << 20; // 18 MiB, comfortably above the old 16,777,215 ceiling
+
+    // Framing invariants of the argentum 4-byte length change.
+    static_assert(BIP324Cipher::LENGTH_LEN == 4, "argentum v2 packet length must be 4 bytes");
+    BOOST_CHECK_EQUAL(BIP324Cipher::EXPANSION, 4u + 1u + FSChaCha20Poly1305::EXPANSION); // 4+1+16 = 21
+
+    // A message type WITHOUT a BIP324 short id, so the transport uses the 12-byte-type form in BOTH
+    // directions (a short-id type like "headers" is sent short-form by the transport but 12-byte-form
+    // by the tester -- an asymmetry irrelevant to the >16.7 MiB size proof we are making here).
+    const std::string big_msg_type = "bigmsgtest";
+
+    auto handshake = [](V2TransportTester& tester) {
+        auto ret = tester.Interact();
+        BOOST_REQUIRE(ret && ret->empty());
+        tester.SendKey();
+        tester.SendGarbage();
+        tester.ReceiveKey();
+        tester.SendGarbageTerm();
+        tester.SendVersion();
+        ret = tester.Interact();
+        BOOST_REQUIRE(ret && ret->empty());
+        tester.ReceiveGarbage();
+        tester.ReceiveVersion();
+    };
+
+    // direction 1: tester -> transport (transport RECEIVES a >16.7 MiB message as one packet)
+    {
+        V2TransportTester tester(true);
+        handshake(tester);
+        tester.CompareSessionIDs();
+        auto payload = g_insecure_rand_ctx.randbytes<uint8_t>(big);
+        tester.SendMessage(big_msg_type, payload);
+        auto ret = tester.Interact();
+        BOOST_REQUIRE(ret && ret->size() == 1);
+        BOOST_CHECK((*ret)[0] && (*ret)[0]->m_type == big_msg_type &&
+                    Span{(*ret)[0]->m_recv} == MakeByteSpan(payload));
+    }
+
+    // direction 2: transport -> tester (transport SENDS a >16.7 MiB message as one packet)
+    {
+        V2TransportTester tester(true);
+        handshake(tester);
+        auto payload = g_insecure_rand_ctx.randbytes<uint8_t>(big);
+        tester.AddMessage(big_msg_type, payload);
+        auto ret = tester.Interact();
+        BOOST_REQUIRE(ret && ret->empty());
+        tester.ReceiveMessage(big_msg_type, payload);
+    }
+
+    // oversized reject: a decoded length above MAX_CONTENTS_LEN must fail the transport before it
+    // allocates the contents buffer. MAX_CONTENTS_LEN (net.cpp) is not exported, so recompute it.
+    {
+        V2TransportTester tester(true);
+        handshake(tester);
+        const size_t max_contents = 1 + CMessageHeader::COMMAND_SIZE +
+                                    std::min<size_t>(MAX_SIZE, MAX_PROTOCOL_MESSAGE_LENGTH);
+        // Encrypt a packet claiming one byte over the cap; transmit ONLY the length descriptor, so
+        // the transport must reject on the length alone (it never buffers the oversized contents).
+        std::vector<std::byte> contents(max_contents + 1);
+        std::vector<std::byte> packet(contents.size() + BIP324Cipher::EXPANSION);
+        tester.GetCipher().Encrypt(contents, {}, /*ignore=*/false, packet);
+        tester.Send(Span{packet}.first(BIP324Cipher::LENGTH_LEN));
+        auto ret = tester.Interact();
+        BOOST_CHECK(!ret); // transport error: oversized length rejected before allocation
     }
 }
 

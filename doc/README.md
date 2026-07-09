@@ -64,6 +64,11 @@ The argentum repo's [root README](/README.md) contains relevant information on t
 - [Dnsseed Policy](dnsseed-policy.md)
 - [Benchmarking](benchmarking.md)
 
+### argentum protocol & consensus
+- [nVersion bit map / mining & deployment bits](argentum-version-bits.md)
+- [argentum oddities — non-obvious, easy-to-break things](argentum-oddities.md)
+- [v2 P2P transport — 4-byte packet length (BIP324 deviation)](argentum-v2-transport.md)
+
 ### Resources
 * Development is coordinated on [GitHub](https://github.com/argentum925/argentum) — issues and pull requests are welcome.
 

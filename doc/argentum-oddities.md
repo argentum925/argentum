@@ -255,6 +255,73 @@ you pick, the *activation-height* restriction is still enforced separately by `I
 
 ---
 
+## 8. v2 transport: 4-byte packet length (deliberate BIP324 deviation)
+
+> **Full wire spec for third-party client implementers: [`doc/argentum-v2-transport.md`](argentum-v2-transport.md).**
+
+argentum's encrypted P2P transport (`-v2transport`) is **BIP324 with one framing change: the
+encrypted packet length field is 4 bytes little-endian, not 3** (`BIP324Cipher::LENGTH_LEN{4}`,
+`src/bip324.h`; `EXPANSION` = 4 + 1 + 16 = 21 bytes/packet, not 20).
+
+**Why.** Stock BIP324's 3-byte field caps one packet's contents at 16,777,215 bytes — sized to
+Bitcoin's 4 MB message cap. argentum's wire envelope is **64 MiB**
+(`MAX_PROTOCOL_MESSAGE_LENGTH` == `MAX_SIZE`; see §9 — this is decoupled from the 10 MB block cap),
+and real traffic exceeds the 3-byte ceiling: **a full batch of 20,000 auxpow `headers` is ~57 MiB**
+(each header carries its complete `CAuxPow` — parent header + coinbase + merkle branches;
+serving caps `THRESHOLD_HEADERS_SIZE` 62 MiB soft / `MAX_HEADERS_SIZE` 64 MiB hard). With 3
+bytes, v2 headers-first IBD would break over the auxpow region. 4 bytes (ceiling 2^32−1) is the
+minimal byte width that clears the envelope; the binding limit becomes `MAX_CONTENTS_LEN`
+(= 13-byte type prefix + 64 MiB, net.cpp), enforced on receive **before** any allocation, so the
+attacker-forced allocation bound stays ~the v1 64 MiB class.
+
+**Interop consequence (for third-party implementers).** argentum v2 is non-interoperable with a
+stock (Bitcoin) BIP324 peer for **two** independent reasons: (1) the v2 HKDF salt is
+`"argentum_v2_shared_secret" + <network magic>` (`bip324.cpp`), so v2 keys are network-scoped
+(BIP324-standard behaviour; Bitcoin uses `"bitcoin_v2..."`) and a foreign peer fails at *key
+derivation* before any packet is framed — the ElligatorSwift key *exchange* is stock; and (2) this
+4-byte packet-length change. An argentum v2 client must use BOTH the argentum salt (coin string +
+magic `fb c1 b8 dc`) AND the 4-byte length. (The salt string was renamed `digibyte`→`argentum` so no
+foreign brand token is embedded in the wire protocol.)
+Full spec + implementer guidance: [`doc/argentum-v2-transport.md`](argentum-v2-transport.md). v1
+(plaintext) transport is unchanged and remains the default (`DEFAULT_V2_TRANSPORT = false`).
+
+## 9. The P2P message envelope (64 MiB) is DECOUPLED from the block size (10 MB)
+
+Three limits that BTC/DGB keep numerically equal are, in argentum, deliberately **different sizes**,
+because the largest thing on argentum's wire is not a block — it's an auxpow `headers` batch.
+
+| Limit | Value | What it bounds |
+|---|---|---|
+| `MAX_BLOCK_WEIGHT` / `MAX_BLOCK_SERIALIZED_SIZE` (`consensus/consensus.h`) | **40,000,000** | Consensus block size: **10 MB base** (== v14 `MAX_BLOCK_BASE_SIZE` × `WITNESS_SCALE_FACTOR`) |
+| `MAX_PROTOCOL_MESSAGE_LENGTH` (`net.h`) == `MAX_SIZE` (`serialize.h`) | **64 MiB** | Largest single P2P message |
+| `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **64 / 62 MiB** | Hard / soft byte cap on a `headers` message |
+| `MAX_HEADERS_RESULTS` (`net_processing.h`) | **20,000** | Headers per batch |
+
+**Block = 10 MB base.** `MAX_BLOCK_WEIGHT = 40,000,000` restores v14's flat 10 MB block cap as
+the segwit-weight generalisation (base ≤ 10 MB, witness discounted 4:1, exactly as BTC's 1 MB→4 MB).
+`MAX_BLOCK_SERIALIZED_SIZE` is kept == weight (BTC/DGB structure), so the separate serialized-size
+consensus rule stays dead code. Sigops stay `MAX_BLOCK_SIGOPS_COST = 4,000,000` (v14's 1M =10MB/10,
+× `WITNESS_SCALE_FACTOR`). Replay-safe: the largest block in all history is 2.5 MB ≪ 10 MB.
+
+**Envelope = 64 MiB, bigger than a block.** Each merge-mined header carries a full `CAuxPow`, so an
+auxpow `headers` batch dwarfs a block: a **20,000-header** batch is **~57 MiB** — larger than the
+40 MB max block. The message envelope is sized to that batch (64 MiB), not to the block; a 40 MB
+block therefore always fits one message with room to spare. This is why v2 needed the 4-byte packet
+length (§8): its ceiling must clear 64 MiB, not just the block.
+
+**20,000 headers per batch.** `MAX_HEADERS_RESULTS = 20,000` — a full 20,000-header auxpow batch is
+~57 MiB, which is what sizes the 64 MiB envelope. New↔new sync gets ~2.5× fewer round-trips than an
+8,000 cap. `nCount == MAX_HEADERS_RESULTS` is the "peer has more, keep asking" heuristic, so changing
+the value is a protocol upgrade. The receive-side reject accepts up to 20,000 from any peer.
+
+**Flow-control buffers** (`DEFAULT_MAXRECEIVEBUFFER` / `DEFAULT_MAXSENDBUFFER`, `net.h`) are **kept at
+the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the completed-message queue
+(`fPauseRecv`/`fPauseSend`), **not** per-message caps: a full 64 MiB message (including a ~57 MiB
+20,000-header batch) is reassembled and delivered in full regardless, because the pause check runs only
+after a whole message is reassembled. Raising them would buy only marginal inter-message pipelining at a
+large per-peer × `-maxconnections` memory cost, so they are left at baseline. Runtime-tunable
+(`-maxreceivebuffer`/`-maxsendbuffer`).
+
 ## Where these live in code
 
 - Algo decode: `src/primitives/pureheader.{h,cpp}` (`GetAlgo`), `src/chain.cpp`

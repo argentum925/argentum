@@ -34,6 +34,13 @@ void ApplyArgsManOptions(const ArgsManager& argsman, PeerManager::Options& optio
     if (auto value{argsman.GetIntArg("-thresholdheaderssize")}) {
         options.threshold_headers_size = uint32_t((std::clamp<int64_t>(*value, 0, std::numeric_limits<uint32_t>::max())));
     }
+
+    // arg/auxpow: test-only knob to shrink the 'headers' COUNT cap (20,000) so the
+    // serve/continuation/receive-reject count paths can be exercised cheaply with a handful of
+    // headers instead of a >20,000-block chain. See p2p_headers_size_limit.py.
+    if (auto value{argsman.GetIntArg("-maxheadersresults")}) {
+        options.max_headers_results = uint32_t((std::clamp<int64_t>(*value, 0, std::numeric_limits<uint32_t>::max())));
+    }
 }
 
 } // namespace node

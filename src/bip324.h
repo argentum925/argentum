@@ -22,7 +22,18 @@ public:
     static constexpr unsigned SESSION_ID_LEN{32};
     static constexpr unsigned GARBAGE_TERMINATOR_LEN{16};
     static constexpr unsigned REKEY_INTERVAL{224};
-    static constexpr unsigned LENGTH_LEN{3};
+    // arg: 4-byte encrypted packet length. FULL WIRE SPEC: doc/argentum-v2-transport.md.
+    // Standard BIP324 uses 3 bytes (16,777,215-byte
+    // ceiling, sized to Bitcoin's 4 MB message cap). argentum's wire envelope is 64 MiB
+    // (MAX_PROTOCOL_MESSAGE_LENGTH == MAX_SIZE; a full batch of 20,000 auxpow headers alone is
+    // ~57 MiB), so the 3-byte field cannot carry every valid message. Widening to 4 bytes lets
+    // any message up to the 64 MiB envelope traverse v2. This makes argentum's v2 transport
+    // NON-interoperable with stock BIP324 peers: the handshake (ElligatorSwift, KDF, garbage
+    // terminator) is unchanged, but a stock peer misreads every packet length after the
+    // handshake and disconnects cleanly. The argentum network is argentum-only, so no stock
+    // BIP324 peer legitimately exists; the receive side still rejects any packet claiming more
+    // than MAX_CONTENTS_LEN before allocating (net.cpp).
+    static constexpr unsigned LENGTH_LEN{4};
     static constexpr unsigned HEADER_LEN{1};
     static constexpr unsigned EXPANSION = LENGTH_LEN + HEADER_LEN + FSChaCha20Poly1305::EXPANSION;
     static constexpr std::byte IGNORE_BIT{0x80};

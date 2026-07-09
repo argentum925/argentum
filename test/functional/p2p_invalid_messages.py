@@ -138,7 +138,7 @@ class InvalidMessagesTest(DigiByteTestFramework):
     def test_size(self):
         self.log.info("Test message with oversized payload disconnects peer")
         conn = self.nodes[0].add_p2p_connection(P2PDataStore())
-        with self.nodes[0].assert_debug_log(['Header error: Size too large (badmsg, 33554433 bytes)']):
+        with self.nodes[0].assert_debug_log(['Header error: Size too large (badmsg, 67108865 bytes)']):
             msg = msg_unrecognized(str_data="d" * (VALID_DATA_LIMIT + 1))
             msg = conn.build_message(msg)
             conn.send_raw_message(msg)
@@ -292,7 +292,7 @@ class InvalidMessagesTest(DigiByteTestFramework):
         # is rejected via the contextual accept path: "invalid header received" + Misbehaving
         # (100 -> DISCOURAGE THRESHOLD EXCEEDED) + disconnect, rather than upstream Bitcoin's
         # "header with invalid proof of work". The test INTENT (misbehaving + disconnect on a
-        # bad-PoW header) is preserved.
+        # bad-PoW header) is preserved. See doc/argentum-pow-verification.md.
         with self.nodes[0].assert_debug_log(['Misbehaving', 'high-hash', 'invalid header received']):
             peer.send_message(msg_headers([blockheader]))
             peer.wait_for_disconnect()
@@ -323,7 +323,7 @@ class InvalidMessagesTest(DigiByteTestFramework):
         msg_at_size = msg_unrecognized(str_data="b" * VALID_DATA_LIMIT)
         assert len(msg_at_size.serialize()) == MAX_PROTOCOL_MESSAGE_LENGTH
 
-        self.log.info("(a) Send 80 messages, each of maximum valid data size (32 MiB)")
+        self.log.info("(a) Send 80 messages, each of maximum valid data size (64 MiB)")
         for _ in range(80):
             conn.send_message(msg_at_size)
 

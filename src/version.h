@@ -29,10 +29,12 @@ static const int MIN_PEER_PROTO_VERSION = 1090000;
 //! BIP 0031, pong message, is enabled for all versions AFTER this one
 static const int BIP0031_VERSION = 60000;
 
-//! Version when we switched to a size-based "headers" limit.
-// arg: v5 only. Peers >= this (other v5 nodes) use the size-based headers cap; legacy
-// v14 peers (==1090000) keep the count-only MAX_HEADERS_RESULTS=8000 path. The gate is wired
-// into net_processing.cpp by a later commit -- defining the constant here is inert until then.
+//! Version at/above which a peer gets the version-gated byte-SIZE bound on 'headers' messages
+//! (on top of the flat MAX_HEADERS_RESULTS count cap).
+// arg: v5 only. Peers >= this (other v5 nodes) get the byte-size bound
+// (THRESHOLD/MAX_HEADERS_SIZE), wired in net_processing.cpp (the size guards in
+// ProcessGetHeaders/IsHeadersListMax); legacy v14 peers (==1090000) get no size logic. The
+// COUNT cap is a flat MAX_HEADERS_RESULTS for every peer.
 static const int SIZE_HEADERS_LIMIT_VERSION = 1100000;
 
 //! "sendheaders" command and announcing blocks with headers starts with this version

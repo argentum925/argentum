@@ -2,7 +2,7 @@
 # Copyright (c) 2014-2026 The DigiByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Version-gated byte-SIZE limit on 'headers' messages.
+"""Version-gated byte-SIZE bound and a raised COUNT cap on 'headers' messages.
 
 Background
 ----------
@@ -16,9 +16,11 @@ that advertise nVersion >= SIZE_HEADERS_LIMIT_VERSION (1100000 = "new"), a byte-
   * RECEIVE: a 'headers' message whose running byte sum exceeds MAX_HEADERS_SIZE is
              rejected (Misbehaving).
   * HAS-MORE: IsHeadersListMax() treats a batch >= THRESHOLD_HEADERS_SIZE as "peer has
-             more" even with < 8000 headers, so size-limited sync keeps going.
-LEGACY peers (nVersion == 1090000, i.e. v14) are untouched: pure 8000 count cap, no
-size logic.
+             more" even with < its count cap, so size-limited sync keeps going.
+There is ALSO a COUNT cap: MAX_HEADERS_RESULTS = 20000 headers per batch (serve / has-more /
+receive-reject), for every peer. Phase-2 below shrinks it via the -maxheadersresults test knob (with
+the size thresholds set huge) so the count paths are exercised on a small chain.
+LEGACY peers (nVersion == 1090000, i.e. v14) get no size logic (just the count cap).
 
 Why the test-only knobs
 -----------------------
@@ -56,6 +58,11 @@ HARD = 3000
 NATIVE_HEADER_BYTES = 80
 SOFT_HEADERS = SOFT // NATIVE_HEADER_BYTES   # 25
 CHAIN_LEN = 50                               # > SOFT_HEADERS and 50*80=4000 > HARD
+
+# Phase-2 (COUNT gate) shrunk cap. The size thresholds are set huge (BIG_SIZE) so COUNT is the
+# binding limit; every peer caps at NEW_COUNT (< CHAIN_LEN).
+NEW_COUNT = 30
+BIG_SIZE = 64 << 20                          # effectively disables the size gate for 80-byte headers
 
 
 class SizeLimitPeer(P2PInterface):
@@ -174,6 +181,44 @@ class HeadersSizeLimitTest(DigiByteTestFramework):
             p_guard.send_getheaders([genesis])
             p_guard.sync_with_ping()
         assert p_guard.last_headers is None, "hard guard should have suppressed the 'headers' push"
+
+        # ==================== COUNT gate (20000 headers per batch) ====================
+        # Shrink the count cap and set the size thresholds huge so COUNT is the binding limit.
+        count_args = [
+            "-dandelion=0", "-whitelist=127.0.0.1", "-debug=net",
+            f"-thresholdheaderssize={BIG_SIZE}", f"-maxheaderssize={BIG_SIZE}",
+            f"-maxheadersresults={NEW_COUNT}",
+        ]
+        self.restart_node(0, extra_args=count_args)
+
+        # ---- (5) SEND count cap: a peer is served at most NEW_COUNT headers ----
+        self.log.info("(5) SEND: the served batch count-caps at NEW_COUNT")
+        new_served = self.new_peer().get_served_headers([genesis])
+        assert_equal(len(new_served), NEW_COUNT)         # 30
+
+        # ---- (6) HAS-MORE: a batch AT the count cap makes the node ask for more; a sub-cap batch
+        #          does not (nCount == cap => "peer has more, keep asking"). ----
+        self.log.info("(6) HAS-MORE: a full batch at the count cap => node fetches more")
+        for label, ver, cap in (("new", SIZE_HEADERS_LIMIT_VERSION, NEW_COUNT),):
+            p_full = self.nodes[0].add_p2p_connection(SizeLimitPeer(ver), services=P2P_SERVICES)
+            p_full.last_message.pop("getheaders", None)
+            p_full.send_message(msg_headers(own_headers[:cap]))          # == cap -> "has more"
+            p_full.wait_for_getheaders(timeout=30)
+            p_sub = self.nodes[0].add_p2p_connection(SizeLimitPeer(ver), services=P2P_SERVICES)
+            p_sub.last_message.pop("getheaders", None)
+            p_sub.send_message(msg_headers(own_headers[:cap - 1]))       # < cap -> "done"
+            p_sub.sync_with_ping()
+            assert "getheaders" not in p_sub.last_message, \
+                f"{label} peer's sub-cap batch should mean 'done', not 'has more'"
+
+        # ---- (7) RECEIVE count-reject: a batch above the NEW count cap is rejected (Misbehaving),
+        #          for any peer (the receive reject accepts up to the new cap from everyone). ----
+        self.log.info("(7) RECEIVE: a >NEW_COUNT 'headers' batch is rejected")
+        overcount = msg_headers(own_headers[:NEW_COUNT + 1])            # 31 > 30
+        with node.assert_debug_log(expected_msgs=[f"headers message size = {NEW_COUNT + 1}"]):
+            p_over = self.new_peer()
+            p_over.send_message(overcount)
+            p_over.sync_with_ping()
 
 
 if __name__ == "__main__":

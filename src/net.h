@@ -62,9 +62,12 @@ static constexpr std::chrono::minutes TIMEOUT_INTERVAL{20};
 static constexpr auto FEELER_INTERVAL = 2min;
 /** Run the extra block-relay-only connection loop once every 5 minutes. **/
 static constexpr auto EXTRA_BLOCK_RELAY_ONLY_PEER_INTERVAL = 5min;
-/** Maximum length of incoming protocol messages. arg: raised from 4 MB to 32 MiB (== MAX_SIZE)
- *  to carry 10 MB blocks over P2P, matching the v14 reference tree (else big block messages are rejected). */
-static const unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 32 * 1024 * 1024;
+/** Maximum length of incoming protocol messages. arg: 64 MiB (== MAX_SIZE). Sized to carry a full
+ *  20,000-header auxpow 'headers' batch (~57 MiB -- each merge-mined header carries its CAuxPow), which
+ *  is the largest P2P message on the argentum network. DECOUPLED from the 10 MB block cap
+ *  (MAX_BLOCK_WEIGHT): a 40 MB max serialized block still fits comfortably. The v2 (BIP324) transport
+ *  uses a 4-byte packet-length field to match this envelope (see doc/argentum-v2-transport.md). */
+static const unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 64 * 1024 * 1024;
 /** Maximum length of the user agent string in `version` message */
 static const unsigned int MAX_SUBVERSION_LENGTH = 256;
 /** Maximum number of automatic outgoing nodes over which we'll relay everything (blocks, tx, addrs, etc) */
@@ -91,6 +94,13 @@ static const int NUM_FDS_MESSAGE_CAPTURE = 1;
 static constexpr bool DEFAULT_FORCEDNSSEED{false};
 static constexpr bool DEFAULT_DNSSEED{true};
 static constexpr bool DEFAULT_FIXEDSEEDS{true};
+// arg: KEPT at DGB/BTC baseline (5 MB / 1 MB). These are per-peer BACKPRESSURE thresholds on the
+// completed-message queue (fPauseRecv/fPauseSend), NOT per-message caps: a single message up to
+// MAX_PROTOCOL_MESSAGE_LENGTH (64 MiB) -- including a ~57 MiB 20,000-header auxpow batch -- is always
+// received/sent in full regardless, because the pause check runs after a whole message is reassembled.
+// Raising these buys only marginal inter-message pipelining (header processing is fast, so the pause is
+// brief) at the cost of a large per-peer * -maxconnections memory ceiling, so we do NOT raise them.
+// Runtime-tunable via -maxreceivebuffer / -maxsendbuffer (in kB). Values are in units of 1000 bytes.
 static const size_t DEFAULT_MAXRECEIVEBUFFER = 5 * 1000;
 static const size_t DEFAULT_MAXSENDBUFFER    = 1 * 1000;
 
