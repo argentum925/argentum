@@ -186,8 +186,9 @@ nHeight + nReserved[7] + 256-bit nNonce256 + committed nSolution); verushash is 
 - **Subsidy RNG**: heights 1500..1,825,000 pay a random 1–5 COIN seeded from the prev-hash via
   `boost::mt19937` / `uniform_int` (NOT `std::`). Overrides: h==1 → 200,000 premine, h<500 → 0,
   h<1000 → 1, h<1500 → 2; above 1,825,000 → flat 3 COIN. `MAX_MONEY = 47,000,000 × COIN` (DigitalSilver economics).
-- **Coinbase maturity** 10 → 100 at `nCoinbaseMaturityV2Start` (2,387,838) — same height as the PoW
-  gate, BIP65, and the geo-mean chainwork start.
+- **Coinbase maturity** 10 → 100 at `nCoinbaseMaturityV2Start` (2,387,838) — same height as BIP65 and
+  the geo-mean chainwork start. (This was also the *old* blanket PoW-gate boundary; the actual PoW
+  grandfather is now the narrower window [1,796,711..2,387,742] — see #2 — which ends 96 blocks earlier.)
 - **Sequential-algo rule**: max 3 same-algo blocks in a row from 1,930,000, max 6 from 2,032,000.
 - **`-fno-strict-aliasing` is REQUIRED** on the consensus crypto libs or lyra2re2 PoW is
   non-deterministic at -O2 (sphlib BMW strict-aliasing UB). `make` doesn't track flag changes — delete
@@ -309,13 +310,13 @@ auxpow `headers` batch dwarfs a block: a **20,000-header** batch is **~57 MiB** 
 block therefore always fits one message with room to spare. This is why v2 needed the 4-byte packet
 length (§8): its ceiling must clear 64 MiB, not just the block.
 
-**20,000 headers is version-gated.** The DGB base once shipped a flat 20,000 count cap; against legacy
-v14 peers (which cap at 8,000) that made the node read every 8,000-batch as "peer done" and stall
-header sync after one batch — so it was reverted to a flat 8,000 + the byte-size bound. argentum now
-re-raises the count to **20,000 for new peers only** (`nVersion >= SIZE_HEADERS_LIMIT_VERSION`), while
-**legacy peers keep 8,000** (`HeadersCountCap()` picks per peer, and `IsHeadersListMax()` /
-`ProcessGetHeaders()` compare against the peer's own cap). New↔new sync gets ~2.5× fewer round-trips;
-legacy compatibility is preserved. The receive-side reject accepts up to 20,000 from any peer.
+**20,000 headers is version-gated for v14 compatibility.** Header-batch caps are per peer: new peers
+(`nVersion >= SIZE_HEADERS_LIMIT_VERSION`) use **20,000**, live v14 mainnet peers keep **8,000**.
+`HeadersCountCap()` selects the cap and `IsHeadersListMax()` / `ProcessGetHeaders()` compare against
+the *peer's own* cap — so an 8,000 batch from a v14 peer is not misread as "peer done," and sync does
+not stall. The receive-side reject accepts up to 20,000 from any peer. The per-peer split exists only
+to stay compatible with live v14 nodes; it is reverted at the algo fork (legacy sunset), leaving a
+flat 20,000.
 
 **Flow-control buffers** (`DEFAULT_MAXRECEIVEBUFFER` / `DEFAULT_MAXSENDBUFFER`, `net.h`) are **kept at
 the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the completed-message queue

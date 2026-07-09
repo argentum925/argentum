@@ -3,10 +3,10 @@ Reduce Traffic
 
 Some node operators need to deal with bandwidth caps imposed by their ISPs.
 
-By default, argentum allows up to 125 connections to different peers, 10 of
-which are outbound. You can therefore, have at most 115 inbound connections.
-Of the 10 outbound peers, there can be 8 full-relay connections and 2
-block-relay-only ones.
+By default, argentum allows up to 125 connections to different peers, 19 of
+which are reserved for outbound. You can therefore have at most 106 inbound
+connections. Of the outbound slots there can be 16 full-relay connections, 2
+block-relay-only ones, and 1 short-lived feeler.
 
 The default settings can result in relatively significant traffic consumption.
 

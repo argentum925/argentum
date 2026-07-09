@@ -33,7 +33,7 @@ and has been re-based onto a modern Bitcoin Core codebase.
 
 **Genesis headline**: "Edward Snowden says he's behind NSA leaks - CNN - June 10 2013"
 
-**Maximum money supply**: 64,000,000 ARG
+**Maximum money supply**: 47,000,000 ARG
 
 **Block reward**: 3 ARG (since block 1,825,000)
 

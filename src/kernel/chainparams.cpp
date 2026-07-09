@@ -85,7 +85,7 @@ public:
         consensus.BIP34Height = 1796159;
         consensus.BIP34Hash = uint256S("0x85a6966de131c03e41884bb5062abc20a14227cb6e164dc5a6f55db9164222ce");
         consensus.BIP66Height = 1796159;
-        consensus.BIP65Height = 2387838;
+        consensus.BIP65Height = 2387838; // arg: = the 2,387,838 multi-event fork height (see nCoinbaseMaturityV2Start note below)
         // arg: CSV (BIP68/112/113) activated at height 3,064,320 via BIP9 bit 0; confirmed
         // from the synced original-ARG node (getblockchaininfo csv since:3064320). Modeled
         // as a buried deployment. (Prior 2,977,000 placeholder was too early -> forks IBD.)
@@ -191,7 +191,7 @@ public:
         consensus.nPowTargetSpacingV2 = 45;
         consensus.nBlockDiffAdjustV2 = 1635000;
         consensus.nMultiAlgoFork = 1930000;
-        consensus.nGeoAvgWork_Start = 2387838;
+        consensus.nGeoAvgWork_Start = 2387838; // arg: = the 2,387,838 multi-event fork height (see nCoinbaseMaturityV2Start note above)
         consensus.nBIP146Height = 2977000;
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled (placeholder; set at release, must be > current tip)
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics NOT scheduled (placeholder; set == nVerusSwapHeight at release)
