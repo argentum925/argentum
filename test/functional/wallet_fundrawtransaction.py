@@ -1484,18 +1484,17 @@ class RawTransactionsTest(DigiByteTestFramework):
         raw_tx2 = wallet.createrawtransaction([{'txid': utxo1['txid'], 'vout': utxo1['vout']}], {target_address: 1})
         assert_raises_rpc_error(-4, "Insufficient funds", wallet.fundrawtransaction, raw_tx2, {'add_inputs': True, 'minconf': 3, 'fee_rate': 1000})
 
-        self.log.info("Fail to broadcast a new TX with maxconf 0 due to BIP125 rules to verify it actually chose unconfirmed outputs")
+        self.log.info("Fail to broadcast a conflicting TX with maxconf 0 (first-seen-final) to verify it actually chose unconfirmed outputs")
         # Now fund 'raw_tx2' to fulfill the total target (1 DGB) by using all the wallet unconfirmed outputs.
         # As it was created with the first unconfirmed output, 'raw_tx2' only has 0.1 DGB covered (need to fund 0.9 DGB more).
         # So, the selection process, to cover the amount, will pick up the 'final_tx1' output as well, which is an output of the tx that this
-        # new tx is replacing!. So, once we send it to the mempool, it will return a "bad-txns-spends-conflicting-tx"
-        # because the input will no longer exist once the first tx gets replaced by this new one).
+        # new tx conflicts with!. Sending it to the mempool returns "txn-mempool-conflict"
+        # (first-seen-final: a conflicting spend is rejected outright).
         funded_invalid = wallet.fundrawtransaction(raw_tx2, {'add_inputs': True, 'maxconf': 0, 'fee_rate': 1000})['hex']
         final_invalid = wallet.signrawtransactionwithwallet(funded_invalid)['hex']
-        assert_raises_rpc_error(-26, "bad-txns-spends-conflicting-tx", self.nodes[0].sendrawtransaction, final_invalid)
+        assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[0].sendrawtransaction, final_invalid)
 
-        self.log.info("Craft a replacement adding inputs with highest depth possible")
-        # DigiByte: Use higher fee rate for replacement transaction to satisfy BIP125
+        self.log.info("Craft a conflicting tx adding inputs with highest depth possible (not broadcastable: first-seen-final)")
         funded_tx2 = wallet.fundrawtransaction(raw_tx2, {'add_inputs': True, 'minconf': 2, 'fee_rate': 1500})['hex']
         tx2_inputs = self.nodes[0].decoderawtransaction(funded_tx2)['vin']
         assert_greater_than_or_equal(len(tx2_inputs), 2)
@@ -1503,12 +1502,8 @@ class RawTransactionsTest(DigiByteTestFramework):
             if vin['txid'] != unconfirmed_txid:
                 assert_greater_than_or_equal(self.nodes[0].gettxout(vin['txid'], vin['vout'])['confirmations'], 2)
 
-        final_tx2 = wallet.signrawtransactionwithwallet(funded_tx2)['hex']
-        txid2 = self.nodes[0].sendrawtransaction(final_tx2)
-
-        mempool = self.nodes[0].getrawmempool()
-        assert txid1 not in mempool
-        assert txid2 in mempool
+        # The first-seen transaction stays in the mempool
+        assert txid1 in self.nodes[0].getrawmempool()
 
         wallet.unloadwallet()
 

@@ -10,7 +10,6 @@ import random
 from test_framework.blocktools import COINBASE_MATURITY
 from test_framework.util import satoshi_round
 from test_framework.messages import (
-    MAX_BIP125_RBF_SEQUENCE,
     tx_from_hex,
 )
 from test_framework.p2p import P2PTxInvStore
@@ -112,7 +111,7 @@ class RPCPackagesTest(DigiByteTestFramework):
         self.test_multiple_children()
         self.test_multiple_parents()
         self.test_conflicting()
-        self.test_rbf()
+        self.test_first_seen_conflicts()
         self.test_submitpackage()
 
     def test_independent(self, coin):
@@ -282,39 +281,40 @@ class RPCPackagesTest(DigiByteTestFramework):
             {"txid": tx2["txid"], "wtxid": tx2["wtxid"], "package-error": "conflict-in-package"}
         ])
 
-    def test_rbf(self):
+    def test_first_seen_conflicts(self):
         node = self.nodes[0]
 
         coin = self.wallet.get_utxo()
         fee = Decimal("0.00125000")
-        replaceable_tx = self.wallet.create_self_transfer(utxo_to_spend=coin, sequence=MAX_BIP125_RBF_SEQUENCE, fee = fee)
-        testres_replaceable = node.testmempoolaccept([replaceable_tx["hex"]])[0]
-        assert_equal(testres_replaceable["txid"], replaceable_tx["txid"])
-        assert_equal(testres_replaceable["wtxid"], replaceable_tx["wtxid"])
-        assert testres_replaceable["allowed"]
-        assert_equal(testres_replaceable["vsize"], replaceable_tx["tx"].get_vsize())
-        assert_equal(testres_replaceable["fees"]["base"], fee)
-        assert_fee_amount(fee, replaceable_tx["tx"].get_vsize(), testres_replaceable["fees"]["effective-feerate"])
-        assert_equal(testres_replaceable["fees"]["effective-includes"], [replaceable_tx["wtxid"]])
+        first_tx = self.wallet.create_self_transfer(utxo_to_spend=coin, sequence=0xfffffffd, fee = fee)
+        testres_first = node.testmempoolaccept([first_tx["hex"]])[0]
+        assert_equal(testres_first["txid"], first_tx["txid"])
+        assert_equal(testres_first["wtxid"], first_tx["wtxid"])
+        assert testres_first["allowed"]
+        assert_equal(testres_first["vsize"], first_tx["tx"].get_vsize())
+        assert_equal(testres_first["fees"]["base"], fee)
+        assert_fee_amount(fee, first_tx["tx"].get_vsize(), testres_first["fees"]["effective-feerate"])
+        assert_equal(testres_first["fees"]["effective-includes"], [first_tx["wtxid"]])
 
-        # Replacement transaction is identical except has double the fee
-        replacement_tx = self.wallet.create_self_transfer(utxo_to_spend=coin, sequence=MAX_BIP125_RBF_SEQUENCE, fee = 2 * fee)
-        testres_rbf_conflicting = node.testmempoolaccept([replaceable_tx["hex"], replacement_tx["hex"]])
-        assert_equal(testres_rbf_conflicting, [
-            {"txid": replaceable_tx["txid"], "wtxid": replaceable_tx["wtxid"], "package-error": "conflict-in-package"},
-            {"txid": replacement_tx["txid"], "wtxid": replacement_tx["wtxid"], "package-error": "conflict-in-package"}
+        # Conflicting transaction is identical except has double the fee
+        conflicting_tx = self.wallet.create_self_transfer(utxo_to_spend=coin, sequence=0xfffffffd, fee = 2 * fee)
+        testres_conflicting = node.testmempoolaccept([first_tx["hex"], conflicting_tx["hex"]])
+        assert_equal(testres_conflicting, [
+            {"txid": first_tx["txid"], "wtxid": first_tx["wtxid"], "package-error": "conflict-in-package"},
+            {"txid": conflicting_tx["txid"], "wtxid": conflicting_tx["wtxid"], "package-error": "conflict-in-package"}
         ])
 
-        self.log.info("Test that packages cannot conflict with mempool transactions, even if a valid BIP125 RBF")
-        # This transaction is a valid BIP125 replace-by-fee
-        self.wallet.sendrawtransaction(from_node=node, tx_hex=replaceable_tx["hex"], maxfeerate=0)  # bypass fee checks
-        testres_rbf_single = node.testmempoolaccept([replacement_tx["hex"]])
-        assert testres_rbf_single[0]["allowed"]
-        testres_rbf_package = self.independent_txns_testres_blank + [{
-            "txid": replacement_tx["txid"], "wtxid": replacement_tx["wtxid"], "allowed": False,
-            "reject-reason": "bip125-replacement-disallowed"
+        self.log.info("Test that packages cannot conflict with mempool transactions (first-seen-final: no replacement)")
+        self.wallet.sendrawtransaction(from_node=node, tx_hex=first_tx["hex"], maxfeerate=0)  # bypass fee checks
+        # A higher-fee conflicting tx is rejected outright — argentum removed replace-by-fee
+        testres_conflict_single = node.testmempoolaccept([conflicting_tx["hex"]])
+        assert not testres_conflict_single[0]["allowed"]
+        assert_equal(testres_conflict_single[0]["reject-reason"], "txn-mempool-conflict")
+        testres_conflict_package = self.independent_txns_testres_blank + [{
+            "txid": conflicting_tx["txid"], "wtxid": conflicting_tx["wtxid"], "allowed": False,
+            "reject-reason": "txn-mempool-conflict"
         }]
-        self.assert_testres_equal(self.independent_txns_hex + [replacement_tx["hex"]], testres_rbf_package)
+        self.assert_testres_equal(self.independent_txns_hex + [conflicting_tx["hex"]], testres_conflict_package)
 
     def assert_equal_package_results(self, node, testmempoolaccept_result, submitpackage_result):
         """Assert that a successful submitpackage result is consistent with testmempoolaccept

@@ -60,9 +60,10 @@ class MempoolPackagesTest(DigiByteTestFramework):
         # and the second chain should work just fine
         self.chain_tx([second_chain])
 
-        # Make sure we can RBF the chain which used our carve-out rule
+        # arg: first-seen-final — a conflicting spend of the carve-out chain is
+        # rejected outright, never replaced
         replacable_tx.vout[0].nValue -= 1000000
-        self.nodes[0].sendrawtransaction(replacable_tx.serialize().hex(), 0)
+        assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[0].sendrawtransaction, replacable_tx.serialize().hex(), 0)
 
         # Finally, check that we added two transactions
         assert_equal(len(self.nodes[0].getrawmempool()), DEFAULT_ANCESTOR_LIMIT + 3)

@@ -5,7 +5,6 @@
 """Test that the wallet resends transactions periodically."""
 import time
 
-from decimal import Decimal
 
 from test_framework.blocktools import (
     create_block,
@@ -17,8 +16,6 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
     assert_raises_rpc_error,
-    get_fee,
-    try_rpc,
 )
 
 class ResendWalletTransactionsTest(DigiByteTestFramework):
@@ -87,40 +84,12 @@ class ResendWalletTransactionsTest(DigiByteTestFramework):
         # in mapWallet positioned before the parent. We cannot predict the position in mapWallet,
         # but we can observe it using listreceivedbyaddress and other related RPCs.
         #
-        # So we will create the child transaction, use listreceivedbyaddress to see what the
-        # ordering of mapWallet is, if the child is not before the parent, we will create a new
-        # child (via bumpfee) and remove the old child (via removeprunedfunds) until we get the
-        # ordering of child before parent.
-        # DigiByte: Set sequence to signal RBF for proper replacement
-        child_inputs = [{"txid": txid, "vout": 0, "sequence": 0xfffffffd}]  # Signal RBF
+        # arg: first-seen-final — the old re-roll mechanism (bumpfee a replacement
+        # child until mapWallet iterates child-before-parent) is impossible without
+        # replace-by-fee. The child is created once; parent-first resubmission is
+        # asserted below regardless of the wallet's iteration order.
+        child_inputs = [{"txid": txid, "vout": 0}]
         child_txid = node.sendall(recipients=[addr], inputs=child_inputs)["txid"]
-        # Get the child tx's info for manual bumping
-        child_tx_info = node.gettransaction(txid=child_txid, verbose=True)
-        child_output_value = child_tx_info["decoded"]["vout"][0]["value"]
-        # Include an additional 1 vbyte buffer to handle when we have a smaller signature
-        additional_child_fee = get_fee(child_tx_info["decoded"]["vsize"] + 1, Decimal(0.001100))
-        while True:
-            txids = node.listreceivedbyaddress(minconf=0, address_filter=addr)[0]["txids"]
-            if txids == [child_txid, txid]:
-                break
-            # Manually bump the tx
-            # The inputs and the output address stay the same, just changing the amount for the new fee
-            child_output_value -= additional_child_fee
-            # DigiByte: Ensure replacement tx also signals RBF
-            bumped_raw = node.createrawtransaction(inputs=[{"txid": txid, "vout": 0, "sequence": 0xfffffffd}], outputs=[{addr: child_output_value}])
-            bumped = node.signrawtransactionwithwallet(bumped_raw)
-            bumped_txid = node.decoderawtransaction(bumped["hex"])["txid"]
-            # Sometimes we will get a signature that is a little bit shorter than we expect which causes the
-            # feerate to be a bit higher, then the followup to be a bit lower. This results in a replacement
-            # that can't be broadcast. We can just skip that and keep grinding.
-            if try_rpc(-26, "insufficient fee, rejecting replacement", node.sendrawtransaction, bumped["hex"], 0):
-                continue
-            # The scheduler queue creates a copy of the added tx after
-            # send/bumpfee and re-adds it to the wallet (undoing the next
-            # removeprunedfunds). So empty the scheduler queue:
-            node.syncwithvalidationinterfacequeue()
-            node.removeprunedfunds(child_txid)
-            child_txid = bumped_txid
         entry_time = node.getmempoolentry(child_txid)["time"]
 
         block_time = entry_time + 6 * 60

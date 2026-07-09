@@ -13,7 +13,6 @@
 #include <test/util/script.h>
 #include <test/util/setup_common.h>
 #include <test/util/txmempool.h>
-#include <util/rbf.h>
 #include <validation.h>
 #include <validationinterface.h>
 
@@ -56,7 +55,6 @@ struct OutpointsUpdater final : public CValidationInterface {
 
     void TransactionAddedToMempool(const CTransactionRef& tx, uint64_t /* mempool_sequence */) override
     {
-        // for coins spent we always want to be able to rbf so they're not removed
 
         // outputs from this tx can now be spent
         for (uint32_t index{0}; index < tx->vout.size(); ++index) {
@@ -136,7 +134,7 @@ FUZZ_TARGET(tx_package_eval, .init = initialize_tx_pool)
 
     MockTime(fuzzed_data_provider, chainstate);
 
-    // All RBF-spendable outpoints outside of the unsubmitted package
+    // All spendable outpoints outside of the unsubmitted package
     std::set<COutPoint> mempool_outpoints;
     std::map<COutPoint, CAmount> outpoints_value;
     for (const auto& outpoint : g_outpoints_coinbase_init_mature) {

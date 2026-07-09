@@ -260,7 +260,6 @@ DIGIBYTE_CORE_H = \
   policy/fees_args.h \
   policy/packages.h \
   policy/policy.h \
-  policy/rbf.h \
   policy/settings.h \
   pow.h \
   protocol.h \
@@ -334,7 +333,6 @@ DIGIBYTE_CORE_H = \
   util/moneystr.h \
   util/overflow.h \
   util/overloaded.h \
-  util/rbf.h \
   util/readwritefile.h \
   util/result.h \
   util/serfloat.h \
@@ -366,7 +364,6 @@ DIGIBYTE_CORE_H = \
   wallet/db.h \
   wallet/dump.h \
   wallet/external_signer_scriptpubkeyman.h \
-  wallet/feebumper.h \
   wallet/fees.h \
   wallet/ismine.h \
   wallet/load.h \
@@ -464,7 +461,6 @@ libdigibyte_node_a_SOURCES = \
   policy/fees.cpp \
   policy/fees_args.cpp \
   policy/packages.cpp \
-  policy/rbf.cpp \
   policy/settings.cpp \
   auxpow.cpp \
   pow.cpp \
@@ -529,7 +525,6 @@ libdigibyte_wallet_a_SOURCES = \
   wallet/db.cpp \
   wallet/dump.cpp \
   wallet/external_signer_scriptpubkeyman.cpp \
-  wallet/feebumper.cpp \
   wallet/fees.cpp \
   wallet/interfaces.cpp \
   wallet/load.cpp \
@@ -887,7 +882,6 @@ libdigibyte_util_a_SOURCES = \
   util/syserror.cpp \
   util/message.cpp \
   util/moneystr.cpp \
-  util/rbf.cpp \
   util/readwritefile.cpp \
   util/signalinterrupt.cpp \
   util/thread.cpp \
@@ -1096,7 +1090,6 @@ libdigibytekernel_la_SOURCES = \
   policy/fees.cpp \
   policy/packages.cpp \
   policy/policy.cpp \
-  policy/rbf.cpp \
   policy/settings.cpp \
   auxpow.cpp \
   pow.cpp \
@@ -1129,7 +1122,6 @@ libdigibytekernel_la_SOURCES = \
   util/getuniquepath.cpp \
   util/hasher.cpp \
   util/moneystr.cpp \
-  util/rbf.cpp \
   util/serfloat.cpp \
   util/signalinterrupt.cpp \
   util/strencodings.cpp \

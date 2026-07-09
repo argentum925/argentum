@@ -191,7 +191,7 @@ class MiniWallet:
         # Calling rescan_utxos here makes sure that after a generate the utxo
         # set is in a clean state. For example, the wallet will update
         # - if the caller consumed utxos, but never used them
-        # - if the caller sent a transaction that is not mined or got rbf'd
+        # - if the caller sent a transaction that is not mined or was conflicted
         # - after block re-orgs
         # - the utxo height for mined mempool txs
         # - However, the wallet will not consider remaining mempool txs

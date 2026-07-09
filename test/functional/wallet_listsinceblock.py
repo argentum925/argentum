@@ -5,10 +5,15 @@
 """Test the listsinceblock RPC."""
 
 from test_framework.address import key_to_p2wpkh
-from test_framework.blocktools import COINBASE_MATURITY, COINBASE_MATURITY_2
+from test_framework.blocktools import (
+    COINBASE_MATURITY,
+    COINBASE_MATURITY_2,
+    add_witness_commitment,
+    create_block,
+    create_coinbase,
+)
 from test_framework.descriptors import descsum_create
 from test_framework.test_framework import DigiByteTestFramework
-from test_framework.messages import MAX_BIP125_RBF_SEQUENCE
 from test_framework.util import (
     assert_array_result,
     assert_equal,
@@ -364,7 +369,7 @@ class ListSinceBlockTest(DigiByteTestFramework):
         dest_address = spending_node.getnewaddress()
 
         tx_input = dict(
-            sequence=MAX_BIP125_RBF_SEQUENCE, **next(u for u in spending_node.listunspent()))
+            sequence=0xfffffffd, **next(u for u in spending_node.listunspent()))
         rawtx = spending_node.createrawtransaction(
             [tx_input], {dest_address: tx_input["amount"] - Decimal("0.00250000"),
                          spending_node.getrawchangeaddress(): Decimal("0.00200000")})
@@ -372,22 +377,34 @@ class ListSinceBlockTest(DigiByteTestFramework):
         orig_tx_id = spending_node.sendrawtransaction(signedtx["hex"])
         original_tx = spending_node.gettransaction(orig_tx_id)
 
-        double_tx = spending_node.bumpfee(orig_tx_id)
+        # arg: first-seen-final — a conflicting double-spend can no longer be
+        # broadcast (replace-by-fee is removed), so craft it manually, verify it
+        # is refused from the mempool, then confirm it directly in a block.
+        double_rawtx = spending_node.createrawtransaction(
+            [tx_input], {dest_address: tx_input["amount"] - Decimal("0.00450000")})
+        double_signedtx = spending_node.signrawtransactionwithwallet(double_rawtx)
+        assert_raises_rpc_error(-26, "txn-mempool-conflict",
+                                spending_node.sendrawtransaction, double_signedtx["hex"])
 
-        # check that both transactions exist
+        # check that the original exists (the double-spend is not broadcastable)
         block_hash = spending_node.listsinceblock(
             spending_node.getblockhash(spending_node.getblockcount()))
         original_found = False
-        double_found = False
         for tx in block_hash['transactions']:
             if tx['txid'] == original_tx['txid']:
                 original_found = True
-            if tx['txid'] == double_tx['txid']:
-                double_found = True
         assert_equal(original_found, True)
-        assert_equal(double_found, True)
 
-        lastblockhash = self.generate(spending_node, 1)[0]
+        # mine the conflicting tx directly in a block: the original becomes conflicted
+        tip = int(spending_node.getbestblockhash(), 16)
+        height = spending_node.getblockcount() + 1
+        block = create_block(tip, create_coinbase(height), txlist=[double_signedtx["hex"]])
+        add_witness_commitment(block)
+        block.solve()
+        assert_equal(spending_node.submitblock(block.serialize().hex()), None)
+        double_tx_id = block.vtx[1].rehash()
+        lastblockhash = block.hash
+        self.sync_all()
 
         # check that neither transaction exists
         block_hash = spending_node.listsinceblock(lastblockhash)
@@ -396,7 +413,7 @@ class ListSinceBlockTest(DigiByteTestFramework):
         for tx in block_hash['transactions']:
             if tx['txid'] == original_tx['txid']:
                 original_found = True
-            if tx['txid'] == double_tx['txid']:
+            if tx['txid'] == double_tx_id:
                 double_found = True
         assert_equal(original_found, False)
         assert_equal(double_found, False)

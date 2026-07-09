@@ -15,7 +15,6 @@ from test_framework.blocktools import (
     create_coinbase,
 )
 from test_framework.messages import (
-    MAX_BIP125_RBF_SEQUENCE,
     CBlockHeader,
     CInv,
     COutPoint,
@@ -587,7 +586,7 @@ class SegWitTest(DigiByteTestFramework):
         tx.vin = [CTxIn(COutPoint(p2sh_tx.sha256, 0), CScript([witness_script]))]
         tx.vout = [CTxOut(p2sh_tx.vout[0].nValue - 5000000, script_pubkey)]
         tx.vout.append(CTxOut(800000, script_pubkey))  # Might burn this later
-        tx.vin[0].nSequence = MAX_BIP125_RBF_SEQUENCE  # Just to have the option to bump this tx from the mempool
+        tx.vin[0].nSequence = 0xfffffffd  # any non-final sequence
         tx.rehash()
 
         # This is always accepted, since the mempool policy is to consider segwit as always active

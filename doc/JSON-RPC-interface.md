@@ -183,8 +183,9 @@ wallet would reflect the removal of these mempool transactions in the state.
 
 However, the wallet may not be up-to-date with the current state of the mempool
 or the state of the mempool by an RPC that returned before this RPC. For
-example, a wallet transaction that was BIP-125-replaced in the mempool prior to
-this RPC may not yet be reflected as such in this RPC response.
+example, a wallet transaction that was evicted from the mempool (e.g. by a
+block-conflict) prior to this RPC may not yet be reflected as such in this RPC
+response.
 
 ## Limitations
 

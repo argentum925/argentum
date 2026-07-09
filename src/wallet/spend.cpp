@@ -17,7 +17,6 @@
 #include <util/check.h>
 #include <util/fees.h>
 #include <util/moneystr.h>
-#include <util/rbf.h>
 #include <util/trace.h>
 #include <util/translation.h>
 #include <wallet/coincontrol.h>
@@ -341,8 +340,8 @@ CoinsResult AvailableCoins(const CWallet& wallet,
         // We should not consider coins from transactions that are replacing
         // other transactions.
         //
-        // Example: There is a transaction A which is replaced by bumpfee
-        // transaction B. In this case, we want to prevent creation of
+        // Example: There is a transaction A which is replaced by a
+        // conflicting transaction B. In this case, we want to prevent creation of
         // a transaction B' which spends an output of B.
         //
         // Reason: If transaction A were initially confirmed, transactions B
@@ -955,10 +954,9 @@ static void DiscourageFeeSniping(CMutableTransaction& tx, FastRandomContext& rng
     for (const auto& in : tx.vin) {
         // Can not be FINAL for locktime to work
         assert(in.nSequence != CTxIn::SEQUENCE_FINAL);
-        // May be MAX NONFINAL to disable both BIP68 and BIP125
+        // Must be MAX NONFINAL to disable BIP68; argentum is first-seen-final
+        // (no BIP125), so the wallet uses no other sequence value.
         if (in.nSequence == CTxIn::MAX_SEQUENCE_NONFINAL) continue;
-        // May be MAX BIP125 to disable BIP68 and enable BIP125
-        if (in.nSequence == MAX_BIP125_RBF_SEQUENCE) continue;
         // The wallet does not support any other sequence-use right now.
         assert(false);
     }
@@ -1147,12 +1145,10 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     // The sequence number is set to non-maxint so that DiscourageFeeSniping
     // works.
     //
-    // BIP125 defines opt-in RBF as any nSequence < maxint-1, so
-    // we use the highest possible value in that range (maxint-2)
-    // to avoid conflicting with other possible uses of nSequence,
-    // and in the spirit of "smallest possible change from prior
-    // behavior."
-    const uint32_t nSequence{coin_control.m_signal_bip125_rbf.value_or(wallet.m_signal_rbf) ? MAX_BIP125_RBF_SEQUENCE : CTxIn::MAX_SEQUENCE_NONFINAL};
+    // arg: first-seen-final — replace-by-fee is removed from argentum, so the
+    // wallet never signals BIP125 replaceability and always uses
+    // MAX_SEQUENCE_NONFINAL (maxint-1).
+    const uint32_t nSequence{CTxIn::MAX_SEQUENCE_NONFINAL};
     for (const auto& coin : selected_coins) {
         txNew.vin.emplace_back(coin->outpoint, CScript(), nSequence);
     }

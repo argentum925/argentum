@@ -334,18 +334,6 @@ class ZMQTest (DigiByteTestFramework):
         assert_equal((payment_txid, "A", seq_num), seq.receive_sequence())
         seq_num += 1
 
-        self.log.info("Testing RBF notification")
-        # Replace it to test eviction/addition notification
-        # DigiByte uses 100x Bitcoin fees and kB-based calculation
-        # Need much larger fee bump for RBF to be accepted
-        payment_tx['tx'].vout[0].nValue -= 100000  # 100x Bitcoin's typical RBF bump for DigiByte
-        rbf_txid = self.nodes[1].sendrawtransaction(payment_tx['tx'].serialize().hex())
-        self.sync_all()
-        assert_equal((payment_txid, "R", seq_num), seq.receive_sequence())
-        seq_num += 1
-        assert_equal((rbf_txid, "A", seq_num), seq.receive_sequence())
-        seq_num += 1
-
         # Doesn't get published when mined, make a block and tx to "flush" the possibility
         # though the mempool sequence number does go up by the number of transactions
         # removed from the mempool by the block mining it.
@@ -384,7 +372,7 @@ class ZMQTest (DigiByteTestFramework):
         assert self.nodes[0].getrawmempool(mempool_sequence=True)["mempool_sequence"] > seq_num
 
         assert_equal((best_hash, "D", None), seq.receive_sequence())
-        assert_equal((rbf_txid, "A", seq_num), seq.receive_sequence())
+        assert_equal((payment_txid, "A", seq_num), seq.receive_sequence())
         seq_num += 1
 
         # Other things may happen but aren't wallet-deterministic so we don't test for them currently
@@ -400,11 +388,13 @@ class ZMQTest (DigiByteTestFramework):
         for _ in range(5):
             more_tx.append(self.wallet.send_self_transfer(from_node=self.nodes[0]))
 
-        # DigiByte requires higher RBF fee bump (100x Bitcoin's typical bump)
-        orig_tx['tx'].vout[0].nValue -= 100000  # Increased for DigiByte RBF requirements
-        bump_txid = self.nodes[0].sendrawtransaction(orig_tx['tx'].serialize().hex())
-        # Mine the pre-bump tx
-        txs_to_add = [orig_tx['hex']] + [tx['hex'] for tx in more_tx]
+        # arg: first-seen-final — a conflicting tx cannot be broadcast, but a BLOCK
+        # containing it still evicts the mempool original as a CONFLICT (the only
+        # eviction-by-other-tx path that exists without replace-by-fee).
+        conflict_tx = tx_from_hex(orig_tx['hex'])
+        conflict_tx.vout[0].nValue -= 100000
+        conflict_tx.rehash()
+        txs_to_add = [conflict_tx.serialize().hex()] + [tx['hex'] for tx in more_tx]
         block = create_block(int(self.nodes[0].getbestblockhash(), 16), create_coinbase(self.nodes[0].getblockcount()+1), txlist=txs_to_add)
         add_witness_commitment(block)
         block.solve()
@@ -425,13 +415,8 @@ class ZMQTest (DigiByteTestFramework):
         for i in range(len(more_tx)):
             assert_equal((more_tx[i]['txid'], "A", mempool_seq), seq.receive_sequence())
             mempool_seq += 1
-        # Bumped by rbf
+        # Block-conflict eviction announced first, then block
         assert_equal((orig_txid, "R", mempool_seq), seq.receive_sequence())
-        mempool_seq += 1
-        assert_equal((bump_txid, "A", mempool_seq), seq.receive_sequence())
-        mempool_seq += 1
-        # Conflict announced first, then block
-        assert_equal((bump_txid, "R", mempool_seq), seq.receive_sequence())
         mempool_seq += 1
         assert_equal((tip, "C", None), seq.receive_sequence())
         mempool_seq += len(more_tx)
@@ -482,11 +467,9 @@ class ZMQTest (DigiByteTestFramework):
             get_raw_seq = mempool_snapshot["mempool_sequence"]
 
         # Things continue to happen in the "interim" while waiting for snapshot results
-        # We have node 0 do all these to avoid p2p races with RBF announcements
+        # We have node 0 do all these to avoid p2p races
         for _ in range(num_txs):
             txs.append(self.wallet.send_self_transfer(from_node=self.nodes[0]))
-        txs[-1]['tx'].vout[0].nValue -= 100000  # Increased for DigiByte RBF requirements (100x Bitcoin)
-        self.nodes[0].sendrawtransaction(txs[-1]['tx'].serialize().hex())
         self.sync_all()
         self.generatetoaddress(self.nodes[0], 1, ADDRESS_BCRT1_UNSPENDABLE)
         final_txid = self.wallet.send_self_transfer(from_node=self.nodes[0])['txid']
@@ -502,10 +485,10 @@ class ZMQTest (DigiByteTestFramework):
                     raise Exception(f"We somehow jumped mempool sequence numbers! zmq_mem_seq: {zmq_mem_seq} > get_raw_seq: {get_raw_seq}")
 
         # 4) Moving forward, we apply the delta to our local view
-        #    remaining txs(5) + 1 rbf(A+R) + 1 block connect + 1 final tx
+        #    remaining txs(5) + 1 block connect + 1 final tx
         expected_sequence = get_raw_seq
         r_gap = 0
-        for _ in range(num_txs + 2 + 1 + 1):
+        for _ in range(num_txs + 1 + 1):
             (hash_str, label, mempool_sequence) = seq.receive_sequence()
             if mempool_sequence is not None:
                 if mempool_sequence != expected_sequence:

@@ -28,7 +28,6 @@ class Coin;
 class UniValue;
 class uint256;
 enum class MemPoolRemovalReason;
-enum class RBFTransactionState;
 enum class ChainstateRole;
 struct bilingual_str;
 struct CBlockLocator;
@@ -209,9 +208,6 @@ public:
     //! the height range from min_height to max_height, inclusive.
     virtual bool hasBlocks(const uint256& block_hash, int min_height = 0, std::optional<int> max_height = {}) = 0;
 
-    //! Check if transaction is RBF opt in.
-    virtual RBFTransactionState isRBFOptIn(const CTransaction& tx) = 0;
-
     //! Check if transaction is in mempool.
     virtual bool isInMempool(const uint256& txid) = 0;
 
@@ -243,13 +239,6 @@ public:
     //  feerate or bumped by its descendant(s) already, it does not need to be bumped. Its bump fee
     //  is 0. Likewise, if any of the transaction's ancestors are already bumped by a transaction
     //  in our mempool, they are not included in the transaction's bump fee.
-    //
-    //  Also supported is bump-fee calculation in the case of replacements. If an outpoint
-    //  conflicts with another transaction in the mempool, it is assumed that the goal is to replace
-    //  that transaction. As such, the calculation will exclude the to-be-replaced transaction, but
-    //  will include the fee-bumping cost. If bump fees of descendants of the to-be-replaced
-    //  transaction are requested, the value will be 0. Fee-related RBF rules are not included as
-    //  they are logically distinct.
     //
     //  Any outpoints that are otherwise unavailable from the mempool (e.g. UTXOs from confirmed
     //  transactions or transactions not yet broadcast by the wallet) are given a bump fee of 0.

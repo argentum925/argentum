@@ -72,7 +72,6 @@ MAX_BLOOM_HASH_FUNCS = 50
 COIN = 100000000  # 1 arg in satoshis
 MAX_MONEY = 47000000 * COIN  # arg: 47 million ARG (src/consensus/amount.h, DigitalSilver MoneyRange bound)
 
-MAX_BIP125_RBF_SEQUENCE = 0xfffffffd  # Sequence number that is rbf-opt-in (BIP 125) and csv-opt-out (BIP 68)
 SEQUENCE_FINAL = 0xffffffff  # Sequence number that disables nLockTime if set for every input of a tx
 
 MAX_PROTOCOL_MESSAGE_LENGTH = 32 * 1024 * 1024  # arg: Argentum raised to 32 MiB (src/net.h); was 4000000. Maximum length of incoming protocol messages

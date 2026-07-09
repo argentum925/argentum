@@ -234,8 +234,8 @@ struct TxMempoolInfo
  * example, the following new transactions will not be added to the mempool:
  * - a transaction which doesn't meet the minimum fee requirements.
  * - a new transaction that double-spends an input of a transaction already in
- * the pool where the new transaction does not meet the Replace-By-Fee
- * requirements as defined in doc/policy/mempool-replacements.md.
+ * the pool (argentum is first-seen-final: replace-by-fee is removed, so a
+ * conflicting transaction is never accepted; see doc/policy/mempool-replacements.md).
  * - a non-standard transaction.
  *
  * CTxMemPool::mapTx, and CTxMemPoolEntry bookkeeping:
@@ -445,7 +445,6 @@ public:
     const bool m_permit_bare_multisig;
     const std::optional<unsigned> m_max_datacarrier_bytes;
     const bool m_require_standard;
-    const bool m_full_rbf;
 
     const Limits m_limits;
 

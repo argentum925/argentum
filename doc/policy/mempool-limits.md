@@ -43,23 +43,10 @@ post](https://lists.linuxfoundation.org/pipermail/digibyte-dev/2018-November/016
 
 This rule was introduced in [PR #15681](https://github.com/digibyte/digibyte/pull/15681).
 
-### Single-Conflict RBF Carve Out
+### Single-Conflict RBF Carve Out — removed
 
-When a candidate transaction for submission to the mempool would replace mempool entries, it may
-also decrease the descendant count of other mempool entries. Since ancestor/descendant limits are
-calculated prior to removing the would-be-replaced transactions, they may be overestimated.
-
-An exemption is given for a candidate transaction that would replace mempool transactions and meets
-all of the following conditions:
-
-1. The candidate transaction has exactly 1 directly conflicting transaction.
-
-2. The candidate transaction does not spend any unconfirmed inputs that are not also spent by the
-   directly conflicting transaction.
-
-The following discounts are given to account for the would-be-replaced transaction(s):
-
-1. The descendant count limit is temporarily increased by 1.
-
-2. The descendant size limit temporarily is increased by the virtual size of the to-be-replaced
-   directly conflicting transaction.
+argentum removed replace-by-fee entirely (first-seen-final; see
+[mempool-replacements.md](mempool-replacements.md)), so the RBF-specific
+descendant-limit carve out that existed in the Bitcoin/DigiByte lineage no
+longer exists. Ancestor/descendant limits are always evaluated against the
+mempool as-is.

@@ -235,25 +235,6 @@ Arguments passed:
 4. Transaction fee as `int64`
 5. Transaction mempool entry time (epoch) as `uint64`
 
-#### Tracepoint `mempool:replaced`
-
-Is called when a transaction in the node's mempool is getting replaced by another.
-Passes information about the replaced and replacement transactions.
-
-Arguments passed:
-1. Replaced transaction ID (hash) as `pointer to unsigned chars` (i.e. 32 bytes in little-endian)
-2. Replaced transaction virtual size as `int32`
-3. Replaced transaction fee as `int64`
-4. Replaced transaction mempool entry time (epoch) as `uint64`
-5. Replacement transaction ID (hash) as `pointer to unsigned chars` (i.e. 32 bytes in little-endian)
-6. Replacement transaction virtual size as `int32`
-7. Replacement transaction fee as `int64`
-
-Note: In cases where a single replacement transaction replaces multiple
-existing transactions in the mempool, the tracepoint is called once for each
-replaced transaction, with data of the replacement transaction being the same
-in each call.
-
 #### Tracepoint `mempool:rejected`
 
 Is called when a transaction is not permitted to enter the mempool. Passes

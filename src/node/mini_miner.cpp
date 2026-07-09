@@ -42,7 +42,7 @@ MiniMiner::MiniMiner(const CTxMemPool& mempool, const std::vector<COutPoint>& ou
             // m_requested_outpoints_by_txid below), but after removing the to-be-replaced entries.
             //
             // Note that the descendants of a transaction include the transaction itself. Also note,
-            // that this is only calculating bump fees. RBF fee rules should be handled separately.
+            // that this is only calculating bump fees.
             CTxMemPool::setEntries descendants;
             mempool.CalculateDescendants(mempool.GetIter(ptx->GetHash()).value(), descendants);
             for (const auto& desc_txiter : descendants) {

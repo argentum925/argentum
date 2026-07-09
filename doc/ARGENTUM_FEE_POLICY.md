@@ -25,7 +25,6 @@ Values are satoshis per kvB unless noted. 1 ARG = 100,000,000 sat.
 | `DEFAULT_BLOCK_MIN_TX_FEE` | 200,000 | 0.002 | `policy/policy.h` | Block-template minimum (aligned with floor) |
 | `DEFAULT_INCREMENTAL_RELAY_FEE` | 200,000 | 0.002 | `policy/policy.h` | Mempool-limiting relay increment / eviction-ratchet step |
 | `DEFAULT_TRANSACTION_MINFEE` | 200,000 | 0.002 | `wallet/wallet.h` | Wallet minimum (`-mintxfee`, aligned with floor) |
-| `WALLET_INCREMENTAL_RELAY_FEE` | 200,000 | 0.002 | `wallet/wallet.h` | Wallet fee-bump increment (≥ incremental relay fee) |
 | `DEFAULT_FALLBACK_FEE` | 200,000 | 0.002 | `wallet/wallet.h` | Used when fee estimation has no data — **= the floor**: on a low-traffic chain the estimator is normally empty, so this IS the rate default wallets pay (non-zero = enabled on all nets) |
 | `DEFAULT_DISCARD_FEE` | 1,000,000 | 0.01 | `wallet/wallet.h` | Change-discard threshold (= dust relay rate, which `GetDiscardRate` floors it at anyway) |
 | `DEFAULT_CONSOLIDATE_FEERATE` | 200,000 | 0.002 | `wallet/wallet.h` | Max feerate at which UTXO consolidation is attempted (= floor, so consolidation stays subsidized in the expected low-fee state) |

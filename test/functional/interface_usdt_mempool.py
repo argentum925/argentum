@@ -54,22 +54,10 @@ struct rejected_event
   char  reason[MAX_REJECT_REASON_LENGTH];
 };
 
-struct replaced_event
-{
-  u8    replaced_hash[HASH_LENGTH];
-  s32   replaced_vsize;
-  s64   replaced_fee;
-  u64   replaced_entry_time;
-  u8    replacement_hash[HASH_LENGTH];
-  s32   replacement_vsize;
-  s64   replacement_fee;
-};
-
 // BPF perf buffer to push the data to user space.
 BPF_PERF_OUTPUT(added_events);
 BPF_PERF_OUTPUT(removed_events);
 BPF_PERF_OUTPUT(rejected_events);
-BPF_PERF_OUTPUT(replaced_events);
 
 int trace_added(struct pt_regs *ctx) {
   struct added_event added = {};
@@ -102,21 +90,6 @@ int trace_rejected(struct pt_regs *ctx) {
   bpf_usdt_readarg_p(2, ctx, &rejected.reason, MAX_REJECT_REASON_LENGTH);
 
   rejected_events.perf_submit(ctx, &rejected, sizeof(rejected));
-  return 0;
-}
-
-int trace_replaced(struct pt_regs *ctx) {
-  struct replaced_event replaced = {};
-
-  bpf_usdt_readarg_p(1, ctx, &replaced.replaced_hash, HASH_LENGTH);
-  bpf_usdt_readarg(2, ctx, &replaced.replaced_vsize);
-  bpf_usdt_readarg(3, ctx, &replaced.replaced_fee);
-  bpf_usdt_readarg(4, ctx, &replaced.replaced_entry_time);
-  bpf_usdt_readarg_p(5, ctx, &replaced.replacement_hash, HASH_LENGTH);
-  bpf_usdt_readarg(6, ctx, &replaced.replacement_vsize);
-  bpf_usdt_readarg(7, ctx, &replaced.replacement_fee);
-
-  replaced_events.perf_submit(ctx, &replaced, sizeof(replaced));
   return 0;
 }
 
@@ -217,54 +190,6 @@ class MempoolTracepointTest(DigiByteTestFramework):
         bpf.cleanup()
         self.generate(self.wallet, 1)
 
-    def replaced_test(self):
-        """Replace one and two transactions in the mempool and make sure the tracepoint
-        returns the expected txids, vsizes, and fees."""
-
-        events = []
-
-        self.log.info("Hooking into mempool:replaced tracepoint...")
-        node = self.nodes[0]
-        ctx = USDT(pid=node.process.pid)
-        ctx.enable_probe(probe="mempool:replaced", fn_name="trace_replaced")
-        bpf = BPF(text=MEMPOOL_TRACEPOINTS_PROGRAM, usdt_contexts=[ctx], debug=0, cflags=["-Wno-error=implicit-function-declaration"])
-
-        def handle_replaced_event(_, data, __):
-            events.append(bpf["replaced_events"].event(data))
-
-        bpf["replaced_events"].open_perf_buffer(handle_replaced_event)
-
-        self.log.info("Sending RBF transaction...")
-        utxo = self.wallet.get_utxo(mark_as_spent=True)
-        original_fee = Decimal(40000)
-        original_tx = self.wallet.send_self_transfer(
-            from_node=node, utxo_to_spend=utxo, fee=original_fee / COIN
-        )
-        entry_time = node.getmempoolentry(original_tx["txid"])["time"]
-
-        self.log.info("Sending replacement transaction...")
-        replacement_fee = Decimal(45000)
-        replacement_tx = self.wallet.send_self_transfer(
-            from_node=node, utxo_to_spend=utxo, fee=replacement_fee / COIN
-        )
-
-        self.log.info("Polling buffer...")
-        bpf.perf_buffer_poll(timeout=200)
-
-        self.log.info("Ensuring mempool:replaced event was handled successfully...")
-        assert_equal(1, len(events))
-        event = events[0]
-        assert_equal(bytes(event.replaced_hash)[::-1].hex(), original_tx["txid"])
-        assert_equal(event.replaced_vsize, original_tx["tx"].get_vsize())
-        assert_equal(event.replaced_fee, original_fee)
-        assert_equal(event.replaced_entry_time, entry_time)
-        assert_equal(bytes(event.replacement_hash)[::-1].hex(), replacement_tx["txid"])
-        assert_equal(event.replacement_vsize, replacement_tx["tx"].get_vsize())
-        assert_equal(event.replacement_fee, replacement_fee)
-
-        bpf.cleanup()
-        self.generate(self.wallet, 1)
-
     def rejected_test(self):
         """Create an invalid transaction and make sure the tracepoint returns
         the expected txid, rejection reason, peer id, and peer address."""
@@ -305,8 +230,8 @@ class MempoolTracepointTest(DigiByteTestFramework):
         self.generate(self.wallet, 1)
 
     def run_test(self):
-        """Tests the mempool:added, mempool:removed, mempool:replaced,
-        and mempool:rejected tracepoints."""
+        """Tests the mempool:added, mempool:removed, and mempool:rejected
+        tracepoints."""
 
         # Create some coinbase transactions and mature them so they can be spent
         node = self.nodes[0]
@@ -317,7 +242,6 @@ class MempoolTracepointTest(DigiByteTestFramework):
         # Test individual tracepoints
         self.added_test()
         self.removed_test()
-        self.replaced_test()
         self.rejected_test()
 
 

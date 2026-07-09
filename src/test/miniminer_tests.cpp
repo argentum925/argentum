@@ -222,8 +222,11 @@ BOOST_FIXTURE_TEST_CASE(miniminer_1p1c, TestChain100Setup)
         }
     }
     // Spent outpoints should usually not be requested as they would not be
-    // considered available. However, when they are explicitly requested, we
-    // can calculate their bumpfee to facilitate RBF-replacements
+    // considered available. However, when they are explicitly requested (e.g. via
+    // coin control), MiniMiner still returns an entry for them — a bump fee of 0,
+    // since the outpoint is being spent by another mempool transaction and will
+    // not exist to spend (on this first-seen-final branch such a tx is rejected at
+    // acceptance as txn-mempool-conflict; no replacement occurs).
     for (const auto& target_feerate : various_normal_feerates) {
         node::MiniMiner mini_miner_all_spent(pool, all_spent_outpoints);
         BOOST_CHECK(mini_miner_all_spent.IsReadyToCalculate());

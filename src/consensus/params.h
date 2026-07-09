@@ -114,7 +114,6 @@ struct Params {
     bool fPowAllowMinDifficultyBlocks;
     bool fEasyPow;
     bool fPowNoRetargeting;
-    bool fRbfEnabled;
     int64_t nPowTargetSpacing;
     int64_t nPowTargetTimespan;
     std::chrono::seconds PowTargetSpacing() const
@@ -192,7 +191,6 @@ struct Params {
     bool signet_blocks{false};
     std::vector<uint8_t> signet_challenge;
 
-    bool EnableRBF() const { return fRbfEnabled; }
     int DeploymentHeight(BuriedDeployment dep) const
     {
         switch (dep) {

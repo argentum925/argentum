@@ -150,14 +150,6 @@ expected to land in a later release.
 
 The RPC server remains fully backwards compatible with positional arguments.
 
-Opt into RBF When Sending
--------------------------
-
-A new startup option, `-walletrbf`, has been added to allow users to have all
-transactions sent opt into RBF support. The default value for this option is
-currently `false`, so transactions will not opt into RBF by default. The new
-`bumpfee` RPC can be used to replace transactions that opt into RBF.
-
 Sensitive Data Is No Longer Stored In Debug Console History
 -----------------------------------------------------------
 
@@ -235,11 +227,6 @@ Low-level RPC changes
    optimizations to memory management. See [Pull #8753](https://github.com/digibyte-core/digibyte/pull/8753)
    for more information.
 
- - A new RPC command `bumpfee` has been added which allows replacing an
-   unconfirmed wallet transaction that signaled RBF (see the `-walletrbf`
-   startup option above) with a new transaction that pays a higher fee, and
-   should be more likely to get confirmed quickly.
-
 HTTP REST Changes
 -----------------
 
@@ -252,7 +239,7 @@ Minimum Fee Rate Policies
 -------------------------
 
 Since the changes in 0.12 to automatically limit the size of the mempool and improve the performance of block creation in mining code it has not been important for relay nodes or miners to set `-minrelaytxfee`. With this release the following concepts that were tied to this option have been separated out:
-- incremental relay fee used for calculating BIP 125 replacement and mempool limiting. (1000 satoshis/kB)
+- incremental relay fee used for mempool limiting. (1000 satoshis/kB)
 - calculation of threshold for a dust output. (effectively 3 * 1000 satoshis/kB)
 - minimum fee rate of a package of transactions to be included in a block created by the mining code. If miners wish to set this minimum they can use the new `-blockmintxfee` option.  (defaults to 1000 satoshis/kB)
 

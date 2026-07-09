@@ -104,7 +104,6 @@ public:
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = false;
-        consensus.fRbfEnabled = false;
 
         // arg: consensus parameters
         consensus.nRuleChangeActivationThreshold = 20160; // arg: 75% of 26880
@@ -401,7 +400,6 @@ public:
         consensus.fPowNoRetargeting = true;
         consensus.nRuleChangeActivationThreshold = 1440; // arg: 75% of 1920
         consensus.nMinerConfirmationWindow = 1920; // arg: 1 day of blocks on testnet (86,400 / 45)
-        consensus.fRbfEnabled = false;
         
         // arg: consensus parameters (testnet)
         consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
@@ -563,7 +561,6 @@ public:
         consensus.fPowAllowMinDifficultyBlocks = true; // allow min-difficulty blocks (mirrors testnet)
         consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = false;
-        consensus.fRbfEnabled = false; // RBF disabled (mirrors testnet/mainnet)
 
         // arg: difficulty params for signet (mirror testnet; signet is unused by Argentum)
         consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
@@ -678,7 +675,6 @@ public:
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = true; // arg: allow easy pow for regtest
         consensus.fPowNoRetargeting = true; // No retargeting in regtest for faster mining
-        consensus.fRbfEnabled = false; // arg: RBF disabled
         
         // arg: consensus parameters
         consensus.nTargetSpacing = 60; // 60 seconds

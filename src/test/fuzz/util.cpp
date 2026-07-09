@@ -7,7 +7,6 @@
 #include <test/util/script.h>
 #include <util/check.h>
 #include <util/overflow.h>
-#include <util/rbf.h>
 #include <util/time.h>
 #include <version.h>
 
@@ -158,7 +157,7 @@ uint32_t ConsumeSequence(FuzzedDataProvider& fuzzed_data_provider) noexcept
                fuzzed_data_provider.PickValueInArray({
                    CTxIn::SEQUENCE_FINAL,
                    CTxIn::MAX_SEQUENCE_NONFINAL,
-                   MAX_BIP125_RBF_SEQUENCE,
+                   CTxIn::SEQUENCE_FINAL - 2, // historic BIP125 signal value; still an interesting sequence edge
                }) :
                fuzzed_data_provider.ConsumeIntegral<uint32_t>();
 }

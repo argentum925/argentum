@@ -16,11 +16,10 @@
 #include <script/signingprovider.h>
 #include <tinyformat.h>
 #include <univalue.h>
-#include <util/rbf.h>
 #include <util/strencodings.h>
 #include <util/translation.h>
 
-void AddInputs(CMutableTransaction& rawTx, const UniValue& inputs_in, std::optional<bool> rbf)
+void AddInputs(CMutableTransaction& rawTx, const UniValue& inputs_in)
 {
     UniValue inputs;
     if (inputs_in.isNull()) {
@@ -43,10 +42,8 @@ void AddInputs(CMutableTransaction& rawTx, const UniValue& inputs_in, std::optio
 
         uint32_t nSequence;
 
-        // DigiByte: Default to false for RBF (no-RBF policy)
-        if (rbf.value_or(false)) {
-            nSequence = MAX_BIP125_RBF_SEQUENCE; /* CTxIn::SEQUENCE_FINAL - 2 */
-        } else if (rawTx.nLockTime) {
+        // arg: first-seen-final (no BIP125/RBF); sequence depends only on locktime use
+        if (rawTx.nLockTime) {
             nSequence = CTxIn::MAX_SEQUENCE_NONFINAL; /* CTxIn::SEQUENCE_FINAL - 1 */
         } else {
             nSequence = CTxIn::SEQUENCE_FINAL;
@@ -127,7 +124,7 @@ void AddOutputs(CMutableTransaction& rawTx, const UniValue& outputs_in)
     }
 }
 
-CMutableTransaction ConstructTransaction(const UniValue& inputs_in, const UniValue& outputs_in, const UniValue& locktime, std::optional<bool> rbf)
+CMutableTransaction ConstructTransaction(const UniValue& inputs_in, const UniValue& outputs_in, const UniValue& locktime)
 {
     CMutableTransaction rawTx;
 
@@ -138,13 +135,8 @@ CMutableTransaction ConstructTransaction(const UniValue& inputs_in, const UniVal
         rawTx.nLockTime = nLockTime;
     }
 
-    AddInputs(rawTx, inputs_in, rbf);
+    AddInputs(rawTx, inputs_in);
     AddOutputs(rawTx, outputs_in);
-
-    // DigiByte: Only check RBF if explicitly requested (no-RBF policy)
-    if (rbf.has_value() && rbf.value() && rawTx.vin.size() > 0 && !SignalsOptInRBF(CTransaction(rawTx))) {
-        throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid parameter combination: Sequence number(s) contradict replaceable option");
-    }
 
     return rawTx;
 }

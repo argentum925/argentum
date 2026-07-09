@@ -88,56 +88,6 @@ class MempoolLimitTest(DigiByteTestFramework):
         assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
         assert_greater_than(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
 
-    def test_rbf_carveout_disallowed(self):
-        node = self.nodes[0]
-
-        self.log.info("Check that individually-evaluated transactions in a package don't increase package limits for other subpackage parts")
-
-        # We set chain limits to 2 ancestors, 1 descendant, then try to get a parents-and-child chain of 2 in mempool
-        #
-        # A: Solo transaction to be RBF'd (to bump descendant limit for package later)
-        # B: First transaction in package, RBFs A by itself under individual evaluation, which would give it +1 descendant limit
-        # C: Second transaction in package, spends B. If the +1 descendant limit persisted, would make it into mempool
-
-        self.restart_node(0, extra_args=self.extra_args[0] + ["-limitancestorcount=2", "-limitdescendantcount=1"])
-
-        # Generate a confirmed utxo we will double-spend
-        rbf_utxo = self.wallet.send_self_transfer(
-            from_node=node,
-            confirmed_only=True
-        )["new_utxo"]
-        self.generate(node, 1)
-
-        # tx_A needs to be RBF'd, set minfee at set size
-        A_weight = 1000
-        mempoolmin_feerate = node.getmempoolinfo()["mempoolminfee"]
-        tx_A = self.wallet.send_self_transfer(
-            from_node=node,
-            fee=(mempoolmin_feerate / 1000) * (A_weight // 4) + Decimal('0.000001'),  # Argentum: standard-low fees (matches upstream Bitcoin buffer)
-            target_weight=A_weight,
-            utxo_to_spend=rbf_utxo,
-            confirmed_only=True
-        )
-
-        # RBF's tx_A, is not yet submitted
-        tx_B = self.wallet.create_self_transfer(
-            fee=tx_A["fee"] * 4,
-            target_weight=A_weight,
-            utxo_to_spend=rbf_utxo,
-            confirmed_only=True
-        )
-
-        # Spends tx_B's output, too big for cpfp carveout (because that would also increase the descendant limit by 1)
-        non_cpfp_carveout_weight = 40001 # EXTRA_DESCENDANT_TX_SIZE_LIMIT + 1
-        tx_C = self.wallet.create_self_transfer(
-            target_weight=non_cpfp_carveout_weight,
-            fee = (mempoolmin_feerate / 1000) * (non_cpfp_carveout_weight // 4) + Decimal('0.000001'),  # Argentum: standard-low fees (matches upstream Bitcoin buffer)
-            utxo_to_spend=tx_B["new_utxo"],
-            confirmed_only=True
-        )
-
-        assert_raises_rpc_error(-26, "too-long-mempool-chain", node.submitpackage, [tx_B["hex"], tx_C["hex"]])
-
     def test_mid_package_eviction(self):
         node = self.nodes[0]
         self.log.info("Check a package where each parent passes the current mempoolminfee but would cause eviction before package submission terminates")
@@ -228,75 +178,6 @@ class MempoolLimitTest(DigiByteTestFramework):
         for txid in big_parent_txids:
             assert txid in resulting_mempool_txids
 
-    def test_mid_package_replacement(self):
-        node = self.nodes[0]
-        self.log.info("Check a package where an early tx depends on a later-replaced mempool tx")
-
-        self.restart_node(0, extra_args=self.extra_args[0])
-
-        # Restarting the node resets mempool minimum feerate
-        assert_equal(node.getmempoolinfo()['minrelaytxfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
-        assert_equal(node.getmempoolinfo()['mempoolminfee'], Decimal('0.00001000'))  # Argentum: standard-low fees (1000 sat/kB)
-
-        self.fill_mempool()
-        current_info = node.getmempoolinfo()
-        mempoolmin_feerate = current_info["mempoolminfee"]
-
-        # Mempool transaction which is evicted due to being at the "bottom" of the mempool when the
-        # mempool overflows and evicts by descendant score. It's important that the eviction doesn't
-        # happen in the middle of package evaluation, as it can invalidate the coins cache.
-        double_spent_utxo = self.wallet.get_utxo(confirmed_only=True)
-        replaced_tx = self.wallet.send_self_transfer(
-            from_node=node,
-            utxo_to_spend=double_spent_utxo,
-            fee_rate=mempoolmin_feerate,
-            confirmed_only=True
-        )
-        # Already in mempool when package is submitted.
-        assert replaced_tx["txid"] in node.getrawmempool()
-
-        # This parent spends the above mempool transaction that exists when its inputs are first
-        # looked up, but disappears later. It is rejected for being too low fee (but eligible for
-        # reconsideration), and its inputs are cached. When the mempool transaction is evicted, its
-        # coin is no longer available, but the cache could still contain the tx.
-        cpfp_parent = self.wallet.create_self_transfer(
-            utxo_to_spend=replaced_tx["new_utxo"],
-            fee_rate=mempoolmin_feerate - Decimal('0.00001'),  # Argentum: standard-low fees (1000 sat/kB)
-            confirmed_only=True)
-
-        self.wallet.rescan_utxos()
-
-        # Parent that replaces the parent of cpfp_parent.
-        replacement_tx = self.wallet.create_self_transfer(
-            utxo_to_spend=double_spent_utxo,
-            fee_rate=10*mempoolmin_feerate,
-            confirmed_only=True
-        )
-        parent_utxos = [cpfp_parent["new_utxo"], replacement_tx["new_utxo"]]
-
-        # Create a child spending everything, CPFPing the low-feerate parent.
-        approx_child_vsize = self.wallet.create_self_transfer_multi(utxos_to_spend=parent_utxos)["tx"].get_vsize()
-        cpfp_fee = (2 * mempoolmin_feerate / 1000) * (cpfp_parent["tx"].get_vsize() + approx_child_vsize) - cpfp_parent["fee"]
-        child = self.wallet.create_self_transfer_multi(utxos_to_spend=parent_utxos, fee_per_output=int(cpfp_fee * COIN))
-        # It's very important that the cpfp_parent is before replacement_tx so that its input (from
-        # replaced_tx) is first looked up *before* replacement_tx is submitted.
-        package_hex = [cpfp_parent["hex"], replacement_tx["hex"], child["hex"]]
-
-        # Package should be submitted, temporarily exceeding maxmempool, and then evicted.
-        assert_raises_rpc_error(-26, "bad-txns-inputs-missingorspent", node.submitpackage, package_hex)
-
-        # Maximum size must never be exceeded.
-        assert_greater_than(node.getmempoolinfo()["maxmempool"], node.getmempoolinfo()["bytes"])
-
-        resulting_mempool_txids = node.getrawmempool()
-        # The replacement should be successful.
-        assert replacement_tx["txid"] in resulting_mempool_txids
-        # The replaced tx and all of its descendants must not be in mempool.
-        assert replaced_tx["txid"] not in resulting_mempool_txids
-        assert cpfp_parent["txid"] not in resulting_mempool_txids
-        assert child["txid"] not in resulting_mempool_txids
-
-
     def run_test(self):
         node = self.nodes[0]
         self.wallet = MiniWallet(node)
@@ -382,9 +263,7 @@ class MempoolLimitTest(DigiByteTestFramework):
         self.stop_node(0)
         self.nodes[0].assert_start_raises_init_error(["-maxmempool=4"], "Error: -maxmempool must be at least 5 MB")
 
-        self.test_mid_package_replacement()
         self.test_mid_package_eviction()
-        self.test_rbf_carveout_disallowed()
 
 
 if __name__ == '__main__':
