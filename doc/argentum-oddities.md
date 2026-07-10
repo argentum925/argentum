@@ -154,12 +154,12 @@ pointers**, not algo counts. Difficulty regimes by height: Legacy (250-block) �
 
 ---
 
-## 4. The algo swap (upgrade fork) — retire 3, add 2, at `nVerusSwapHeight`
+## 4. The algo swap (upgrade fork) — retire 4, add 2, at `nVerusSwapHeight`
 
-At `nVerusSwapHeight` (H): retire lyra2re2/argon2d/yescrypt, admit **verushash + equihash** → active set
-`{sha256d, scrypt, groestl, verushash, equihash}` = 5 (`NUM_ALGOS3`). Per-net H: mainnet/signet `0x7FFFFFFF`
+At `nVerusSwapHeight` (H): retire lyra2re2/groestl/argon2d/yescrypt, admit **verushash + equihash** → active
+set `{sha256d, scrypt, verushash, equihash}` = 4 (`NUM_ALGOS3`). Per-net H: mainnet/signet `0x7FFFFFFF`
 (placeholder, set to a real height > tip at the upgrade), testnet 1000, regtest 250. Below H the rule is
-byte-faithful to v14 (#1, #3). The retarget count and the chainwork exponent drop from 6 to 5
+byte-faithful to v14 (#1, #3). The retarget count and the chainwork exponent drop from 6 to 4
 above H. `nChainWork` is local fork-choice only (never serialized) → non-consensus.
 Equihash is the only upgrade algo that CHANGES the header byte-layout (241-byte extended header:
 nHeight + nReserved[7] + 256-bit nNonce256 + committed nSolution); verushash is layout-neutral (base

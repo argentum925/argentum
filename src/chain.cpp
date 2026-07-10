@@ -317,21 +317,21 @@ arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
     return bnRes;
 }
 
-// arg: post-swap chainwork geo-mean over the 5 active algos (NUM_ALGOS3 = sha256d/scrypt/groestl/
-// verushash/equihash; lyra2re2/argon2d/yescrypt retired at nVerusSwapHeight). Identical to
-// GetGeometricMeanPrevWork2 but with ^(1/5) and a trailing shift <<6 (vs v14's <<8 for the 6-algo
+// arg: post-swap chainwork geo-mean over the 4 active algos (NUM_ALGOS3 = sha256d/scrypt/
+// verushash/equihash; lyra2re2/groestl/argon2d/yescrypt retired at nVerusSwapHeight). Identical to
+// GetGeometricMeanPrevWork2 but with ^(1/4) and a trailing shift <<4 (vs v14's <<8 for the 6-algo
 // era): v14 scaled the shift with the active-algo count -- NONE at 2 algos, <<8 at 6 -- so the
-// 2n-4 trend self-scales to <<6 at n=5.
-// RECALC: the EXACT continuity shift is s = 8 + log2(GM6/GM5) -- it keeps chainwork-per-
-// block continuous across the swap boundary (GM6<<8 == GM5<<s) -- so <<6 is exact IFF GM5 = 4*GM6.
-// GM5 now includes verushash + equihash, BOTH inert on mainnet (never mined historically; they
-// activate only at nVerusSwapHeight, placeholder 0x7FFFFFFF), so GM5 -- and thus the exact s -- is
-// COUPLED to their upgrade DIFFICULTY regime and is NOT measurable from history. <<6 is the principled
-// self-scaling default; recompute GM5 and confirm/adjust the shift once the upgrade difficulties are
+// 2n-4 trend self-scales to <<4 at n=4.
+// RECALC: the EXACT continuity shift is s = 8 + log2(GM6/GM4) -- it keeps chainwork-per-
+// block continuous across the swap boundary (GM6<<8 == GM4<<s) -- so <<4 is exact IFF GM4 = 16*GM6.
+// GM4 includes verushash + equihash, BOTH inert on mainnet (never mined historically; they
+// activate only at nVerusSwapHeight, placeholder 0x7FFFFFFF), so GM4 -- and thus the exact s -- is
+// COUPLED to their upgrade DIFFICULTY regime and is NOT measurable from history. <<4 is the principled
+// self-scaling default; recompute GM4 and confirm/adjust the shift once the upgrade difficulties are
 // set (upgrade-calibration gate).
 // nChainWork is a LOCAL fork-choice metric (never serialized) -> non-consensus, INERT below
-// nVerusSwapHeight. The retired-3 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3
-// -> 0 once no recent block of that algo exists; the != 0 guard then skips them) -> mean over the 5 active.
+// nVerusSwapHeight. The retired-4 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3
+// -> 0 once no recent block of that algo exists; the != 0 guard then skips them) -> mean over the 4 active.
 arith_uint256 GetGeometricMeanPrevWork3(const CBlockIndex& block)
 {
     int nAlgo = block.GetAlgo();
@@ -343,7 +343,7 @@ arith_uint256 GetGeometricMeanPrevWork3(const CBlockIndex& block)
                 bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS3);
         }
     }
-    bnRes <<= (2 * NUM_ALGOS3 - 4); // arg: count-scaled shift (2n-4; self-scales with NUM_ALGOS3 -> <<6 @ n=5)
+    bnRes <<= (2 * NUM_ALGOS3 - 4); // arg: count-scaled shift (2n-4; self-scales with NUM_ALGOS3 -> <<4 @ n=4)
     return bnRes;
 }
 

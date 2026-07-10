@@ -4,13 +4,13 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Argentum VerusHash algo-swap boundary (regtest).
 
-arg: the algo-swap fork (verushash branch) retires lyra2re2/argon2d/yescrypt and admits
+arg: the algo-swap fork (verushash branch) retires lyra2re2/groestl/argon2d/yescrypt and admits
 verushash at nVerusSwapHeight. On regtest H = 250 (src/kernel/chainparams.cpp), and with
 regtest's nMultiAlgoFork = nBIP146Height = 0 the timeline is simply:
 
   * height  < 250 (pre-swap):  the 6 historical algos mine; a verushash block is refused as
     premature ("not currently active").
-  * height >= 250 (post-swap): {sha256d, scrypt, groestl, verushash} mine; the three retired
+  * height >= 250 (post-swap): {sha256d, scrypt, verushash} mine (+ equihash); the four retired
     algos are refused. The daemon mines a REAL VerusHash block (the C++ PoW), proving the algo
     is wired end-to-end, not merely present in the encode/decode tables.
   * the pre-swap retired-algo blocks stay valid across a full -reindex (grandfathered): the
@@ -41,8 +41,8 @@ H = 250                          # regtest nVerusSwapHeight (src/kernel/chainpar
 ALGO_ID_VERUSHASH = 6            # ALGO_VERUSHASH (src/primitives/pureheader.h)
 BLOCK_VERSION_VERUSHASH = 16 << 9  # nVersion algo bit 13 for verushash (dedicated, never-set bit)
 
-RETIRED = ("lyra2re2", "argon2d", "yescrypt")            # retired at H
-POST_SWAP = ("sha256d", "scrypt", "groestl", "verushash")  # active at/above H
+RETIRED = ("lyra2re2", "groestl", "argon2d", "yescrypt")  # retired at H
+POST_SWAP = ("sha256d", "scrypt", "verushash")            # active at/above H (+ equihash, solver-mined)
 
 # Generous grind budget (regtest target ~2**255 -> first nonce usually wins, but the
 # memory-hard algos and the C++ VerusHash get headroom).
@@ -94,17 +94,17 @@ class VerusSwapBoundaryTest(DigiByteTestFramework):
         assert_equal(node.getblockcount(), H - 5)
 
         retired_hashes = {}
-        for algo in RETIRED:                       # heights H-4, H-3, H-2
+        for algo in RETIRED[:-1]:                  # heights H-4, H-3, H-2
             retired_hashes[algo] = self.mine(node, addr, algo)
         assert_equal(node.getblockcount(), H - 2)
 
         self.log.info("pre-swap: verushash is refused below H (premature)")
         self.assert_refused(node, addr, "verushash")  # next height H-1 < H
-        self.mine(node, addr, "groestl")               # both-eras algo -> height H-1
+        retired_hashes[RETIRED[-1]] = self.mine(node, addr, RETIRED[-1])  # last retired algo -> height H-1
         assert_equal(node.getblockcount(), H - 1)
 
         # --- The swap boundary (next block == H). ---
-        self.log.info("at H: the three retired algos are refused")
+        self.log.info("at H: the four retired algos are refused")
         for algo in RETIRED:                       # next height == H
             self.assert_refused(node, addr, algo)
 
@@ -117,9 +117,10 @@ class VerusSwapBoundaryTest(DigiByteTestFramework):
         # getblockheader must agree with getblock on the algo
         assert_equal(node.getblockheader(vh)["pow_algo"], "verushash")
 
-        # --- Post-swap (height > H): the 4 active algos mine; retired stay refused. ---
-        self.log.info("post-swap: the 4 active algos all mine (incl. a 2nd, non-bootstrap verushash)")
-        for algo in POST_SWAP:                     # heights H+1 .. H+4
+        # --- Post-swap (height > H): the nonce-grind active algos mine; retired stay refused.
+        #     (equihash is solver-mined and covered by its own feature tests.) ---
+        self.log.info("post-swap: the active algos all mine (incl. a 2nd, non-bootstrap verushash)")
+        for algo in POST_SWAP:                     # heights H+1 .. H+3
             self.mine(node, addr, algo)
         top = H + len(POST_SWAP)
         assert_equal(node.getblockcount(), top)

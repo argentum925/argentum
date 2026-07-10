@@ -51,8 +51,8 @@ gate had to be applied on every decode path and was a recurring bug source — t
 algoOverride, the getblock RPC.)
 
 **"Assigned" ≠ "mineable", and assigned values can NEVER be reclaimed.** The algo-swap retires
-lyra2re2/argon2d/yescrypt (values 2, 4, 5) from *mining* at `nVerusSwapHeight`, but those values stay
-permanently assigned — historical blocks carry them and `GetAlgo` must keep decoding them for replay.
+lyra2re2/groestl/argon2d/yescrypt (values 2, 3, 4, 5) from *mining* at `nVerusSwapHeight`, but those values
+stay permanently assigned — historical blocks carry them and `GetAlgo` must keep decoding them for replay.
 The now-unassigned old values 6–7 (bits 9–11) decode as SCRYPT (default). **Equihash takes dedicated
 bit 12 (value 8) and verushash bit 13 (value 16); the field was widened `15<<9`→`31<<9` (bits 9–13)**,
 replay-safe for the same never-set reason; a further algo would widen once more into bit 14.

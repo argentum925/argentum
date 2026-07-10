@@ -35,14 +35,14 @@ enum {
 
 // arg: NUM_ALGOS / NUM_ALGOS2 / NUM_ALGOS3 are difficulty/chainwork ERA POINTERS, not
 // separate algo sets. NUM_ALGOS (2) -> StabilX era (>= nMultiAlgoFork);
-// NUM_ALGOS2 (6) -> DigiShield era (>= nBIP146Height); NUM_ALGOS3 (5) -> post-swap
-// era (>= nVerusSwapHeight): lyra2re2/argon2d/yescrypt retired + verushash + equihash
-// added -> 5 active {sha256d, scrypt, groestl, verushash, equihash}, so the per-algo
-// spacing is 45s*5 = 225s and the chainwork geo-mean exponent is ^(1/5).
+// NUM_ALGOS2 (6) -> DigiShield era (>= nBIP146Height); NUM_ALGOS3 (4) -> post-swap
+// era (>= nVerusSwapHeight): lyra2re2/groestl/argon2d/yescrypt retired + verushash +
+// equihash added -> 4 active {sha256d, scrypt, verushash, equihash}, so the per-algo
+// spacing is 45s*4 = 180s and the chainwork geo-mean exponent is ^(1/4).
 // Consumed by the retarget (pow.cpp DigiShield) and GetBlockProof (chain.cpp).
 const int NUM_ALGOS = 2;
 const int NUM_ALGOS2 = 6;
-const int NUM_ALGOS3 = 5;
+const int NUM_ALGOS3 = 4;
 
 enum {
     // primary version

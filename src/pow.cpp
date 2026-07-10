@@ -202,14 +202,14 @@ unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pb
 {
     unsigned int npowWorkLimit = UintToArith256(params.powLimit).GetCompact();
 
-    // arg: post-swap (block height >= nVerusSwapHeight) the active algo count drops 6 -> 5
-    // (NUM_ALGOS3): lyra2re2/argon2d/yescrypt retired + verushash + equihash added. The DigiShield
-    // formula is unchanged; only the count scales -- per-algo spacing 45s*5 = 225s, the averaging
-    // window, and the per-algo adjustment all follow the active count. Same era pointer idiom as
-    // NUM_ALGOS (StabilX) / NUM_ALGOS2 (DigiShield).
+    // arg: post-swap (block height >= nVerusSwapHeight) the active algo count drops 6 -> 4
+    // (NUM_ALGOS3): lyra2re2/groestl/argon2d/yescrypt retired + verushash + equihash added. The
+    // DigiShield formula is unchanged; only the count scales -- per-algo spacing 45s*4 = 180s, the
+    // averaging window, and the per-algo adjustment all follow the active count. Same era pointer
+    // idiom as NUM_ALGOS (StabilX) / NUM_ALGOS2 (DigiShield).
     const int nAlgos = (pindexLast && pindexLast->nHeight + 1 >= params.nVerusSwapHeight) ? NUM_ALGOS3 : NUM_ALGOS2;
 
-    int64_t nTargetSpacingPerAlgo = params.nPowTargetSpacingV2 * nAlgos; // 270s (6 algos) / 225s (5 algos, post-swap)
+    int64_t nTargetSpacingPerAlgo = params.nPowTargetSpacingV2 * nAlgos; // 270s (6 algos) / 180s (4 algos, post-swap)
     int64_t nAveragingTargetTimespan = params.nAveragingInterval * nTargetSpacingPerAlgo; // 10 * 270 = 2700s
     int64_t nMinActualTimespan = nAveragingTargetTimespan * (100 - params.nMaxAdjustUpV2) / 100;
     int64_t nMaxActualTimespan = nAveragingTargetTimespan * (100 + params.nMaxAdjustDown) / 100;

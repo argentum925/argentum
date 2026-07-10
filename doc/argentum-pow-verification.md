@@ -70,10 +70,10 @@ General recipe (all client types):
    (header is the standard 80 bytes, 241 for equihash).
 
 **Anchor past the algo fork to avoid implementing the retired algorithms.** Argentum's algo-swap fork (at
-`nVerusSwapHeight`) retires lyra2re2/argon2d/yescrypt and activates verushash + equihash, leaving
-the active set **{sha256d, scrypt, groestl, verushash, equihash}**. A light client whose anchor is **at or after
-that fork height only ever verifies post-fork headers, so it only needs those five algorithms — it never
-has to implement the three retired ones.** Checkpoints are placed to make this easy: there is a checkpoint
+`nVerusSwapHeight`) retires lyra2re2/groestl/argon2d/yescrypt and activates verushash + equihash, leaving
+the active set **{sha256d, scrypt, verushash, equihash}**. A light client whose anchor is **at or after
+that fork height only ever verifies post-fork headers, so it only needs those four algorithms — it never
+has to implement the four retired ones.** Checkpoints are placed to make this easy: there is a checkpoint
 at height **7,000,000** today (near the tip; hash
 `03f3d9df99bfecae16ca89d6741c106c6116636bb7fc21966ade1651eaf4738e`), and a checkpoint will be published
 just after the algo fork at the network upgrade. **Recommended anchor: the most recent checkpoint you ship** — it is

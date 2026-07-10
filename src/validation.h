@@ -115,7 +115,7 @@ bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consen
 
 /** arg: single source-of-truth algo-timeline predicate -- whether `algo` is a valid PoW algorithm
  *  for a block at `nHeight` (the block's OWN height). 3 tiers, mirroring the impl (validation.cpp):
- *  (1) post-swap >= nVerusSwapHeight -> {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH} (lyra2re2/
+ *  (1) post-swap >= nVerusSwapHeight -> {SHA256D, SCRYPT, VERUSHASH, EQUIHASH} (lyra2re2/groestl/
  *  argon2d/yescrypt retired, verushash + equihash admitted); (2) the early-algo window
  *  (nMultiAlgoFork, nBIP146Height) -> SHA256D + SCRYPT only; (3) everywhere else below H
  *  (<= nMultiAlgoFork, or [nBIP146Height, nVerusSwapHeight)) -> the 6 historical algos {SHA256D,

@@ -1702,7 +1702,7 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 // restricted "<= nMultiAlgoFork" to SCRYPT-only was a consensus regression -- it rejected those
 // sub-fork extended-algo blocks; the mainnet reindex caught it.) Tiers:
 //   (nMultiAlgoFork, nBIP146Height)   : SHA256D + SCRYPT only (the early-algo window)
-//   >= nVerusSwapHeight               : post-swap {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH}
+//   >= nVerusSwapHeight               : post-swap {SHA256D, SCRYPT, VERUSHASH, EQUIHASH}
 //   everywhere else (below H)         : the 6 historical algos (verushash + equihash excluded until H)
 // BOTH the consensus rule (ContextualCheckBlockHeader) and the mining/RPC guide (IsAlgoActive) read
 // this one table, so they cannot disagree at a tier boundary (the pprev-vs-own-height off-by-one
@@ -1711,12 +1711,11 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 // no value-6/7 or bit-13 algo blocks, so excluding verushash + equihash below H rejects nothing in replay).
 bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params)
 {
-    // post-swap tier (nVerusSwapHeight > nBIP146Height on every net): retire lyra2re2/argon2d/
-    // yescrypt, admit verushash + equihash -> 5 active {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH}.
+    // post-swap tier (nVerusSwapHeight > nBIP146Height on every net): retire lyra2re2/groestl/
+    // argon2d/yescrypt, admit verushash + equihash -> 4 active {SHA256D, SCRYPT, VERUSHASH, EQUIHASH}.
     if (nHeight >= params.nVerusSwapHeight)
         return algo == ALGO_SHA256D
             || algo == ALGO_SCRYPT
-            || algo == ALGO_GROESTL
             || algo == ALGO_VERUSHASH
             || algo == ALGO_EQUIHASH;
     // early-algo window (nMultiAlgoFork, nBIP146Height): SHA256D + SCRYPT only.

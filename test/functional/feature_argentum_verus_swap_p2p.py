@@ -31,7 +31,7 @@ from test_framework.util import assert_equal
 
 H = 250                                  # regtest nVerusSwapHeight (src/kernel/chainparams.cpp)
 MAX_TRIES = 100_000_000
-POST_SWAP = ("scrypt", "sha256d", "groestl", "verushash")  # active at/above H
+POST_SWAP = ("scrypt", "sha256d", "verushash")  # active at/above H (+ equihash, solver-mined)
 
 
 class VerusSwapP2PAcceptTest(DigiByteTestFramework):

@@ -164,8 +164,8 @@ struct Params {
     int nGeoAvgWork_Start;              // GetBlockProof geometric-mean tier (2,387,838)
     int nBIP146Height;                  // DigiShield dispatch + GetBlockProof2 (2,977,000)
     int nVerusSwapHeight;               // arg: VerusHash+Equihash algo-swap fork. >= H: retire lyra2re2/
-                                        // argon2d/yescrypt, admit verushash + equihash; active count 6->5
-                                        // (NUM_ALGOS2->NUM_ALGOS3). main = far-future placeholder.
+                                        // groestl/argon2d/yescrypt, admit verushash + equihash; active
+                                        // count 6->4 (NUM_ALGOS2->NUM_ALGOS3). main = far-future placeholder.
     int nDigitalSilverHeight;           // arg: DigitalSilver economics fork. >= H: new subsidy curve +
                                         // MAX_MONEY 47M. Set == nVerusSwapHeight at launch (one fork);
                                         // own field so its regtest test-knobs don't perturb verushash's.
