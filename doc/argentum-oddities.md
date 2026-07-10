@@ -246,13 +246,12 @@ you pick, the *activation-height* restriction is still enforced separately by `I
    pointer like `NUM_ALGOS3`, wire `pow.cpp DigiShield` (per-algo spacing/window/adjust) and
    `chain.cpp GetGeometricMeanPrevWork*` (the geo-mean exponent + the count-scaled trailing shift,
    `2n−4`). `nChainWork` is local/non-consensus, but the DigiShield count is consensus.
-7. `src/node/miner.cpp` — `IsAlgoMineable` policy (is the new algo mineable on live nets?).
-8. AuxPoW: only if the new algo is merge-mineable — extend the `CheckAuxPowProofOfWork` allow-list
+7. AuxPoW: only if the new algo is merge-mineable — extend the `CheckAuxPowProofOfWork` allow-list
    (currently sha256d/scrypt only). Otherwise it's native-only, no change.
-9. Tests — `src/test/multialgo_tests.cpp` (timeline + dedicated-bit decode), a `*_tests.cpp` for the hash,
+8. Tests — `src/test/multialgo_tests.cpp` (timeline + dedicated-bit decode), a `*_tests.cpp` for the hash,
    `src/test/auxpow_tests.cpp` if mergeable, and a `test/functional/feature_argentum_*.py` boundary test.
-10. **Prove it**: full mainnet `-reindex -assumevalid=0` must replay 0-fail (the new tier/decode is inert
-    below the placeholder height), and a census must confirm 0 historical blocks at the new value.
+9. **Prove it**: full mainnet `-reindex -assumevalid=0` must replay 0-fail (the new tier/decode is inert
+   below the placeholder height), and a census must confirm 0 historical blocks at the new value.
 
 ---
 

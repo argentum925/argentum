@@ -76,8 +76,8 @@ class VerusSwapBoundaryTest(DigiByteTestFramework):
 
     def assert_refused(self, node, addr, algo):
         # CreateNewBlock (node/miner.cpp) throws "Algorithm '<algo>' is not currently active."
-        # when !IsAlgoActive; it surfaces as an RPC error from generatetoaddress. (On regtest
-        # IsAlgoMineable is true for all six, so the height gate is the only thing rejecting.)
+        # when !IsAlgoActive; it surfaces as an RPC error from generatetoaddress. (The height
+        # gate is the only thing rejecting -- every algo is mineable when its tier allows it.)
         # invalid_call=False: the framework's generate* wrapper requires the keyword and asserts it
         # is falsy; it then forwards to the real RPC, which raises the daemon-side rejection here.
         assert_raises_rpc_error(

@@ -207,35 +207,6 @@ BOOST_AUTO_TEST_CASE(sequential_algo_rule_rejects_excess_consecutive)
     BOOST_CHECK(!IsSequentialAlgoViolation(ALGO_SCRYPT, 5, &chain[4], p2)); // 6th -> OK
 }
 
-BOOST_AUTO_TEST_CASE(mining_algo_disable_policy)
-{
-    // arg: lyra2re2/argon2d/yescrypt block CREATION is disabled on the live network
-    // (main/test/signet) ahead of the algo swap; regtest keeps every algo mineable so the
-    // consensus-acceptance test above (all_algos_accepted) can build blocks of any algo.
-    // Block acceptance is unaffected -- this guards only node::IsAlgoMineable's policy
-    // table (the gate behind getblocktemplate / generate* / auxpow / the -algo default).
-    ArgsManager args;
-    const auto main    = CreateChainParams(args, ChainType::MAIN);
-    const auto testnet = CreateChainParams(args, ChainType::TESTNET);
-    const auto signet  = CreateChainParams(args, ChainType::SIGNET);
-    const auto regtest = CreateChainParams(args, ChainType::REGTEST);
-
-    auto is_disabled = [](int a) {
-        return a == ALGO_LYRA2RE2 || a == ALGO_ARGON2D || a == ALGO_YESCRYPT;
-    };
-
-    for (int algo : ALL_ALGOS) {
-        // Regtest mines every implemented algo (acceptance-test harness).
-        BOOST_CHECK_MESSAGE(node::IsAlgoMineable(algo, *regtest),
-                            "regtest must mine " << GetAlgoName(algo));
-        // Live networks refuse the three swapped-out algos and mine the rest.
-        const bool expect = !is_disabled(algo);
-        BOOST_CHECK_MESSAGE(node::IsAlgoMineable(algo, *main)    == expect, "main "    << GetAlgoName(algo));
-        BOOST_CHECK_MESSAGE(node::IsAlgoMineable(algo, *testnet) == expect, "testnet " << GetAlgoName(algo));
-        BOOST_CHECK_MESSAGE(node::IsAlgoMineable(algo, *signet)  == expect, "signet "  << GetAlgoName(algo));
-    }
-}
-
 // arg: the algo-swap timeline (IsAlgoAllowedAtHeight) -- the SINGLE source-of-truth predicate that
 // both the consensus reject (ContextualCheckBlockHeader) and the mining/RPC guide (IsAlgoActive)
 // read. It is byte-faithful to v14's consensus rule (IsEarlyAlgoViolation): the ONLY historical

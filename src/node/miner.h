@@ -202,15 +202,6 @@ private:
 /** DigiByte: UpdateTime with algorithm parameter for multi-algo support */
 int64_t UpdateTime(CBlockHeader* pblock, const Consensus::Params& consensusParams, const CBlockIndex* pindexPrev, int algo);
 
-/** arg: Mining-policy gate — whether this client will CREATE blocks for `algo` on the
- *  given chain. Lyra2RE2/Argon2d/Yescrypt block creation is disabled on the live network
- *  (main/test/signet) ahead of the algo swap; regtest keeps every algo mineable so the
- *  multi-algo consensus-acceptance tests can construct blocks of any algorithm.
- *  CONSENSUS-NEUTRAL: blocks of the disabled algos are still fully validated and accepted
- *  (P2P relay + submitblock); only local creation (getblocktemplate / generate* / auxpow)
- *  is refused. Returns true if `algo` may be mined on `params`'s chain. */
-bool IsAlgoMineable(int algo, const CChainParams& params);
-
 /** Modify the extranonce in a block */
 void IncrementExtraNonce(CBlock* pblock, const CBlockIndex* pindexPrev, unsigned int& nExtraNonce);
 
