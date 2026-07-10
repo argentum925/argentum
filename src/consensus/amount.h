@@ -24,8 +24,8 @@ static constexpr CAmount COIN = 100000000;
  * for the creation of coins out of thin air modification could lead to a fork.
  * */
 // arg: element 47 guardrail.
-// Supply asymptotes to ~24.3M; 47M is a non-binding bug fuse
-// (~716 years at the 0.047 floor). Legacy 64M retired.
+// Supply reaches ~27.4M by the end of the step schedule; 47M is a
+// non-binding bug fuse (~112 years at the 0.25 floor). Legacy 64M retired.
 static constexpr CAmount MAX_MONEY = 47000000LL * COIN;
 inline bool MoneyRange(const CAmount& nValue) { return (nValue >= 0 && nValue <= MAX_MONEY); }
 

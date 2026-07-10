@@ -108,7 +108,7 @@ void StopScriptCheckWorkerThreads();
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash = uint256());
 
 // arg: DigitalSilver economics forward schedule (height >= nDigitalSilverHeight); GetBlockSubsidy
-// delegates to it above the fork. Explicit step table (bootstrap -> 5 steps -> 0.047 floor).
+// delegates to it above the fork. Explicit step table (bootstrap -> 4 steps -> 0.25 floor).
 CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusParams);
 
 bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consensus, int algo);

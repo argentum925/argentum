@@ -82,7 +82,7 @@ BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
     Consensus::Params p = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
     const int H    = 3000000;            // representative fork height (> nStartAuxPow = 1,825,000)
     const int boot = 700800;             // mainnet bootstrap length (1 yr @ 45s)
-    const int step = 140160;             // mainnet step length (~73 d)
+    const int step = 700800;             // mainnet step length (1 yr @ 45s)
     p.nDigitalSilverHeight = H;
     p.nDsBootstrapBlocks   = boot;
     p.nDsStepBlocks        = step;
@@ -92,17 +92,17 @@ BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
     BOOST_CHECK_EQUAL(GetBlockSubsidy(H,     p), 3 * COIN);            // bootstrap == 3.0 (== 300000000)
     BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot - 1, p), 3 * COIN);     // last bootstrap block, still 3.0
 
-    // The 5 explicit steps (each `step` blocks); check the first and last block of each step.
-    const CAmount expect[5] = {2 * COIN, 75000000, 25000000, 12500000, 6250000}; // 2.0/0.75/0.25/0.125/0.0625
-    for (int s = 0; s < 5; ++s) {
+    // The 4 explicit steps (each `step` blocks); check the first and last block of each step.
+    const CAmount expect[4] = {2 * COIN, 150000000, 100000000, 50000000}; // 2.0/1.5/1.0/0.5
+    for (int s = 0; s < 4; ++s) {
         BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot + s * step,            p), expect[s]); // first block of step s+1
         BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot + s * step + step - 1, p), expect[s]); // last block of step s+1
     }
 
-    // Perpetual floor 0.047 ARG from the 6th step onward, forever.
-    const int floorStart = H + boot + 5 * step;
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart,                p), 4700000);  // first floor block
-    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart + 10000000,     p), 4700000);  // far into the tail
+    // Perpetual floor 0.25 ARG from the 5th step onward, forever.
+    const int floorStart = H + boot + 4 * step;
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart,                p), 25000000);  // first floor block
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart + 10000000,     p), 25000000);  // far into the tail
 
     // The forward helper's defensive guard (n < 0 -> 0); never hit via the GetBlockSubsidy gate.
     BOOST_CHECK_EQUAL(GetDigitalSilverSubsidy(H - 1, p), 0);

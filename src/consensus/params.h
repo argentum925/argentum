@@ -170,7 +170,7 @@ struct Params {
                                         // MAX_MONEY 47M. Set == nVerusSwapHeight at launch (one fork);
                                         // own field so its regtest test-knobs don't perturb verushash's.
     int nDsBootstrapBlocks;             // arg: DigitalSilver bootstrap length (main 700,800 = 1yr@45s; flat 3.0 for miners)
-    int nDsStepBlocks;                  // arg: DigitalSilver step length (main 140,160 = ~73d)
+    int nDsStepBlocks;                  // arg: DigitalSilver step length (main 700,800 = 1yr@45s)
     int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)
     int nBlockSequentialAlgoRuleStart2;
     int nBlockSequentialAlgoMaxCount1;

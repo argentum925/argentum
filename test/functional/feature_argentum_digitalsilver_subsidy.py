@@ -6,14 +6,14 @@
 
 arg: the DigitalSilver hard fork switches the block subsidy at nDigitalSilverHeight from the legacy
 schedule (premine, ramp, MT-random, then flat 3) to a forward schedule -- a 1-year flat-3 miner
-bootstrap, 5 explicit steps, then a perpetual 0.047 floor (element-47 tail). On regtest the economics
+bootstrap, 4 explicit steps, then a perpetual 0.25 floor. On regtest the economics
 fork is PARKED (0x7FFFFFFF) by default; this test activates it low via -digitalsilverheight and relies on
 the tiny regtest regime lengths (nDsBootstrapBlocks=4, nDsStepBlocks=2, src/kernel/chainparams.cpp) so
 a few blocks walk the whole curve. Mining is daemon-side (the coinbase carries GetBlockSubsidy) and below
 nVerusSwapHeight (250) so the algo-swap is inert -- every block is mined with scrypt.
 
 What this exercises end-to-end: GetBlockSubsidy's gate -> GetDigitalSilverSubsidy across the fork
-(continuity with the legacy flat-3, each of the 5 steps, the perpetual floor), the miner using the new
+(continuity with the legacy flat-3, each of the 4 steps, the perpetual floor), the miner using the new
 value (node/miner.cpp coinbase = nFees + GetBlockSubsidy), and grandfathering on -reindex (every block,
 pre- and post-fork, re-validates -- ConnectBlock re-checks bad-cb-amount at each block's OWN height).
 """
@@ -30,8 +30,8 @@ MAX_TRIES = 100_000_000
 
 PREMINE = Decimal("200000")  # regtest h1 premine
 BOOTSTRAP = Decimal("3")     # bootstrap year (== legacy regtest flat-3, so the boundary is continuous)
-STEPS = [Decimal("2"), Decimal("0.75"), Decimal("0.25"), Decimal("0.125"), Decimal("0.0625")]
-FLOOR = Decimal("0.047")     # perpetual tail (element 47)
+STEPS = [Decimal("2"), Decimal("1.5"), Decimal("1"), Decimal("0.5")]
+FLOOR = Decimal("0.25")      # perpetual tail
 
 
 class DigitalSilverSubsidyTest(DigiByteTestFramework):
@@ -80,17 +80,16 @@ class DigitalSilverSubsidyTest(DigiByteTestFramework):
             assert_equal(self.coinbase_value(node, self.mine_one(node, addr)), BOOTSTRAP)
         assert_equal(node.getblockcount(), H - 1)   # last legacy block (3.0) -- continuous with bootstrap
 
-        # --- Across the fork: bootstrap (3.0), 5 steps, then the perpetual floor. ---
-        self.log.info("across fork: bootstrap 3.0 -> 2.0/0.75/0.25/0.125/0.0625 -> 0.047 floor")
-        while node.getblockcount() < H + 20:        # H+14 is the floor start; mine well past it
+        # --- Across the fork: bootstrap (3.0), 4 steps, then the perpetual floor. ---
+        self.log.info("across fork: bootstrap 3.0 -> 2.0/1.5/1.0/0.5 -> 0.25 floor")
+        while node.getblockcount() < H + 20:        # H+12 is the floor start; mine well past it
             nxt = node.getblockcount() + 1
             val = self.coinbase_value(node, self.mine_one(node, addr))
             assert_equal(node.getblockcount(), nxt)
             assert_equal(val, self.expected_post_fork(nxt))
 
         # Document the boundary heights the loop asserted:
-        #   H..H+3 = 3.0 | H+4,5 = 2.0 | H+6,7 = 0.75 | H+8,9 = 0.25 | H+10,11 = 0.125 |
-        #   H+12,13 = 0.0625 | H+14.. = 0.047
+        #   H..H+3 = 3.0 | H+4,5 = 2.0 | H+6,7 = 1.5 | H+8,9 = 1.0 | H+10,11 = 0.5 | H+12.. = 0.25
         top = node.getblockcount()
         best = node.getbestblockhash()
 

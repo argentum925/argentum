@@ -53,15 +53,15 @@ class DigitalSilverSubsidyP2PAcceptTest(DigiByteTestFramework):
         node0, node1 = self.nodes
         addr = node0.getnewaddress()
 
-        # node0 builds a chain ACROSS the fork in isolation, walking bootstrap + 5 steps + into the floor.
-        self.log.info(f"node0: mine across the DigitalSilver fork (H={H}) -> bootstrap, 5 steps, floor")
-        self.mine(addr, H + 18)                          # heights 1..H+18 (H+14 = floor start)
+        # node0 builds a chain ACROSS the fork in isolation, walking bootstrap + 4 steps + into the floor.
+        self.log.info(f"node0: mine across the DigitalSilver fork (H={H}) -> bootstrap, 4 steps, floor")
+        self.mine(addr, H + 18)                          # heights 1..H+18 (H+12 = floor start)
         height0 = node0.getblockcount()
         tip0 = node0.getbestblockhash()
         assert_equal(height0, H + 18)
-        # sanity: the tip is in the floor regime (subsidy 0.047)
+        # sanity: the tip is in the floor regime (subsidy 0.25)
         cb = node0.getblock(tip0, 2)["tx"][0]
-        assert_equal(sum(o["value"] for o in cb["vout"]), Decimal("0.047"))
+        assert_equal(sum(o["value"] for o in cb["vout"]), Decimal("0.25"))
 
         # node1 (fresh, at genesis) IBDs the whole chain from node0 -- accepts every new-subsidy block.
         self.log.info("node1: headers-first IBD the across-fork chain from node0 (peer accept)")
