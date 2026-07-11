@@ -54,7 +54,7 @@ class EquihashRestartServeTest(DigiByteTestFramework):
         eh = self.mine(addr, "equihash")[0]
         assert_equal(node0.getblock(eh)["pow_algo"], "equihash")
         self.mine(addr, "scrypt")
-        self.mine(addr, "groestl")
+        self.mine(addr, "sha256d")  # groestl is retired >= H; sha256d stays post-swap-active
         tip0 = node0.getbestblockhash()
         height0 = node0.getblockcount()
 

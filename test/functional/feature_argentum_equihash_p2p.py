@@ -79,7 +79,7 @@ class EquihashP2PAcceptTest(DigiByteTestFramework):
         assert_equal(node0.getblock(eh)["pow_algo"], "equihash")
         # a couple of cheap post-activation blocks on top so the equihash block is buried in the IBD chain
         self.mine(addr, "scrypt")
-        self.mine(addr, "groestl")
+        self.mine(addr, "sha256d")  # groestl is retired >= H; sha256d stays post-swap-active
         tip0 = node0.getbestblockhash()
         height0 = node0.getblockcount()
 
