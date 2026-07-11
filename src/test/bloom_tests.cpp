@@ -79,7 +79,11 @@ BOOST_AUTO_TEST_CASE(bloom_create_insert_serialize_with_tweak)
 
 BOOST_AUTO_TEST_CASE(bloom_create_insert_key)
 {
-    std::string strSecret = std::string("5Kg1gnAjaLfKiwhhPpGS3QfRg2m6awQvaj98JCZBZQ5SuS2F15C");
+    // arg: the same private key re-encoded with argentum's mainnet WIF prefix (151) instead of the
+    // upstream Bitcoin prefix (128) -- BasicTestingSetup runs on ChainType::MAIN, so the upstream WIF
+    // fails DecodeSecret here. Identical key => identical pubkey/hash, so the expected bytes below are
+    // unchanged.
+    std::string strSecret = std::string("66P8k7VUB8DXpp4vF9YQynTEjevcY8o4gRmbueNoRUENFiEoNBX");
     CKey key = DecodeSecret(strSecret);
     CPubKey pubkey = key.GetPubKey();
     std::vector<unsigned char> vchPubKey(pubkey.begin(), pubkey.end());
