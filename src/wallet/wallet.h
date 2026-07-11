@@ -772,7 +772,7 @@ public:
      *  Bech32 / P2SH-SegWit, Taproot for Bech32m) is not active on this network:
      *  such outputs are anyone-can-spend before activation, so we refuse to
      *  generate them. Returns std::nullopt when the type is allowed. */
-    std::optional<bilingual_str> WitnessTypeInactiveError(OutputType type);
+    std::optional<bilingual_str> WitnessTypeInactiveError(OutputType type) const;
 
     isminetype IsMine(const CTxDestination& dest) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     isminetype IsMine(const CScript& script) const EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);

@@ -2,13 +2,16 @@
 // Copyright (c) 2014-2025 The DigiByte Core developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+#include <deploymentstatus.h>
 #include <key_io.h>
 #include <outputtype.h>
 #include <pubkey.h>
 #include <rpc/protocol.h>
 #include <rpc/request.h>
 #include <rpc/server.h>
+#include <rpc/server_util.h>
 #include <rpc/util.h>
+#include <validation.h>
 #include <script/descriptor.h>
 #include <script/script.h>
 #include <script/signingprovider.h>
@@ -140,6 +143,18 @@ static RPCHelpMan createmultisig()
                     throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "createmultisig cannot create bech32m multisig addresses");
                 }
                 output_type = parsed.value();
+            }
+
+            // arg: a witness multisig address is anyone-can-spend before SegWit
+            // activates, so refuse to construct one until then (same invariant as
+            // the wallet's WitnessTypeInactiveError guard; auto-clears at the
+            // activation height).
+            if (output_type == OutputType::BECH32 || output_type == OutputType::P2SH_SEGWIT) {
+                ChainstateManager& chainman = EnsureAnyChainman(request.context);
+                LOCK(cs_main);
+                if (!DeploymentActiveAfter(chainman.ActiveChain().Tip(), chainman, Consensus::DEPLOYMENT_SEGWIT)) {
+                    throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("SegWit is not active on this network yet, so a %s multisig address would be anyone-can-spend. Use a legacy address.", FormatOutputType(output_type)));
+                }
             }
 
             // Construct using pay-to-script-hash:

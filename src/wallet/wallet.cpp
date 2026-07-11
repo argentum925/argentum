@@ -2448,7 +2448,7 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
     return res;
 }
 
-std::optional<bilingual_str> CWallet::WitnessTypeInactiveError(OutputType type)
+std::optional<bilingual_str> CWallet::WitnessTypeInactiveError(OutputType type) const
 {
     // Witness outputs are anyone-can-spend until their deployment activates.
     // argentum defers SegWit/Taproot to an upgrade height, so refuse to hand out
@@ -2457,7 +2457,9 @@ std::optional<bilingual_str> CWallet::WitnessTypeInactiveError(OutputType type)
     if ((type == OutputType::BECH32 || type == OutputType::P2SH_SEGWIT) && !chain().isSegwitActive()) {
         return strprintf(_("Error: SegWit is not active on this network yet, so a %s address would be anyone-can-spend. Use a legacy address."), FormatOutputType(type));
     }
-    if (type == OutputType::BECH32M && !chain().isTaprootActive()) {
+    // A v1 witness output needs BOTH deployments: SegWit turns on witness
+    // enforcement as a whole (v0 and v1), Taproot defines v1 spending rules.
+    if (type == OutputType::BECH32M && (!chain().isSegwitActive() || !chain().isTaprootActive())) {
         return strprintf(_("Error: Taproot is not active on this network yet, so a %s address would be anyone-can-spend. Use a legacy address."), FormatOutputType(type));
     }
     return std::nullopt;
@@ -2562,6 +2564,12 @@ std::set<std::string> CWallet::ListAddrBookLabels(const std::optional<AddressPur
 
 util::Result<CTxDestination> ReserveDestination::GetReservedDestination(bool internal)
 {
+    // arg: witness outputs are anyone-can-spend until SegWit/Taproot activate, so refuse to reserve
+    // a stealable destination before then. This is the single choke point for reserved destinations,
+    // so it closes the paths that bypass the receive-side guard: the internal change output in
+    // CreateTransactionInternal (spend.cpp) and the auxpow coinbase reserve (rpc/auxpow.cpp).
+    // GetNewChangeDestination also checks earlier; regtest has SegWit from genesis so it is unaffected.
+    if (auto err = pwallet->WitnessTypeInactiveError(type)) return util::Error{std::move(*err)};
     m_spk_man = pwallet->GetScriptPubKeyMan(type, internal);
     if (!m_spk_man) {
         return util::Error{strprintf(_("Error: No %s addresses available."), FormatOutputType(type))};

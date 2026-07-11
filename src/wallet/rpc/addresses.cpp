@@ -284,6 +284,14 @@ RPCHelpMan addmultisigaddress()
         output_type = parsed.value();
     }
 
+    // arg: witness multisig addresses are anyone-can-spend before their deployment
+    // activates, exactly like single-key ones -- and AddAndGetMultisigDestination
+    // below has no witness-activation check of its own, so refuse here (the same
+    // guard every getnewaddress/change/reserve path uses).
+    if (auto err = pwallet->WitnessTypeInactiveError(output_type)) {
+        throw JSONRPCError(RPC_WALLET_ERROR, err->original);
+    }
+
     // Construct using pay-to-script-hash:
     CScript inner;
     CTxDestination dest = AddAndGetMultisigDestination(required, pubkeys, output_type, spk_man, inner);
