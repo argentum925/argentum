@@ -202,6 +202,8 @@ public:
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
         consensus.nBlockSequentialAlgoMaxCount2 = 6;
         consensus.nMaxAdjustUpV2 = 12;
+        consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
+        consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
         consensus.fStrictChainId = false;
 
@@ -428,6 +430,8 @@ public:
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
         consensus.nBlockSequentialAlgoMaxCount2 = 6;
         consensus.nMaxAdjustUpV2 = 12;
+        consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
+        consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
         consensus.fStrictChainId = false;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
@@ -589,6 +593,8 @@ public:
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
         consensus.nBlockSequentialAlgoMaxCount2 = 6;
         consensus.nMaxAdjustUpV2 = 12;
+        consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
+        consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
         consensus.fStrictChainId = false;
         
@@ -703,6 +709,8 @@ public:
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
         consensus.nBlockSequentialAlgoMaxCount2 = 6;
         consensus.nMaxAdjustUpV2 = 12;
+        consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
+        consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x005A;
         consensus.fStrictChainId = false;
         consensus.nRuleChangeActivationThreshold = 108; // 75% for testchains

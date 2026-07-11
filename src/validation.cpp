@@ -4169,14 +4169,15 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // arg: algo-timeline consensus gate -- HOISTED above GetNextWorkRequired (below). IsAlgoAllowedAtHeight
     // is the single source of truth for which PoW algos are valid at this height: < nBIP146Height = the
     // early-algo window (SHA256D/SCRYPT); [nBIP146Height, nVerusSwapHeight) = the 6 historical algos;
-    // >= nVerusSwapHeight = the post-swap set {SHA256D, SCRYPT, GROESTL, VERUSHASH, EQUIHASH} (lyra2re2/
+    // >= nVerusSwapHeight = the post-swap set {SHA256D, SCRYPT, VERUSHASH, EQUIHASH} (lyra2re2/groestl/
     // argon2d/yescrypt retired). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC. This
     // is also argentum's defense against the DGB Groestl-revival bug (DGB gated retired algos for mining/
     // chainwork but NOT acceptance).
-    //   MUST run BEFORE the retarget: GetNextWorkRequired -> GetLastBlockIndexForAlgo is an UNCAPPED pprev
-    // walk, and for an algo with ZERO blocks below H (equihash/verushash below nVerusSwapHeight -- the first
-    // "declared-but-never-mined" algos) it would walk the full chain to genesis under cs_main, so a remote
-    // below-H header could stall cs_main (DoS). Rejecting a not-allowed algo here, before any retarget work,
+    //   MUST run BEFORE the retarget: for an algo with ZERO blocks below H (equihash/verushash below
+    // nVerusSwapHeight -- the first "declared-but-never-mined" algos) a remote below-H header would reach
+    // GetNextWorkRequired under cs_main; the pre-swap StabilX regime still uses the UNCAPPED linear
+    // GetLastBlockIndexForAlgo pprev walk (DigiShield now uses the cached O(1) lookup, but the ordering
+    // stays as defense-in-depth). Rejecting a not-allowed algo here, before any retarget work,
     // closes that. ACCEPTANCE-NEUTRAL: an allowed algo passes unchanged; only an already-rejected not-allowed
     // algo changes its reject order. INERT in mainnet replay (nVerusSwapHeight = far-future placeholder
     // 0x7FFFFFFF, so all history is < H and the post-swap tier never fires). `algo` is the raw nVersion

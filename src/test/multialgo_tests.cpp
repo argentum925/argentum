@@ -418,6 +418,8 @@ BOOST_AUTO_TEST_CASE(verus_swap_digishield_retarget_math)
     p.nAveragingInterval           = 10;
     p.nMaxAdjustUpV2               = 12;
     p.nMaxAdjustDown               = 22;
+    p.nMaxAdjustUpV3               = 20; // post-swap clamps; non-binding on-target, set for determinism
+    p.nMaxAdjustDownV2             = 35;
     p.nLocalDifficultyAdjustment   = 12;
     p.powLimit                     = ArithToUint256(~arith_uint256(0));
     p.nBIP146Height                = 1; // route GetNextWorkRequired -> DigiShield (tip >> this)
@@ -491,6 +493,202 @@ BOOST_AUTO_TEST_CASE(verus_swap_digishield_retarget_math)
     BOOST_CHECK(f6 != f4); // gate still splits the result with the global term engaged
     BOOST_CHECK(f6 != t6); // faster spacing changed the 6-algo target vs on-target
     BOOST_CHECK(f4 != t4); // ... and the 4-algo target
+}
+
+BOOST_AUTO_TEST_CASE(verus_swap_digishield_clamp_era)
+{
+    // The retarget clamps step at the swap height: pre-swap nMaxAdjustUpV2/nMaxAdjustDown (12/22),
+    // post-swap nMaxAdjustUpV3/nMaxAdjustDownV2 (20/35 -- wider so difficulty can track rental /
+    // coin-hop hashrate swings). Saturate BOTH clamp directions on either side of H and check the
+    // exact algebra; pre-swap heights must keep the old clamps for replay.
+    Consensus::Params p = Params().GetConsensus(); // mutable regtest copy
+    p.fPowAllowMinDifficultyBlocks = false;
+    p.fEasyPow                     = false;
+    p.nPowTargetSpacingV2          = 45;
+    p.nAveragingInterval           = 10;
+    p.nMaxAdjustUpV2               = 12;
+    p.nMaxAdjustDown               = 22;
+    p.nMaxAdjustUpV3               = 20;
+    p.nMaxAdjustDownV2             = 35;
+    p.nLocalDifficultyAdjustment   = 12;
+    p.powLimit                     = ArithToUint256(~arith_uint256(0));
+    p.nBIP146Height                = 1;
+
+    const int N = 100000;
+    const int64_t kBase = 1700000000;
+    auto build_chain = [&](int64_t spacing) {
+        std::vector<CBlockIndex> chain(90);
+        for (size_t i = 0; i < chain.size(); ++i) {
+            chain[i].nHeight  = N - static_cast<int>(chain.size() - 1 - i);
+            chain[i].pprev    = (i == 0) ? nullptr : &chain[i - 1];
+            chain[i].nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+            chain[i].nTime    = static_cast<uint32_t>(kBase + spacing * static_cast<int64_t>(i));
+            if (chain[i].pprev) {
+                for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a)
+                    chain[i].lastAlgoBlocks[a] = chain[i].pprev->lastAlgoBlocks[a];
+            }
+            chain[i].lastAlgoBlocks[chain[i].GetAlgo()] = &chain[i];
+        }
+        return chain;
+    };
+    const arith_uint256 bnStart = arith_uint256(1) << 240;
+    const unsigned int nBitsStart = bnStart.GetCompact();
+
+    // Replicates DigiShield's arithmetic exactly (uniform spacing -> the median offsets cancel and
+    // the measured timespan is spacing * window depth). Returns {expected nBits, clamp engaged?}.
+    auto expected = [&](int nAlgos, int64_t spacing, int64_t up, int64_t down) {
+        const int64_t avg = p.nAveragingInterval * p.nPowTargetSpacingV2 * nAlgos;
+        int64_t actual = spacing * p.nAveragingInterval * nAlgos;
+        actual = avg + (actual - avg) / 4; // damping, exactly as DigiShield applies it
+        const int64_t lo = avg * (100 - up) / 100, hi = avg * (100 + down) / 100;
+        const bool bound = actual < lo || actual > hi;
+        if (actual < lo) actual = lo;
+        if (actual > hi) actual = hi;
+        arith_uint256 e; e.SetCompact(nBitsStart);
+        e *= actual; e /= avg;
+        for (int i = 0; i < nAlgos - 1; ++i) { e *= 100; e /= (100 + p.nLocalDifficultyAdjustment); }
+        return std::make_pair(e.GetCompact(), bound);
+    };
+
+    Consensus::Params p6 = p; p6.nVerusSwapHeight = N + 2; // candidate N+1 <  H -> pre-swap clamps
+    Consensus::Params p4 = p; p4.nVerusSwapHeight = N + 1; // candidate N+1 >= H -> post-swap clamps
+
+    for (const int64_t spacing : {int64_t{450}, int64_t{1}}) { // 10x slow -> down-clamp; 45x fast -> up-clamp
+        std::vector<CBlockIndex> chain = build_chain(spacing);
+        CBlockIndex* tip = &chain.back();
+        tip->nBits = nBitsStart;
+        const auto [e6, bound6] = expected(NUM_ALGOS2, spacing, p.nMaxAdjustUpV2, p.nMaxAdjustDown);
+        const auto [e4, bound4] = expected(NUM_ALGOS3, spacing, p.nMaxAdjustUpV3, p.nMaxAdjustDownV2);
+        BOOST_CHECK(bound6); // non-vacuous: the clamp actually engaged in both eras
+        BOOST_CHECK(bound4);
+        BOOST_CHECK_EQUAL(DigiShield(tip, nullptr, p6, ALGO_SCRYPT), e6);
+        BOOST_CHECK_EQUAL(DigiShield(tip, nullptr, p4, ALGO_SCRYPT), e4);
+        // production entrypoint reaches the era-gated clamps
+        BOOST_CHECK_EQUAL(GetNextWorkRequired(tip, nullptr, p4, ALGO_SCRYPT), e4);
+        // mutation guard: had the post-swap era kept the OLD clamps, the output would differ
+        const auto [e4_old, bound4_old] = expected(NUM_ALGOS3, spacing, p.nMaxAdjustUpV2, p.nMaxAdjustDown);
+        BOOST_CHECK(bound4_old);
+        BOOST_CHECK(e4 != e4_old);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(last_algo_lookup_fast_matches_linear)
+{
+    // GetLastBlockIndexForAlgoFast (cached lastAlgoBlocks hops; used by the DigiShield retarget and
+    // the difficulty RPCs) must return EXACTLY the block the linear pprev walk returns -- for every
+    // suffix of the chain and every algo, including algos with no block on the chain (verushash/
+    // equihash pre-swap) and blocks skipped by the min-difficulty testnet clause. Any divergence
+    // silently changes retarget outputs, so the equivalence is consensus-load-bearing.
+    Consensus::Params p = Params().GetConsensus(); // mutable regtest copy
+    p.fPowAllowMinDifficultyBlocks = false;
+    p.nTargetSpacing = 45;
+
+    // Mixed-algo chain with lastAlgoBlocks maintained exactly as blockstorage maintains it
+    // (copy pprev's array, then self-point the block's own algo).
+    const int algos[] = {ALGO_SCRYPT, ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_LYRA2RE2,
+                         ALGO_SCRYPT, ALGO_SHA256D, ALGO_GROESTL, ALGO_SCRYPT, ALGO_ARGON2D,
+                         ALGO_YESCRYPT, ALGO_SCRYPT, ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL};
+    const size_t n = sizeof(algos) / sizeof(algos[0]);
+    std::vector<CBlockIndex> chain(n);
+    for (size_t i = 0; i < n; ++i) {
+        chain[i].nHeight  = static_cast<int>(i);
+        chain[i].pprev    = (i == 0) ? nullptr : &chain[i - 1];
+        chain[i].nVersion = GetVersionForAlgo(algos[i]);
+        chain[i].nTime    = 1700000000u + 45u * static_cast<uint32_t>(i);
+        if (chain[i].pprev) {
+            for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a)
+                chain[i].lastAlgoBlocks[a] = chain[i].pprev->lastAlgoBlocks[a];
+        }
+        chain[i].lastAlgoBlocks[chain[i].GetAlgo()] = &chain[i];
+    }
+
+    // (1) Equivalence over every suffix x every algo (verushash/equihash never mined -> both nullptr).
+    for (size_t i = 0; i < n; ++i)
+        for (int algo = 0; algo < NUM_ALGOS_IMPL; ++algo)
+            BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgo(&chain[i], p, algo),
+                              GetLastBlockIndexForAlgoFast(&chain[i], p, algo));
+
+    // (2) Same sweep with the min-difficulty testnet skip clause ARMED: stamp a SCRYPT block as a
+    // "special min-difficulty" block (nTime > pprev->nTime + 2*spacing); both walks must skip it
+    // identically and land on the previous SCRYPT block.
+    p.fPowAllowMinDifficultyBlocks = true;
+    chain[11].nTime = chain[10].nTime + static_cast<uint32_t>(p.nTargetSpacing) * 2 + 1; // chain[11] is SCRYPT
+    for (size_t i = 0; i < n; ++i)
+        for (int algo = 0; algo < NUM_ALGOS_IMPL; ++algo)
+            BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgo(&chain[i], p, algo),
+                              GetLastBlockIndexForAlgoFast(&chain[i], p, algo));
+    BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgoFast(&chain[11], p, ALGO_SCRYPT), &chain[8]); // skipped 11 -> landed on 8
+}
+
+BOOST_AUTO_TEST_CASE(last_algo_lookup_genesis_reload_slot)
+{
+    // Reader-semantics check + demonstration for the genesis lastAlgoBlocks reload asymmetry. NB this does
+    // NOT drive the production writer (node/blockstorage.cpp AddToBlockIndex/LoadBlockIndex); it reimplements
+    // their index-maintenance loop locally (the `build` lambda below) and exercises only the READERS
+    // GetLastBlockIndexForAlgo / GetLastBlockIndexForAlgoFast over both forms -- so a revert of the writer
+    // fix would NOT fail it. It documents the asymmetry, it is not a regression guard on the shipped path.
+    //
+    // The asymmetry: the disk-reload path builds genesis via the default CBlockIndex ctor (all slots null),
+    // so the maintenance loop must set genesis's OWN-algo slot even though genesis has no pprev; otherwise a
+    // genesis-only algo (its algo never recurs) resolves to genesis on a freshly-synced node but to nullptr
+    // after a restart, so GetLastBlockIndexForAlgoFast would diverge fresh-vs-restart. The shipped fix
+    // (own-slot write outside the `if (pprev)` guard, both sites) closes it.
+    //
+    // Consensus-INERT on every real net -- no stronger guard warranted: genesis's algo is SCRYPT, which
+    // recurs immediately (genesis stops being the last SCRYPT block within a few blocks), and the only
+    // consensus reader of the Fast lookup is DigiShield at height >= nBIP146Height (2,977,000), millions of
+    // SCRYPT blocks past genesis. Nothing on mainnet or the fresh dev nets ever reads genesis's SCRYPT slot;
+    // the divergence surfaces only under a synthetic genesis-only-algo chain, which is what this builds.
+    // Genesis is SCRYPT (nVersion=1, the no-algo-bits default); the chain below never recurs SCRYPT, so the
+    // linear walk returns genesis for SCRYPT from every height.
+    Consensus::Params p = Params().GetConsensus();
+    p.fPowAllowMinDifficultyBlocks = false;
+
+    const int algos[] = {ALGO_SCRYPT /*genesis*/, ALGO_SHA256D, ALGO_GROESTL, ALGO_SHA256D,
+                         ALGO_GROESTL, ALGO_SHA256D, ALGO_GROESTL, ALGO_SHA256D};
+    const size_t n = sizeof(algos) / sizeof(algos[0]);
+
+    // Reimplements node/blockstorage.cpp's index maintenance locally (this does NOT call into it),
+    // parameterized on whether the own-algo slot is set for the pprev==null (genesis) block.
+    // fixGenesis=true mirrors the shipped code; fixGenesis=false is the pre-fix form (own-slot assignment
+    // trapped inside the `if (pprev)`).
+    auto build = [&](std::vector<CBlockIndex>& chain, bool fixGenesis) {
+        for (size_t i = 0; i < n; ++i) {
+            chain[i].nHeight  = static_cast<int>(i);
+            chain[i].pprev    = (i == 0) ? nullptr : &chain[i - 1];
+            chain[i].nVersion = GetVersionForAlgo(algos[i]);
+            chain[i].nTime    = 1700000000u + 45u * static_cast<uint32_t>(i);
+            for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a) chain[i].lastAlgoBlocks[a] = nullptr; // default ctor
+            if (chain[i].pprev) {
+                for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a)
+                    chain[i].lastAlgoBlocks[a] = chain[i].pprev->lastAlgoBlocks[a];
+                chain[i].lastAlgoBlocks[chain[i].GetAlgo()] = &chain[i];
+            } else if (fixGenesis) {
+                chain[i].lastAlgoBlocks[chain[i].GetAlgo()] = &chain[i];
+            }
+        }
+    };
+
+    // Linear walk (StabilX path) returns genesis for SCRYPT from the tip regardless of cache state.
+    std::vector<CBlockIndex> ref(n);
+    build(ref, /*fixGenesis=*/true);
+    BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgo(&ref.back(), p, ALGO_SCRYPT), &ref[0]);
+
+    // Shipped maintenance: Fast == linear (both find genesis) from every height.
+    std::vector<CBlockIndex> fixed(n);
+    build(fixed, /*fixGenesis=*/true);
+    for (size_t i = 0; i < n; ++i)
+        BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgoFast(&fixed[i], p, ALGO_SCRYPT),
+                          GetLastBlockIndexForAlgo(&fixed[i], p, ALGO_SCRYPT));
+    BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgoFast(&fixed.back(), p, ALGO_SCRYPT), &fixed[0]);
+
+    // Pre-fix maintenance: the cache would return nullptr for SCRYPT at the tip (genesis slot lost),
+    // diverging from the linear walk -- this is the split the fix closes.
+    std::vector<CBlockIndex> buggy(n);
+    build(buggy, /*fixGenesis=*/false);
+    BOOST_CHECK(GetLastBlockIndexForAlgoFast(&buggy.back(), p, ALGO_SCRYPT) == nullptr);
+    BOOST_CHECK(GetLastBlockIndexForAlgoFast(&buggy.back(), p, ALGO_SCRYPT)
+                != GetLastBlockIndexForAlgo(&buggy.back(), p, ALGO_SCRYPT));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -176,6 +176,11 @@ struct Params {
     int nBlockSequentialAlgoMaxCount1;
     int nBlockSequentialAlgoMaxCount2;
     int64_t nMaxAdjustUpV2;             // DigiShield up-clamp (12)
+    int64_t nMaxAdjustUpV3;             // arg: DigiShield up-clamp >= nVerusSwapHeight (20). Wider with
+                                        // nMaxAdjustDownV2 to track the large hashrate swings of miner
+                                        // rentals / coin-hopping (sharpest on sha256d/scrypt).
+    int64_t nMaxAdjustDownV2;           // arg: DigiShield down-clamp >= nVerusSwapHeight (35); pre-swap
+                                        // heights keep nMaxAdjustDown (22) for replay.
     int nAuxpowChainId;                 // auxpow chain ID (set now; logic follows)
     bool fStrictChainId;                // auxpow strict chain-ID (set now; logic follows)
 

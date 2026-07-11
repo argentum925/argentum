@@ -601,6 +601,13 @@ BOOST_AUTO_TEST_CASE(arg_difficulty_retarget_mainnet_vectors)
             idx[i].nTime = v[i].nTime;
             idx[i].nBits = v[i].nBits;
             idx[i].nVersion = v[i].nVersion;
+            // mirror blockstorage's lastAlgoBlocks maintenance: the DigiShield retarget resolves
+            // the previous same-algo block through the cached index, not a pprev walk
+            if (idx[i].pprev) {
+                for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a)
+                    idx[i].lastAlgoBlocks[a] = idx[i].pprev->lastAlgoBlocks[a];
+            }
+            idx[i].lastAlgoBlocks[idx[i].GetAlgo()] = &idx[i];
         }
         int checked = 0;
         for (size_t i = warmup; i < n; i++) {

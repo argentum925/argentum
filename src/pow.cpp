@@ -197,22 +197,30 @@ unsigned int StabilX(const CBlockIndex* pindexLast, const CBlockHeader * /*pbloc
 
 // arg: regime 4 -- "DigiShield" (multi-algo, NUM_ALGOS2=6 era). v14 reference tree named
 // this DigiSpeed; it is a customized DigiShield, so we use
-// that name. Ported verbatim from v14 reference tree pow.cpp DigiSpeed (logging dropped).
+// that name. Ported verbatim from v14 reference tree pow.cpp DigiSpeed (logging dropped;
+// the last-algo lookup uses the cached index -- same block returned, outputs unchanged).
 unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pblock*/, const Consensus::Params& params, int algo)
 {
     unsigned int npowWorkLimit = UintToArith256(params.powLimit).GetCompact();
 
     // arg: post-swap (block height >= nVerusSwapHeight) the active algo count drops 6 -> 4
     // (NUM_ALGOS3): lyra2re2/groestl/argon2d/yescrypt retired + verushash + equihash added. The
-    // DigiShield formula is unchanged; only the count scales -- per-algo spacing 45s*4 = 180s, the
-    // averaging window, and the per-algo adjustment all follow the active count. Same era pointer
-    // idiom as NUM_ALGOS (StabilX) / NUM_ALGOS2 (DigiShield).
-    const int nAlgos = (pindexLast && pindexLast->nHeight + 1 >= params.nVerusSwapHeight) ? NUM_ALGOS3 : NUM_ALGOS2;
+    // DigiShield formula is unchanged; the count scales -- per-algo spacing 45s*4 = 180s, the
+    // averaging window, and the per-algo adjustment all follow the active count -- and the retarget
+    // clamps step to the wider V3/V2 pair (20%/35%, from 12%/22%) so difficulty can track the large
+    // hashrate swings of miner rentals / coin-hopping (sharpest on sha256d/scrypt). Same era pointer
+    // idiom as NUM_ALGOS (StabilX) / NUM_ALGOS2 (DigiShield); pre-swap heights keep the old clamps
+    // for replay.
+    const bool fPostSwap = pindexLast && pindexLast->nHeight + 1 >= params.nVerusSwapHeight;
+    const int nAlgos = fPostSwap ? NUM_ALGOS3 : NUM_ALGOS2;
+
+    const int64_t nAdjustUp = fPostSwap ? params.nMaxAdjustUpV3 : params.nMaxAdjustUpV2;
+    const int64_t nAdjustDown = fPostSwap ? params.nMaxAdjustDownV2 : params.nMaxAdjustDown;
 
     int64_t nTargetSpacingPerAlgo = params.nPowTargetSpacingV2 * nAlgos; // 270s (6 algos) / 180s (4 algos, post-swap)
     int64_t nAveragingTargetTimespan = params.nAveragingInterval * nTargetSpacingPerAlgo; // 10 * 270 = 2700s
-    int64_t nMinActualTimespan = nAveragingTargetTimespan * (100 - params.nMaxAdjustUpV2) / 100;
-    int64_t nMaxActualTimespan = nAveragingTargetTimespan * (100 + params.nMaxAdjustDown) / 100;
+    int64_t nMinActualTimespan = nAveragingTargetTimespan * (100 - nAdjustUp) / 100;
+    int64_t nMaxActualTimespan = nAveragingTargetTimespan * (100 + nAdjustDown) / 100;
 
     if (pindexLast == nullptr)
         return npowWorkLimit;
@@ -221,7 +229,11 @@ unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pb
     for (int i = 0; pindexFirst && i < nAlgos*params.nAveragingInterval; i++)
         pindexFirst = pindexFirst->pprev;
 
-    const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgo(pindexLast, params, algo);
+    // arg: cached O(1) last-algo lookup (lastAlgoBlocks hops) instead of the v14 linear pprev walk.
+    // Returns the identical block (unit-proven equivalence, multialgo_tests), so retarget outputs are
+    // unchanged; without the cache an algo with no block yet on the branch (the first VERUSHASH/
+    // EQUIHASH blocks at the swap) walks the entire index to genesis per header, under cs_main.
+    const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgoFast(pindexLast, params, algo);
     if (pindexPrevAlgo == nullptr || pindexFirst == nullptr)
         return npowWorkLimit;
 

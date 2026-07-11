@@ -267,11 +267,16 @@ CBlockIndex* BlockManager::AddToBlockIndex(const CBlockHeader& block, CBlockInde
         pindexNew->nHeight = pindexNew->pprev->nHeight + 1;
         pindexNew->BuildSkip();
     }
-    // Use memcpy to copy the entire array at once.
+    // arg: inherit the per-algo last-block cache from pprev, then point this algo's slot at self.
+    // The own-algo slot is set UNCONDITIONALLY (outside the pprev guard) so genesis (pprev==null)
+    // also gets it -- the disk-reload path (LoadBlockIndex, below) builds genesis via the default
+    // CBlockIndex ctor which nulls every slot, so without this the genesis-algo slot would stay null
+    // and propagate to all descendants, making GetLastBlockIndexForAlgoFast diverge fresh-vs-restart
+    // (a bad-diffbits split once DigiShield reads the cache). Matches the fresh header ctor.
     if (pindexNew->pprev) {
         memcpy(pindexNew->lastAlgoBlocks, pindexNew->pprev->lastAlgoBlocks, sizeof(pindexNew->lastAlgoBlocks));
-        pindexNew->lastAlgoBlocks[pindexNew->GetAlgo()] = pindexNew;
     }
+    pindexNew->lastAlgoBlocks[pindexNew->GetAlgo()] = pindexNew;
     pindexNew->nTimeMax = (pindexNew->pprev ? std::max(pindexNew->pprev->nTimeMax, pindexNew->nTime) : pindexNew->nTime);
     pindexNew->nChainWork = (pindexNew->pprev ? pindexNew->pprev->nChainWork : 0) + GetBlockProof(*pindexNew);
     pindexNew->RaiseValidity(BLOCK_VALID_TREE);
@@ -498,11 +503,14 @@ bool BlockManager::LoadBlockIndex(const std::optional<uint256>& snapshot_blockha
             return error("%s: block index is non-contiguous, index of height %d missing", __func__, previous_index->nHeight + 1);
         }
         previous_index = pindex;
-        // Use memcpy to copy the entire array at once.
+        // arg: own-algo slot set unconditionally so genesis (pprev==null, built here via the default
+        // ctor with all slots null) gets it too -- symmetric with the fresh-index path above, so a
+        // reloaded index is byte-identical to a freshly-synced one and GetLastBlockIndexForAlgoFast
+        // cannot diverge fresh-vs-restart.
         if (pindex->pprev) {
             memcpy(pindex->lastAlgoBlocks, pindex->pprev->lastAlgoBlocks, sizeof(pindex->lastAlgoBlocks));
-            pindex->lastAlgoBlocks[pindex->GetAlgo()] = pindex;
         }
+        pindex->lastAlgoBlocks[pindex->GetAlgo()] = pindex;
         pindex->nChainWork = (pindex->pprev ? pindex->pprev->nChainWork : 0) + GetBlockProof(*pindex);
         pindex->nTimeMax = (pindex->pprev ? std::max(pindex->pprev->nTimeMax, pindex->nTime) : pindex->nTime);
 
