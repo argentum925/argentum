@@ -1,4 +1,4 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Cross-build recipe not yet exercised.** Commands, depends packages (incl. Berkeley DB 5.1.29), and installer targets have been verified against the tree, but no end-to-end mingw-w64/WSL Windows build or NSIS installer deploy has been run for argentum.
 
 WINDOWS BUILD NOTES
 ====================
@@ -9,7 +9,6 @@ The options known to work for building argentum on Windows are:
 
 * On Linux, using the [Mingw-w64](https://www.mingw-w64.org/) cross compiler tool chain.
 * On Windows, using [Windows Subsystem for Linux (WSL)](https://learn.microsoft.com/en-us/windows/wsl/about) and Mingw-w64.
-* On Windows, using [Microsoft Visual Studio](https://visualstudio.microsoft.com). See [README.md](/build_msvc/README.md).
 
 Other options which may work, but which have not been extensively tested are (please contribute instructions):
 

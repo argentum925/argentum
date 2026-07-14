@@ -1,4 +1,4 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ Reviewed for argentum: all tree-dependent claims verified against the source. Not yet exercised: an actual `make translate` run (string-freeze check) on a --with-gui configured tree; the target's existence and output filename were verified in the build system only.
 
 Translation Strings Policy
 ===========================
@@ -99,4 +99,4 @@ The second example reduces the number of pluralized words that translators have 
 
 During a string freeze (often before a major release), no translation strings are to be added, modified or removed.
 
-This can be checked by executing `make translate` in the `src` directory, then verifying that `argentum_en.ts` remains unchanged.
+This can be checked by executing `make translate` in the `src` directory, then verifying that `digibyte_en.ts` remains unchanged.

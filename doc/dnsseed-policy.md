@@ -1,5 +1,3 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
-
 Expectations for DNS Seed operators
 ====================================
 
@@ -52,4 +50,4 @@ situations but should be discussed in public in advance.
 
 See also
 ----------
-- [digibyte-seeder](https://github.com/sipa/digibyte-seeder) is a reference implementation of a DNS seed.
+- [bitcoin-seeder](https://github.com/sipa/bitcoin-seeder) is a reference implementation of a DNS seed.

@@ -1,6 +1,6 @@
 # NetBSD Build Guide
 
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Unexercised on NetBSD.** Doc reviewed against the tree and accurate; the recipe has not been run end-to-end on a NetBSD system (pkgin names and the NetBSD 9.2 baseline unverified in situ).
 
 Updated for NetBSD [9.2](https://netbsd.org/releases/formal-9/NetBSD-9.2.html).
 
@@ -52,7 +52,7 @@ It is not necessary to build wallet functionality to run argentumd or the GUI.
 
 ###### Descriptor Wallet Support
 
-`sqlite3` is required to enable support for [descriptor wallets](https://github.com/argentum925/argentum/blob/master/doc/descriptors.md).
+`sqlite3` is required to enable support for [descriptor wallets](descriptors.md).
 
 ```bash
 pkgin install sqlite3
@@ -85,7 +85,7 @@ There is an included test suite that is useful for testing code changes when dev
 To run the test suite (recommended), you will need to have Python 3 installed:
 
 ```bash
-pkgin install python37
+pkgin install python39
 ```
 
 ### Building argentum
@@ -100,7 +100,7 @@ explicitly disables the wallet and GUI:
 
 ```bash
 ./autogen.sh
-./configure --without-wallet --with-gui=no \
+./configure --disable-wallet --with-gui=no \
     CPPFLAGS="-I/usr/pkg/include" \
     MAKE=gmake
 ```

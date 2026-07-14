@@ -1,4 +1,4 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ Release-gated: the download links at argentum925.github.io do not yet serve the v5.26.2 binaries — verify at first release.
 
 argentum
 ========
@@ -26,7 +26,7 @@ Unpack the files into a directory, and then run argentum-qt.exe.
 
 ### macOS
 
-Drag argentum to your applications folder, and then run argentum.
+Drag argentum-qt to your applications folder, and then run argentum-qt.
 
 ### Need Help?
 

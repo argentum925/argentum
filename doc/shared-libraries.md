@@ -1,4 +1,4 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ Note: the shared library itself has not been compiled or exercised in an argentum build (`--with-libs` untested); the API description matches src/script/digibyteconsensus.{h,cpp}.
 
 Shared Libraries
 ================
@@ -45,8 +45,8 @@ The interface is defined in the C header `digibyteconsensus.h` located in `src/s
 - `int64_t amount` - The amount spent in the input
 - `const unsigned char *txTo` - The transaction with the input that is spending the previous output.
 - `unsigned int txToLen` - The number of bytes for the `txTo`.
-- `UTXO *spentOutputs` - Previous outputs spent in the transaction. `UTXO` is a struct composed by `const unsigned char *scriptPubKey`, `unsigned int scriptPubKeySize` (the number of bytes for the `scriptPubKey`) and `unsigned int value`.
-- `unsigned int spentOutputsLen` - The number of bytes for the `spentOutputs`.
+- `UTXO *spentOutputs` - Previous outputs spent in the transaction. `UTXO` is a struct composed by `const unsigned char *scriptPubKey`, `unsigned int scriptPubKeySize` (the number of bytes for the `scriptPubKey`) and `int64_t value`.
+- `unsigned int spentOutputsLen` - The number of spent outputs in `spentOutputs` (must equal the number of inputs of `txTo`).
 - `unsigned int nIn` - The index of the input in `txTo` that spends the `scriptPubKey`.
 - `unsigned int flags` - The script validation flags *(see below)*.
 - `digibyteconsensus_error* err` - Will have the error/success code for the operation *(see below)*.
@@ -65,7 +65,7 @@ The interface is defined in the C header `digibyteconsensus.h` located in `src/s
 - `digibyteconsensus_ERR_OK` - No errors with input parameters *(see the return value of `digibyteconsensus_verify_script` for the verification status)*
 - `digibyteconsensus_ERR_TX_INDEX` - An invalid index for `txTo`
 - `digibyteconsensus_ERR_TX_SIZE_MISMATCH` - `txToLen` did not match with the size of `txTo`
-- `digibyteconsensus_ERR_DESERIALIZE` - An error deserializing `txTo`
+- `digibyteconsensus_ERR_TX_DESERIALIZE` - An error deserializing `txTo`
 - `digibyteconsensus_ERR_AMOUNT_REQUIRED` - Input amount is required if WITNESS is used
 - `digibyteconsensus_ERR_INVALID_FLAGS` - Script verification `flags` are invalid (i.e. not part of the libconsensus interface)
 - `digibyteconsensus_ERR_SPENT_OUTPUTS_REQUIRED` - Spent outputs are required if TAPROOT is used
@@ -73,7 +73,7 @@ The interface is defined in the C header `digibyteconsensus.h` located in `src/s
 
 ### Example Implementations
 - [NBitcoin](https://github.com/MetacoSA/NBitcoin/blob/5e1055cd7c4186dee4227c344af8892aea54faec/NBitcoin/Script.cs#L979-#L1031) (.NET Bindings)
-- [node-libdigibyteconsensus](https://github.com/bitpay/node-libdigibyteconsensus) (Node.js Bindings)
-- [java-libdigibyteconsensus](https://github.com/dexX7/java-libdigibyteconsensus) (Java Bindings)
-- [digibyteconsensus-php](https://github.com/Bit-Wasp/digibyteconsensus-php) (PHP Bindings)
-- [rust-digibyteconsensus](https://github.com/rust-digibyte/rust-digibyteconsensus) (Rust Bindings)
+- [node-libbitcoinconsensus](https://github.com/bitpay/node-libbitcoinconsensus) (Node.js Bindings; upstream libbitcoinconsensus, API-compatible)
+- [java-libbitcoinconsensus](https://github.com/dexX7/java-libbitcoinconsensus) (Java Bindings; upstream libbitcoinconsensus, API-compatible)
+- [bitcoinconsensus-php](https://github.com/Bit-Wasp/bitcoinconsensus-php) (PHP Bindings; upstream libbitcoinconsensus, API-compatible)
+- [rust-bitcoinconsensus](https://github.com/rust-bitcoin/rust-bitcoinconsensus) (Rust Bindings; upstream libbitcoinconsensus, API-compatible)

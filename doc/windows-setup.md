@@ -41,7 +41,7 @@ After a while, the app will open and progress on the sync process will become vi
 
 ## Running an argentum node
 
-In order for your argentum installation to function as a node, some additional steps are necessary. Specifically port 12024 needs to be opened in order to allow other clients to communicate with your node.
+In order for your argentum installation to function as a node, some additional steps are necessary. Specifically port 13580 needs to be opened in order to allow other clients to communicate with your node.
 
 Press Windows + R to launch run, type **firewall.cpl** and click **OK**:
 
@@ -59,7 +59,7 @@ In the **New Inbound Rule Wizard** window, step **Rule Type**, select **Port** a
 
 <img width="714" height="581" src="./img/windows-setup/firewall-4.png" />
 
-In the **New Inbound Rule Wizard** window, step **Protocol and Ports**, select **TCP**, select **Specify local ports**, fill in **12024** and click **Next >**:
+In the **New Inbound Rule Wizard** window, step **Protocol and Ports**, select **TCP**, select **Specify local ports**, fill in **13580** and click **Next >**:
 
 <img width="714" height="581" src="./img/windows-setup/firewall-5.png" />
 
@@ -71,7 +71,7 @@ In the **New Inbound Rule Wizard** window, step **Profile**, check all 3 checkbo
 
 <img width="714" height="581" src="./img/windows-setup/firewall-7.png" />
 
-In the **New Inbound Rule Wizard** window, step **Name**, give this rule a custom name. Give it a name that is easily identified for this purpose, such as **argentum Node (incoming port 12024)** Click **Finish**:
+In the **New Inbound Rule Wizard** window, step **Name**, give this rule a custom name. Give it a name that is easily identified for this purpose, such as **argentum Node (incoming port 13580)** Click **Finish**:
 
 <img width="714" height="581" src="./img/windows-setup/firewall-8.png" />
 
@@ -79,11 +79,11 @@ Back in the **Windows Defender Firewall with Advanced Security** window, double 
 
 <img width="1057" height="499" src="./img/windows-setup/firewall-9.png" />
 
-In the **argentum Node (incoming port 12024) Properties** window, go to tab **Programs and Services**, select **This program:** and click **Browse...**:
+In the **argentum Node (incoming port 13580) Properties** window, go to tab **Programs and Services**, select **This program:** and click **Browse...**:
 
 <img width="433" height="581" src="./img/windows-setup/firewall-10.png" />
 
-Locate **argentum-qt.exe**, this executable is in the install directory you chose to install argentum in an earlier step. By default this is **C:\Program Files\argentum**. Back in the **argentum Node (incoming port 12024) Properties** window after selecting the file, click **OK**:
+Locate **argentum-qt.exe**, this executable is in the install directory you chose to install argentum in an earlier step. By default this is **C:\Program Files\argentum**. Back in the **argentum Node (incoming port 13580) Properties** window after selecting the file, click **OK**:
 
 <img width="433" height="581" src="./img/windows-setup/firewall-11.png" />
 

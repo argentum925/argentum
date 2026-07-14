@@ -1,6 +1,6 @@
 # macOS Build Guide
 
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Build recipe not yet exercised on macOS.** Commands, dependency versions, paths, and the Berkeley DB 5.1.29 procedure have been verified against the tree, but no end-to-end argentum build/test/deploy has been run on macOS.
 
 **Updated for MacOS [11.2](https://www.apple.com/macos/big-sur/)**
 
@@ -115,7 +115,7 @@ brew install qt@5
 ```
 
 Note: Building with Qt binaries downloaded from the Qt website is not officially supported.
-See the notes in [#7714](https://github.com/argentum925/argentum/issues/7714).
+See the notes in [bitcoin#7714](https://github.com/bitcoin/bitcoin/issues/7714).
 
 ###### qrencode
 
@@ -220,7 +220,7 @@ If `sqlite` is not installed, then wallet functionality will be disabled.
 
 ``` bash
 ./autogen.sh
-./configure --without-wallet --with-gui=no
+./configure --disable-wallet --with-gui=no
 ```
 
 ##### Further Configuration

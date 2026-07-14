@@ -1,5 +1,3 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
-
 > **Argentum consensus-BIP activation status.** The version and PR references below are inherited from
 > upstream (Bitcoin, via DigiByte) and say when each BIP entered the *codebase* — not when it activated on
 > the *argentum chain*. On argentum the consensus soft-forks activate by **buried block height** (flag-day),
@@ -12,7 +10,7 @@
 > | 65 (CLTV) | active at block **2,387,838** |
 > | 146 (LOW_S + NULLFAIL) | **argentum-specific consensus** at block **2,977,000** |
 > | 68 / 112 / 113 (CSV) | active at block **3,064,320** |
-> | 141 / 143 / 144 / 145 / 147 (SegWit) | **not yet activated** — code present, planned flag-day at the upgrade |
+> | 141 / 143 / 144 / 145 / 147 (SegWit) | **not yet activated** — code present, planned flag-day at the network upgrade |
 > | 340 / 341 / 342 (Taproot) | **not yet activated** — future placeholder |
 
 BIPs that are implemented by argentum:

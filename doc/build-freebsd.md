@@ -1,6 +1,6 @@
 # FreeBSD Build Guide
 
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Unexercised on FreeBSD.** Doc reviewed against the tree and accurate; the recipe has not been run end-to-end on a FreeBSD system (pkg names and the FreeBSD 12.3 baseline unverified in situ).
 
 **Updated for FreeBSD [12.3](https://www.freebsd.org/releases/12.3R/announce/)**
 
@@ -123,7 +123,7 @@ This enables support for both wallet types and disables the GUI, assuming
 ##### No Wallet or GUI
 ``` bash
 ./autogen.sh
-./configure --without-wallet --with-gui=no MAKE=gmake
+./configure --disable-wallet --with-gui=no MAKE=gmake
 ```
 
 ### 2. Compile

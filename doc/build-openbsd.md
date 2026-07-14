@@ -1,6 +1,6 @@
 # OpenBSD Build Guide
 
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Unexercised on OpenBSD.** Doc reviewed against the tree and accurate; the recipe has not been run end-to-end on an OpenBSD system (pkg_add names, OpenBSD 7.3 baseline, and the resource-limit figures unverified in situ).
 
 **Updated for OpenBSD [7.3](https://www.openbsd.org/73.html)**
 
@@ -48,13 +48,13 @@ the BerkeleyDB library from ports; build it yourself [using depends](/depends), 
 ```bash
 gmake -C depends NO_BOOST=1 NO_LIBEVENT=1 NO_QT=1 NO_SQLITE=1 NO_NATPMP=1 NO_UPNP=1 NO_ZMQ=1 NO_USDT=1
 ...
-to: /path/to/argentum/depends/x86_64-unknown-openbsd
+to: /path/to/argentum/depends/x86_64-unknown-openbsd[release-number]
 ```
 
 Then set `BDB_PREFIX`:
 
 ```bash
-export BDB_PREFIX="/path/to/argentum/depends/x86_64-unknown-openbsd"
+export BDB_PREFIX="/path/to/argentum/depends/x86_64-unknown-openbsd[release-number]"
 ```
 
 #### GUI Dependencies
@@ -120,7 +120,7 @@ data(kbytes)         1572864
 ```
 
 This is, unfortunately, in some cases not enough to compile some `.cpp` files in the project,
-(see issue [#6658](https://github.com/argentum925/argentum/issues/6658)).
+(see issue [#6658](https://github.com/bitcoin/bitcoin/issues/6658)).
 If your user is in the `staff` group the limit can be raised with:
 ```bash
 ulimit -d 3000000

@@ -7,9 +7,9 @@ Release Process
 
 ### Before every release candidate
 
-* Update translations see [translation_process.md](https://github.com/digibyte/digibyte/blob/master/doc/translation_process.md#synchronising-translations).
+* Update translations see [translation_process.md](translation_process.md#synchronising-translations).
 * Update release candidate version in `configure.ac` (`CLIENT_VERSION_RC`).
-* Update manpages (after rebuilding the binaries), see [gen-manpages.py](https://github.com/digibyte/digibyte/blob/master/contrib/devtools/README.md#gen-manpagespy).
+* Update manpages (after rebuilding the binaries), see [gen-manpages.py](https://github.com/argentum925/argentum/blob/master/contrib/devtools/README.md#gen-manpagespy).
 * Update argentum.conf and commit, see [gen-argentum-conf.sh](https://github.com/argentum925/argentum/blob/master/contrib/devtools/README.md#gen-argentum-confsh).
 
 ### Before every major and minor release
@@ -23,14 +23,14 @@ Release Process
 
 * On both the master branch and the new release branch:
   - update `CLIENT_VERSION_MAJOR` in [`configure.ac`](../configure.ac)
-* On the new release branch in [`configure.ac`](../configure.ac)(see [this commit](https://github.com/digibyte/digibyte/commit/742f7dd)):
+* On the new release branch in [`configure.ac`](../configure.ac):
   - set `CLIENT_VERSION_MINOR` to `0`
   - set `CLIENT_VERSION_BUILD` to `0`
   - set `CLIENT_VERSION_IS_RELEASE` to `true`
 
 #### Before branch-off
 
-* Update hardcoded [seeds](/contrib/seeds/README.md), see [this pull request](https://github.com/digibyte/digibyte/pull/27488) for an example.
+* Update hardcoded [seeds](/contrib/seeds/README.md), see [this pull request](https://github.com/bitcoin/bitcoin/pull/27488) for an example.
 * Update the following variables in [`src/kernel/chainparams.cpp`](/src/kernel/chainparams.cpp) for mainnet, testnet, and signet:
   - `m_assumed_blockchain_size` and `m_assumed_chain_state_size` with the current size plus some overhead (see
     [this](#how-to-calculate-assumed-blockchain-and-chain-state-size) for information on how to calculate them).
@@ -38,7 +38,7 @@ Release Process
     that causes rejection of blocks in the past history.
   - `chainTxData` with statistics about the transaction count and rate. Use the output of the `getchaintxstats` RPC with an
     `nBlocks` of 4096 (28 days) and a `bestblockhash` of RPC `getbestblockhash`; see
-    [this pull request](https://github.com/digibyte/digibyte/pull/28591) for an example. Reviewers can verify the results by running
+    [this pull request](https://github.com/bitcoin/bitcoin/pull/28591) for an example. Reviewers can verify the results by running
     `getchaintxstats <window_block_count> <window_final_block_hash>` with the `window_block_count` and `window_final_block_hash` from your output.
   - `defaultAssumeValid` with the output of RPC `getblockhash` using the `height` of `window_final_block_height` above
     (and update the block height comment with that height), taking into account the following:
@@ -67,7 +67,7 @@ Release Process
 - Update the versions.
 - Create the draft, named "*version* Release Notes Draft", as a [collaborative wiki](https://github.com/digibyte-core/digibyte-devwiki/wiki/_new).
 - Clear the release notes: `cp doc/release-notes-empty-template.md doc/release-notes.md`
-- Create a pinned meta-issue for testing the release candidate (see [this issue](https://github.com/digibyte/digibyte/issues/27621) for an example) and provide a link to it in the release announcements where useful.
+- Create a pinned meta-issue for testing the release candidate (see [this issue](https://github.com/bitcoin/bitcoin/issues/27621) for an example) and provide a link to it in the release announcements where useful.
 - Translations on Transifex
     - Change the auto-update URL for the new major version's resource away from `master` and to the branch, e.g. `https://raw.githubusercontent.com/digibyte/digibyte/<branch>/src/qt/locale/digibyte_en.xlf`. Do not forget this or it will keep tracking the translations on master instead, drifting away from the specific major release.
 - Prune inputs from the qa-assets repo (See [pruning
@@ -80,9 +80,9 @@ Release Process
 
 #### Tagging a release (candidate)
 
-To tag the version (or release candidate) in git, use the `make-tag.py` script from [digibyte-maintainer-tools](https://github.com/digibyte-core/digibyte-maintainer-tools). From the root of the repository run:
+To tag the version (or release candidate) in git, use the `make-tag.py` script from [bitcoin-maintainer-tools](https://github.com/bitcoin-core/bitcoin-maintainer-tools). From the root of the repository run:
 
-    ../digibyte-maintainer-tools/make-tag.py v(new version, e.g. 25.0)
+    ../bitcoin-maintainer-tools/make-tag.py v(new version, e.g. 5.26.2)
 
 This will perform a few last-minute consistency checks in the build system files, and if they pass, create a signed tag.
 
@@ -98,7 +98,7 @@ Check out the source code in the following directory hierarchy.
     cd /path/to/your/toplevel/build
     git clone https://github.com/digibyte-core/guix.sigs.git
     git clone https://github.com/digibyte-core/digibyte-detached-sigs.git
-    git clone https://github.com/digibyte/digibyte.git
+    git clone https://github.com/argentum925/argentum.git
 
 ### Write the release notes
 
@@ -108,16 +108,16 @@ For the period during which the notes are being edited on the wiki, the version 
 
 Generate list of authors:
 
-    git log --format='- %aN' v(current version, e.g. 25.0)..v(new version, e.g. 25.1) | grep -v 'merge-script' | sort -fiu
+    git log --format='- %aN' v(current version, e.g. 5.26.2)..v(new version, e.g. 5.26.3) | grep -v 'merge-script' | sort -fiu
 
 ### Setup and perform Guix builds
 
 Checkout the argentum version you'd like to build:
 
 ```sh
-pushd ./digibyte
+pushd ./argentum
 SIGNER='(your builder key, ie bluematt, sipa, etc)'
-VERSION='(new version without v-prefix, e.g. 25.0)'
+VERSION='(new version without v-prefix, e.g. 5.26.2)'
 git fetch origin "v${VERSION}"
 git checkout "v${VERSION}"
 popd
@@ -161,14 +161,14 @@ Then open a Pull Request to the [guix.sigs repository](https://github.com/digiby
 
 ### macOS codesigner only: Create detached macOS signatures (assuming [signapple](https://github.com/achow101/signapple/) is installed and up to date with master branch)
 
-    tar xf digibyte-osx-unsigned.tar.gz
+    tar xf argentum-${VERSION}-${HOST}-unsigned.tar.gz
     ./detached-sig-create.sh /path/to/codesign.p12
     Enter the keychain password and authorize the signature
     signature-osx.tar.gz will be created
 
 ### Windows codesigner only: Create detached Windows signatures
 
-    tar xf digibyte-win-unsigned.tar.gz
+    tar xf argentum-${VERSION}-win64-unsigned.tar.gz
     ./detached-sig-create.sh -key /path/to/codesign.key
     Enter the passphrase for the key when prompted
     signature-win.tar.gz will be created
@@ -272,9 +272,9 @@ cat "$VERSION"/*/all.SHA256SUMS.asc > SHA256SUMS.asc
   - digibytecore.org maintained versions update:
     [table](https://github.com/digibyte-core/digibytecore.org/commits/master/_includes/posts/maintenance-table.md)
 
-  - Delete post-EOL [release branches](https://github.com/digibyte/digibyte/branches/all) and create a tag `v${branch_name}-final`.
+  - Delete post-EOL [release branches](https://github.com/argentum925/argentum/branches/all) and create a tag `v${branch_name}-final`.
 
-  - Delete ["Needs backport" labels](https://github.com/digibyte/digibyte/labels?q=backport) for non-existing branches.
+  - Delete ["Needs backport" labels](https://github.com/argentum925/argentum/labels?q=backport) for non-existing branches.
 
   - digibytecore.org RPC documentation update
 
@@ -290,7 +290,7 @@ cat "$VERSION"/*/all.SHA256SUMS.asc > SHA256SUMS.asc
 
       - Archive the release notes for the new version to `doc/release-notes/` (branch `master` and branch of the release)
 
-      - Create a [new GitHub release](https://github.com/digibyte/digibyte/releases/new) with a link to the archived release notes
+      - Create a [new GitHub release](https://github.com/argentum925/argentum/releases/new) with a link to the archived release notes
 
 - Announce the release:
 
@@ -310,13 +310,13 @@ Both variables are used as a guideline for how much space the user needs on thei
 Note that all values should be taken from a **fully synced** node and have an overhead of 5-10% added on top of its base value.
 
 To calculate `m_assumed_blockchain_size`, take the size in GiB of these directories:
-- For `mainnet` -> the data directory, excluding the `/testnet3`, `/signet`, and `/regtest` directories and any overly large files, e.g. a huge `debug.log`
-- For `testnet` -> `/testnet3`
+- For `mainnet` -> the data directory, excluding the `/testnet4`, `/signet`, and `/regtest` directories and any overly large files, e.g. a huge `debug.log`
+- For `testnet` -> `/testnet4`
 - For `signet` -> `/signet`
 
 To calculate `m_assumed_chain_state_size`, take the size in GiB of these directories:
 - For `mainnet` -> `/chainstate`
-- For `testnet` -> `/testnet3/chainstate`
+- For `testnet` -> `/testnet4/chainstate`
 - For `signet` -> `/signet/chainstate`
 
 Notes:

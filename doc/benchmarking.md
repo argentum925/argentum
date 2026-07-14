@@ -1,4 +1,4 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ Build/run not exercised: the bench commands were verified against src/Makefile.bench.include but bench_argentum was not built or executed in this review (tree unconfigured), so the runtime output format and the --enable-debug warning remain unexercised.
 
 Benchmarking
 ============
@@ -10,12 +10,12 @@ thread queue, wallet balance.
 Running
 ---------------------
 
-For benchmarking, you only need to compile `argentum_bench`.  The bench runner
+For benchmarking, you only need to compile `bench_argentum`.  The bench runner
 warns if you configure with `--enable-debug`, but consider if building without
 it will impact the benchmark(s) you are interested in by unlatching log printers
 and lock analysis.
 
-    make -C src argentum_bench
+    make -C src bench/bench_argentum
 
 After compiling argentum, the benchmarks can be run with:
 
@@ -58,6 +58,6 @@ More benchmarks are needed for, in no particular order:
 Going Further
 --------------------
 
-To monitor argentum performance more in depth (like reindex or IBD): https://github.com/chaincodelabs/digibyteperf
+To monitor argentum performance more in depth (like reindex or IBD): https://github.com/chaincodelabs/bitcoinperf (targets Bitcoin Core; not argentum-adapted)
 
-To generate Flame Graphs for argentum: https://github.com/eklitzke/digibyte/blob/flamegraphs/doc/flamegraphs.md
+To generate Flame Graphs for argentum: https://github.com/eklitzke/bitcoin/blob/flamegraphs/doc/flamegraphs.md

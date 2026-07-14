@@ -1,4 +1,4 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Unexercised on Android.** Doc reviewed against the tree and accurate; the depends Android build and `make apk` packaging have not been run end-to-end for argentum (CI config pins only NDK 23.x / API 28 — other API levels untested).
 
 ANDROID BUILD NOTES
 ======================

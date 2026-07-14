@@ -1,6 +1,6 @@
 # argentum GUIX Build Specification for macOS Host
 
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Recipe not yet exercised end-to-end.** Repo-side facts in this guide (guix scripts, Xcode 12.2/12B45b SDK + SHA256s, env vars, output artifact names, argentum 5.26.2) are verified against the tree, but the Docker-on-macOS GUIX flow itself (installer, container setup, four-host build, time/disk estimates) has not been run.
 
 This document provides a complete specification for setting up a **persistent, reusable** GUIX build environment on macOS to build argentum binaries for all four target platforms without signing or attestation. The container is designed to be long-lived and support iterative development.
 
@@ -476,7 +476,7 @@ This significantly speeds up subsequent builds.
    - Check `SDK_PATH` environment variable
 
 3. **Build failures**
-   - Check full output in `guix-build-*/build.log`
+   - Check the console output of `./contrib/guix/guix-build`; failed Guix build trees are kept automatically (guix-build passes `--keep-failed`, contrib/guix/guix-build:448) and intermediate build directories live under `guix-build-*/distsrc-*`
    - Ensure all environment variables are set correctly
 
 ### Debug Build
@@ -487,9 +487,6 @@ For debugging build issues:
 # More verbose output
 export V=1
 export VERBOSE=1
-
-# Keep failed build directories
-export KEEP_FAILED_BUILD_DIRS=1
 ```
 
 ## Version Management
@@ -501,11 +498,11 @@ For test releases, update version in `/argentum/configure.ac`:
 cd /argentum
 vim configure.ac
 
-# Set version numbers
-# CLIENT_VERSION_MAJOR=8
-# CLIENT_VERSION_MINOR=26
-# CLIENT_VERSION_BUILD=0
-# CLIENT_VERSION_RC=1  # For release candidate
+# Set version numbers (m4 defines at the top of configure.ac)
+# define(_CLIENT_VERSION_MAJOR, 5)
+# define(_CLIENT_VERSION_MINOR, 26)
+# define(_CLIENT_VERSION_BUILD, 2)
+# define(_CLIENT_VERSION_RC, 0)  # set to 1+ only for a release candidate
 ```
 
 ## Security Notes
@@ -538,8 +535,8 @@ To remove Docker containers and images:
 
 ```bash
 # Stop and remove container
-docker stop argentum-guix
-docker rm argentum-guix
+docker stop argentum-guix-persistent
+docker rm argentum-guix-persistent
 
 # Remove image (optional)
 docker rmi argentum-guix-builder
