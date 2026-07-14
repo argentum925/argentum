@@ -250,7 +250,7 @@ public:
         //     bit 8 is the auxpow flag, bits 9-13 the algo selector (bits 12-13 = the upgrade
         //     equihash/verushash algos, unset across history); bit 3 is the lowest bit never set
         //     anywhere on-chain (full 7.2M-block
-        //     chain parse; bits 4-7 are equally free). Do NOT use bit 2.
+        //     census; bits 4-7 are equally free). Do NOT use bit 2.
         //   - nStartTime 2027-01-01 UTC: future (past the ~Apr-2026 tip) so it stays
         //     DEFINED through IBD replay; NO_TIMEOUT leaves it open-ended.
         // A real activation later just needs a real start time (bit 3 is already safe).

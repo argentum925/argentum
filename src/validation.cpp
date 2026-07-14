@@ -3781,8 +3781,9 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
 // v14, which branched on the flag and left the guards as dead branches. Multi-algo
 // body ported from v14 validation.cpp:912-964; auxpow merkle machinery from modern
 // Namecoin. fCheckHash gates ONLY the hash<=target leaf calls: the auxpow STRUCTURE
-// checks always run, while hash<=target is height-gated by the caller
-// (ContextualCheckBlockHeader). Logic is otherwise unchanged from the pow.cpp original.
+// checks always run, while hash<=target is applied by the height-aware rule
+// CheckArgentumHeaderPoW (ContextualCheckBlockHeader + presync). Logic is otherwise
+// unchanged from the pow.cpp original.
 bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash)
 {
     // Except for legacy blocks (full version 1), ensure the chain ID is correct.
@@ -4167,8 +4168,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     int algo = GetAlgo(block.nVersion);
 
     // arg: algo-timeline consensus gate -- HOISTED above GetNextWorkRequired (below). IsAlgoAllowedAtHeight
-    // is the single source of truth for which PoW algos are valid at this height: < nBIP146Height = the
-    // early-algo window (SHA256D/SCRYPT); [nBIP146Height, nVerusSwapHeight) = the 6 historical algos;
+    // is the single source of truth for which PoW algos are valid at this height: (nMultiAlgoFork,
+    // nBIP146Height) = the early-algo window (SHA256D/SCRYPT); everywhere else below nVerusSwapHeight
+    // (<= nMultiAlgoFork and [nBIP146Height, H)) = the 6 historical algos;
     // >= nVerusSwapHeight = the post-swap set {SHA256D, SCRYPT, VERUSHASH, EQUIHASH} (lyra2re2/groestl/
     // argon2d/yescrypt retired). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC. This
     // is also argentum's defense against the DGB Groestl-revival bug (DGB gated retired algos for mining/

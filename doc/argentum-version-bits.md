@@ -208,5 +208,5 @@ the algo-gated path — so a version-rolled parent mis-decoded as the equihash l
 
 **Pre/post-cutover duality.** Equihash is INERT below `nVerusSwapHeight` (mainnet placeholder `0x7FFFFFFF`):
 no mainnet block below it is equihash, so a client parsing the historical chain only needs the 80-byte +
-AuxPoW forms; the 241-byte equihash form appears only at/after the upgrade fork. BIP157/158 compact block
+AuxPoW forms; the 241-byte equihash form appears only at/after the algo-swap fork. BIP157/158 compact block
 filters are unaffected (they cover block *content*, not header layout).

@@ -17,24 +17,13 @@ DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 
 ## <a name="algo-field-reuse"></a>1. The algo field (nVersion bits 9-11) was REUSED across codebases
 
-> **Two distinct defects — do not conflate.**
->
-> **A. `IsAlgoAllowedAtHeight` over-restriction (value 2 — populated).** A draft gated algos scrypt-only
-> ≤ `nMultiAlgoFork`; v14 (`IsEarlyAlgoViolation`) restricts only the `(nMultiAlgoFork, nBIP146Height)`
-> window. 1,796,711 (value 2 → lyra2re2, sub-fork) is accepted by v14, rejected by the draft →
-> reindex stalls at 1,796,710. A consensus *rule* error, not a decode error. Fix: window-only
-> `IsAlgoAllowedAtHeight`.
->
-> **B. value-6 decode divergence — RESOLVED (upgrade algos moved onto dedicated never-set bits).**
-> Historically a draft assigned verushash to value 6, which diverged from v14's `6 → SCRYPT` default
-> and needed a height-gated decode (`GetAlgo(nVersion, nHeight, params)` → `6 → SCRYPT` below the fork).
-> That gate was DELETED: the two upgrade algos now use DEDICATED never-set bits —
-> **equihash = bit 12 (value 8)**, **verushash = bit 13 (value 16)** (mask widened `7<<9` → `31<<9`) — so
-> values 6-7 decode as SCRYPT unconditionally, byte-identical to v14, no gate. See doc/argentum-version-bits.md.
->
-> Discriminator: **A is a consensus rule on a populated value** (load-bearing; broke replay); **B is a
-> decode on an empty value** (inert; defensive). "Reuse" applies only to value 2 — a 2016 version-signal
-> bit later assigned to lyra2re2; value 6 was never set.
+> **Algo-height acceptance is window-only — keep it that way.** `IsAlgoAllowedAtHeight` restricts algos
+> only inside the `(nMultiAlgoFork, nBIP146Height)` window (matching v14's `IsEarlyAlgoViolation`); below
+> `nMultiAlgoFork` it stays permissive. This is load-bearing: some early sub-fork blocks are sha256d blocks
+> whose `nVersion` algo field was mis-stamped at production, so they decode as value 2 or value 0 while
+> carrying real sha256d work; v14 accepts them. A stricter below-fork rule would reject that valid history
+> and stall reindex, so any future change to algo-height acceptance must preserve the permissive below-fork
+> tier.
 
 `GetAlgo(nVersion)` reads the algo field (`BLOCK_VERSION_ALGO`, historically bits 9-11 / `7<<9`, since
 widened to bits 9-13 / `31<<9`) as the PoW algorithm. **That original 3-bit field meant different things
@@ -98,16 +87,15 @@ replay accepts these legacy version-signal patterns exactly as v14 did.
 
 - **Don't restrict algos below `nMultiAlgoFork`.** `IsAlgoAllowedAtHeight` (validation.cpp) replicates
   v14's `IsEarlyAlgoViolation` exactly: ONLY the window `(nMultiAlgoFork, nBIP146Height)` is
-  restricted (to sha256d+scrypt); outside it, any historical algo is valid. An earlier draft that
-  made it "scrypt-only ≤ nMultiAlgoFork" rejected the value-2 block at 1,796,711 — caught only by a
-  full mainnet reindex (unit + regtest tests passed because regtest has `nMultiAlgoFork=0`).
+  restricted (to sha256d+scrypt); outside it, any historical algo is valid. A stricter below-fork rule rejects early value-2
+  blocks and breaks replay, and regtest cannot catch it (`nMultiAlgoFork=0` there) so it surfaces only
+  on a full mainnet reindex.
 - **Upgrade algos use dedicated never-set bits (no height gate).** Rather than reuse an ambiguous 3-bit
   value (an early draft put verushash at value 6, which collided with v14's `6 → SCRYPT` default and
   needed a height-gated decode), equihash and verushash were placed on **dedicated bits the full-chain
   census proved are never set** — equihash bit 12 (value 8), verushash bit 13 (value 16), mask widened
   `7<<9` → `31<<9`. So `GetAlgo(nVersion)` decodes them unambiguously at EVERY height with NO height
-  gate, byte-identical to v14 for all history (which never sets bits 12-13). The earlier height-gated
-  `GetAlgo(nVersion, nHeight, params)` overload was DELETED. Their *height* restriction (not
+  gate, byte-identical to v14 for all history (which never sets bits 12-13). Their *height* restriction (not
   valid below `nVerusSwapHeight`) is enforced separately by `IsAlgoAllowedAtHeight` in
   `ContextualCheckBlockHeader`, not by the decode — so the swap is replay-safe **by construction**.
 
@@ -148,17 +136,17 @@ It is NOT when algos first appeared. Enforced active set by height:
 | `(nMultiAlgoFork, nBIP146Height)` = (1,930,000, 2,977,000) | **sha256d + scrypt only** | early-algo window |
 | `≥ nBIP146Height` (2,977,000) | all 6 (lyra2re2/groestl/argon2d/yescrypt admitted) | DigiShield, `NUM_ALGOS2=6` |
 
-`NUM_ALGOS`(2) / `NUM_ALGOS2`(6) / `NUM_ALGOS3`(5, post-swap) are difficulty/chainwork **era
+`NUM_ALGOS`(2) / `NUM_ALGOS2`(6) / `NUM_ALGOS3`(4, post-swap) are difficulty/chainwork **era
 pointers**, not algo counts. Difficulty regimes by height: Legacy (250-block) → DarkGravityWave3
 (≥1,635,000) → StabilX (≥1,930,000) → DigiShield (≥2,977,000).
 
 ---
 
-## 4. The algo swap (upgrade fork) — retire 4, add 2, at `nVerusSwapHeight`
+## 4. The algo swap (the network upgrade) — retire 4, add 2, at `nVerusSwapHeight`
 
 At `nVerusSwapHeight` (H): retire lyra2re2/groestl/argon2d/yescrypt, admit **verushash + equihash** → active
 set `{sha256d, scrypt, verushash, equihash}` = 4 (`NUM_ALGOS3`). Per-net H: mainnet/signet `0x7FFFFFFF`
-(placeholder, set to a real height > tip at the upgrade), testnet 1000, regtest 250. Below H the rule is
+(placeholder, set to a real height > tip at the network upgrade), testnet 1000, regtest 250. Below H the rule is
 byte-faithful to v14 (#1, #3). The retarget count and the chainwork exponent drop from 6 to 4
 above H. `nChainWork` is local fork-choice only (never serialized) → non-consensus.
 Equihash is the only upgrade algo that CHANGES the header byte-layout (241-byte extended header:
@@ -187,8 +175,7 @@ nHeight + nReserved[7] + 256-bit nNonce256 + committed nSolution); verushash is 
   `boost::mt19937` / `uniform_int` (NOT `std::`). Overrides: h==1 → 200,000 premine, h<500 → 0,
   h<1000 → 1, h<1500 → 2; above 1,825,000 → flat 3 COIN. `MAX_MONEY = 47,000,000 × COIN` (DigitalSilver economics).
 - **Coinbase maturity** 10 → 100 at `nCoinbaseMaturityV2Start` (2,387,838) — same height as BIP65 and
-  the geo-mean chainwork start. (This was also the *old* blanket PoW-gate boundary; the actual PoW
-  grandfather is now the narrower window [1,796,711..2,387,742] — see #2 — which ends 96 blocks earlier.)
+  the geo-mean chainwork start.
 - **Sequential-algo rule**: max 3 same-algo blocks in a row from 1,930,000, max 6 from 2,032,000.
 - **`-fno-strict-aliasing` is REQUIRED** on the consensus crypto libs or lyra2re2 PoW is
   non-deterministic at -O2 (sphlib BMW strict-aliasing UB). `make` doesn't track flag changes — delete
@@ -224,8 +211,7 @@ split by height — genuinely ambiguous. Don't. Retired-from-mining ≠ free; as
 full-chain census proves is never set (bits 12-13 were used; widen further for more). `GetAlgo(nVersion)`
 then decodes it correctly at EVERY height with NO height gate — the value simply never appears in history.
 (2) **height-gated decode (only if forced to reuse an ambiguous value):** gate the decode by activation
-height so pre-activation blocks read as scrypt. A `GetAlgo(nVersion, nHeight, params)` overload once
-existed for verushash-at-value-6 but was DELETED once verushash moved to a dedicated bit. Whichever decode
+height so pre-activation blocks read as scrypt. Whichever decode
 you pick, the *activation-height* restriction is still enforced separately by `IsAlgoAllowedAtHeight`.
 
 **Touch-list (what to edit — mirror the verushash branch):**
