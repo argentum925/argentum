@@ -116,6 +116,17 @@ public:
         return get(parentBlock.vtx[0]);
     }
 
+    /** Build a finished CAuxPow, then overwrite its parent-block merkle branch
+     *  with n dummy entries -- a natural >30 branch would need 2^30 parent txs,
+     *  so this is the only way to exercise the vMerkleBranch length cap. Friend
+     *  access lets us reach the otherwise-private member. */
+    CAuxPow getWithParentBranchLen(size_t n) const
+    {
+        CAuxPow res = get();
+        res.vMerkleBranch.assign(n, uint256());
+        return res;
+    }
+
     /**
      * Build a data vector to embed in the coinbase: optionally the merged-mining
      * header, then the aux root, the merkle tree size and the nonce (all LE32).
@@ -254,6 +265,15 @@ BOOST_AUTO_TEST_CASE(check_auxpow)
     scr = CScript() << 2809 << 2013 << OP_2 << data;
     builder2.setCoinbase(scr);
     BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
+
+    /* arg: also disallow an over-long PARENT-block merkle branch (vMerkleBranch).
+       The cap runs before CheckMerkleBranch hashes the branch, so an oversized
+       branch from a hostile peer is rejected cheaply (CPU-DoS defense). 30 is the
+       accepted ceiling; 31 must be refused. (get() here yields a size-0 branch, so
+       the size-30 case still passes the cap and only the merkle-root compare would
+       differ -- we assert the >30 reject, which is the security-relevant edge.) */
+    BOOST_CHECK(builder.get().check(hashAux, ourChainId, params));           // baseline: valid
+    BOOST_CHECK(!builder.getWithParentBranchLen(31).check(hashAux, ourChainId, params));
 
     /* Verify that we compare correctly to the parent block's merkle root. */
     builder2 = builder;

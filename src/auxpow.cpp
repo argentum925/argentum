@@ -41,6 +41,15 @@ bool CAuxPow::check(const uint256& hashAuxBlock, int nChainId,
     if (vChainMerkleBranch.size() > 30)
         return error("Aux POW chain merkle branch too long");
 
+    // arg: bound the parent-block branch too. It is peer-supplied and hashed below
+    // (CheckMerkleBranch) before any proof-of-work is verified, so its length is CPU a
+    // peer can spend with no work done first. The 64 MiB message envelope (MAX_SIZE) would
+    // otherwise let one forged header carry a multi-million-entry branch; this cap rejects
+    // that up front. Depth 30 admits a parent of 2^30 transactions -- unreachable by any
+    // real block, so it rejects nothing legitimate; matches the vChainMerkleBranch bound above.
+    if (vMerkleBranch.size() > 30)
+        return error("Aux POW parent block merkle branch too long");
+
     // Check that the chain merkle root is in the coinbase
     const uint256 nRootHash
         = CheckMerkleBranch(hashAuxBlock, vChainMerkleBranch, nChainIndex);
