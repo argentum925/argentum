@@ -57,28 +57,33 @@ non-zero algo bits predate the algorithms the modern `GetAlgo` now reads them as
 
 ### Which nVersion BITS are actually free (full-chain census)
 
-OR of all 7,209,039 mainnet `nVersion`s = **`0x24e30f07`**. A bit set to 0 here is never set on any
-historical block. This is the authoritative "available bits" record (cited by `doc/argentum-version-bits.md`):
+OR of all **7,231,274** mainnet `nVersion`s (full-chain census, genesis → tip
+7,231,273) = **`0x27ff0f07`**. A bit set to 0 here is never set on any historical block. This is the
+authoritative "available bits" record (cited by `doc/argentum-version-bits.md`); the earlier
+census OR was `0x24e30f07` — the delta is the live `0x23DF` chain-ID population (see #10):
 
 | bit(s) | role | on-chain? |
 |---|---|---|
 | 0,1,2 | legacy version / CSV signal / LEGBIT+`BLOCK_VERSION_DEFAULT` | **set** — never reuse |
-| **3–7** | free (preferred BIP9 deployment bits) | **0 blocks — free** ✓ |
+| **3** | **SEGWIT deployment bit** (BIP9, armed 2026-07-15) | 0 blocks before assignment ✓ |
+| **4** | **TAPROOT deployment bit** (parked `NEVER_ACTIVE`) | 0 blocks before assignment ✓ |
+| **5–7** | free (preferred bits for the next BIP9 deployments) | **0 blocks — free** ✓ |
 | 8 | auxpow flag | set |
 | 9,10,11 | historical algo field (`7<<9`) | set (all three) |
 | **12,13** | algo-field extension — equihash bit 12 / verushash bit 13 (upgrade-only) | **0 blocks in history** ✓ |
 | **14,15** | free (but version-roll-exposed) | **0 blocks — free** ✓ |
-| 16,17,21,23,26 | auxpow chain ID `0x004A3` | set (these are the `0x4A3` bits) |
-| 22 | — | set on 13,371 blocks (anomalous chain-ID/signal bit; noted, not reused) |
-| 18,19,20,24,25,27,28 | (inside chain-ID field) | 0 blocks, but not deployment-usable |
+| 16,17,21,23,26 | auxpow chain ID (`0x24A3`/`0x23DF`/`0x0062` populations — see #10) | set |
+| 18,19,20,24,25 | chain-ID field | **set since 7,219,232** (the `0x23DF` population) |
+| 22 | chain-ID field | set on 19,350 blocks (`0x0062` era 13,371 + `0x23DF` 5,979) |
+| 27,28 | chain-ID field | 0 blocks, but not deployment-usable |
 | 29 | BIP9 top bit (folds into on-wire chain ID) | set |
 | **30,31** | BIP9 top region | 0 blocks (top bits, not for deployments) |
 
-Takeaway: the documented free deployment bits (**3–7**, **14–15**) and bits **12–13** (now the
-equihash/verushash algo bits) are all **empirically confirmed** never-set in history. In the original
-3-bit value field, values **6–7** are unassigned (→ scrypt); the upgrade algos took the widened bits
-12–13 (equihash value 8, verushash value 16) instead of a 3-bit value. Re-run this census before relying
-on any "free" bit at a future upgrade.
+Takeaway: the free deployment bits are now **5–7** (preferred) and **14–15** (roll-exposed) — bits 3–4
+were census-clean and are spent on SegWit/Taproot. Bits **12–13** (equihash/verushash) remain
+empirically never-set in history. In the original 3-bit value field, values **6–7** are unassigned
+(→ scrypt); the upgrade algos took the widened bits 12–13 (equihash value 8, verushash value 16)
+instead of a 3-bit value. Re-run this census before relying on any "free" bit at a future upgrade.
 
 **Why it still validates:** the algo is unrestricted below `nMultiAlgoFork`, so a faithful
 replay accepts these legacy version-signal patterns exactly as v14 did.
@@ -161,9 +166,11 @@ nHeight + nReserved[7] + 256-bit nNonce256 + committed nSolution); verushash is 
 - Allowed **only on sha256d or scrypt** (`CheckAuxPowProofOfWork`); the other algos are native-only.
   "native" is a MODE (no-auxpow), not an algo class.
 - Branches on the `block.auxpow` DATA POINTER, not the version flag (the flag is a consistency guard).
-- `fStrictChainId = false` on all nets (true would reject the chain's own history). The on-wire chain
-  ID folds the BIP9 top bit, so it reads `0x24A3` ≠ the registered seed `0x004A3`. Cosmetic while
-  strict is off.
+- `fStrictChainId = false` on all nets and stays false forever — the inherited seed-form checks are
+  structurally inert on argentum (the on-wire chain ID folds the BIP9 top bit: `0x24A3` ≠ the
+  registered seed `0x004A3`, so the own-ID form would reject every honest block and the parent form
+  catches nothing — see #10). Do NOT flip it true; any real strict chain-ID check must be fold-aware
+  (compare `0x24A3`, not the bare seed) and height-gated.
 - `nStartAuxPow` (mainnet 1,825,000): auxpow blocks rejected below it.
 - Namecoin is the auxpow authority (DGB has no auxpow; disregard unitus refs).
 
@@ -310,6 +317,28 @@ the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the com
 after a whole message is reassembled. Raising them would buy only marginal inter-message pipelining at a
 large per-peer × `-maxconnections` memory cost, so they are left at baseline. Runtime-tunable
 (`-maxreceivebuffer`/`-maxsendbuffer`).
+
+## <a name="strict-chain-id"></a>10. Chain-ID populations & the fold
+
+The chain-ID field (`nVersion` bits 16–28, `GetChainId() = nVersion >> 16`) has carried several
+distinct values across history:
+
+| on-wire field | who | span |
+|---|---|---|
+| `0x04A3` | the **bare registered seed** `0x004A3` — early auxpow-era blocks, before top-bit folding began | 1,802,676–2,876,578 |
+| `0x0062` | early multi-algo era chain ID | ~1.5M–2.0M |
+| `0x24A3` | the registered seed `0x004A3` **with the BIP9 top bit folded in** (`0x004A3 \| (0x20000000 >> 16)`) — every honest block since the fold began at 2,876,579, v14 and v26 alike | 2,876,579 → tip |
+| `0x23DF` | a mis-configured mining stack (correct algo/auxpow/legbit bits, wrong ID constant; all six algos incl. merge-mined sha256d) | since ~7,219,232, ~50% of blocks |
+
+**The fold is the trap.** From height 2,876,579 onward every honest block folds the versionbits top bit
+into the field, so a modern block reads `0x24A3`, never the bare seed `0x004A3` — only the early
+auxpow-era blocks (1,802,676–2,876,578, ~1.07M of them) carried the bare seed. Namecoin (the auxpow
+authority) never folds — its miner hard-sets `SetBaseVersion(4, nChainId)` — which is why Namecoin's
+seed-comparison `fStrictChainId` checks work there and are **structurally inert here**: the own-ID seed
+form would reject every honest block from the fold height onward (all `0x24A3`), and the parent form
+catches no modern own-chain parent. `fStrictChainId` therefore stays `false` forever on argentum. Any
+future strict chain-ID check must be fold-aware (compare `0x24A3`, not the bare seed) and height-gated
+above the fold height.
 
 ## Where these live in code
 

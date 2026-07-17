@@ -2451,8 +2451,8 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
 std::optional<bilingual_str> CWallet::WitnessTypeInactiveError(OutputType type) const
 {
     // Witness outputs are anyone-can-spend until their deployment activates.
-    // argentum defers SegWit/Taproot to an upgrade height, so refuse to hand out
-    // a stealable address before then. Regtest has SegWit active from genesis, so
+    // argentum activates SegWit/Taproot by BIP9 miner signaling, so refuse to hand
+    // out a stealable address before then. Regtest has SegWit active from genesis, so
     // it is unaffected, and the check auto-clears once the deployment activates.
     if ((type == OutputType::BECH32 || type == OutputType::P2SH_SEGWIT) && !chain().isSegwitActive()) {
         return strprintf(_("Error: SegWit is not active on this network yet, so a %s address would be anyone-can-spend. Use a legacy address."), FormatOutputType(type));

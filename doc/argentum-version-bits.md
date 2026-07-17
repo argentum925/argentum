@@ -6,8 +6,10 @@ signaling. Anyone touching block construction — **mining pools, Stratum server
 and future soft-fork authors** — must understand this layout. Getting it wrong produces
 rejected or semantically-broken blocks.
 
-All facts below were verified against a fully-synced original-argentum node (full-chain parse
-of all 7.2M blocks + BIP9 RPC state).
+All facts below were verified against a fully-synced node. Bit-occupancy figures come from the
+**full-chain census** (every block, genesis → tip 7,231,273; per-bit counts with
+first/last-seen heights), which re-confirmed and superseded the earlier census. Re-run a
+census before assigning any new bit.
 
 ## Bit map
 
@@ -16,11 +18,13 @@ of all 7.2M blocks + BIP9 RPC state).
 | 0 | legacy version-number bit / historical CSV signaling | set on early v1/v3 blocks + the CSV window; **avoid reuse** |
 | 1 | legacy version-number bit | set on early v2/v3 blocks; **avoid reuse** |
 | 2 | **LEGBIT** + `BLOCK_VERSION_DEFAULT` | set on ~all blocks — historically by legbit, and on **every block we mine** via `BLOCK_VERSION_DEFAULT = 4` (`0b100`) in `ComputeBlockVersion`; **NEVER reuse** |
-| 3–7 | **free** | **verified never set across all 7,209,039 mainnet blocks** (full-chain census) — safe for future BIP9 deployments (preferred) |
+| 3 | **SEGWIT deployment** (`DEPLOYMENT_SEGWIT`) | BIP9 signaling bit — armed 2026-07-15, `NO_TIMEOUT`, 95% per-deployment threshold; was verified never set across all 7,231,274 blocks (census) before assignment |
+| 4 | **TAPROOT deployment** (`DEPLOYMENT_TAPROOT`) | parked `NEVER_ACTIVE` (re-armed by a future release only after SegWit is ACTIVE); census-clean like bit 3 |
+| 5–7 | **free** | **verified never set across all 7,231,274 mainnet blocks** (full-chain census) — the preferred bits for future BIP9 deployments |
 | 8 | **auxpow flag** (`VERSION_AUXPOW = 1<<8`) | gates auxpow payload (de)serialization; set **only on merge-mined scrypt/sha256d** blocks |
 | 9–13 | **algo selector** (`BLOCK_VERSION_ALGO = 31<<9`) | bits 9–11 hold the 6 historical algos (values 0–5); equihash = dedicated **bit 12** (value 8); verushash = dedicated **bit 13** (value 16) — both never-set bits → unambiguous decode, no height gate — see below |
-| 14–15 | **free** | **verified never set on-chain**, but version-roll-exposed (inside `0x1fffe000`); a *10th* algo would widen the field into bit 14, removing it from deployment use |
-| 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in |
+| 14–15 | **free** | **verified never set on-chain** (census), but version-roll-exposed (inside `0x1fffe000`); a *10th* algo would widen the field into bit 14, removing it from deployment use |
+| 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in. ⚠️ live since ~7,219,232: a second population (~50% of blocks, all algos) stamps `0x23DF` — three historical chain-ID populations (`0x0062` era, `0x24A3`, `0x23DF`) make this field permanently unusable for anything else |
 | 29–31 | **BIP9 versionbits top bits** | fixed `001` |
 
 **CSV is resolved (not an open versionbits item):** CSV (BIP68/112/113) signaled on bit 0 and
@@ -108,8 +112,9 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
    algo-expansion bits.
    - For a **native** block (bit 8 clear — any algo: scrypt/sha256d mined solo, or one of the
      native-only algos lyra2re2/groestl/argon2d/yescrypt): disable version rolling on the
-     argentum `nVersion`, or restrict the mask to the genuinely-free bits only (3–7). It is not
-     worth the few bits.
+     argentum `nVersion`, or restrict the mask to the genuinely-free bits only (5–7). Bits 3–4
+     are LIVE BIP9 deployment bits (SegWit/Taproot) — rolling them is false signaling. It is
+     not worth the few bits.
    - For a **merge-mined** block (bit 8 set — only scrypt or sha256d): AsicBoost / version
      rolling happens on the **parent** block (Bitcoin for sha256d, Litecoin for scrypt), never
      on the argentum `nVersion`. The argentum `nVersion` only carries the algo + auxpow flag +
@@ -117,18 +122,27 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
 
 ## For future soft-fork (BIP9) authors
 
-- **Free deployment bits: 3–7 (preferred) and 14–15** — all verified never-set across the full
-  7.2M-block chain. **Bit 3 is already earmarked** for the placeholder Taproot deployment (see
-  below), so a *new* deployment should take **4–7** (then 14–15). Do **not** use bits 0, 1, or 2
+- **Free deployment bits: 5–7 (preferred) and 14–15** — all verified never-set across the full
+  chain (census at tip 7,231,273). **Bit 3 = SegWit, bit 4 = Taproot** (both
+  census-clean at assignment). Do **not** use bits 0, 1, or 2
   (legacy version-number bits / legbit — set on historical and/or live blocks, would spuriously
-  lock in during replay or live mining), and **not** bits 9–13 (the algo-selector field — historical
-algos on 9–11, equihash on bit 12, verushash on bit 13).
-- **Prefer bits 3–7.** They sit *below* the BIP320 version-rolling mask `0x1fffe000` (bits
+  lock in during replay or live mining), **not** bits 9–13 (the algo-selector field — historical
+  algos on 9–11, equihash on bit 12, verushash on bit 13), and **not** bits 16–28 (chain ID —
+  live/historical populations occupy 11 of its 13 bits; only bits 27–28 are unset, and they are
+  still off-limits: they sit inside the chain-ID field, so setting them corrupts the on-wire chain ID).
+- **Prefer bits 5–7.** They sit *below* the BIP320 version-rolling mask `0x1fffe000` (bits
   13–28), so a miner rolling versions cannot randomize their signaling. Bits 14–15 are free
   but roll-exposed.
-- The placeholder Taproot deployment uses **bit 3** (`DEPLOYMENT_TAPROOT`), with a future
-  start time (2027-01-01 UTC) and `NO_TIMEOUT` so it cannot activate during IBD replay.
-- Start any real future deployment strictly **after** the upgrade/fork height.
+- **SegWit** (`DEPLOYMENT_SEGWIT`, bit 3) is ARMED: nStartTime 2026-07-15, `NO_TIMEOUT`, and a
+  **per-deployment 95% threshold** (`BIP9Deployment::threshold` — main 25,536 of 26,880) while
+  the chain-wide default `nRuleChangeActivationThreshold` stays 75% for other deployments. It
+  activates if and only if 95% of a full window signals — never forced, never expires.
+- **Taproot** (`DEPLOYMENT_TAPROOT`, bit 4) is PARKED (`NEVER_ACTIVE`), threshold pre-set to
+  95%; a future release re-arms it only once SegWit is ACTIVE (Taproot is witness v1 and
+  depends on SegWit).
+- New deployments: pick a census-clean bit, set a real `nStartTime`, prefer `NO_TIMEOUT`
+  (miner-adoption-driven, never forced), and set a per-deployment `threshold` explicitly so
+  the 75% default is a choice, not an accident. Re-run the census first.
 
 ## Chain ID and `fStrictChainId`
 
@@ -142,17 +156,19 @@ position (`getExpectedIndex`), independent of `fStrictChainId`.
 
 ## Soft-fork script-flag handling
 
-- **Segwit and Taproot are not yet activated on argentum** (planned for the network upgrade). The
-  historical chain validated every block *without* witness/taproot script rules, so
-  `GetBlockScriptFlags` gates `SCRIPT_VERIFY_WITNESS` on `DEPLOYMENT_SEGWIT` (buried,
-  `SegwitHeight`) and `SCRIPT_VERIFY_TAPROOT` on `DEPLOYMENT_TAPROOT` (versionbits) — upstream
-  Bitcoin behaviour. They are **off through the historical/replay phase** and switch on
-  automatically when the network upgrade sets the segwit height / taproot activation. The base flag
-  set is `P2SH` only (matching v14 `validation.cpp:1813`). DGB shipped `P2SH|WITNESS|TAPROOT`
-  always-on because DigiByte had activated both; that hardcode was removed for argentum.
-  (Segwit is buried in v26 per BIP90 — *not* a versionbits deployment — so its argentum
-  activation is a future `SegwitHeight`, set above the tip at upgrade time and at/before taproot.)
-  Validate end-to-end in the full block-connect IBD.
+- **Segwit and Taproot are not yet activated on argentum.** The historical chain validated
+  every block *without* witness/taproot script rules, so `GetBlockScriptFlags` gates
+  `SCRIPT_VERIFY_WITNESS` on `DEPLOYMENT_SEGWIT` and `SCRIPT_VERIFY_TAPROOT` on
+  `DEPLOYMENT_TAPROOT` — **both BIP9 versionbits deployments** (SegWit's
+  earlier buried/height form was scratched — a height deadline can't be made safe when
+  pool/miner upgrades can't be forced; activation is by demonstrated 95% miner signaling
+  only). They are **off through the historical/replay phase** and switch on automatically at
+  the first signaling-window (`nMinerConfirmationWindow` = 26,880-block period) boundary after
+  LOCKED_IN — argentum retargets difficulty every block (DigiShield), so there is no "retarget
+  boundary"; the BIP9 state machine advances only at these period boundaries. The base flag set is `P2SH` only (matching v14
+  `validation.cpp:1813`). DGB shipped `P2SH|WITNESS|TAPROOT` always-on because DigiByte had
+  activated both; that hardcode was removed for argentum. Taproot stays parked `NEVER_ACTIVE`
+  until SegWit is ACTIVE. Validate end-to-end in the full block-connect IBD.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
   **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,
   which is lyra2re2 in argentum's algo enum). The per-algo `difficulties{}` object is unchanged.

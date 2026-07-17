@@ -186,7 +186,13 @@ protected:
     int64_t EndTime(const Consensus::Params& params) const override { return params.vDeployments[id].nTimeout; }
     int MinActivationHeight(const Consensus::Params& params) const override { return params.vDeployments[id].min_activation_height; }
     int Period(const Consensus::Params& params) const override { return params.nMinerConfirmationWindow; }
-    int Threshold(const Consensus::Params& params) const override { return params.nRuleChangeActivationThreshold; }
+    // arg: per-deployment threshold override (BIP9Deployment::threshold); 0 falls back
+    // to the chain-wide nRuleChangeActivationThreshold (SegWit uses 95%, default stays 75%).
+    int Threshold(const Consensus::Params& params) const override
+    {
+        const uint32_t dep_threshold{params.vDeployments[id].threshold};
+        return dep_threshold > 0 ? int(dep_threshold) : int(params.nRuleChangeActivationThreshold);
+    }
 
     bool Condition(const CBlockIndex* pindex, const Consensus::Params& params) const override
     {

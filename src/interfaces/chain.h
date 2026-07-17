@@ -130,8 +130,8 @@ public:
     //! any blocks)
     virtual std::optional<int> getHeight() = 0;
 
-    //! Whether SegWit is active at the current chain tip (buried DEPLOYMENT_SEGWIT).
-    //! argentum defers SegWit to an upgrade height, so before activation a witness
+    //! Whether SegWit is active at the current chain tip (BIP9 DEPLOYMENT_SEGWIT).
+    //! argentum activates SegWit by miner signaling only, so before activation a witness
     //! v0 output is anyone-can-spend; the wallet uses this to refuse handing out
     //! P2SH-SegWit / Bech32 addresses until then.
     virtual bool isSegwitActive() = 0;

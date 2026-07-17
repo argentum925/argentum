@@ -31,11 +31,11 @@ class MutatedBlocksTest(DigiByteTestFramework):
     def set_test_params(self):
         self.setup_clean_chain = True
         self.num_nodes = 1
-        self.extra_args = [
-            [
-                "-testactivationheight=segwit@1", # causes unconnected headers/blocks to not have segwit considered deployed
-            ],
-        ]
+        # arg: SegWit is a BIP9 deployment, always active on regtest. Unlike the
+        # upstream buried-height form (segwit@1), unconnected headers/blocks are
+        # therefore evaluated WITH segwit considered deployed; the unconnected
+        # block below carries a valid witness commitment, so the mutation check
+        # passes it through to the prev-blk-not-found path either way.
 
     def run_test(self):
         self.wallet = MiniWallet(self.nodes[0])

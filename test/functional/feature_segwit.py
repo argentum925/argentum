@@ -47,6 +47,7 @@ from test_framework.util import (
     assert_greater_than_or_equal,
     assert_is_hex_string,
     assert_raises_rpc_error,
+    softfork_active,
     try_rpc,
 )
 from test_framework.wallet_util import (
@@ -58,6 +59,15 @@ NODE_2 = 2
 P2WPKH = 0
 P2WSH = 1
 
+NO_TIMEOUT = 9223372036854775807
+# arg: SegWit is a BIP9 deployment (regtest default ALWAYS_ACTIVE); the test stages it
+# with -vbparams=segwit:0:<no_timeout> and walks the regtest ladder (window 144,
+# per-deployment threshold 137 = 95%): DEFINED [0,144) -> STARTED [144,288) ->
+# LOCKED_IN [288,432) -> ACTIVE for block 432. Every block in this test is
+# miner-generated (the miner auto-signals bit 3 in STARTED and LOCKED_IN), so the
+# signalling windows cannot be diluted and the walk cannot stall.
+SEGWIT_HEIGHT = 432
+
 
 def getutxo(txid):
     utxo = {}
@@ -66,12 +76,16 @@ def getutxo(txid):
     return utxo
 
 
-def find_spendable_utxo(node, min_value):
-    for utxo in node.listunspent(query_options={'minimumAmount': min_value}):
+def find_spendable_utxo(node, value):
+    # arg: match the amount exactly (whole 3-coin regtest coinbases). The upper bound is
+    # required too: without it the 200,000-coin height-1 premine (or large wallet change)
+    # could be picked, and send_to_witness builds a single-output transaction with no
+    # change, so the difference would be burned as fee.
+    for utxo in node.listunspent(query_options={'minimumAmount': value, 'maximumAmount': value}):
         if utxo['spendable']:
             return utxo
 
-    raise AssertionError(f"Unspent output equal or higher than {min_value} not found")
+    raise AssertionError(f"Spendable output of {value} not found")
 
 
 txs_mined = {}  # txindex from txid to blockhash
@@ -90,20 +104,20 @@ class SegWitTest(DigiByteTestFramework):
                 "-acceptnonstdtxn=1",
                 "-rpcserialversion=0",
                 "-deprecatedrpc=serialversion",
-                "-testactivationheight=segwit@165",
+                f"-vbparams=segwit:0:{NO_TIMEOUT}",
                 "-addresstype=legacy",
                 "-dandelion=0",
             ],
             [
                 "-acceptnonstdtxn=1",
                 "-rpcserialversion=1",
-                "-testactivationheight=segwit@165",
+                f"-vbparams=segwit:0:{NO_TIMEOUT}",
                 "-addresstype=legacy",
                 "-dandelion=0",
             ],
             [
                 "-acceptnonstdtxn=1",
-                "-testactivationheight=segwit@165",
+                f"-vbparams=segwit:0:{NO_TIMEOUT}",
                 "-addresstype=legacy",
                 "-dandelion=0",
             ],
@@ -119,13 +133,13 @@ class SegWitTest(DigiByteTestFramework):
         self.sync_all()
 
     def success_mine(self, node, txid, sign, redeem_script=""):
-        send_to_witness(1, node, getutxo(txid), self.pubkey[0], False, Decimal("71999.998"), sign, redeem_script)
+        send_to_witness(1, node, getutxo(txid), self.pubkey[0], False, Decimal("2.998"), sign, redeem_script)
         block = self.generate(node, 1)
         assert_equal(len(node.getblock(block[0])["tx"]), 2)
         self.sync_blocks()
 
     def fail_accept(self, node, error_msg, txid, sign, redeem_script=""):
-        assert_raises_rpc_error(-26, error_msg, send_to_witness, use_p2wsh=1, node=node, utxo=getutxo(txid), pubkey=self.pubkey[0], encode_p2sh=False, amount=Decimal("71999.998"), sign=sign, insert_redeem_script=redeem_script)
+        assert_raises_rpc_error(-26, error_msg, send_to_witness, use_p2wsh=1, node=node, utxo=getutxo(txid), pubkey=self.pubkey[0], encode_p2sh=False, amount=Decimal("2.998"), sign=sign, insert_redeem_script=redeem_script)
 
     def run_test(self):
         self.generate(self.nodes[0], 161)  # block 161
@@ -133,9 +147,11 @@ class SegWitTest(DigiByteTestFramework):
         self.log.info("Verify sigops are counted in GBT with pre-BIP141 rules before the fork")
         txid = self.nodes[0].sendtoaddress(self.nodes[0].getnewaddress(), 1)
         tmpl = self.nodes[0].getblocktemplate({'rules': ['segwit']})
-        assert_equal(tmpl['sizelimit'], 1000000)
+        # arg: pre-segwit limits = MAX_BLOCK_SERIALIZED_SIZE / MAX_BLOCK_SIGOPS_COST (40M / 4M)
+        # divided by the witness scale factor.
+        assert_equal(tmpl['sizelimit'], 10000000)
         assert 'weightlimit' not in tmpl
-        assert_equal(tmpl['sigoplimit'], 20000)
+        assert_equal(tmpl['sigoplimit'], 1000000)
         assert_equal(tmpl['transactions'][0]['hash'], txid)
         assert_equal(tmpl['transactions'][0]['sigops'], 2)
         assert '!segwit' not in tmpl['rules']
@@ -150,10 +166,13 @@ class SegWitTest(DigiByteTestFramework):
             self.pubkey.append(key.pubkey)
 
             multiscript = keys_to_multisig_script([self.pubkey[-1]])
-            p2sh_ms_addr = self.nodes[i].createmultisig(1, [self.pubkey[-1]], 'p2sh-segwit')['address']
-            bip173_ms_addr = self.nodes[i].createmultisig(1, [self.pubkey[-1]], 'bech32')['address']
-            assert_equal(p2sh_ms_addr, script_to_p2sh_p2wsh(multiscript))
-            assert_equal(bip173_ms_addr, script_to_p2wsh(multiscript))
+            # arg: a witness multisig address is anyone-can-spend before SegWit activates,
+            # so createmultisig refuses to vend one pre-activation. Compute the addresses
+            # locally here; the post-activation vend is verified after the fork below.
+            p2sh_ms_addr = script_to_p2sh_p2wsh(multiscript)
+            bip173_ms_addr = script_to_p2wsh(multiscript)
+            assert_raises_rpc_error(-5, "SegWit is not active", self.nodes[i].createmultisig, 1, [self.pubkey[-1]], 'p2sh-segwit')
+            assert_raises_rpc_error(-5, "SegWit is not active", self.nodes[i].createmultisig, 1, [self.pubkey[-1]], 'bech32')
 
             p2sh_ms_desc = descsum_create(f"sh(wsh(multi(1,{key.privkey})))")
             bip173_ms_desc = descsum_create(f"wsh(multi(1,{key.privkey}))")
@@ -188,15 +207,17 @@ class SegWitTest(DigiByteTestFramework):
         for _ in range(5):
             for n in range(3):
                 for v in range(2):
-                    wit_ids[n][v].append(send_to_witness(v, self.nodes[0], find_spendable_utxo(self.nodes[0], 72000), self.pubkey[n], False, Decimal("71999.999")))
-                    p2sh_ids[n][v].append(send_to_witness(v, self.nodes[0], find_spendable_utxo(self.nodes[0], 72000), self.pubkey[n], True, Decimal("71999.999")))
+                    wit_ids[n][v].append(send_to_witness(v, self.nodes[0], find_spendable_utxo(self.nodes[0], 3), self.pubkey[n], False, Decimal("2.999")))
+                    p2sh_ids[n][v].append(send_to_witness(v, self.nodes[0], find_spendable_utxo(self.nodes[0], 3), self.pubkey[n], True, Decimal("2.999")))
 
         self.generate(self.nodes[0], 1)  # block 163
 
         # Make sure all nodes recognize the transactions as theirs
-        assert_equal(self.nodes[0].getbalance(), balance_presetup - 60 * 72000 + 20 * Decimal("71999.999") + 72000)
-        assert_equal(self.nodes[1].getbalance(), 20 * Decimal("71999.999"))
-        assert_equal(self.nodes[2].getbalance(), 20 * Decimal("71999.999"))
+        # arg: each send consumed one whole 3-coin regtest coinbase; node 0 gets back the
+        # 20 witness outputs to its own key plus one newly matured 3-coin coinbase.
+        assert_equal(self.nodes[0].getbalance(), balance_presetup - 60 * 3 + 20 * Decimal("2.999") + 3)
+        assert_equal(self.nodes[1].getbalance(), 20 * Decimal("2.999"))
+        assert_equal(self.nodes[2].getbalance(), 20 * Decimal("2.999"))
 
         self.log.info("Verify unsigned p2sh witness txs without a redeem script are invalid")
         self.fail_accept(self.nodes[2], "mandatory-script-verify-flag-failed (Operation not valid with the current stack size)", p2sh_ids[NODE_2][P2WPKH][1], sign=False)
@@ -204,15 +225,25 @@ class SegWitTest(DigiByteTestFramework):
 
         self.generate(self.nodes[0], 1)  # block 164
 
+        self.log.info("Advance to one block before segwit activation")
+        # arg: walk the BIP9 deployment to the edge of activation. The miner auto-signals
+        # bit 3, so the deployment locks in at 288 and block 432 is the first ACTIVE one;
+        # mempool acceptance uses next-block rules, so witness spends are accepted at 431.
+        assert not softfork_active(self.nodes[0], 'segwit')
+        self.generate(self.nodes[0], SEGWIT_HEIGHT - self.nodes[0].getblockcount() - 2)  # block 430
+        assert not softfork_active(self.nodes[0], 'segwit')
+        self.generate(self.nodes[0], 1)  # block 431
+        assert softfork_active(self.nodes[0], 'segwit')
+
         self.log.info("Verify witness txs are mined as soon as segwit activates")
 
-        send_to_witness(1, self.nodes[2], getutxo(wit_ids[NODE_2][P2WPKH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("71999.998"), sign=True)
-        send_to_witness(1, self.nodes[2], getutxo(wit_ids[NODE_2][P2WSH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("71999.998"), sign=True)
-        send_to_witness(1, self.nodes[2], getutxo(p2sh_ids[NODE_2][P2WPKH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("71999.998"), sign=True)
-        send_to_witness(1, self.nodes[2], getutxo(p2sh_ids[NODE_2][P2WSH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("71999.998"), sign=True)
+        send_to_witness(1, self.nodes[2], getutxo(wit_ids[NODE_2][P2WPKH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("2.998"), sign=True)
+        send_to_witness(1, self.nodes[2], getutxo(wit_ids[NODE_2][P2WSH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("2.998"), sign=True)
+        send_to_witness(1, self.nodes[2], getutxo(p2sh_ids[NODE_2][P2WPKH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("2.998"), sign=True)
+        send_to_witness(1, self.nodes[2], getutxo(p2sh_ids[NODE_2][P2WSH][0]), self.pubkey[0], encode_p2sh=False, amount=Decimal("2.998"), sign=True)
 
         assert_equal(len(self.nodes[2].getrawmempool()), 4)
-        blockhash = self.generate(self.nodes[2], 1)[0]  # block 165 (first block with new rules)
+        blockhash = self.generate(self.nodes[2], 1)[0]  # block 432 (first block with new rules)
         assert_equal(len(self.nodes[2].getrawmempool()), 0)
         segwit_tx_list = self.nodes[2].getblock(blockhash)["tx"]
         assert_equal(len(segwit_tx_list), 5)
@@ -259,13 +290,21 @@ class SegWitTest(DigiByteTestFramework):
         self.success_mine(self.nodes[0], p2sh_ids[NODE_0][P2WPKH][0], True)
         self.success_mine(self.nodes[0], p2sh_ids[NODE_0][P2WSH][0], True)
 
+        self.log.info("Verify createmultisig vends witness multisig addresses after the fork")
+        # arg: the pre-activation refusal was checked above; post-activation the vended
+        # addresses must match the locally computed ones.
+        for i in range(3):
+            multiscript = keys_to_multisig_script([self.pubkey[i]])
+            assert_equal(self.nodes[i].createmultisig(1, [self.pubkey[i]], 'p2sh-segwit')['address'], script_to_p2sh_p2wsh(multiscript))
+            assert_equal(self.nodes[i].createmultisig(1, [self.pubkey[i]], 'bech32')['address'], script_to_p2wsh(multiscript))
+
         self.log.info("Verify sigops are counted in GBT with BIP141 rules after the fork")
         txid = self.nodes[0].sendtoaddress(self.nodes[0].getnewaddress(), 1)
         raw_tx = self.nodes[0].getrawtransaction(txid, True)
         tmpl = self.nodes[0].getblocktemplate({'rules': ['segwit']})
-        assert_greater_than_or_equal(tmpl['sizelimit'], 3999577)  # actual maximum size is lower due to minimum mandatory non-witness data
-        assert_equal(tmpl['weightlimit'], 4000000)
-        assert_equal(tmpl['sigoplimit'], 80000)
+        assert_greater_than_or_equal(tmpl['sizelimit'], 39995770)  # actual maximum size is lower due to minimum mandatory non-witness data
+        assert_equal(tmpl['weightlimit'], 40000000)
+        assert_equal(tmpl['sigoplimit'], 4000000)
         assert_equal(tmpl['transactions'][0]['txid'], txid)
         expected_sigops = 9 if 'txinwitness' in raw_tx["vin"][0] else 8
         assert_equal(tmpl['transactions'][0]['sigops'], expected_sigops)
@@ -278,7 +317,7 @@ class SegWitTest(DigiByteTestFramework):
         #                      tx2 (segwit input, paying to a non-segwit output) ->
         #                      tx3 (non-segwit input, paying to a non-segwit output).
         # tx1 is allowed to appear in the block, but no others.
-        txid1 = send_to_witness(1, self.nodes[0], find_spendable_utxo(self.nodes[0], 72000), self.pubkey[0], False, Decimal("71999.996"))
+        txid1 = send_to_witness(1, self.nodes[0], find_spendable_utxo(self.nodes[0], 3), self.pubkey[0], False, Decimal("2.996"))
         hex_tx = self.nodes[0].gettransaction(txid)['hex']
         tx = tx_from_hex(hex_tx)
         assert tx.wit.is_null()  # This should not be a segwit input
@@ -297,7 +336,7 @@ class SegWitTest(DigiByteTestFramework):
         # Now create tx2, which will spend from txid1.
         tx = CTransaction()
         tx.vin.append(CTxIn(COutPoint(int(txid1, 16), 0), b''))
-        tx.vout.append(CTxOut(int(71999.99 * COIN), CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))
+        tx.vout.append(CTxOut(int(2.99 * COIN), CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))
         tx2_hex = self.nodes[0].signrawtransactionwithwallet(tx.serialize().hex())['hex']
         txid2 = self.nodes[0].sendrawtransaction(tx2_hex)
         tx = tx_from_hex(tx2_hex)
@@ -313,7 +352,7 @@ class SegWitTest(DigiByteTestFramework):
         # Now create tx3, which will spend from txid2
         tx = CTransaction()
         tx.vin.append(CTxIn(COutPoint(int(txid2, 16), 0), b""))
-        tx.vout.append(CTxOut(int(49.95 * COIN), CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))  # Huge fee
+        tx.vout.append(CTxOut(int(0.05 * COIN), CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))  # Huge fee
         tx.calc_sha256()
         txid3 = self.nodes[0].sendrawtransaction(hexstring=tx.serialize().hex(), maxfeerate=0)
         assert tx.wit.is_null()
@@ -341,20 +380,20 @@ class SegWitTest(DigiByteTestFramework):
 
             # Some public keys to be used later
             pubkeys = [
-                "034e05dace5bcaf1d2ac67143bd071d4e040e5777663797310d2a3949ff15d9d4b",  # edSdzE6zFFJ8hMVEWh9idnu9h8uYPQUJLknbRANvMooiMTfQmsCS
-                "02e0423ecad2fffb75c7414eb6bc8757e58c65a89ac5f9004d927e885633d7d29e",  # eboTiEYQbmStx9kN6ddGorGc45DxuiSgtytsaYmutW5iU4vWvLeF
-                "04bcf5a134f4fd752048981454ea9fc95999b8553191d488ec44dd644e30331c9ac8a26b9510a153b21e84f77b41755606cd91012b3900a79ef3e367b68733adc1",  # 9Y1pSRPsx4PcmnX1Wd9j1DAW51BjaWEdXPcUFU4NdVpFvR2rNhH
-                "0248bfd2bf6acd6ccec115c253460bbe5e4536964351aad94cc2dcc236dec83359",  # eeU9UuVcudMDbMwGnmZdYG1PYYtivFUiCzhtrxZbAnCr8dSXLXhz
-                "02f9b7252b245ccc4a8264cef7dd1db325b138e7942a68a1a45e5b4c22ae529397",  # eh8Kjz7RDg6FrHPSru8xQZJyVgJFptVXZzusrY6esAEKboRu8kZs
-                "03d3d161080106df78d1f535093138c1acbc7629c4a7cec40d779a430c362ca857",  # ehLPHFXfemHKbkZ1J3bVjq1vyB5hn9rTwXZHX6fah17jLKBwFDXh
-                "047af4be859bf97b26d60e56665a9194c7ef6a8cdb46113fc987f0c7ffdea3994d4af42cce1a39d7b8db96f08aa63bc8abcca2b441876ade8123aacf92493f9b77",  # 9XzyrpAZo65SRLKChxQVbQ7L7MmWLDWeRvkPZVgZ6eGKvdgXbWC
+                "034e05dace5bcaf1d2ac67143bd071d4e040e5777663797310d2a3949ff15d9d4b",  # cQkBQohVcwZ55bHiDZEKhBUqxctks8QPu8Se2MBVzdW38VecJzV7
+                "02e0423ecad2fffb75c7414eb6bc8757e58c65a89ac5f9004d927e885633d7d29e",  # cP718p8uyThqLPYqoVhssErJKZDBPSNnTMYvBjaVXKn3F6viohSx
+                "04bcf5a134f4fd752048981454ea9fc95999b8553191d488ec44dd644e30331c9ac8a26b9510a153b21e84f77b41755606cd91012b3900a79ef3e367b68733adc1",  # 92renwfQAgFDkUoRuvqjhQAtLHwxpwbVioYrbDjvifiSX7v1ZwY
+                "0248bfd2bf6acd6ccec115c253460bbe5e4536964351aad94cc2dcc236dec83359",  # cRmguV68HKc9ybjkVdeEbeb5p2swPyQomNMwU9NAobuAufSHziyH
+                "02f9b7252b245ccc4a8264cef7dd1db325b138e7942a68a1a45e5b4c22ae529397",  # cURsAZhvbNMCEXBvZmDZTwtfmAHUJcRd8NZvTiuEVyveNqR3KGXk
+                "03d3d161080106df78d1f535093138c1acbc7629c4a7cec40d779a430c362ca857",  # cUdvhq8B2TYFyzMUzug6oDbdEf4vFsnZVuDL8HUAKpp47MCUctMT
+                "047af4be859bf97b26d60e56665a9194c7ef6a8cdb46113fc987f0c7ffdea3994d4af42cce1a39d7b8db96f08aa63bc8abcca2b441876ade8123aacf92493f9b77",  # 92qpDLS61hw3Q2bd7G6WHb7iNeXjaesWdLgmuFN7BpAWXHHJTC5
             ]
 
             # Import a compressed key and an uncompressed key, generate some multisig addresses
-            self.nodes[0].importprivkey("9WpZT7sXr6Zy6183PR89rxVzKbXrBSuDMfUDVVfErSwabyoJEa9")
-            uncompressed_spendable_address = ["su9fCxU4iXjMgLe1Yx63jJs6WEJXeNvzv4"]
-            self.nodes[0].importprivkey("efAPpKtYZjAcYHopymPdqjYd3LVxYGg2GdfyisVMZyP7SfMchyw1")
-            compressed_spendable_address = ["ssEZmM9N4RxyVNd2rKXPoU6NUEGip1ySnf"]
+            self.nodes[0].importprivkey("91fPoe944iRa4hQTnipAZ9WNatJ5RtG5Z5QbqFLnwcqmCd92eAg")
+            uncompressed_spendable_address = ["ms5cSKzk4pnDQqYiBf6GTRnJ4fSNwWyhbp"]
+            self.nodes[0].importprivkey("cSTwEuV3wRRYvXcJgdUEu88KJpVB1zc7q1L2L4HwCo5SDhS6PLqd")
+            compressed_spendable_address = ["mqAWzig3Qj1qDsXjV2XcXb1a2fQaBkaZN6"]
             assert not self.nodes[0].getaddressinfo(uncompressed_spendable_address[0])['iscompressed']
             assert self.nodes[0].getaddressinfo(compressed_spendable_address[0])['iscompressed']
 
@@ -518,10 +557,10 @@ class SegWitTest(DigiByteTestFramework):
 
             # Repeat some tests. This time we don't add witness scripts with importaddress
             # Import a compressed key and an uncompressed key, generate some multisig addresses
-            self.nodes[0].importprivkey("9XHf5DujkEgpSSLNPQJhzC9uTne8CNAkANPyKSVbwNyMAeuj3yn")
-            uncompressed_spendable_address = ["t4LrP9nZrhY2zijA6VMERNkBDojjpSbpyk"]
-            self.nodes[0].importprivkey("ecL1RtGACiNhFDA3iGaFHaqNzDfHt3vfyttoL9QU2HC4yL5gTzR8")
-            compressed_spendable_address = ["svCDbdBn7kpoH2ComzqxrPiuEDPhYA8Fak"]
+            self.nodes[0].importprivkey("928VRkBFxrYRR8cnnhzigPAHj5QMSoXcMnLMfCBA2YsXmMVJZBu")
+            uncompressed_spendable_address = ["n2GocXKFCzatjDdrjCMT9VfNnEsb9hps2o"]
+            self.nodes[0].importprivkey("cPdYrTrfaQdddSxXR8erLyR5FheWMmrmYGYqwLD3f6tPkN6b9ZKB")
+            compressed_spendable_address = ["mt8ApziTU3sf1X7WQhrBaWe6neXYtdp59E"]
 
             self.nodes[0].importpubkey(pubkeys[5])
             compressed_solvable_address = [key_to_p2pkh(pubkeys[5])]
@@ -586,13 +625,13 @@ class SegWitTest(DigiByteTestFramework):
             self.create_and_mine_tx_from_txids(spendable_txid)
 
             # import all the private keys so solvable addresses become spendable
-            self.nodes[0].importprivkey("edSdzE6zFFJ8hMVEWh9idnu9h8uYPQUJLknbRANvMooiMTfQmsCS")
-            self.nodes[0].importprivkey("eboTiEYQbmStx9kN6ddGorGc45DxuiSgtytsaYmutW5iU4vWvLeF")
-            self.nodes[0].importprivkey("9Y1pSRPsx4PcmnX1Wd9j1DAW51BjaWEdXPcUFU4NdVpFvR2rNhH")
-            self.nodes[0].importprivkey("eeU9UuVcudMDbMwGnmZdYG1PYYtivFUiCzhtrxZbAnCr8dSXLXhz")
-            self.nodes[0].importprivkey("eh8Kjz7RDg6FrHPSru8xQZJyVgJFptVXZzusrY6esAEKboRu8kZs")
-            self.nodes[0].importprivkey("ehLPHFXfemHKbkZ1J3bVjq1vyB5hn9rTwXZHX6fah17jLKBwFDXh")
-            self.nodes[0].importprivkey("9XzyrpAZo65SRLKChxQVbQ7L7MmWLDWeRvkPZVgZ6eGKvdgXbWC")
+            self.nodes[0].importprivkey("cQkBQohVcwZ55bHiDZEKhBUqxctks8QPu8Se2MBVzdW38VecJzV7")
+            self.nodes[0].importprivkey("cP718p8uyThqLPYqoVhssErJKZDBPSNnTMYvBjaVXKn3F6viohSx")
+            self.nodes[0].importprivkey("92renwfQAgFDkUoRuvqjhQAtLHwxpwbVioYrbDjvifiSX7v1ZwY")
+            self.nodes[0].importprivkey("cRmguV68HKc9ybjkVdeEbeb5p2swPyQomNMwU9NAobuAufSHziyH")
+            self.nodes[0].importprivkey("cURsAZhvbNMCEXBvZmDZTwtfmAHUJcRd8NZvTiuEVyveNqR3KGXk")
+            self.nodes[0].importprivkey("cUdvhq8B2TYFyzMUzug6oDbdEf4vFsnZVuDL8HUAKpp47MCUctMT")
+            self.nodes[0].importprivkey("92qpDLS61hw3Q2bd7G6WHb7iNeXjaesWdLgmuFN7BpAWXHHJTC5")
             self.create_and_mine_tx_from_txids(solvable_txid)
 
             # Test that importing native P2WPKH/P2WSH scripts works
@@ -623,11 +662,11 @@ class SegWitTest(DigiByteTestFramework):
         self.nodes[0].assert_start_raises_init_error(["-rpcserialversion=100"], "Error: Unknown rpcserialversion requested.")
 
     def mine_and_test_listunspent(self, script_list, ismine):
-        utxo = find_spendable_utxo(self.nodes[0], 72000)
+        utxo = find_spendable_utxo(self.nodes[0], 3)
         tx = CTransaction()
         tx.vin.append(CTxIn(COutPoint(int('0x' + utxo['txid'], 0), utxo['vout'])))
         for i in script_list:
-            tx.vout.append(CTxOut(10000000, i))
+            tx.vout.append(CTxOut(1000000, i))
         tx.rehash()
         signresults = self.nodes[0].signrawtransactionwithwallet(tx.serialize_without_witness().hex())['hex']
         txid = self.nodes[0].sendrawtransaction(hexstring=signresults, maxfeerate=0)

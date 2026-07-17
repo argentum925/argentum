@@ -1902,6 +1902,17 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     LogPrintf("nBestHeight = %d\n", chain_active_height);
     if (node.peerman) node.peerman->SetBestHeight(chain_active_height);
 
+    // arg: seed the segwit-active cache from the loaded tip BEFORE any peer handshake, so a
+    // node restarting on an already-segwit-active chain demands NODE_WITNESS from its first
+    // outbound peer instead of accepting witness-stripped peers until the next block connects.
+    // UpdatedBlockTip (net_processing) is the only other writer and fires only on tip changes;
+    // without this seed a post-activation restart runs the gate open for the whole gap. Mirrors
+    // the SetBestHeight seed just above (same "prime peerman state from the loaded chain" step).
+    {
+        const CBlockIndex* tip{WITH_LOCK(::cs_main, return chainman.ActiveChain().Tip())};
+        SetSegwitActiveCache(tip && DeploymentActiveAt(*tip, chainman, Consensus::DEPLOYMENT_SEGWIT));
+    }
+
     // Map ports with UPnP or NAT-PMP.
     StartMapPort(args.GetBoolArg("-upnp", DEFAULT_UPNP), args.GetBoolArg("-natpmp", DEFAULT_NATPMP));
 

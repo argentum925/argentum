@@ -10,11 +10,13 @@ Built-in negative control: the SAME binary/wallet/chain is run with SegWit ACTIV
 output IS produced) and then SegWit INACTIVE (the guard must refuse the identical calls), proving the
 refusal is specifically the witness-inactive guard, not an unrelated failure.
 
-The control runs FIRST: lowering the activation height over an already-mined chain would demand a
--reindex, and pre-activation blocks then fail re-validation under active rules (the miner emits the
-witness commitment unconditionally but pre-activation blocks are stored without the coinbase witness
--> bad-witness-nonce-size), wiping the chain and the wallet balance. Raising the height instead
-revalidates nothing and keeps the wallet funded.
+SegWit is a BIP9 deployment (regtest default: always active); the inactive phases defer its
+signalling start to 2100 (-vbparams=segwit:4102444800:<no_timeout> -> state DEFINED = inactive;
+NEVER_ACTIVE would drop the deployment from getdeploymentinfo). The control runs FIRST: switching a mined chain from inactive
+to active would demand a -reindex, and inactive-era blocks then fail re-validation under active rules
+(the miner emits the witness commitment unconditionally but pre-activation blocks are stored without
+the coinbase witness -> bad-witness-nonce-size), wiping the chain and the wallet balance. Mining under
+ACTIVE first and then parking the deployment revalidates nothing and keeps the wallet funded.
 """
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal, assert_raises_rpc_error
@@ -50,7 +52,7 @@ class WitnessChangeGuardTest(DigiByteTestFramework):
 
         # ===== Phase 1 (NEGATIVE CONTROL): SegWit ACTIVE — witness change IS produced =====
         self.log.info("Phase 1 (negative control): SegWit active — witness change IS produced")
-        self.restart_node(0, extra_args=["-testactivationheight=segwit@1"])
+        self.restart_node(0, extra_args=[])  # regtest default: segwit ALWAYS_ACTIVE
         self._fund(node)
         assert_equal(node.getdeploymentinfo()["deployments"]["segwit"]["active"], True)
         rawtx = self._raw_to_legacy(node)
@@ -76,7 +78,7 @@ class WitnessChangeGuardTest(DigiByteTestFramework):
 
         # ===== Phase 2: SAME binary/wallet/coins, SegWit INACTIVE — the guard MUST fire =====
         self.log.info("Phase 2: SegWit inactive — witness outputs must be refused everywhere")
-        self.restart_node(0, extra_args=["-testactivationheight=segwit@1000000"])
+        self.restart_node(0, extra_args=["-vbparams=segwit:4102444800:9223372036854775807"])  # DEFINED until 2100 = inactive
         assert_equal(node.getdeploymentinfo()["deployments"]["segwit"]["active"], False)
         rawtx2 = self._raw_to_legacy(node)
 
@@ -116,17 +118,17 @@ class WitnessChangeGuardTest(DigiByteTestFramework):
         # ===== Phase 3 (control): SegWit ACTIVE, wallet default bech32 — auxpow reserve allowed =====
         # getauxblock reserves the coinbase destination with the wallet's default address type
         # (ReservedKeysForMining -> ReserveDestination), the other path the guard closes.
-        # Flipping back to @1 is safe: the 101 blocks were mined under active SegWit in phase 1,
-        # so they carry the witness-validated flag and no -reindex is demanded.
+        # Flipping back to active is safe: the 101 blocks were mined under active SegWit in
+        # phase 1, so they carry the witness-validated flag and no -reindex is demanded.
         self.log.info("Phase 3 (control): SegWit active + -addresstype=bech32 — getauxblock reserves a witness coinbase")
-        self.restart_node(0, extra_args=["-testactivationheight=segwit@1", "-addresstype=bech32"])
+        self.restart_node(0, extra_args=["-addresstype=bech32"])  # default: segwit active
         assert_equal(node.getdeploymentinfo()["deployments"]["segwit"]["active"], True)
         aux = node.getauxblock()
         assert_equal(aux["height"], 102)
 
         # ===== Phase 4: SegWit INACTIVE, wallet default bech32 — the auxpow reserve MUST refuse =====
         self.log.info("Phase 4: SegWit inactive + -addresstype=bech32 — getauxblock must refuse")
-        self.restart_node(0, extra_args=["-testactivationheight=segwit@1000000", "-addresstype=bech32"])
+        self.restart_node(0, extra_args=["-vbparams=segwit:4102444800:9223372036854775807", "-addresstype=bech32"])
         assert_equal(node.getdeploymentinfo()["deployments"]["segwit"]["active"], False)
         assert_raises_rpc_error(None, GUARD_MSG, node.getauxblock)
 

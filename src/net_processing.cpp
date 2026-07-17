@@ -2264,6 +2264,11 @@ void PeerManagerImpl::UpdatedBlockTip(const CBlockIndex *pindexNew, const CBlock
 {
     SetBestHeight(pindexNew->nHeight);
     SetServiceFlagsIBDCache(!fInitialDownload);
+    // arg: refresh the SegWit-active cache that gates the NODE_WITNESS demand in
+    // GetDesirableServiceFlags. Before activation we must not require witness of
+    // (legacy) peers; once the BIP9 deployment activates we must. Cheap cached lookup;
+    // updated even during IBD so we start requiring witness the moment it activates.
+    SetSegwitActiveCache(DeploymentActiveAt(*pindexNew, m_chainman, Consensus::DEPLOYMENT_SEGWIT));
 
     // Don't relay inventory during initial block download.
     if (fInitialDownload) return;

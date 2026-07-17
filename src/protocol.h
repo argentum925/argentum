@@ -347,6 +347,12 @@ ServiceFlags GetDesirableServiceFlags(ServiceFlags services);
 /** Set the current IBD status in order to figure out the desirable service flags */
 void SetServiceFlagsIBDCache(bool status);
 
+/** arg: Set the in-memory cache of whether SegWit is active at our tip, which gates
+ *  whether GetDesirableServiceFlags demands NODE_WITNESS of peers. Refreshed from the
+ *  validation tip on each UpdatedBlockTip. Pre-activation we must not demand witness
+ *  (legacy peers never advertise it); post-activation we must. */
+void SetSegwitActiveCache(bool status);
+
 /**
  * A shortcut for (services & GetDesirableServiceFlags(services))
  * == GetDesirableServiceFlags(services), ie determines whether the given

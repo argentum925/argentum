@@ -95,7 +95,7 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
             if (model->wallet().getDefaultAddressType() == type) ui->addressType->setCurrentIndex(index);
         };
         add_address_type(OutputType::LEGACY, tr("Base58 (Legacy)"), tr("Not recommended due to higher fees and less protection against typos."));
-        // arg: SegWit/Taproot are deferred to an upgrade height; before activation
+        // arg: SegWit/Taproot activate by BIP9 miner signaling; before activation
         // their witness outputs are anyone-can-spend, so don't offer those types.
         if (model->wallet().segwitActive()) {
             add_address_type(OutputType::P2SH_SEGWIT, tr("Base58 (P2SH-SegWit)"), tr("Generates an address compatible with older wallets."));

@@ -25,7 +25,9 @@ enum BuriedDeployment : int16_t {
     DEPLOYMENT_CLTV,
     DEPLOYMENT_DERSIG,
     DEPLOYMENT_CSV, // Deployment of BIP68, BIP112, and BIP113.
-    DEPLOYMENT_SEGWIT, // Deployment of BIP141, BIP143, and BIP147.
+    // arg: DEPLOYMENT_SEGWIT lives in DeploymentPos below: on Argentum SegWit
+    // activates by BIP9 miner signaling, never by a height -- a height deadline cannot be
+    // made safe when the mining/pool ecosystem cannot be forced to upgrade by block H.
     DEPLOYMENT_NVERSIONBIPS, // Deployment of BIP34, BIP65, and BIP66.
     // arg: DEPLOYMENT_RESERVEALGO / DEPLOYMENT_ODO removed (DigiByte-only, never
     // evaluated on Argentum -- no DeploymentActiveAt callers). See the deployment cleanup.
@@ -35,6 +37,8 @@ constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_
 enum DeploymentPos : uint16_t {
     DEPLOYMENT_TESTDUMMY,
     DEPLOYMENT_TAPROOT, // Deployment of Schnorr/Taproot (BIPs 340-342)
+    DEPLOYMENT_SEGWIT, // Deployment of BIP141, BIP143, and BIP147. arg: BIP9 signaling,
+                       // NOT buried -- moved out of BuriedDeployment (see note there).
     // NOTE: Also add new deployments to VersionBitsDeploymentInfo in deploymentinfo.cpp
     MAX_VERSION_BITS_DEPLOYMENTS
 };
@@ -55,6 +59,11 @@ struct BIP9Deployment {
      *  boundary.
      */
     int min_activation_height{0};
+    /** arg: per-deployment signaling threshold (signalling blocks required per
+     *  nMinerConfirmationWindow). 0 = inherit the chain-wide
+     *  nRuleChangeActivationThreshold. Lets SegWit demand a 95% supermajority while
+     *  other deployments keep the inherited default. */
+    uint32_t threshold{0};
 
     /** Constant for nTimeout very far in the future. */
     static constexpr int64_t NO_TIMEOUT = std::numeric_limits<int64_t>::max();
@@ -92,10 +101,8 @@ struct Params {
     int BIP66Height;
     /** Block height at which CSV (BIP68, BIP112 and BIP113) becomes active */
     int CSVHeight;
-    /** Block height at which Segwit (BIP141, BIP143 and BIP147) becomes active.
-     * Note that segwit v0 script rules are enforced on all blocks except the
-     * BIP 16 exception blocks. */
-    int SegwitHeight;
+    // arg: no SegwitHeight field -- SegWit is a BIP9 versionbits deployment on Argentum
+    // (vDeployments[DEPLOYMENT_SEGWIT]), never a buried height. See the enum notes above.
     /** Don't warn about unknown BIP 9 activations below this height.
      * This prevents us from warning about the CSV and segwit activations. */
     int MinBIP9WarningHeight;
@@ -207,8 +214,6 @@ struct Params {
             return BIP66Height;
         case DEPLOYMENT_CSV:
             return CSVHeight;
-        case DEPLOYMENT_SEGWIT:
-            return SegwitHeight;
         case DEPLOYMENT_NVERSIONBIPS:
             // In DigiByte DEPLOYMENT_CSV and DEPLOYMENT_NVERSIONBIPS
             // got activated simultaneously

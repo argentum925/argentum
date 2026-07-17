@@ -6,15 +6,19 @@
 
 Connect to a single node.
 Generate 2 blocks (save the coinbases for later).
-Generate COINBASE_MATURITY (CB) more blocks to ensure the coinbases are mature.
-[Policy/Consensus] Check that NULLDUMMY compliant transactions are accepted in block CB + 3.
+Generate COINBASE_MATURITY (CB) more blocks to ensure the coinbases are mature, then walk
+BIP9 segwit activation (miner auto-signals; LOCKED_IN at 288, ACTIVE at 432) to height 429.
+[Policy/Consensus] Check that NULLDUMMY compliant transactions are accepted in block 430.
 [Policy] Check that non-NULLDUMMY transactions are rejected before activation.
-[Consensus] Check that the new NULLDUMMY rules are not enforced on block CB + 4.
-[Policy/Consensus] Check that the new NULLDUMMY rules are enforced on block CB + 5.
+[Consensus] Check that the new NULLDUMMY rules are not enforced on block 431.
+[Policy/Consensus] Check that the new NULLDUMMY rules are enforced on block 432.
 """
 import time
 
-from test_framework.address import address_to_scriptpubkey
+from test_framework.address import (
+    address_to_scriptpubkey,
+    script_to_p2sh_p2wsh,
+)
 from test_framework.blocktools import (
     COINBASE_MATURITY,
     NORMAL_GBT_REQUEST_PARAMS,
@@ -29,6 +33,7 @@ from test_framework.script import (
     OP_0,
     OP_TRUE,
 )
+from test_framework.script_util import keys_to_multisig_script
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
@@ -38,6 +43,12 @@ from test_framework.wallet import getnewdestination
 from test_framework.wallet_util import generate_keypair
 
 NULLDUMMY_ERROR = "mandatory-script-verify-flag-failed (Dummy CHECKMULTISIG argument must be zero)"
+
+NO_TIMEOUT = 9223372036854775807
+# BIP9 on regtest: window 144, segwit per-deployment threshold 137 (95%); with the miner
+# auto-signalling from genesis (-vbparams=segwit:0:<no_timeout>) the deployment is DEFINED
+# [0,144), STARTED [144,288), LOCKED_IN [288,432), ACTIVE for block 432 onward.
+ACTIVATION_HEIGHT = 432
 
 
 def invalidate_nulldummy_tx(tx):
@@ -53,9 +64,9 @@ class NULLDUMMYTest(DigiByteTestFramework):
         self.num_nodes = 1
         self.setup_clean_chain = True
         # This script tests NULLDUMMY activation, which is part of the 'segwit' deployment, so we go through
-        # normal segwit activation here (and don't use the default always-on behaviour).
+        # normal BIP9 segwit activation here (and don't use the default always-on behaviour).
         self.extra_args = [[
-            f'-testactivationheight=segwit@{COINBASE_MATURITY + 5}',
+            f'-vbparams=segwit:0:{NO_TIMEOUT}',
             '-addresstype=legacy',
             '-par=1',  # Use only one script thread to get the exact reject reason for testing
         ]]
@@ -72,22 +83,32 @@ class NULLDUMMYTest(DigiByteTestFramework):
     def run_test(self):
         self.privkey, self.pubkey = generate_keypair(wif=True)
         cms = self.nodes[0].createmultisig(1, [self.pubkey.hex()])
-        wms = self.nodes[0].createmultisig(1, [self.pubkey.hex()], 'p2sh-segwit')
+        # arg: the witness multisig must be built CLIENT-SIDE -- argentum's createmultisig
+        # refuses witness output types while SegWit is inactive (a p2sh-segwit multisig
+        # address would be anyone-can-spend pre-activation), and this test needs the
+        # address before the BIP9 walk reaches activation. The script equals what
+        # createmultisig(1, [pubkey], 'p2sh-segwit') returns once SegWit is active.
+        ms_script = keys_to_multisig_script([self.pubkey.hex()], k=1)
         self.ms_address = cms["address"]
         ms_unlock_details = {"scriptPubKey": address_to_scriptpubkey(self.ms_address).hex(),
                              "redeemScript": cms["redeemScript"]}
-        self.wit_ms_address = wms['address']
+        self.wit_ms_address = script_to_p2sh_p2wsh(ms_script)
+        wms_redeem_script = ms_script.hex()
 
         self.coinbase_blocks = self.generate(self.nodes[0], 2)  # block height = 2
         coinbase_txid = []
         for i in self.coinbase_blocks:
             coinbase_txid.append(self.nodes[0].getblock(i)['tx'][0])
         self.generate(self.nodes[0], COINBASE_MATURITY)  # block height = COINBASE_MATURITY + 2
+        # arg: walk BIP9 segwit to 3 blocks below activation -- the miner auto-signals bit 3,
+        # so the deployment locks in at 288 and activates at 432; the crafted test blocks
+        # below then land at 430 (pre), 431 (last pre-active), 432 (first active).
+        self.generate(self.nodes[0], ACTIVATION_HEIGHT - 3 - (COINBASE_MATURITY + 2))
         self.lastblockhash = self.nodes[0].getbestblockhash()
-        self.lastblockheight = COINBASE_MATURITY + 2
+        self.lastblockheight = ACTIVATION_HEIGHT - 3
         self.lastblocktime = int(time.time()) + self.lastblockheight
 
-        self.log.info(f"Test 1: NULLDUMMY compliant base transactions should be accepted to mempool and mined before activation [{COINBASE_MATURITY + 3}]")
+        self.log.info(f"Test 1: NULLDUMMY compliant base transactions should be accepted to mempool and mined before activation [{ACTIVATION_HEIGHT - 2}]")
         test1txs = [self.create_transaction(txid=coinbase_txid[0], addr=self.ms_address, amount=71999,
                                             privkey=self.nodes[0].get_deterministic_priv_key().key)]
         txid1 = self.nodes[0].sendrawtransaction(test1txs[0].serialize_with_witness().hex(), 0)
@@ -108,7 +129,7 @@ class NULLDUMMYTest(DigiByteTestFramework):
         invalidate_nulldummy_tx(test2tx)
         assert_raises_rpc_error(-26, NULLDUMMY_ERROR, self.nodes[0].sendrawtransaction, test2tx.serialize_with_witness().hex(), 0)
 
-        self.log.info(f"Test 3: Non-NULLDUMMY base transactions should be accepted in a block before activation [{COINBASE_MATURITY + 4}]")
+        self.log.info(f"Test 3: Non-NULLDUMMY base transactions should be accepted in a block before activation [{ACTIVATION_HEIGHT - 1}]")
         self.block_submit(self.nodes[0], [test2tx], accept=True)
 
         self.log.info("Test 4: Non-NULLDUMMY base multisig transaction is invalid after activation")
@@ -122,7 +143,7 @@ class NULLDUMMYTest(DigiByteTestFramework):
 
         self.log.info("Test 5: Non-NULLDUMMY P2WSH multisig transaction invalid after activation")
         test5tx = self.create_transaction(txid=txid3, input_details={"scriptPubKey": test1txs[2].vout[0].scriptPubKey.hex(),
-                                          "amount": 2, "witnessScript": wms["redeemScript"]},
+                                          "amount": 2, "witnessScript": wms_redeem_script},
                                           addr=getnewdestination(address_type='p2sh-segwit')[2], amount=1,
                                           privkey=self.privkey)
         test6txs.append(CTransaction(test5tx))
@@ -130,7 +151,7 @@ class NULLDUMMYTest(DigiByteTestFramework):
         assert_raises_rpc_error(-26, NULLDUMMY_ERROR, self.nodes[0].sendrawtransaction, test5tx.serialize_with_witness().hex(), 0)
         self.block_submit(self.nodes[0], [test5tx], with_witness=True, accept=False)
 
-        self.log.info(f"Test 6: NULLDUMMY compliant base/witness transactions should be accepted to mempool and in block after activation [{COINBASE_MATURITY + 5}]")
+        self.log.info(f"Test 6: NULLDUMMY compliant base/witness transactions should be accepted to mempool and in block after activation [{ACTIVATION_HEIGHT}]")
         for i in test6txs:
             self.nodes[0].sendrawtransaction(i.serialize_with_witness().hex(), 0)
         self.block_submit(self.nodes[0], test6txs, with_witness=True, accept=True)

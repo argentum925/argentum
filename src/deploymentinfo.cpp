@@ -20,6 +20,13 @@ const struct VBDeploymentInfo VersionBitsDeploymentInfo[Consensus::MAX_VERSION_B
         /*.name =*/ "taproot",
         /*.gbt_force =*/ true,
     },
+    {
+        /*.name =*/ "segwit",
+        // arg: gbt_force=false => once signaling starts, GBT serves the rule as "!segwit"
+        // (BIP9/BIP145): template consumers that don't understand it MUST refuse the
+        // template, so unupgraded pool software stops rather than mining invalid blocks.
+        /*.gbt_force =*/ false,
+    },
 };
 
 std::string DeploymentName(Consensus::BuriedDeployment dep)
@@ -34,9 +41,7 @@ std::string DeploymentName(Consensus::BuriedDeployment dep)
         return "bip66";
     case Consensus::DEPLOYMENT_CSV:
         return "csv";
-    case Consensus::DEPLOYMENT_SEGWIT:
-        return "segwit";
-
+    // arg: "segwit" is a versionbits deployment (VersionBitsDeploymentInfo above), not buried.
     case Consensus::DEPLOYMENT_NVERSIONBIPS:
         return "nversion";
     } // no default case, so the compiler can warn about missing cases
@@ -45,9 +50,9 @@ std::string DeploymentName(Consensus::BuriedDeployment dep)
 
 std::optional<Consensus::BuriedDeployment> GetBuriedDeployment(const std::string_view name)
 {
-    if (name == "segwit") {
-        return Consensus::BuriedDeployment::DEPLOYMENT_SEGWIT;
-    } else if (name == "bip34") {
+    // arg: no "segwit" here -- SegWit is a versionbits deployment, so
+    // -testactivationheight=segwit@N is (correctly) no longer accepted.
+    if (name == "bip34") {
         return Consensus::BuriedDeployment::DEPLOYMENT_HEIGHTINCB;
     } else if (name == "dersig") {
         return Consensus::BuriedDeployment::DEPLOYMENT_DERSIG;

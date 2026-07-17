@@ -121,6 +121,12 @@ BASE_SCRIPTS = [
     'feature_argentum_digitalsilver_subsidy.py',
     'feature_argentum_digitalsilver_subsidy_p2p.py',
     'feature_argentum_digitalsilver_subsidy_p2p_reject.py',
+    # arg: SegWit BIP9 deployment — wallet witness guards (receive/change/multisig/auxpow-coinbase),
+    # the 95%-not-75% per-deployment threshold boundary, and NODE_WITNESS-on-segwit-active
+    # peer selection
+    'feature_argentum_witness_change_guard.py',
+    'feature_argentum_segwit_threshold.py',
+    'p2p_argentum_witness_services.py',
 
     # vv Tests less than 5m vv
     'feature_fee_estimation.py',

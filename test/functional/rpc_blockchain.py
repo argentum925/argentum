@@ -203,11 +203,24 @@ class BlockchainTest(DigiByteTestFramework):
             'bip66': {'type': 'buried', 'active': True, 'height': 3},
             'bip65': {'type': 'buried', 'active': True, 'height': 4},
             'csv': {'type': 'buried', 'active': True, 'height': 5},
-            'segwit': {'type': 'buried', 'active': True, 'height': 6},
+            # arg: segwit is a BIP9 deployment (not buried), always active on regtest
+            'segwit': {
+                'type': 'bip9',
+                'bip9': {
+                    'start_time': -1,
+                    'timeout': 9223372036854775807,
+                    'min_activation_height': 0,
+                    'status': 'active',
+                    'status_next': 'active',
+                    'since': 0,
+                },
+                'height': 0,
+                'active': True
+            },
             'testdummy': {
                 'type': 'bip9',
                 'bip9': {
-                    'bit': 27,  # DigiByte uses bit 27 for testdummy
+                    'bit': 6,  # arg: regtest testdummy moved off the chain-ID field (bits 16-28) to free bit 6, so an armed testdummy doesn't perturb the block's GetChainId()
                     'start_time': 0,
                     'timeout': 0x7fffffffffffffff,  # testdummy does not have a timeout so is set to the max int64 value
                     'min_activation_height': 0,
@@ -252,7 +265,6 @@ class BlockchainTest(DigiByteTestFramework):
             '-testactivationheight=dersig@3',
             '-testactivationheight=cltv@4',
             '-testactivationheight=csv@5',
-            '-testactivationheight=segwit@6',
         ])
 
         gbci207 = self.nodes[0].getblockchaininfo()

@@ -90,9 +90,19 @@ from test_framework.wallet import MiniWallet
 from test_framework.wallet_util import generate_keypair
 
 
-MAX_SIGOP_COST = 80000
+# arg: block sigop budget is MAX_BLOCK_SIGOPS_COST = 4,000,000 (src/consensus/consensus.h),
+# scaled with the 40M block weight; upstream's 80,000 never exceeds argentum's real cap, so
+# 'bad-blk-sigops' would never fire in test_witness_sigops.
+MAX_SIGOP_COST = 4000000
 
-SEGWIT_HEIGHT = 120
+NO_TIMEOUT = 9223372036854775807
+# arg: SegWit is a BIP9 deployment; the test stages it with -vbparams=segwit:0:<no_timeout>
+# and walks the regtest ladder (window 144, per-deployment threshold 137 = 95%): DEFINED
+# [0,144) -> STARTED [144,288) -> LOCKED_IN [288,432) -> ACTIVE at 432. The pre-activation
+# subtests all finish far below height 144 (inside the DEFINED window), so their crafted
+# non-signalling blocks cannot dilute the signalling count; advance_to_segwit_active() then
+# mines miner-signalling blocks (dynamic count) up to activation.
+SEGWIT_HEIGHT = 432
 
 class UTXO():
     """Used to keep track of anyone-can-spend outputs that we can use in the tests."""
@@ -213,9 +223,14 @@ class SegWitTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.num_nodes = 2
         # This test tests SegWit both pre and post-activation, so use the normal BIP9 activation.
+        # arg: launch-protective fee floors (200,000 sat/kvB minrelay) reject the test's
+        # upstream-sized fees (e.g. the 10,000-sat tx3 in test_standardness_v0); this is a
+        # segwit-mechanism test, so use the standard mechanism-test overrides (the defaults
+        # themselves are covered by mempool_fee_floor.py).
+        FEE_OVERRIDES = ["-minrelaytxfee=0.00001", "-incrementalrelayfee=0.00001", "-dustrelayfee=0.00001", "-blockmintxfee=0.00001"]
         self.extra_args = [
-            ["-acceptnonstdtxn=1", f"-testactivationheight=segwit@{SEGWIT_HEIGHT}", "-whitelist=noban@127.0.0.1", "-par=1", "-dandelion=0", "-maxtxfee=10"],
-            ["-acceptnonstdtxn=0", f"-testactivationheight=segwit@{SEGWIT_HEIGHT}", "-dandelion=0", "-maxtxfee=10"],
+            ["-acceptnonstdtxn=1", f"-vbparams=segwit:0:{NO_TIMEOUT}", "-whitelist=noban@127.0.0.1", "-par=1", "-dandelion=0", "-maxtxfee=10"] + FEE_OVERRIDES,
+            ["-acceptnonstdtxn=0", f"-vbparams=segwit:0:{NO_TIMEOUT}", "-dandelion=0", "-maxtxfee=10"] + FEE_OVERRIDES,
         ]
         self.supports_cli = False
 
@@ -447,15 +462,15 @@ class SegWitTest(DigiByteTestFramework):
 
     @subtest
     def test_v0_outputs_arent_spendable(self):
-        """Test that v0 outputs aren't spendable before segwit activation.
+        """Test pre-activation handling of v0 witness outputs.
 
-        ~6 months after segwit activation, the SCRIPT_VERIFY_WITNESS flag was
-        backdated so that it applies to all blocks, going back to the genesis
-        block.
-
-        Consequently, version 0 witness outputs are never spendable without
-        witness, and so can't be spent before segwit activation (the point at which
-        blocks are permitted to contain witnesses)."""
+        arg: SCRIPT_VERIFY_WITNESS is gated on the BIP9 deployment state, so before
+        activation a version 0 witness output is anyone-can-spend under legacy script
+        rules (v14-network parity -- witness rules cannot be enforced on blocks the
+        live legacy network still mines). Witness DATA is still rejected pre-activation
+        ('unexpected-witness'), but a witness-less spend of a v0 output is consensus-
+        valid until activation; this is exactly why the wallet refuses to vend witness
+        addresses while the deployment is inactive."""
 
         # Create two outputs, a p2wsh and p2sh-p2wsh
         witness_script = CScript([OP_TRUE])
@@ -480,7 +495,9 @@ class SegWitTest(DigiByteTestFramework):
         # Now send the block without witness. It should be accepted
         test_witness_block(self.nodes[0], self.test_node, block, accepted=True, with_witness=False)
 
-        # Now try to spend the outputs. This should fail since SCRIPT_VERIFY_WITNESS is always enabled.
+        # Now spend the outputs. Witness-serialized delivery must still be rejected
+        # (no witness data before activation); witness-less delivery is consensus-valid
+        # pre-activation on argentum (anyone-can-spend, deployment-gated script flags).
         p2wsh_tx = CTransaction()
         p2wsh_tx.vin = [CTxIn(COutPoint(txid, 0), b'')]
         p2wsh_tx.vout = [CTxOut(value, CScript([OP_TRUE]))]
@@ -504,16 +521,17 @@ class SegWitTest(DigiByteTestFramework):
             # data isn't allowed in blocks that don't commit to witness data.
             test_witness_block(self.nodes[0], self.test_node, block, accepted=False, with_witness=True, reason='unexpected-witness')
 
-            # When the block is serialized without witness, validation fails because the transaction is
-            # invalid (transactions are always validated with SCRIPT_VERIFY_WITNESS so a segwit v0 transaction
-            # without a witness is invalid).
-            # Note: The reject reason for this failure could be
-            # 'block-validation-failed' (if script check threads > 1) or
-            # 'mandatory-script-verify-flag-failed (Witness program was passed an
-            # empty witness)' (otherwise).
-            test_witness_block(self.nodes[0], self.test_node, block, accepted=False, with_witness=False,
-                               reason='mandatory-script-verify-flag-failed (Witness program was passed an empty witness)')
+            # arg: serialized WITHOUT witness, the spend is VALID here. argentum gates
+            # SCRIPT_VERIFY_WITNESS on the BIP9 deployment state: before activation a
+            # witness program is anyone-can-spend, matching the live v14 network --
+            # enforcing witness rules on pre-activation blocks would fork against v14
+            # miners the moment anyone spent such an output. (Upstream instead enforces
+            # WITNESS from genesis and expects a script failure here; that is only safe
+            # for a chain whose entire history satisfies witness rules.)
+            test_witness_block(self.nodes[0], self.test_node, block, accepted=True, with_witness=False)
 
+        # Both v0 outputs were legitimately spent pre-activation (anyone-can-spend);
+        # keep the untouched OP_TRUE output as the working utxo.
         self.utxo.pop(0)
         self.utxo.append(UTXO(txid, 2, value))
 
@@ -620,27 +638,41 @@ class SegWitTest(DigiByteTestFramework):
             # Just check mempool acceptance, but don't add the transaction to the mempool, since witness is disallowed
             # in blocks and the tx is impossible to mine right now.
             testres3 = self.nodes[0].testmempoolaccept([tx3.serialize_with_witness().hex()])
-            
-            # DigiByte: Skip strict fee assertions due to fee rate calculation differences
+
+            # arg: only assert the response shape, not the exact fee (relay-fee floors differ)
             # Just check that we get a response - the important part is segwit functionality
             assert len(testres3) == 1
             assert 'txid' in testres3[0]
             assert testres3[0]['txid'] == tx3.hash
-            
-            # Create the same output as tx3, but by replacing tx
-            tx3_out = tx3.vout[0]
-            tx3 = tx
-            tx3.vout = [tx3_out]
-            tx3.rehash()
-            testres3_replaced = self.nodes[0].testmempoolaccept([tx3.serialize_with_witness().hex()])
-            
-            # DigiByte: Skip strict fee assertions here too
-            assert len(testres3_replaced) == 1
-            assert 'txid' in testres3_replaced[0]
-            assert testres3_replaced[0]['txid'] == tx3.hash
-        test_transaction_acceptance(self.nodes[0], self.test_node, tx3, with_witness=True, accepted=True)
 
-        self.generate(self.nodes[0], 1)
+            # arg: upstream now converts the P2WSH output by RBF-replacing the
+            # in-mempool `tx` with a witness-less variant (which also evicts the
+            # witness-carrying descendant tx2). argentum keeps the inherited
+            # no-replacement mempool policy -- ANY conflict fails
+            # txn-mempool-conflict -- so replacement is impossible, and the miner
+            # refuses to select witness-carrying txs pre-activation, which would
+            # strand tx2 in the mempools. Instead confirm tx and tx2 ourselves in
+            # a crafted block serialized WITHOUT witness: pre-activation the
+            # witness-stripped tx2 is consensus-valid (witness programs are
+            # anyone-can-spend until the deployment activates) and txids are
+            # witness-independent, so both mempools drain on the block.
+            block = self.build_next_block()
+            self.update_witness_block_with_transactions(block, [tx, tx2])
+            test_witness_block(self.nodes[0], self.test_node, block, accepted=True, with_witness=False)
+            self.sync_blocks()
+            # Convert tx's P2WSH output with a witness-less block-level spend.
+            tx3 = CTransaction()
+            tx3.vin = [CTxIn(COutPoint(tx.sha256, 0), b"")]
+            tx3.vout = [CTxOut(tx.vout[0].nValue - 10000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE]))]
+            tx3.rehash()
+            block = self.build_next_block()
+            self.update_witness_block_with_transactions(block, [tx3])
+            test_witness_block(self.nodes[0], self.test_node, block, accepted=True, with_witness=False)
+            self.sync_blocks()
+        else:
+            test_transaction_acceptance(self.nodes[0], self.test_node, tx3, with_witness=True, accepted=True)
+            self.generate(self.nodes[0], 1)
+
         self.utxo.pop(0)
         self.utxo.append(UTXO(tx3.sha256, 0, tx3.vout[0].nValue))
         assert_equal(len(self.nodes[1].getrawmempool()), 0)
@@ -821,10 +853,15 @@ class SegWitTest(DigiByteTestFramework):
         block.solve()
 
         block.vtx[0].wit.vtxinwit[0].scriptWitness.stack.append(b'a' * 5000000)
-        assert block.get_weight() > MAX_BLOCK_WEIGHT
+        # arg: upstream pads the coinbase witness past MAX_BLOCK_WEIGHT (4M there).
+        # argentum's cap is 40M weight, and a block made overweight by witness bytes
+        # alone serializes to ~38 MiB (~76 MiB as submitblock hex) -- beyond the
+        # 64 MiB RPC/P2P transport cap, so an overweight-by-witness block is
+        # untransportable here. The malleated coinbase witness still fails
+        # bad-witness-nonce-size (witness stack size != 1), which carries the
+        # property under test: the block hash must not be permanently marked bad.
+        assert block.get_weight() < MAX_BLOCK_WEIGHT
 
-        # We can't send over the p2p network, because this is too big to relay
-        # TODO: repeat this test with a block that can be relayed
         assert_equal('bad-witness-nonce-size', self.nodes[0].submitblock(block.serialize().hex()))
 
         assert self.nodes[0].getbestblockhash() != block.hash
@@ -865,7 +902,12 @@ class SegWitTest(DigiByteTestFramework):
         # This should give us plenty of room to tweak the spending tx's
         # virtual size.
         NUM_DROPS = 200  # 201 max ops per script!
-        NUM_OUTPUTS = 50
+        # arg: 500 outputs x 400 witness slots x ~196 bytes ~= 39M weight of base
+        # witness -- sized so the +55-bytes-per-slot fill loop below can reach
+        # argentum's MAX_BLOCK_WEIGHT (40,000,000; upstream sized 50 outputs for
+        # its 4M cap). The boundary assertions then exercise the real consensus
+        # cap: weight 40,000,001 rejected bad-blk-weight, 40,000,000 accepted.
+        NUM_OUTPUTS = 500
 
         witness_script = CScript([OP_2DROP] * NUM_DROPS + [OP_TRUE])
         script_pubkey = script_to_p2wsh_script(witness_script)
@@ -1410,8 +1452,10 @@ class SegWitTest(DigiByteTestFramework):
         spend_tx.rehash()
 
         # Now test a premature spend.
-        # DigiByte: Use 8-block maturity at early heights (before 145000)
-        self.generate(self.nodes[0], 6)
+        # arg: coinbase maturity is 100 on this activation walk. Mine to one short
+        # of it: the coinbase is at height H, so after 98 more blocks block2 sits at
+        # H+99 (depth 99 < 100) and the spend is still premature.
+        self.generate(self.nodes[0], 100 - 2)
         block2 = self.build_next_block()
         self.update_witness_block_with_transactions(block2, [spend_tx])
         test_witness_block(self.nodes[0], self.test_node, block2, accepted=False, reason='bad-txns-premature-spend-of-coinbase')
@@ -1553,17 +1597,21 @@ class SegWitTest(DigiByteTestFramework):
                 # Too-large input value
                 sign_p2pk_witness_input(witness_script, tx, 0, hashtype, prev_utxo.nValue + 1, key)
                 self.update_witness_block_with_transactions(block, [tx])
+                # arg: the wrong BIP143 committed amount makes the P2PK CHECKSIG verify a
+                # non-empty signature that fails, so mandatory NULLFAIL (BIP146, consensus
+                # from genesis on regtest -- nBIP146Height=0) fires instead of the plain
+                # false-top-stack result upstream Bitcoin returns (WITNESS-without-NULLFAIL).
                 test_witness_block(self.nodes[0], self.test_node, block, accepted=False,
-                                   reason='mandatory-script-verify-flag-failed (Script evaluated without error '
-                                          'but finished with a false/empty top stack element')
+                                   reason='mandatory-script-verify-flag-failed (Signature must be zero '
+                                          'for failed CHECK(MULTI)SIG operation)')
 
                 # Too-small input value
                 sign_p2pk_witness_input(witness_script, tx, 0, hashtype, prev_utxo.nValue - 1, key)
                 block.vtx.pop()  # remove last tx
                 self.update_witness_block_with_transactions(block, [tx])
                 test_witness_block(self.nodes[0], self.test_node, block, accepted=False,
-                                   reason='mandatory-script-verify-flag-failed (Script evaluated without error '
-                                          'but finished with a false/empty top stack element')
+                                   reason='mandatory-script-verify-flag-failed (Signature must be zero '
+                                          'for failed CHECK(MULTI)SIG operation)')
 
                 # Now try correct value
                 sign_p2pk_witness_input(witness_script, tx, 0, hashtype, prev_utxo.nValue, key)
@@ -1858,10 +1906,13 @@ class SegWitTest(DigiByteTestFramework):
         """Test sigop counting is correct inside witnesses."""
 
         # Keep this under MAX_OPS_PER_SCRIPT (201)
-        witness_script = CScript([OP_TRUE, OP_IF, OP_TRUE, OP_ELSE] + [OP_CHECKMULTISIG] * 5 + [OP_CHECKSIG] * 193 + [OP_ENDIF])
+        # arg: re-picked for the 4,000,000 sigop cap: 3 CHECKMULTISIG + 190 CHECKSIG ->
+        # 250 sigops/script, 4,000,000 % 250 = 0 (< 100), 198 ops (< 201); the crafted
+        # block needs 16,002 outputs / ~5.8M weight, well under the 40M weight cap.
+        witness_script = CScript([OP_TRUE, OP_IF, OP_TRUE, OP_ELSE] + [OP_CHECKMULTISIG] * 3 + [OP_CHECKSIG] * 190 + [OP_ENDIF])
         script_pubkey = script_to_p2wsh_script(witness_script)
 
-        sigops_per_script = 20 * 5 + 193 * 1
+        sigops_per_script = 20 * 3 + 190 * 1
         # We'll produce 2 extra outputs, one with a program that would take us
         # over max sig ops, and one with a program that would exactly reach max
         # sig ops

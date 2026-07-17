@@ -16,7 +16,12 @@ class SegwitUpgradeTest(DigiByteTestFramework):
     def set_test_params(self):
         self.setup_clean_chain = True
         self.num_nodes = 1
-        self.extra_args = [["-testactivationheight=segwit@10"]]
+        # arg: SegWit is a BIP9 deployment; defer its signalling start to 2100
+        # (state DEFINED = inactive, but still listed by getdeploymentinfo --
+        # NEVER_ACTIVE would drop it from the RPC and break softfork_active) to
+        # model a node that mined without witness validation, then restart under
+        # the regtest default (always active) to model the upgrade.
+        self.extra_args = [["-vbparams=segwit:4102444800:9223372036854775807"]]
 
     def run_test(self):
         """A pre-segwit node with insufficiently validated blocks needs to redownload blocks"""
@@ -34,20 +39,24 @@ class SegwitUpgradeTest(DigiByteTestFramework):
         assert_equal(node.getblockcount(), 8)
 
         self.stop_node(0)
-        # Restarting the node (with segwit activation height set to 5) should result in a shutdown
-        # because the blockchain consists of 3 insufficiently validated blocks per segwit consensus rules.
+        # Restarting the node under the regtest default (SegWit always active)
+        # should result in a shutdown because the blockchain consists of 8
+        # insufficiently validated blocks per segwit consensus rules.
         node.assert_start_raises_init_error(
-            extra_args=["-testactivationheight=segwit@5"],
-            expected_msg=": Witness data for blocks after height 5 requires "
-            f"validation. Please restart with -reindex..{os.linesep}"
+            extra_args=[],
+            expected_msg=": Witness data for blocks after SegWit activation "
+            f"requires validation. Please restart with -reindex..{os.linesep}"
             "Please restart with -reindex or -reindex-chainstate to recover.",
         )
 
         # As directed, the user restarts the node with -reindex
-        self.start_node(0, extra_args=["-reindex", "-testactivationheight=segwit@5"])
+        self.start_node(0, extra_args=["-reindex"])
 
-        # With the segwit consensus rules, the node is able to validate only up to block 4
-        assert_equal(node.getblockcount(), 4)
+        # arg: the miner emits the witness commitment unconditionally, but
+        # blocks stored pre-activation lack the coinbase witness (the nonce),
+        # so under always-active rules every one of the 8 blocks now fails
+        # re-validation (bad-witness-nonce-size) -- only genesis survives.
+        assert_equal(node.getblockcount(), 0)
 
         # The upgraded node should now have segwit activated
         assert softfork_active(node, "segwit")

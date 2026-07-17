@@ -997,7 +997,10 @@ static RPCHelpMan getblocktemplate()
 
     UniValue aRules(UniValue::VARR);
     aRules.push_back("csv");
-    if (!fPreSegWit) aRules.push_back("!segwit");
+    // arg: SegWit is now a BIP9 versionbits deployment (DeploymentPos), so the ACTIVE
+    // branch of the versionbits loop below emits its "!segwit" rule via gbt_vb_name().
+    // The buried-era hardcoded push was removed to avoid emitting "!segwit" twice
+    // post-activation. fPreSegWit is still used for fIncludeWitness below.
     if (consensusParams.signet_blocks) {
         // indicate to miner that they must understand signet rules
         // when attempting to mine with this template

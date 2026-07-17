@@ -10,6 +10,15 @@
 
 static std::atomic<bool> g_initial_block_download_completed(false);
 
+// arg: whether SegWit is active at our tip. Argentum activates SegWit at a future
+// BIP9 miner signaling, so until then NODE_WITNESS must NOT be demanded of peers -- legacy
+// (v14 / pre-witness) peers never advertise NODE_WITNESS and would otherwise be
+// rejected as "missing services" throughout the long pre-activation era. Refreshed from
+// the validation tip (PeerManager::UpdatedBlockTip), same idiom as the IBD cache above.
+// Once SegWit activates, witness serving is required (post-activation blocks carry
+// witness data a non-witness peer cannot serve).
+static std::atomic<bool> g_segwit_active(false);
+
 namespace NetMsgType {
 const char* VERSION = "version";
 const char* VERACK = "verack";
@@ -129,14 +138,22 @@ bool CMessageHeader::IsCommandValid() const
 
 
 ServiceFlags GetDesirableServiceFlags(ServiceFlags services) {
+    // arg: only demand NODE_WITNESS once SegWit is active (see g_segwit_active).
+    const ServiceFlags witness = g_segwit_active ? NODE_WITNESS : NODE_NONE;
     if ((services & NODE_NETWORK_LIMITED) && g_initial_block_download_completed) {
-        return ServiceFlags(NODE_NETWORK_LIMITED | NODE_WITNESS);
+        return ServiceFlags(NODE_NETWORK_LIMITED | witness);
     }
-    return ServiceFlags(NODE_NETWORK | NODE_WITNESS);
+    return ServiceFlags(NODE_NETWORK | witness);
 }
 
 void SetServiceFlagsIBDCache(bool state) {
     g_initial_block_download_completed = state;
+}
+
+// arg: cache whether SegWit is active at our tip; gates the NODE_WITNESS demand in
+// GetDesirableServiceFlags. See g_segwit_active.
+void SetSegwitActiveCache(bool state) {
+    g_segwit_active = state;
 }
 
 CInv::CInv()

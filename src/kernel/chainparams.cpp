@@ -90,7 +90,9 @@ public:
         // from the synced original-ARG node (getblockchaininfo csv since:3064320). Modeled
         // as a buried deployment. (Prior 2,977,000 placeholder was too early -> forks IBD.)
         consensus.CSVHeight = 3064320;
-        consensus.SegwitHeight = 0x7FFFFFFF;  // not yet activated -- planned for a future activation at the network upgrade; kept buried (BIP90/upstream)
+        // arg: no SegwitHeight -- SegWit activates by BIP9 miner signaling only
+        // (a height deadline can't be made safe when pool/miner upgrades can't be
+        // forced). See vDeployments[DEPLOYMENT_SEGWIT] below.
         // arg: the BIP9 "unknown new rules" warning (validation.cpp WarningBitsConditionChecker)
         // is structurally inapplicable to Argentum -- every block stamps the auxpow chain ID
         // (bits 16+, which also sets the BIP9 top bit) and algo bits (9-13), none of which
@@ -205,6 +207,14 @@ public:
         consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
+        // arg: fStrictChainId is the INHERITED Namecoin auxpow boolean -- NOT the argentum
+        // strict-chain-ID switch, and it MUST stay false on every net. It compares GetChainId()
+        // against the BARE seed nAuxpowChainId (0x004A3), but every modern argentum block folds
+        // the BIP9 top bit into that field and reads 0x24A3, so setting it true would reject
+        // EVERY honest block -- from genesis, with no height gate (own-ID check in
+        // CheckAuxPowProofOfWork + parent check in CAuxPow::check). Do NOT flip it true to "enable
+        // strict chain ID": any real strict check must be FOLD-AWARE (compare the folded 0x24A3, not
+        // the bare seed) and height-gated -- a distinct mechanism, never this inherited boolean.
         consensus.fStrictChainId = false;
 
         // arg: difficulty adjustment parameters
@@ -219,12 +229,16 @@ public:
 
         // arg: nVersion bit map -- where versionbits/BIP9 deployment bits may live and what
         // each bit already carries. BIP9 signaling bits are 0-28; bits 29-31 are the top
-        // bits (fixed to 001). Prevalence from a full-chain parse (7,206,087 blocks):
-        //   bit 0      : 33.8% -- early v1/v3 blocks + CSV signaling window -- avoid reuse
+        // bits (fixed to 001). Prevalence from the full-chain census
+        // (7,231,274 blocks, genesis -> tip 7,231,273; artifacts + REPORT in the
+        // project's census record; re-run a census before assigning any new bit):
+        //   bit 0      : 33.7% -- early v1/v3 blocks + CSV signaling window -- avoid reuse
         //   bit 1      :  8.2% -- early v2/v3 blocks -- avoid reuse
         //   bit 2      : set on EVERY block we mine (BLOCK_VERSION_DEFAULT=4 via
         //                ComputeBlockVersion) + historically by LEGBIT -- NEVER reuse
-        //   bits 3-7   : 0.00% -- FREE for BIP9 deployments (PREFERRED -- see below)
+        //   bit 3      : 0.00% before assignment -- SEGWIT deployment bit (armed below)
+        //   bit 4      : 0.00% before assignment -- TAPROOT deployment bit (parked below)
+        //   bits 5-7   : 0.00% -- FREE for BIP9 deployments (PREFERRED -- see below)
         //   bit 8      : AUXPOW flag (CPureBlockHeader::VERSION_AUXPOW = 1<<8)
         //   bits 9-13  : ALGO selector (BLOCK_VERSION_ALGO = 31<<9). Bits 9-11 = the 6 historical
         //                algos (values 0-5; scrypt=0/sha256d=1/lyra2re2=2/groestl=3/argon2d=4/
@@ -234,30 +248,48 @@ public:
         //                ALGO_* enum (nVersion: scrypt=0/sha256d=1; enum: sha256d=0/scrypt=1); GetAlgo()
         //                bridges. See doc/argentum-version-bits.md.
         //   bits 14-15 : 0.00% -- free but version-roll-EXPOSED (inside 0x1fffe000)
-        //   bits 16-28 : CHAIN ID field (on-wire 0x24A3) -- reserved; touching it corrupts it
+        //   bits 16-28 : CHAIN ID field -- reserved; touching it corrupts it. Three
+        //                populations occupy it on-chain: the legacy 0x0062 era, the standard
+        //                on-wire 0x24A3, and (live since ~7,219,232) an anomalous
+        //                0x23DF stamped by a misconfigured mining stack on ~50% of blocks --
+        //                harmless (not consensus-checked; fStrictChainId=false) but proof the
+        //                field can never host anything else.
         //   bits 29-31 : BIP9 top bits (001)
-        // => FREE for future deployments: bits 3-7 (PREFERRED -- below the BIP320 roll mask
+        // => FREE for future deployments: bits 5-7 (PREFERRED -- below the BIP320 roll mask
         // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit), NOT 12-13
-        // (algo-reserved). The Taproot placeholder below uses bit 3.
+        // (algo-reserved). SegWit signals on bit 3; the parked Taproot uses bit 4.
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
-        // arg: Taproot is NOT YET activated on Argentum. This is a future PLACEHOLDER for its
-        // planned activation, configured so it cannot mis-activate before then:
-        //   - bit 3: legbit (bit 2) is set on 100% of recent/live blocks and STILL mined,
-        //     bit 8 is the auxpow flag, bits 9-13 the algo selector (bits 12-13 = the upgrade
-        //     equihash/verushash algos, unset across history); bit 3 is the lowest bit never set
-        //     anywhere on-chain (full 7.2M-block
-        //     census; bits 4-7 are equally free). Do NOT use bit 2.
-        //   - nStartTime 2027-01-01 UTC: future (past the ~Apr-2026 tip) so it stays
-        //     DEFINED through IBD replay; NO_TIMEOUT leaves it open-ended.
-        // A real activation later just needs a real start time (bit 3 is already safe).
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 3;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1798761600; // 2027-01-01 00:00:00 UTC (placeholder)
+        // arg: SEGWIT (BIP141/143/147) -- BIP9 miner-signaling deployment
+        // (height-H activation scratched as unsafe: pool/miner upgrades can't be forced).
+        //   - bit 3: the lowest bit never set anywhere on-chain (full-chain
+        //     census, 7,231,274 blocks; bits 4-7 equally free). NOT bit 2 (legbit, set on
+        //     ~all live blocks), NOT 8 (auxpow flag), NOT 9-13 (algo selector), NOT 16+
+        //     (chain ID).
+        //   - armed from release (nStartTime 2026-07-15), NO_TIMEOUT: activates if and only
+        //     if 95% of a full 26,880-block window signals -- never forced, never expires.
+        //   - threshold 25536 = 95% of 26,880 (SegWit-specific; the chain-wide default
+        //     nRuleChangeActivationThreshold stays 75% for other deployments).
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = 1784073600; // 2026-07-15 00:00:00 UTC
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].threshold = 25536; // arg: 95% of 26880
+
+        // arg: Taproot (BIPs 340-342) -- PARKED (NEVER_ACTIVE): requires SegWit, whose
+        // activation is miner-driven with no deadline, so Taproot is disarmed until a
+        // future release re-arms it once SegWit is ACTIVE (the prior 2027-01-01 auto-arm
+        // is removed -- nothing in this client can self-activate ahead of SegWit).
+        //   - bit 4: census-clean like bit 3 (which SegWit now uses).
+        //   - threshold pre-set to 95% so a future arming can't silently inherit the 75% default.
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 4;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 25536; // arg: 95% of 26880
 
         // The best chain should have at least this much work. Left at 0 because
         // Argentum is multi-algo: a header's work is chain-context-dependent (its
@@ -312,7 +344,7 @@ public:
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
 
-        // arg: SegWit/Taproot dormant in history, activate at a future fork; HRP
+        // arg: SegWit/Taproot dormant in history, activate only by BIP9 miner signaling; HRP
         // "ag" is new (Argentum had no bech32) -- silver's chemical symbol;
         // bech32 HRP is lowercase-canonical (addresses ag1...).
         bech32_hrp = "ag";
@@ -392,7 +424,7 @@ public:
         consensus.BIP65Height = 0;
         consensus.BIP66Height = 0;
         consensus.CSVHeight = 0;               // TODO: align with BIP9 CSV wiring
-        consensus.SegwitHeight = 0x7FFFFFFF;   // not yet activated (planned for future activation)
+        // arg: no SegwitHeight -- BIP9 miner-signaling deployment, like mainnet (see below).
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 16); // arg: testnet (v14 reference tree)
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
@@ -433,18 +465,29 @@ public:
         consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
+        // arg: keep false forever -- true rejects every honest block (compares the bare seed
+        // 0x004A3 while modern blocks fold to 0x24A3). See mainnet for why.
         consensus.fStrictChainId = false;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
+        // arg: SEGWIT -- BIP9 miner signaling, armed like mainnet (bit 3, no timeout);
+        // threshold 1824 = 95% of the 1,920-block testnet window (chain-wide default stays 75%).
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = 1784073600; // 2026-07-15 00:00:00 UTC
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].threshold = 1824; // arg: 95% of 1920
+
         // Deployment of Taproot (BIPs 340-342)
-        // arg: Taproot not yet activated on Argentum -> NEVER_ACTIVE on this net.
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 3; // arg: bit 3 like mainnet; NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
+        // arg: PARKED (NEVER_ACTIVE) until a future release re-arms it once SegWit is ACTIVE.
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 4; // arg: bit 4 like mainnet (SegWit signals on 3); NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT; // arg: never-active is signalled by nStartTime; nTimeout stays NO_TIMEOUT (convention; inert)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1824; // arg: 95% of 1920, pre-set for the future arming
 
         consensus.nMinimumChainWork = uint256S("0x00");
         consensus.defaultAssumeValid = uint256S("0x00"); //1079274
@@ -559,7 +602,8 @@ public:
         consensus.BIP65Height = 1;
         consensus.BIP66Height = 1;
         consensus.CSVHeight = 1;
-        consensus.SegwitHeight = 1;
+        // arg: no SegwitHeight -- SegWit is a versionbits deployment (ALWAYS_ACTIVE on
+        // signet: fresh signer-run net, active from genesis; see below).
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
         consensus.nPowTargetSpacing = 45; // arg: Argentum V2 spacing (signet unused; inert default)
         consensus.fPowAllowMinDifficultyBlocks = true; // allow min-difficulty blocks (mirrors testnet)
@@ -596,6 +640,8 @@ public:
         consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
+        // arg: keep false forever -- true rejects every honest block (compares the bare seed
+        // 0x004A3 while modern blocks fold to 0x24A3). See mainnet for why.
         consensus.fStrictChainId = false;
         
         consensus.nRuleChangeActivationThreshold = 1815; // 90% of 2016
@@ -607,8 +653,14 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
+        // arg: SEGWIT -- ALWAYS_ACTIVE on signet (fresh signer-run net, no legacy miners).
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].min_activation_height = 0; // No activation delay
+
         // Activation of Taproot (BIPs 340-342)
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 3; // arg: bit 3 like mainnet; NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 4; // arg: bit 4 like mainnet (SegWit signals on 3); NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
@@ -672,7 +724,8 @@ public:
         consensus.BIP65Height = 1;  // Always active unless overridden
         consensus.BIP66Height = 1;  // Always active unless overridden
         consensus.CSVHeight = 1;    // Always active unless overridden
-        consensus.SegwitHeight = 0; // Always active unless overridden
+        // arg: no SegwitHeight -- SegWit is a versionbits deployment (ALWAYS_ACTIVE on
+        // regtest by default; stage activation in tests with -vbparams=segwit:...).
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
         // arg: no per-algo initialTarget map -- single shared powLimit (easy on regtest).
@@ -712,19 +765,40 @@ public:
         consensus.nMaxAdjustUpV3 = 20; // arg: >= nVerusSwapHeight DigiShield up-clamp (rental/coin-hop hashrate swings)
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x005A;
+        // arg: keep false forever -- true rejects every honest block (compares the bare seed
+        // 0x005A while modern blocks fold to 0x205A on regtest). See mainnet for the full rationale.
         consensus.fStrictChainId = false;
         consensus.nRuleChangeActivationThreshold = 108; // 75% for testchains
         consensus.nMinerConfirmationWindow = 144; // Faster than normal for regtest (144 instead of 2016)
 
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
+        // arg: testdummy is ARMED on regtest (nStartTime 0 -> signals from genesis), so its bit MUST
+        // NOT sit inside the chain-ID field (nVersion bits 16-28): a signalling testdummy on bit 27
+        // would make regtest's own blocks read a perturbed GetChainId() (0x285A vs the expected
+        // 0x205A) -- confusing and fragile. Bit 6 is a free sub-16 signalling bit (census-clean,
+        // below the BIP320 roll mask, off the chain-ID field). (Mainnet/testnet/signet keep bit 27
+        // -- NEVER_ACTIVE there, so nothing signals it and there is no collision.)
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 6;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = 0;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
 
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 3; // arg: bit 3 like mainnet; NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
+        // arg: SEGWIT -- ALWAYS_ACTIVE on regtest by default so the witness test surface
+        // (wallet/p2p_segwit/feature_segwit) runs; staged-activation tests override with
+        // -vbparams=segwit:<start>:<end>. The 95% per-deployment threshold (137/144, same
+        // ratio as mainnet/testnet) is inert under ALWAYS_ACTIVE and engages exactly when a
+        // test walks the deployment via -vbparams -- 136 signalling blocks must NOT lock in
+        // (even though the chain-wide 108 would pass), 137 must.
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 3;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].min_activation_height = 0; // No activation delay
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].threshold = 137; // arg: 95% of 144
+
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 4; // arg: bit 4 like mainnet (SegWit signals on 3); NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 137; // arg: 95% of 144, pre-set like mainnet/testnet
 
         consensus.nMinimumChainWork = uint256{};
         consensus.defaultAssumeValid = uint256{};
@@ -751,9 +825,8 @@ public:
 
         for (const auto& [dep, height] : opts.activation_heights) {
             switch (dep) {
-            case Consensus::BuriedDeployment::DEPLOYMENT_SEGWIT:
-                consensus.SegwitHeight = int{height};
-                break;
+            // arg: no SEGWIT case -- SegWit is versionbits (stage with -vbparams=segwit:...),
+            // so -testactivationheight=segwit@N is no longer a valid knob.
             case Consensus::BuriedDeployment::DEPLOYMENT_HEIGHTINCB:
                 consensus.BIP34Height = int{height};
                 break;

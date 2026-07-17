@@ -2236,8 +2236,9 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     // Argentum has NOT YET activated either, so applying their script rules to historical
     // blocks would diverge from how the real chain validated them. WITNESS and TAPROOT are
     // therefore gated on their deployments below (upstream Bitcoin behaviour): off through the
-    // historical/replay phase, and they switch on automatically when the network upgrade sets the
-    // segwit height / taproot activation. (No script_flag_exceptions on Argentum.)
+    // historical/replay phase, and they switch on automatically once BIP9 miner signaling
+    // activates them (segwit armed; taproot parked until segwit). (No script_flag_exceptions
+    // on Argentum.)
     uint32_t flags{SCRIPT_VERIFY_P2SH};
     const auto it{consensusparams.script_flag_exceptions.find(*Assert(block_index.phashBlock))};
     if (it != consensusparams.script_flag_exceptions.end()) {
@@ -2260,8 +2261,8 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     }
 
     // arg: SEGWIT script rules (BIP141/143 WITNESS) + BIP147 NULLDUMMY activate together.
-    // Gated on DEPLOYMENT_SEGWIT (buried, SegwitHeight) -> OFF through the historical/replay
-    // phase (not yet activated), ON automatically once the network upgrade sets the segwit height.
+    // Gated on DEPLOYMENT_SEGWIT (BIP9 versionbits) -> OFF through the historical/replay
+    // phase and until 95% of a signaling window locks it in; ON automatically thereafter.
     if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_SEGWIT)) {
         flags |= SCRIPT_VERIFY_WITNESS;
         flags |= SCRIPT_VERIFY_NULLDUMMY;
@@ -4989,7 +4990,7 @@ bool Chainstate::NeedsRedownload() const
 {
     AssertLockHeld(cs_main);
 
-    // At and above m_params.SegwitHeight, segwit consensus rules must be validated
+    // Wherever the SegWit deployment is active, segwit consensus rules must be validated
     CBlockIndex* block{m_chain.Tip()};
 
     while (block != nullptr && DeploymentActiveAt(*block, m_chainman, Consensus::DEPLOYMENT_SEGWIT)) {

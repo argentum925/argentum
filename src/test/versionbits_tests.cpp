@@ -458,4 +458,51 @@ BOOST_AUTO_TEST_CASE(versionbits_computeblockversion)
     }
 }
 
+/** arg: SegWit carries a per-deployment 95% signalling threshold
+ * (BIP9Deployment::threshold); a deployment that leaves the field at 0 inherits the
+ * chain-wide 75% nRuleChangeActivationThreshold. Check the RESOLVED value through the
+ * same public surface getdeploymentinfo reads — VersionBitsCache::Statistics() fills
+ * stats.threshold (and stats.period) even for a null pindex. */
+BOOST_AUTO_TEST_CASE(versionbits_argentum_per_deployment_threshold)
+{
+    // regtest: segwit 137 (95% of the 144-block window) vs inherited 108 (75%)
+    {
+        const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+        const Consensus::Params& params = chainParams->GetConsensus();
+        BOOST_CHECK_EQUAL(params.nMinerConfirmationWindow, 144U);
+        BOOST_CHECK_EQUAL(params.nRuleChangeActivationThreshold, 108U);
+
+        const BIP9Stats segwit{VersionBitsCache::Statistics(nullptr, params, Consensus::DEPLOYMENT_SEGWIT)};
+        BOOST_CHECK_EQUAL(segwit.period, 144);
+        BOOST_CHECK_EQUAL(segwit.threshold, 137);
+
+        // taproot is parked NEVER_ACTIVE, but its threshold is pre-set to the same 95%
+        // so a future arming cannot silently inherit the 75% default
+        const BIP9Stats taproot{VersionBitsCache::Statistics(nullptr, params, Consensus::DEPLOYMENT_TAPROOT)};
+        BOOST_CHECK_EQUAL(taproot.threshold, 137);
+
+        // testdummy leaves BIP9Deployment::threshold at 0 -> inherits the chain-wide 75%
+        BOOST_CHECK_EQUAL(params.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold, 0U);
+        const BIP9Stats dummy{VersionBitsCache::Statistics(nullptr, params, Consensus::DEPLOYMENT_TESTDUMMY)};
+        BOOST_CHECK_EQUAL(dummy.period, 144);
+        BOOST_CHECK_EQUAL(dummy.threshold, 108);
+    }
+
+    // mainnet: segwit 25536 (95% of the 26,880-block window) vs global 20160 (75%)
+    {
+        const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
+        const Consensus::Params& params = chainParams->GetConsensus();
+        BOOST_CHECK_EQUAL(params.nMinerConfirmationWindow, 26880U);
+        BOOST_CHECK_EQUAL(params.nRuleChangeActivationThreshold, 20160U);
+
+        const BIP9Stats segwit{VersionBitsCache::Statistics(nullptr, params, Consensus::DEPLOYMENT_SEGWIT)};
+        BOOST_CHECK_EQUAL(segwit.period, 26880);
+        BOOST_CHECK_EQUAL(segwit.threshold, 25536);
+
+        BOOST_CHECK_EQUAL(params.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold, 0U);
+        const BIP9Stats dummy{VersionBitsCache::Statistics(nullptr, params, Consensus::DEPLOYMENT_TESTDUMMY)};
+        BOOST_CHECK_EQUAL(dummy.threshold, 20160);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

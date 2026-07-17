@@ -247,7 +247,7 @@ public:
 
     // Return whether SegWit / Taproot are active on the network. The GUI uses
     // these to avoid offering address types that would be anyone-can-spend
-    // before activation (argentum defers SegWit/Taproot to an upgrade height).
+    // before activation (argentum activates SegWit/Taproot by BIP9 miner signaling).
     virtual bool segwitActive() = 0;
     virtual bool taprootActive() = 0;
 
