@@ -4,7 +4,7 @@
 
 ### 1.1 Creating the Wallet
 
-Since version 0.21, argentum* no longer has a default wallet.
+Since version 0.21, argentum no longer has a default wallet.
 Wallets can be created with the `createwallet` RPC or with the `Create wallet` GUI menu item.
 
 In the GUI, the `Create a new wallet` button is displayed on the main screen when there is no wallet loaded. Alternatively, there is the option `File` ->`Create wallet`.
@@ -20,8 +20,8 @@ By default, wallets are created in the `wallets` folder of the data directory, w
 | Operating System | Default wallet directory                                    |
 | -----------------|:------------------------------------------------------------|
 | Linux            | `/home/<user>/.argentum/wallets`                             |
-| Windows          | `C:\Users\<user>\AppData\Roaming\argentum*\wallets`           |
-| macOS            | `/Users/<user>/Library/Application Support/argentum*/wallets` |
+| Windows          | `C:\Users\<user>\AppData\Roaming\argentum\wallets`           |
+| macOS            | `/Users/<user>/Library/Application Support/argentum/wallets` |
 
 ### 1.2 Encrypting the Wallet
 
@@ -98,9 +98,9 @@ If both the wallet and all backups are lost for any reason, the argentums relate
 
 ### 1.5 Backup Frequency
 
-The original argentum* wallet was a collection of unrelated private keys. If a non-HD wallet had received funds to an address and then was restored from a backup made before the address was generated, then any funds sent to that address would have been lost because there was no deterministic mechanism to derive the address again.
+The original argentum wallet was a collection of unrelated private keys. If a non-HD wallet had received funds to an address and then was restored from a backup made before the address was generated, then any funds sent to that address would have been lost because there was no deterministic mechanism to derive the address again.
 
-argentum* [version 0.13](https://github.com/argentum925/argentum) introduced HD wallets with deterministic key derivation. With HD wallets, users no longer lose funds when restoring old backups because all addresses are derived from the HD wallet seed.
+argentum [version 0.13](https://github.com/argentum925/argentum) introduced HD wallets with deterministic key derivation. With HD wallets, users no longer lose funds when restoring old backups because all addresses are derived from the HD wallet seed.
 
 This means that a single backup is enough to recover the coins at any time. It is still recommended to make regular backups (once a week) or after a significant number of new transactions to maintain the metadata, such as labels. Metadata cannot be retrieved from a blockchain rescan, so if the backup is too old, the metadata will be lost forever.
 

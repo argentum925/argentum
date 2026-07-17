@@ -80,9 +80,9 @@ std::string CopyrightHolders(const std::string& strPrefix)
     const auto copyright_devs = strprintf(_(COPYRIGHT_HOLDERS).translated, COPYRIGHT_HOLDERS_SUBSTITUTION);
     std::string strCopyrightHolders = strPrefix + copyright_devs;
 
-    // Make sure argentum* copyright is not removed by accident
-    if (copyright_devs.find("argentum*") == std::string::npos) {
-        strCopyrightHolders += "\n" + strPrefix + "The argentum* developers";
+    // Make sure argentum copyright is not removed by accident
+    if (copyright_devs.find("argentum") == std::string::npos) {
+        strCopyrightHolders += "\n" + strPrefix + "The argentum developers";
     }
     return strCopyrightHolders;
 }

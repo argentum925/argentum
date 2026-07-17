@@ -85,9 +85,9 @@ OpenRC).
 ### macOS
 
     Binary:              /usr/local/bin/argentumd
-    Configuration file:  ~/Library/Application Support/argentum*/argentum.conf
-    Data directory:      ~/Library/Application Support/argentum*
-    Lock file:           ~/Library/Application Support/argentum*/.lock
+    Configuration file:  ~/Library/Application Support/argentum/argentum.conf
+    Data directory:      ~/Library/Application Support/argentum
+    Lock file:           ~/Library/Application Support/argentum/.lock
 
 Installing Service Configuration
 -----------------------------------

@@ -1,6 +1,6 @@
 UNIX BUILD NOTES
 ====================
-Some notes on how to build argentum* in Unix.
+Some notes on how to build argentum in Unix.
 
 (For BSD specific instructions, see `build-*bsd.md` in this directory.)
 
@@ -45,7 +45,7 @@ distributions](#linux-distribution-specific-instructions), or the
 ## Memory Requirements
 
 C++ compilers are memory-hungry. It is recommended to have at least 1.5 GB of
-memory available when compiling argentum*. On systems with less, gcc can be
+memory available when compiling argentum. On systems with less, gcc can be
 tuned to conserve memory with additional CXXFLAGS:
 
     ./configure CXXFLAGS="--param ggc-min-expand=1 --param ggc-min-heapsize=32768"
@@ -147,7 +147,7 @@ Berkeley DB 5.3 or later, **not** argentum's 5.1.29 — a build against those ca
 would need `--with-incompatible-bdb` just to configure. For working legacy-wallet support, build Berkeley DB **5.1.29**
 [yourself](#berkeley-db), or use [depends](#dependencies), which compiles 5.1.29 for you.
 
-To build argentum* without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
+To build argentum without wallet, see [*Disable-wallet mode*](#disable-wallet-mode)
 
 Optional port mapping libraries (see: `--with-miniupnpc` and `--with-natpmp`):
 
@@ -230,7 +230,7 @@ legacy wallet with the `migratewallet` RPC (see [Managing the Wallet](managing-w
 
 Disable-wallet mode
 --------------------
-When the intention is to only run a P2P node, without a wallet, argentum* can
+When the intention is to only run a P2P node, without a wallet, argentum can
 be compiled in disable-wallet mode with:
 
     ./configure --disable-wallet

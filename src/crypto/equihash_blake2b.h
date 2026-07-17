@@ -1,4 +1,4 @@
-// Copyright (c) 2026 The argentum* developers
+// Copyright (c) 2026 The argentum developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 #ifndef ARGENTUM_CRYPTO_EQUIHASH_BLAKE2B_H

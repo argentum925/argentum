@@ -1,6 +1,4 @@
-# argentum* Fee Policy
-
-> **argentum\*** is a working name; the final product name is not yet decided.
+# argentum Fee Policy
 
 argentum uses Bitcoin's **fee-per-kilo-virtual-byte** model: the fee for a
 transaction is `feerate × vsize ÷ 1000` (`CFeeRate::GetFee`,

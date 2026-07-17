@@ -18,7 +18,7 @@ DIGIBYTED_BIN=${DIGIBYTED_BIN:-/usr/bin/argentumd}
 DIGIBYTED_NICE=${DIGIBYTED_NICE:-${NICELEVEL:-0}}
 DIGIBYTED_OPTS="${DIGIBYTED_OPTS:-${DIGIBYTE_OPTS}}"
 
-name="argentum* Daemon"
+name="argentum Daemon"
 description="Bitcoin cryptocurrency P2P network daemon"
 
 command="/usr/bin/argentumd"
