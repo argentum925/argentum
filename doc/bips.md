@@ -10,8 +10,8 @@
 > | 65 (CLTV) | active at block **2,387,838** |
 > | 146 (LOW_S + NULLFAIL) | **argentum-specific consensus** at block **2,977,000** |
 > | 68 / 112 / 113 (CSV) | active at block **3,064,320** |
-> | 141 / 143 / 144 / 145 / 147 (SegWit) | **not yet activated** — code present, planned flag-day at the network upgrade |
-> | 340 / 341 / 342 (Taproot) | **not yet activated** — future placeholder |
+> | 141 / 143 / 144 / 145 / 147 (SegWit) | **not yet activated** — armed BIP9 versionbits deployment (bit 3, 95%, no timeout); activates on 95% miner signaling |
+> | 340 / 341 / 342 (Taproot) | **not yet activated** — armed BIP9 versionbits deployment (bit 4, 95%, no timeout), co-armed with SegWit so both activate together |
 
 BIPs that are implemented by argentum:
 
