@@ -1,320 +1,167 @@
-26.2 Release Notes
-==================
+argentum v5.26.2 Release Notes
+==============================
 
-DigiByte Core version 26.2 is now available from:
+argentum version v5.26.2 is the modernized argentum client: the argentum
+network's consensus rules and full block history, carried onto a current
+Bitcoin Core (v26-era) codebase. It replaces the legacy 4.14.x (v14) client
+generation.
 
-  <https://digibytecore.org/bin/digibyte-core-26.2/>
-
-This release includes new features, various bug fixes and performance
-improvements, as well as updated translations.
+  Website:     <https://argentum925.github.io>
+  Source code: <https://github.com/argentum925/argentum>
 
 Please report bugs using the issue tracker at GitHub:
 
-  <https://github.com/digibyte/digibyte/issues>
+  <https://github.com/argentum925/argentum/issues>
 
-To receive security and update notifications, please subscribe to:
+Upgrading from a v14 (4.14.x) client
+====================================
 
-  <https://digibytecore.org/en/list/announcements/join/>
+v5.26.2 validates and replays the complete existing argentum chain, and
+speaks the network protocol with v14 peers in both directions. Notes for
+upgraders:
 
-How to Upgrade
-==============
+- **Block data**: the on-disk database formats have changed since the 0.14
+  era. A new node performs a full initial block download and builds its own
+  database; a v14 data directory cannot be reused in place.
+- **Wallets**: v14 wallet files are supported through the wallet migration
+  path — load the wallet, unlock it if encrypted, and run the
+  `migratewallet` RPC to convert it to a modern descriptor wallet. This
+  path has been verified against real v14 HD wallets. Keeping a backup of
+  the original `wallet.dat` before migrating is strongly recommended.
+- **Configuration**: the data directory (`~/.argentum`), configuration file
+  (`argentum.conf`), and RPC port (13581) are unchanged. Some 0.14-era
+  options have been renamed or removed; `argentumd -help` is authoritative.
+- **Coexistence**: v14 nodes remain valid peers on the network today.
+  Consensus changes shipped in this release that v14 cannot follow (see
+  "Staged changes" below) activate only by miner signalling or at an
+  announced network-upgrade height — never silently.
 
+What's new versus the v14 client
+================================
 
-Performance Improvements
---------------
+argentum's last client generation was based on Bitcoin 0.14. This release
+brings roughly nine years of upstream protocol, wallet, and node development,
+plus argentum-specific work. Provenance is noted per area: Bitcoin Core
+(BTC), DigiByte (DGB, the multi-algorithm base), Namecoin (NMC, merged
+mining), and argentum-specific (ARG).
 
-Validation speed and network propagation performance have been greatly
-improved, leading to much shorter sync and initial block download times.
+Consensus and proof of work — active now
+----------------------------------------
 
-- The script signature cache has been reimplemented as a "cuckoo cache",
-  allowing for more signatures to be cached and faster lookups.
-- Assumed-valid blocks have been introduced which allows script validation to
-  be skipped for ancestors of known-good blocks, without changing the security
-  model. See below for more details.
-- In some cases, compact blocks are now relayed before being fully validated as
-  per BIP152.
-- P2P networking has been refactored with a focus on concurrency and
-  throughput. Network operations are no longer bottlenecked by validation. As a
-  result, block fetching is several times faster than previous releases in many
-  cases.
-- The UTXO cache now claims unused mempool memory. This speeds up initial block
-  download as UTXO lookups are a major bottleneck there, and there is no use for
-  the mempool at that stage.
+- **Six mining algorithms** (ARG/DGB base): SHA256D, Scrypt, Lyra2RE2,
+  Groestl, Argon2d, Yescrypt — with per-algorithm difficulty (DigiShield)
+  and geometric-mean chainwork, exactly replaying the historical rules.
+- **Merged mining (AuxPoW)** (NMC): SHA256D and Scrypt blocks can be
+  merge-mined. The auxpow implementation is a faithful port of Namecoin's
+  modern codebase.
+- **Proof-of-work enforced at every height** (ARG): the client validates
+  `hash <= target` for every block in the chain, including the historical
+  window in which a bounded defect in pre-v14 code mis-stamped the
+  algorithm field of ~32,000 blocks — those are validated under their real
+  work. Details: `doc/argentum-pow-verification.md`.
+- **Algorithm timeline enforcement** (ARG): a block whose algorithm is not
+  permitted at its height is rejected outright (`bad-algo-for-height`),
+  including over the P2P network — retired algorithms cannot be revived by
+  a rogue miner.
+- **Strict header anti-DoS** (ARG/BTC): headers-first sync with
+  low-work-headers presync, size-bounded headers batches, and
+  checkpoint-anchored acceptance in the historical window.
 
+Staged changes — shipped in this release, activating later
+----------------------------------------------------------
 
-Manual Pruning
---------------
+Each of these is inert until its activation condition is met; v14 peers are
+unaffected until then.
 
-DigiByte Core has supported automatically pruning the blockchain since 0.11. Pruning
-the blockchain allows for significant storage space savings as the vast majority of
-the downloaded data can be discarded after processing so very little of it remains
-on the disk.
+- **Segregated Witness (SegWit)** — ships enabled for signalling as a BIP9
+  version-bits deployment (**bit 3**): argentum blocks signal readiness by
+  default, and it activates once 95% of miners signal. No timeout. Once
+  active, witness transactions and bech32 (`ag1…`) spending become
+  available. Miner signalling guidance: `doc/argentum-version-bits.md`.
+- **Taproot (BIPs 340-342)** — signals alongside SegWit as its own BIP9
+  deployment (bit 4, 95% threshold, no timeout); argentum blocks signal it by
+  default. It is gated so it can never take effect before SegWit, which it
+  builds on, so with both bits signaled by default SegWit and Taproot activate
+  together.
+- **Algorithm swap at the network upgrade** (ARG): at an announced height,
+  the network upgrade retires Lyra2RE2, Groestl, Argon2d and Yescrypt —
+  algorithms that could not sustain year-round miner presence — and admits
+  **VerusHash** and **Equihash (144,5)**, for an active set of four:
+  SHA256D, Scrypt, VerusHash, Equihash. Per-algorithm difficulty carries
+  over; retired algorithms are rejected from the swap height on.
+- **DigitalSilver economics** (ARG): at the same upgrade height, the block
+  subsidy changes from the flat 3 ARG to a stepped schedule — a one-year
+  bootstrap at 3.0 ARG, then yearly steps of 2.0, 1.5, 1.0 and 0.5 ARG,
+  settling to a perpetual 0.25 ARG floor. `MAX_MONEY` becomes 47,000,000 ARG
+  (a value-range bound, not a fixed supply cap).
 
-Manual block pruning can now be enabled by setting `-prune=1`. Once that is set,
-the RPC command `pruneblockchain` can be used to prune the blockchain up to the
-specified height or timestamp.
-
-`getinfo` Deprecated
+Peer-to-peer network
 --------------------
 
-The `getinfo` RPC command has been deprecated. Each field in the RPC call
-has been moved to another command's output with that command also giving
-additional information that `getinfo` did not provide. The following table
-shows where each field has been moved to:
+- **Encrypted transport (v2/BIP324)** (BTC + ARG): opt-in encrypted P2P
+  connections (`-v2transport`). argentum's variant uses a 4-byte packet
+  length to carry its larger messages; implementers see
+  `doc/argentum-v2-transport.md`.
+- **Compact block relay (BIP152)** (BTC): bandwidth-efficient block
+  propagation.
+- **Dandelion++ transaction relay** (DGB): stem-phase transaction
+  forwarding for improved relay privacy (`-dandelion`, on by default).
+- **First-seen mempool** (ARG): replace-by-fee (RBF) is removed from the code
+  entirely (`policy/rbf.*` deleted, no `-mempoolfullrbf`); the first transaction
+  accepted into the mempool is final.
+- **Launch-protective fee floors** (ARG): minimum relay and mempool fees
+  ship deliberately high for the upgrade period and can be lowered by
+  policy later; they are relay policy, not consensus.
+- **Tor v3, I2P and CJDNS support** (BTC): modern privacy-network
+  integrations, including automatic Tor onion service creation.
+- **addrv2, anchors, and eviction protections** (BTC): modern peer
+  management and eclipse-attack mitigations.
 
-|`getinfo` field   | Moved to                                  |
-|------------------|-------------------------------------------|
-`"version"`	   | `getnetworkinfo()["version"]`
-`"protocolversion"`| `getnetworkinfo()["protocolversion"]`
-`"walletversion"`  | `getwalletinfo()["walletversion"]`
-`"balance"`	   | `getwalletinfo()["balance"]`
-`"blocks"`	   | `getblockchaininfo()["blocks"]`
-`"timeoffset"`	   | `getnetworkinfo()["timeoffset"]`
-`"connections"`	   | `getnetworkinfo()["connections"]`
-`"proxy"`	   | `getnetworkinfo()["networks"][0]["proxy"]`
-`"difficulty"`	   | `getblockchaininfo()["difficulty"]`
-`"testnet"`	   | `getblockchaininfo()["chain"] == "test"`
-`"keypoololdest"`  | `getwalletinfo()["keypoololdest"]`
-`"keypoolsize"`	   | `getwalletinfo()["keypoolsize"]`
-`"unlocked_until"` | `getwalletinfo()["unlocked_until"]`
-`"paytxfee"`	   | `getwalletinfo()["paytxfee"]`
-`"relayfee"`	   | `getnetworkinfo()["relayfee"]`
-`"errors"`	   | `getnetworkinfo()["warnings"]`
+Wallet
+------
 
-ZMQ On Windows
---------------
+- **Descriptor wallets** (BTC): watch-only and spending wallets described
+  by output descriptors; the modern default. Legacy v14 wallets are
+  converted with `migratewallet`.
+- **Partially Signed Transactions (PSBT, BIP174)** (BTC): standard
+  multi-party and offline signing workflows.
+- **Hardware wallet support** (BTC): external-signer integration (HWI).
+- **HD by default** (BTC): BIP32 hierarchical-deterministic keys
+  (BIP44 coin type 45).
+- **bech32 addresses** (BTC/ARG): native-witness `ag1…` addresses; the
+  wallet declines to create witness outputs until SegWit activates on the
+  network, then enables them automatically.
+- **Multiwallet, coin selection, fee estimation** (BTC): multiple loaded
+  wallets, modern coin-selection algorithms, and smart fee estimation.
 
-Previously the ZeroMQ notification system was unavailable on Windows
-due to various issues with ZMQ. These have been fixed upstream and
-now ZMQ can be used on Windows. Please see [this document](https://github.com/digibyte-core/digibyte/blob/master/doc/zmq.md) for
-help with using ZMQ in general.
+Node and RPC
+------------
 
-Nested RPC Commands in Debug Console
-------------------------------------
-
-The ability to nest RPC commands has been added to the debug console. This
-allows users to have the output of a command become the input to another
-command without running the commands separately.
-
-The nested RPC commands use bracket syntax (i.e. `getwalletinfo()`) and can
-be nested (i.e. `getblock(getblockhash(1))`). Simple queries can be
-done with square brackets where object values are accessed with either an 
-array index or a non-quoted string (i.e. `listunspent()[0][txid]`). Both
-commas and spaces can be used to separate parameters in both the bracket syntax
-and normal RPC command syntax.
-
-Network Activity Toggle
------------------------
-
-A RPC command and GUI toggle have been added to enable or disable all p2p
-network activity. The network status icon in the bottom right hand corner 
-is now the GUI toggle. Clicking the icon will either enable or disable all
-p2p network activity. If network activity is disabled, the icon will 
-be grayed out with an X on top of it.
-
-Additionally the `setnetworkactive` RPC command has been added which does
-the same thing as the GUI icon. The command takes one boolean parameter,
-`true` enables networking and `false` disables it.
-
-Out-of-sync Modal Info Layer
-----------------------------
-
-When DigiByte Core is out-of-sync on startup, a semi-transparent information
-layer will be shown over top of the normal display. This layer contains
-details about the current sync progress and estimates the amount of time
-remaining to finish syncing. This layer can also be hidden and subsequently
-unhidden by clicking on the progress bar at the bottom of the window.
-
-Support for JSON-RPC Named Arguments
-------------------------------------
-
-Commands sent over the JSON-RPC interface and through the `digibyte-cli` binary
-can now use named arguments. This follows the [JSON-RPC specification](http://www.jsonrpc.org/specification)
-for passing parameters by-name with an object.
-
-`digibyte-cli` has been updated to support this by parsing `name=value` arguments
-when the `-named` option is given.
-
-Some examples:
-
-    src/digibyte-cli -named help command="help"
-    src/digibyte-cli -named getblockhash height=0
-    src/digibyte-cli -named getblock blockhash=000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f
-    src/digibyte-cli -named sendtoaddress address="(snip)" amount="1.0" subtractfeefromamount=true
-
-The order of arguments doesn't matter in this case. Named arguments are also
-useful to leave out arguments that should stay at their default value. The
-rarely-used arguments `comment` and `comment_to` to `sendtoaddress`, for example, can
-be left out. However, this is not yet implemented for many RPC calls, this is
-expected to land in a later release.
-
-The RPC server remains fully backwards compatible with positional arguments.
-
-Sensitive Data Is No Longer Stored In Debug Console History
------------------------------------------------------------
-
-The debug console maintains a history of previously entered commands that can be
-accessed by pressing the Up-arrow key so that users can easily reuse previously
-entered commands. Commands which have sensitive information such as passphrases and
-private keys will now have a `(...)` in place of the parameters when accessed through
-the history.
-
-Retaining the Mempool Across Restarts
--------------------------------------
-
-The mempool will be saved to the data directory prior to shutdown
-to a `mempool.dat` file. This file preserves the mempool so that when the node
-restarts the mempool can be filled with transactions without waiting for new transactions
-to be created. This will also preserve any changes made to a transaction through
-commands such as `prioritisetransaction` so that those changes will not be lost.
-
-Final Alert
------------
-
-The Alert System was [disabled and deprecated](https://digibyte.org/en/alert/2016-11-01-alert-retirement) in DigiByte Core 0.12.1 and removed in 0.13.0. 
-The Alert System was retired with a maximum sequence final alert which causes any nodes
-supporting the Alert System to display a static hard-coded "Alert Key Compromised" message which also
-prevents any other alerts from overriding it. This final alert is hard-coded into this release
-so that all old nodes receive the final alert.
-
-GUI Changes
------------
-
- - After resetting the options by clicking the `Reset Options` button 
-   in the options dialog or with the `-resetguioptions` startup option, 
-   the user will be prompted to choose the data directory again. This 
-   is to ensure that custom data directories will be kept after the 
-   option reset which clears the custom data directory set via the choose 
-   datadir dialog.
-
- - Multiple peers can now be selected in the list of peers in the debug 
-   window. This allows for users to ban or disconnect multiple peers 
-   simultaneously instead of banning them one at a time.
-
- - An indicator has been added to the bottom right hand corner of the main
-   window to indicate whether the wallet being used is a HD wallet. This
-   icon will be grayed out with an X on top of it if the wallet is not a
-   HD wallet.
-
-Low-level RPC changes
-----------------------
-
- - `importprunedfunds` only accepts two required arguments. Some versions accept
-   an optional third arg, which was always ignored. Make sure to never pass more
-   than two arguments.
-
- - The first boolean argument to `getaddednodeinfo` has been removed. This is 
-   an incompatible change.
-
- - RPC command `getmininginfo` loses the "testnet" field in favor of the more
-   generic "chain" (which has been present for years).
-
- - A new RPC command `preciousblock` has been added which marks a block as
-   precious. A precious block will be treated as if it were received earlier
-   than a competing block.
-
- - A new RPC command `importmulti` has been added which receives an array of 
-   JSON objects representing the intention of importing a public key, a 
-   private key, an address and script/p2sh
-
- - Use of `getrawtransaction` for retrieving confirmed transactions with unspent
-   outputs has been deprecated. For now this will still work, but in the future
-   it may change to only be able to retrieve information about transactions in
-   the mempool or if `txindex` is enabled.
-
- - A new RPC command `getmemoryinfo` has been added which will return information
-   about the memory usage of DigiByte Core. This was added in conjunction with
-   optimizations to memory management. See [Pull #8753](https://github.com/digibyte-core/digibyte/pull/8753)
-   for more information.
-
-HTTP REST Changes
------------------
-
- - UTXO set query (`GET /rest/getutxos/<checkmempool>/<txid>-<n>/<txid>-<n>
-   /.../<txid>-<n>.<bin|hex|json>`) responses were changed to return status 
-   code `HTTP_BAD_REQUEST` (400) instead of `HTTP_INTERNAL_SERVER_ERROR` (500)
-   when requests contain invalid parameters.
-
-Minimum Fee Rate Policies
--------------------------
-
-Since the changes in 0.12 to automatically limit the size of the mempool and improve the performance of block creation in mining code it has not been important for relay nodes or miners to set `-minrelaytxfee`. With this release the following concepts that were tied to this option have been separated out:
-- incremental relay fee used for mempool limiting. (1000 satoshis/kB)
-- calculation of threshold for a dust output. (effectively 3 * 1000 satoshis/kB)
-- minimum fee rate of a package of transactions to be included in a block created by the mining code. If miners wish to set this minimum they can use the new `-blockmintxfee` option.  (defaults to 1000 satoshis/kB)
-
-The `-minrelaytxfee` option continues to exist but is recommended to be left unset.
-=======
-If you are running an older version, shut it down. Wait until it has completely
-shut down (which might take a few minutes in some cases), then run the
-installer (on Windows) or just copy over `/Applications/DigiByte-Qt` (on macOS)
-or `digibyted`/`digibyte-qt` (on Linux).
-
-Upgrading directly from a version of DigiByte Core that has reached its EOL is
-possible, but it might take some time if the data directory needs to be migrated. Old
-wallet versions of DigiByte Core are generally supported.
-
-Compatibility
-==============
-
-DigiByte Core is supported and extensively tested on operating systems
-using the Linux kernel, macOS 11.0+, and Windows 7 and newer.  DigiByte
-Core should also work on most other Unix-like systems but is not as
-frequently tested on them.  It is not recommended to use DigiByte Core on
-unsupported systems.
-
-Notable changes
-===============
-
-### Script
-
-- #29853: sign: don't assume we are parsing a sane TapMiniscript
-
-### P2P and network changes
-
-- #29691: Change Luke Dashjr seed to dashjr-list-of-p2p-nodes.us
-- #30085: p2p: detect addnode cjdns peers in GetAddedNodeInfo()
-
-### RPC
-
-- #29869: rpc, bugfix: Enforce maximum value for setmocktime
-- #28554: bugfix: throw an error if an invalid parameter is passed to getnetworkhashps RPC
-- #30094: rpc: move UniValue in blockToJSON
-- #29870: rpc: Reword SighashFromStr error message
-
-### Build
-
-- #29747: depends: fix mingw-w64 Qt DEBUG=1 build
-- #29985: depends: Fix build of Qt for 32-bit platforms with recent glibc
-- #30151: depends: Fetch miniupnpc sources from an alternative website
-- #30283: upnp: fix build with miniupnpc 2.2.8
-
-### Misc
-
-- #29776: ThreadSanitizer: Fix #29767
-- #29856: ci: Bump s390x to ubuntu:24.04
-- #29764: doc: Suggest installing dev packages for debian/ubuntu qt5 build
-- #30149: contrib: Renew Windows code signing certificate
+- **Multi-algorithm mining RPCs** (ARG/DGB): `getblocktemplate` with
+  algorithm selection, `generatetoaddress` with an algorithm argument, and
+  merged-mining RPCs `createauxblock`/`submitauxblock`.
+- **Indexes** (BTC): optional transaction index, compact block filters
+  (BIP157/158), and coin-statistics index.
+- **ZMQ notifications** (BTC): block/transaction pub notifications for
+  infrastructure integration.
+- **Pruning, assumevalid, and performance** (BTC): modern validation
+  performance and storage options; multi-algorithm chain-index lookups are
+  optimized for the multi-algo chain (fast per-algorithm ancestor walks).
+- **Qt5 GUI** (BTC/ARG): the modern graphical client, argentum-branded.
 
 Credits
 =======
 
-Thanks to everyone who directly contributed to this release:
+Thanks to everyone who directly contributed to this release, and to the
+upstream projects this client is built from:
 
-- Antoine Poinsot
-- Ava Chow
-- Cory Fields
-- dergoegge
-- fanquake
-- glozow
-- Hennadii Stepanov
-- Jameson Lopp
-- jonatack
-- laanwj
-- Luke Dashjr
-- MarcoFalke
-- nanlour
-- willcl-ark
+- **Bitcoin Core** — the base protocol and node implementation.
+- **DigiByte Core** — the multi-algorithm proof-of-work base this client
+  is derived from.
+- **Namecoin Core** — the merged-mining (AuxPoW) implementation.
+- **Bitcoin Gold** — the Equihash (144,5) proof-of-work.
+- **Verus** — the VerusHash proof-of-work.
+- The original **argentum** developers, whose 2013 network this project
+  carries forward.
 
-As well as to everyone that helped with translations on
-[Transifex](https://www.transifex.com/digibyte/digibyte/).
+argentum v5 was developed with AI assistance (Claude, by Anthropic).

@@ -1,29 +1,29 @@
 <img width="450" type="image/svg+xml" src="./doc/logo_horizontal_github.svg" />
 
-argentum* integration/staging tree
+argentum integration/staging tree
 =====================================
 
 https://argentum925.github.io
 
-For an immediately usable, binary version of the argentum* software, see
+For an immediately usable, binary version of the argentum software, see
 https://argentum925.github.io
 
-What is argentum*?
+What is argentum?
 ---------------------
 
-argentum\* connects to the argentum\* peer-to-peer network to download and fully
+argentum connects to the argentum peer-to-peer network to download and fully
 validate blocks and transactions. It also includes a wallet and graphical user
 interface, which can be optionally built.
 
-Further information about argentum* is available in the [doc folder](/doc).
+Further information about argentum is available in the [doc folder](/doc).
 
-## About argentum*
+## About argentum
 
-argentum* (ARG) is a proof-of-work cryptocurrency originally launched in 2013. It
+argentum (ARG) is a proof-of-work cryptocurrency originally launched in 2013. It
 uses multiple independent mining algorithms and supports merge-mining (AuxPoW),
 and has been re-based onto a modern Bitcoin Core codebase.
 
-## argentum* FAQ
+## argentum FAQ
 
 **Launch**: 2013
 
@@ -47,10 +47,45 @@ Groestl, Argon2d and Yescrypt. The default mining algorithm is Scrypt.
 Mining is spread across six independent algorithms, so no single class of mining
 hardware controls block production.
 
+## What's new in argentum v5
+
+The v5 client carries the argentum network onto a current Bitcoin Core (v26-era)
+codebase — roughly nine years of protocol, wallet, and node development over the
+legacy 4.14.x client. Highlights:
+
+- **Modern node**: headers-first sync with strict anti-DoS, compact block relay,
+  encrypted v2 (BIP324) P2P transport, Tor v3 / I2P / CJDNS support.
+- **Modern wallet**: descriptor wallets, PSBT, hardware-wallet signing, HD keys,
+  and a verified migration path for legacy v14 wallets (`migratewallet`).
+- **Privacy relay**: Dandelion++ transaction forwarding, on by default.
+- **First-seen mempool**: replace-by-fee (RBF) removed from the code entirely.
+- **Proof-of-work checked at every height**, including full validation of the
+  historical mis-stamped window (see `doc/argentum-pow-verification.md`).
+- **SegWit ships enabled for signalling** (bit 3): argentum blocks signal
+  readiness by default, and it activates once 95% of miners signal. No timeout.
+  **Taproot** (bit 4) signals alongside it and activates together.
+- **A network upgrade is staged** (height to be announced): the four
+  algorithms that could not sustain year-round miner presence retire, VerusHash
+  and Equihash (144,5) join SHA256D and Scrypt, and the DigitalSilver subsidy
+  schedule begins.
+
+The complete feature list is in [doc/release-notes.md](doc/release-notes.md).
+
+Built on
+--------
+
+argentum builds on the work of several open-source projects:
+
+- **Bitcoin Core** — the base node and protocol.
+- **DigiByte Core** — the multi-algorithm proof-of-work base argentum is derived from.
+- **Namecoin Core** — the merged-mining (AuxPoW) implementation.
+- **Bitcoin Gold** — the Equihash (144,5) proof-of-work added at the network upgrade.
+- **Verus** — the VerusHash proof-of-work added at the network upgrade.
+
 License
 -------
 
-argentum* is released under the terms of the MIT license. See [COPYING](COPYING) for more
+argentum is released under the terms of the MIT license. See [COPYING](COPYING) for more
 information or see https://opensource.org/licenses/MIT.
 
 Development Process
@@ -58,10 +93,12 @@ Development Process
 
 The `master` branch is regularly built (see `doc/build-*.md` for instructions) and tested, but it is not guaranteed to be
 completely stable. [Tags](https://github.com/argentum925/argentum) are created
-regularly from release branches to indicate new official, stable release versions of argentum*.
+regularly from release branches to indicate new official, stable release versions of argentum.
 
 The contribution workflow is described in [CONTRIBUTING.md](CONTRIBUTING.md)
 and useful hints for developers can be found in [doc/developer-notes.md](doc/developer-notes.md).
+
+argentum v5 was developed with AI assistance (Claude, by Anthropic).
 
 Testing
 -------
@@ -95,6 +132,6 @@ not straightforward.
 Translations
 ------------
 
-Translation infrastructure (e.g. a Transifex project) is not yet set up for argentum*. Until it
+Translation infrastructure (e.g. a Transifex project) is not yet set up for argentum. Until it
 is, translation contributions can be submitted directly as GitHub pull requests against this
 repository.
