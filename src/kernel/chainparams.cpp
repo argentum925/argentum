@@ -274,19 +274,23 @@ public:
         //   - threshold 25536 = 95% of 26,880 (SegWit-specific; the chain-wide default
         //     nRuleChangeActivationThreshold stays 75% for other deployments).
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 3;
-        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = 1784073600; // 2026-07-15 00:00:00 UTC
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = 1784851200; // 2026-07-24 00:00:00 UTC
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].min_activation_height = 0;
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].threshold = 25536; // arg: 95% of 26880
 
-        // arg: Taproot (BIPs 340-342) -- PARKED (NEVER_ACTIVE): requires SegWit, whose
-        // activation is miner-driven with no deadline, so Taproot is disarmed until a
-        // future release re-arms it once SegWit is ACTIVE (the prior 2027-01-01 auto-arm
-        // is removed -- nothing in this client can self-activate ahead of SegWit).
-        //   - bit 4: census-clean like bit 3 (which SegWit now uses).
-        //   - threshold pre-set to 95% so a future arming can't silently inherit the 75% default.
+        // arg: Taproot (BIPs 340-342) -- ARMED as its own BIP9 signal (bit 4, 95%, no timeout),
+        // co-armed with SegWit (bit 3): same start, same 95% threshold, so the default block
+        // template signals both bits and they activate at the same height. Taproot can never take
+        // effect before SegWit because the script interpreter only reaches taproot rules inside
+        // witness-program evaluation, which requires SegWit's SCRIPT_VERIFY_WITNESS -- a witness-v1
+        // output is anyone-can-spend until SegWit is active. Historical replay is unaffected: like
+        // SegWit, Taproot never activated in the pre-v14 history (no signaling), so it stays off
+        // for every past block.
+        //   - bit 4: census-clean like bit 3.
+        //   - threshold 95% (not the 75% versionbits default).
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 4;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1784851200; // 2026-07-24 00:00:00 UTC (== SegWit)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 25536; // arg: 95% of 26880
@@ -476,18 +480,20 @@ public:
         // arg: SEGWIT -- BIP9 miner signaling, armed like mainnet (bit 3, no timeout);
         // threshold 1824 = 95% of the 1,920-block testnet window (chain-wide default stays 75%).
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].bit = 3;
-        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = 1784073600; // 2026-07-15 00:00:00 UTC
+        consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nStartTime = 1784851200; // 2026-07-24 00:00:00 UTC
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].min_activation_height = 0;
         consensus.vDeployments[Consensus::DEPLOYMENT_SEGWIT].threshold = 1824; // arg: 95% of 1920
 
         // Deployment of Taproot (BIPs 340-342)
-        // arg: PARKED (NEVER_ACTIVE) until a future release re-arms it once SegWit is ACTIVE.
+        // arg: ARMED as its own BIP9 signal (bit 4, 95%, no timeout), co-armed with SegWit so
+        // both activate together; Taproot can't take effect before SegWit (the interpreter gates
+        // taproot rules behind SegWit's witness evaluation).
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 4; // arg: bit 4 like mainnet (SegWit signals on 3); NOT 2 = LEGBIT/BLOCK_VERSION_DEFAULT (set on every block)
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT; // arg: never-active is signalled by nStartTime; nTimeout stays NO_TIMEOUT (convention; inert)
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 1784851200; // 2026-07-24 00:00:00 UTC (== SegWit)
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1824; // arg: 95% of 1920, pre-set for the future arming
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1824; // arg: 95% of 1920
 
         consensus.nMinimumChainWork = uint256S("0x00");
         consensus.defaultAssumeValid = uint256S("0x00"); //1079274
