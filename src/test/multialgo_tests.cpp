@@ -634,11 +634,14 @@ BOOST_AUTO_TEST_CASE(last_algo_lookup_genesis_reload_slot)
     // after a restart, so GetLastBlockIndexForAlgoFast would diverge fresh-vs-restart. The shipped fix
     // (own-slot write outside the `if (pprev)` guard, both sites) closes it.
     //
-    // Consensus-INERT on every real net -- no stronger guard warranted: genesis's algo is SCRYPT, which
-    // recurs immediately (genesis stops being the last SCRYPT block within a few blocks), and the only
-    // consensus reader of the Fast lookup is DigiShield at height >= nBIP146Height (2,977,000), millions of
-    // SCRYPT blocks past genesis. Nothing on mainnet or the fresh dev nets ever reads genesis's SCRYPT slot;
-    // the divergence surfaces only under a synthetic genesis-only-algo chain, which is what this builds.
+    // Consensus-INERT on every real net -- no stronger guard warranted. The only CONSENSUS reader of the
+    // Fast lookup is DigiShield, which on mainnet first runs at height >= nBIP146Height (2,977,000) --
+    // millions of SCRYPT blocks past genesis, min-diff off -- and on regtest is short-circuited by fEasyPow;
+    // only on the fresh testnet/signet (nBIP146Height 100 / 0, fEasyPow off) is it live from low heights. A
+    // display-only RPC (GetDifficulty, via getdifficulty / getblockchaininfo / getmininginfo) also reads the
+    // Fast lookup on any net. So the genesis-seeded SCRYPT slot CAN be read on the fresh dev nets (not only
+    // under a synthetic chain); the shipped writer fix keeps that read consistent fresh-vs-restart, and the
+    // effect stays consensus-inert (SCRYPT recurs within a few blocks).
     // Genesis is SCRYPT (nVersion=1, the no-algo-bits default); the chain below never recurs SCRYPT, so the
     // linear walk returns genesis for SCRYPT from every height.
     Consensus::Params p = Params().GetConsensus();
