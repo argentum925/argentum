@@ -67,8 +67,9 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
     QRect rGradient(QPoint(0,0), splashSize);
     pixPaint.fillRect(rGradient, gradient);
 
-    // draw the digibyte icon, expected size of PNG: 1024x1024
-    QRect rectIcon(QPoint(-150,-122), QSize(430,430));
+    // arg: draw the argentum roundel fully on-canvas, left side (text sits on the right).
+    // Source PNG 1024x1024, rendered at 220x220 within the 480x320 splash.
+    QRect rectIcon(QPoint(30,50), QSize(220,220));
 
     const QSize requiredSize(1024,1024);
     QPixmap icon(networkStyle->getAppIcon().pixmap(requiredSize));

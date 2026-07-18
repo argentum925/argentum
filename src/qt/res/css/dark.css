@@ -1,5 +1,5 @@
 WalletFrame {
-    background-color:#002352;
+    background-color:#1a1a1a;
     border-top:0px solid #000;
     margin:0;
     padding-top:20px;
@@ -8,18 +8,18 @@ WalletFrame {
 
 /* Main window background */
 QMainWindow {
-    background-color:#002352;
+    background-color:#1a1a1a;
 }
 
 /* Central widget background */
 QWidget#centralWidget {
-    background-color:#002352;
+    background-color:#1a1a1a;
 }
 
     QStatusBar {
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#ffffff;
-    border-top: 1px solid #0066CC;
+    border-top: 1px solid #9e141a;
     padding-left: 10px;
     }
 
@@ -54,22 +54,22 @@ QWidget#centralWidget {
     /* Removed generic .QFrame rule that was making everything transparent */
 
     QMenuBar {
-        background-color:#002352;
+        background-color:#1a1a1a;
         color:#ffffff;
         }
 
         QMenuBar::item {
-        background-color:#002352;
+        background-color:#1a1a1a;
         color:#ffffff;
         }
 
         QMenuBar::item:selected {
-        background-color:#003366;
+        background-color:#1a1a1a;
         color:#ffffff;
         }
 
         QMenu {
-        background-color:#002352;
+        background-color:#1a1a1a;
         color:#ffffff;
         }
 
@@ -78,13 +78,13 @@ QWidget#centralWidget {
         }
 
         QMenu::item:selected {
-        background-color:#003366;
+        background-color:#1a1a1a;
         color:#ffffff;
         color:#333;
         }
 
     QToolBar {
-    background-color:#002352;
+    background-color:#1a1a1a;
     border:0px solid #000;
     padding:0;
     margin:0;
@@ -92,10 +92,10 @@ QWidget#centralWidget {
     }
 
     QToolBar > QToolButton {
-    background-color:#003D7A;
+    background-color:#9e141a;
     color:#FFFFFF;
-    border:0px solid #003D7A;
-    border-right:1px solid #002352;
+    border:0px solid #9e141a;
+    border-right:1px solid #1a1a1a;
     min-height:2.5em;
     min-width: 80px;
     padding-left: 15px;
@@ -109,16 +109,16 @@ QWidget#centralWidget {
     }
 
     QToolBar > QToolButton:hover {
-    background-color:#004590;
+    background-color:#9e141a;
     color:#FFFFFF;
     }
 
     QToolBar > QToolButton:checked {
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#FFFFFF;
     font-weight:bold;
     border:0px;
-    border-right:1px solid #002352;
+    border-right:1px solid #1a1a1a;
     }
 
     QToolBar > QToolButton:first-child {
@@ -135,14 +135,14 @@ QWidget#centralWidget {
     }
 
     QToolBar::separator {
-    background-color: #002352;
+    background-color: #1a1a1a;
     width: 1px;
     margin: 5px 10px;
     }
 
     /* Wallet Selector Dropdown Styling */
     QToolBar QComboBox#m_wallet_selector {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff !important;
     border: 2px solid #ffffff;
     border-radius: 4px;
@@ -154,7 +154,7 @@ QWidget#centralWidget {
     }
 
     QToolBar QComboBox#m_wallet_selector:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
     }
 
     QToolBar QComboBox#m_wallet_selector::drop-down {
@@ -170,9 +170,9 @@ QWidget#centralWidget {
 
     /* Wallet Selector Dropdown List */
     QToolBar QComboBox#m_wallet_selector QAbstractItemView {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff !important;
-    selection-background-color: #0066CC !important;
+    selection-background-color: #9e141a !important;
     selection-color: #ffffff !important;
     border: 2px solid #ffffff;
     }
@@ -185,12 +185,12 @@ QWidget#centralWidget {
     }
 
     QToolBar QComboBox#m_wallet_selector QAbstractItemView::item:selected {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
     }
 
     QToolBar QComboBox#m_wallet_selector QAbstractItemView::item:hover {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
     }
 
@@ -202,7 +202,7 @@ QWidget#centralWidget {
     }
 
     QMessageBox {
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#ffffff;
     }
 
@@ -212,7 +212,7 @@ QWidget#centralWidget {
 
 /* Options Dialog and other dialog content */
 QDialog {
-background-color:#002352;
+background-color:#1a1a1a;
 color:#ffffff;
 }
 
@@ -271,9 +271,9 @@ margin-right: 2px;
 }
 
 QDialog QTabBar::tab:selected {
-background-color:#0066CC;
+background-color:#9e141a;
 color:#ffffff !important;
-border-bottom: 1px solid #0066CC;
+border-bottom: 1px solid #9e141a;
 }
 
 QDialog QTabBar::tab:hover {
@@ -319,7 +319,7 @@ background-color:rgba(255, 255, 255, 0.15);
     /*******************************************************/
 
     QPushButton { /* Global Button Style */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:0;
     border-radius:3px;
     color:#ffffff;
@@ -333,7 +333,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QPushButton:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     }
 
     QPushButton:focus {
@@ -359,7 +359,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QComboBox:editable {
-    background: #0066cc;
+    background: #9e141a;
     color:#fff;
     border:0px solid transparent;
     }
@@ -372,12 +372,12 @@ background-color:rgba(255, 255, 255, 0.15);
 
 
     QComboBox QListView {
-    background: #002352;
+    background: #1a1a1a;
     border: 2px solid rgba(255, 255, 255, 0.3);
     padding-right:1px;
     padding-left:1px;
     color:#ffffff !important;
-    selection-background-color: #0066CC !important;
+    selection-background-color: #9e141a !important;
     selection-color: #ffffff !important;
     }
 
@@ -389,12 +389,12 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QComboBox QAbstractItemView::item:hover {
-    background-color:#0066CC !important;
+    background-color:#9e141a !important;
     color:#ffffff !important;
     }
 
     QComboBox QAbstractItemView::item:selected {
-    background-color:#0066CC !important;
+    background-color:#9e141a !important;
     color:#ffffff !important;
     }
 
@@ -408,12 +408,12 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QComboBox::item:selected {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
     }
 
     QComboBox::item:hover {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
     }
 
@@ -425,7 +425,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QAbstractSpinBox {
-    border:1px solid #0066cc;
+    border:1px solid #9e141a;
     padding: 3px 5px 3px 5px;
     background:#fcfcfc;
     min-height:25px;
@@ -438,8 +438,8 @@ background-color:rgba(255, 255, 255, 0.15);
     width:21px;
     background:#fcfcfc;
     border-left:0px;
-    border-right:1px solid #0066cc;
-    border-top:1px solid #0066cc;
+    border-right:1px solid #9e141a;
+    border-top:1px solid #9e141a;
     border-bottom:0px;
     padding-right:1px;
     padding-left:5px;
@@ -455,8 +455,8 @@ background-color:rgba(255, 255, 255, 0.15);
     background:#fcfcfc;
     border-top:0px;
     border-left:0px;
-    border-right:1px solid #0066cc;
-    border-bottom:1px solid #0066cc;
+    border-right:1px solid #9e141a;
+    border-bottom:1px solid #9e141a;
     padding-right:1px;
     padding-left:5px;
     padding-bottom:2px;
@@ -472,19 +472,19 @@ background-color:rgba(255, 255, 255, 0.15);
     width: 16px;
     height: 16px;
     background-color: #ffffff;
-    border: 2px solid #0066cc;
+    border: 2px solid #9e141a;
     border-radius: 3px;
     }
 
     QCheckBox::indicator:checked {
-    background-color: #0066cc;
-    border: 2px solid #0066cc;
+    background-color: #9e141a;
+    border: 2px solid #9e141a;
     border-radius: 3px;
     }
 
     QCheckBox::indicator:unchecked:hover {
-    background-color: #e6f2ff;
-    border-color: #0088ff;
+    background-color: #c3c7c7;
+    border-color: #9e141a;
     }
 
     QCheckBox::indicator:disabled {
@@ -502,7 +502,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QHeaderView::section { /* Table Header Sections */
     qproperty-alignment:center;
-    background-color:qlineargradient(x1: 0, y1: 0, x2: 0, y2: 0.25, stop: 0 #1070B0, stop: 1 #0066cc);
+    background-color:qlineargradient(x1: 0, y1: 0, x2: 0, y2: 0.25, stop: 0 #9e141a, stop: 1 #9e141a);
     color:#fff;
     min-height:25px;
     font-weight:bold;
@@ -537,7 +537,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QTableView::item:selected { /* Table Item Selected */
-    background-color:#0066CC;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -547,52 +547,52 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QScrollBar:vertical { /* Vertical Scroll Bar Attributes */
     border:0;
-    background:#002352;
+    background:#1a1a1a;
     width:18px;
     margin: 18px 0px 18px 0px;
     }
 
     QScrollBar:horizontal { /* Horizontal Scroll Bar Attributes */
     border:0;
-    background:#002352;
+    background:#1a1a1a;
     height:18px;
     margin: 0px 18px 0px 18px;
     }
 
 
     QScrollBar::handle:vertical { /* Scroll Bar Slider - vertical */
-    background:#0066CC;
+    background:#9e141a;
     min-height:20px;
     border-radius: 9px;
     }
 
     QScrollBar::handle:vertical:hover {
-    background:#0088ff;
+    background:#9e141a;
     }
 
     QScrollBar::handle:horizontal { /* Scroll Bar Slider - horizontal */
-    background:#0066CC;
+    background:#9e141a;
     min-width:20px;
     border-radius: 9px;
     }
 
     QScrollBar::handle:horizontal:hover {
-    background:#0088ff;
+    background:#9e141a;
     }
 
     QScrollBar::add-page, QScrollBar::sub-page { /* Scroll Bar Background */
-    background:#002352;
+    background:#1a1a1a;
     }
 
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical, QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { /* Define Arrow Button Dimensions */
-    background-color:#003D7A;
-    border: 1px solid #002352;
+    background-color:#9e141a;
+    border: 1px solid #1a1a1a;
     width:16px;
     height:16px;
     }
 
     QScrollBar::add-line:vertical:pressed, QScrollBar::sub-line:vertical:pressed, QScrollBar::add-line:horizontal:pressed, QScrollBar::sub-line:horizontal:pressed {
-    background-color:#0066CC;
+    background-color:#9e141a;
     }
 
     QScrollBar::sub-line:vertical { /* Vertical - top button position */
@@ -629,7 +629,7 @@ background-color:rgba(255, 255, 255, 0.15);
     /* DIALOG BOXES */
 
     QDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff;
     }
 
@@ -639,7 +639,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QDialog .QTabWidget::pane {
     border: 1px solid rgba(255, 255, 255, 0.2);
-    background-color: #002352;
+    background-color: #1a1a1a;
     }
 
     QDialog .QTabWidget QTabBar::tab {
@@ -661,12 +661,12 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog .QTabWidget QTabBar::tab:selected, QDialog .QTabWidget QTabBar::tab:hover {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color:#ffffff;
     }
 
     QDialog .QTabWidget .QWidget {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color:#ffffff;
     }
 
@@ -695,14 +695,14 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Dialog: Address Book */
     QDialog#AddressBookPage {
-        background-color: #002352;
+        background-color: #1a1a1a;
     }
 
     QDialog#AddressBookPage QTableView {
         background-color: rgba(255, 255, 255, 0.12);
         alternate-background-color: rgba(255, 255, 255, 0.08);
         color: #ffffff !important;
-        selection-background-color: #0066CC;
+        selection-background-color: #9e141a;
         selection-color: #ffffff;
         border: 1px solid rgba(255, 255, 255, 0.2);
     }
@@ -713,7 +713,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#AddressBookPage QHeaderView::section {
-        background-color: #0066CC;
+        background-color: #9e141a;
         color: #ffffff;
         padding: 5px;
         border: none;
@@ -721,7 +721,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Dialog: Open URI */
     QDialog#OpenURIDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
     }
 
     QDialog#OpenURIDialog QLabel#label { /* URI Label */
@@ -729,7 +729,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#OpenURIDialog QPushButton#selectFileButton { /* ... Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     padding-left:10px;
@@ -737,7 +737,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#OpenURIDialog QPushButton#selectFileButton:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -757,7 +757,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SignVerifyMessageDialog QPlainTextEdit { /* Message Signing Text */
-    border:1px solid #0066cc;
+    border:1px solid #9e141a;
     background-color:#fff;
     }
 
@@ -779,7 +779,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SignVerifyMessageDialog QPushButton#clearButton_SM { /* Clear Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     padding-left:10px;
@@ -787,7 +787,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SignVerifyMessageDialog QPushButton#clearButton_SM:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -803,7 +803,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM { /* Verify Message - Clear Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     padding-left:10px;
@@ -811,7 +811,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SignVerifyMessageDialog QPushButton#clearButton_VM:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -821,12 +821,12 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Dialog: Send and Receive */
     QWidget#AddressBookPage {
-    background-color:#002352;
+    background-color:#1a1a1a;
     }
 
     QWidget#AddressBookPage QPushButton#newAddress { /* New Address Button */
-    background-color:#0066cc;
-    border:1px solid #0066cc;
+    background-color:#9e141a;
+    border:1px solid #9e141a;
     color:#ffffff;
     padding-left:10px;
     padding-right:10px;
@@ -835,7 +835,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QPushButton#newAddress:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -844,8 +844,8 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QPushButton#copyAddress { /* Copy Address Button */
-    background-color:#0066cc;
-    border:1px solid #0066cc;
+    background-color:#9e141a;
+    border:1px solid #9e141a;
     color:#ffffff;
     padding-left:10px;
     padding-right:10px;
@@ -854,7 +854,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QPushButton#copyAddress:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -863,8 +863,8 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QPushButton#deleteAddress { /* Delete Address Button */
-    background-color:#0066cc;
-    border:1px solid #0066cc;
+    background-color:#9e141a;
+    border:1px solid #9e141a;
     color:#ffffff;
     padding-left:10px;
     padding-right:10px;
@@ -873,7 +873,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QPushButton#deleteAddress:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -902,19 +902,19 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QTableView::item:selected {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     }
 
     QWidget#AddressBookPage QTableView::item:hover {
-    background-color: rgba(0, 102, 204, 0.3);
+    background-color: rgba(158, 20, 26, 0.3);
     color: #ffffff;
     }
 
     /* Export and Close buttons */
     QWidget#AddressBookPage QPushButton#exportButton {
-    background-color:#0066cc;
-    border:1px solid #0066cc;
+    background-color:#9e141a;
+    border:1px solid #9e141a;
     color:#ffffff;
     padding-left:10px;
     padding-right:10px;
@@ -923,7 +923,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QPushButton#exportButton:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -939,7 +939,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QWidget#AddressBookPage QPushButton#closeButton:hover {
     background-color: rgba(255, 255, 255, 0.2);
-    border-color: #0066CC;
+    border-color: #9e141a;
     color:#ffffff;
     }
 
@@ -954,7 +954,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#AddressBookPage QLineEdit:focus {
-    border-color: #0066CC;
+    border-color: #9e141a;
     background-color: rgba(255, 255, 255, 0.15);
     }
 
@@ -963,7 +963,7 @@ background-color:rgba(255, 255, 255, 0.15);
     background-color: rgba(255, 255, 255, 0.12);
     alternate-background-color: rgba(255, 255, 255, 0.08);
     color: #ffffff !important;
-    selection-background-color: #0066CC;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
     border: 1px solid rgba(255, 255, 255, 0.2);
     gridline-color: rgba(255, 255, 255, 0.2);
@@ -971,7 +971,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QWidget#AddressBookPage QHeaderView::section { /* Min width for Windows fix */
     min-width:260px;
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     padding: 8px;
     border: none;
@@ -983,7 +983,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Encrypt Wallet and Change Passphrase Dialog */
     QDialog#AskPassphraseDialog {
-        background-color: #002352;
+        background-color: #1a1a1a;
         color: #ffffff;
     }
     
@@ -1017,13 +1017,13 @@ background-color:rgba(255, 255, 255, 0.15);
     
     QDialog#AskPassphraseDialog QLineEdit:focus {
         background-color: rgba(255, 255, 255, 0.12);
-        border: 1px solid #0066CC;
+        border: 1px solid #9e141a;
         outline: none;
     }
     
     /* Dialog buttons */
     QDialog#AskPassphraseDialog QPushButton {
-        background-color: #0066CC;
+        background-color: #9e141a;
         color: #ffffff;
         border: none;
         border-radius: 4px;
@@ -1034,11 +1034,11 @@ background-color:rgba(255, 255, 255, 0.15);
     }
     
     QDialog#AskPassphraseDialog QPushButton:hover {
-        background-color: #0088ff;
+        background-color: #9e141a;
     }
     
     QDialog#AskPassphraseDialog QPushButton:pressed {
-        background-color: #0044aa;
+        background-color: #9e141a;
     }
     
     QDialog#AskPassphraseDialog QPushButton:disabled {
@@ -1068,8 +1068,8 @@ background-color:rgba(255, 255, 255, 0.15);
     }
     
     QDialog#AskPassphraseDialog QCheckBox::indicator:checked {
-        background-color: #0066CC;
-        border-color: #0066CC;
+        background-color: #9e141a;
+        border-color: #9e141a;
     }
     
     QDialog#AskPassphraseDialog QCheckBox::indicator:hover {
@@ -1099,7 +1099,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Options Dialog */
     QDialog#OptionsDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff;
     }
 
@@ -1172,7 +1172,7 @@ background-color:rgba(255, 255, 255, 0.15);
     /* TOOLS MENU */
 
     QDialog#RPCConsole { /* RPC Console Dialog Box */
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#ffffff;
     }
 
@@ -1196,9 +1196,9 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#RPCConsole QTabBar::tab:selected {
-    background-color:#0066CC;
+    background-color:#9e141a;
     color:#ffffff !important;
-    border-bottom: 1px solid #0066CC;
+    border-bottom: 1px solid #9e141a;
     }
 
     QDialog#RPCConsole QWidget#tab_info QLabel#label_11, QDialog#RPCConsole QWidget#tab_info QLabel#label_10 { /* Margin between Network and Block Chain headers */
@@ -1208,7 +1208,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#RPCConsole QWidget#tab_peers  QLabel#peerHeading { /* Peers Info Header */
-    color:#0066cc;
+    color:#9e141a;
     }
 
     QDialog#RPCConsole QPushButton#openDebugLogfileButton {
@@ -1241,12 +1241,12 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Command Line Options Dialog */
     QDialog#HelpMessageDialog {
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#ffffff;
     }
 
     QDialog#HelpMessageDialog QScrollArea * {
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#ffffff;
     }
 
@@ -1256,7 +1256,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* About DigiByte Dialog */
     QDialog#AboutDialog {
-    background-color:#002352;
+    background-color:#1a1a1a;
     color:#ffffff;
     }
 
@@ -1272,7 +1272,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Edit Address Dialog */
     QDialog#EditAddressDialog {
-    background-color:#002352;
+    background-color:#1a1a1a;
     }
 
     QDialog#EditAddressDialog QLabel {
@@ -1286,7 +1286,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Warning banner styling */
     QWidget QLabel#labelAlerts {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     background-image: none !important;
     color: #ffffff !important;
     font-weight: bold;
@@ -1296,7 +1296,7 @@ background-color:rgba(255, 255, 255, 0.15);
     padding-right: 15px;
     }
 
-    /* Remove blue background from icon buttons in overview frames */
+    /* Remove the background from icon buttons in overview frames */
     QWidget .QFrame#frame QPushButton,
     QWidget .QFrame#frame_2 QPushButton {
     background-color: transparent;
@@ -1359,7 +1359,7 @@ background-color:rgba(255, 255, 255, 0.15);
     qproperty-alignment: 'AlignVCenter | AlignRight';
     min-width:160px;
     background-color:#ffffff;
-    color:#003366;
+    color:#1a1a1a;
     margin-right:5px;
     padding-right:5px;
     font-size:10pt;
@@ -1387,7 +1387,7 @@ background-color:rgba(255, 255, 255, 0.15);
     qproperty-alignment: 'AlignVCenter | AlignRight';
     min-width:160px;
     font-size:11pt;
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#ffffff;
     margin-right:5px;
     padding-right:5px;
@@ -1411,7 +1411,7 @@ background-color:rgba(255, 255, 255, 0.15);
     qproperty-alignment: 'AlignVCenter | AlignRight';
     min-width:160px;
     font-size:11pt;
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#ffffff;
     margin-right:5px;
     padding-right:5px;
@@ -1435,7 +1435,7 @@ background-color:rgba(255, 255, 255, 0.15);
     qproperty-alignment: 'AlignVCenter | AlignRight';
     min-width:160px;
     font-size:11pt;
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#ffffff;
     margin-right:5px;
     padding-right:5px;
@@ -1473,7 +1473,7 @@ background-color:rgba(255, 255, 255, 0.15);
     qproperty-alignment: 'AlignVCenter | AlignCenter';
     max-width: 421px;
     min-width: 421px;
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#fff;
     margin-right: 5px;
     padding-right: 5px;
@@ -1530,7 +1530,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend #privateSendFormLayoutWidget .QProgressBar#privateSendProgress::chunk {
-    background-color: #0066cc;
+    background-color: #9e141a;
     width:1px;
     }
 
@@ -1609,7 +1609,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend .QPushButton#privateSendAuto { /* Try Mix Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     min-height:25px;
@@ -1618,7 +1618,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend .QPushButton#privateSendAuto:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -1627,7 +1627,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend .QPushButton#privateSendReset { /* Reset Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     min-height:25px;
@@ -1636,7 +1636,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend .QPushButton#privateSendReset:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -1645,7 +1645,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend .QPushButton#privateSendInfo { /* Info Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     min-height:25px;
@@ -1654,7 +1654,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#framePrivateSend .QPushButton#privateSendInfo:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -1702,7 +1702,7 @@ background-color:rgba(255, 255, 255, 0.15);
     color:#ffffff !important;
     margin-top:12px;
     margin-left:0px; /* CSS Voodoo - set to -66px to hide default transaction icons */
-    alternate-background-color: #003D7A;
+    alternate-background-color: #9e141a;
     }
 
     QWidget .QFrame#frame_2 QListView::item { /* Transaction List Items */
@@ -1719,7 +1719,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget .QFrame#frame_2 QListView::item:selected { /* Transaction List Items Selected */
-    background-color: #0066CC;
+    background-color: #9e141a;
     color:#ffffff !important;
     }
 
@@ -1762,7 +1762,7 @@ background-color:rgba(255, 255, 255, 0.15);
     TransactionOverviewWidget#listTransactions {
     color: #ffffff !important;
     font-size: 12pt;
-    alternate-background-color: #003D7A;
+    alternate-background-color: #9e141a;
     }
 
     TransactionOverviewWidget#listTransactions * {
@@ -1771,7 +1771,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Force alternating backgrounds on transaction items */
     QFrame#frame_2 TransactionOverviewWidget::item:alternate {
-    background-color: #003D7A !important;
+    background-color: #9e141a !important;
     }
 
 
@@ -1798,8 +1798,8 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Modal overlay specific content widget */
     QWidget#bgWidget QWidget#contentWidget { /* The actual content with the text/buttons/etc... */
-    background: #003366 !important;
-    border: 1px solid #0066CC !important;
+    background: #1a1a1a !important;
+    border: 1px solid #9e141a !important;
     border-top:0px solid #000;
     margin:0;
     padding-top:20px;
@@ -1814,17 +1814,17 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Sync Modal Content Box */
     QWidget[objectName="contentWidget"] {
-    background: #003366 !important;
+    background: #1a1a1a !important;
     border-radius: 6px !important;
     }
 
     QWidget#contentWidget {
-    background: #003366 !important;
+    background: #1a1a1a !important;
     border-radius: 6px !important;
     }
 
     #contentWidget {
-    background: #003366 !important;
+    background: #1a1a1a !important;
     border-radius: 6px !important;
     }
 
@@ -1842,7 +1842,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     #contentWidget QPushButton {
     background-color: #ffffff !important;
-    color: #003366 !important;
+    color: #1a1a1a !important;
     border: 1px solid #ffffff !important;
     padding: 8px 16px !important;
     font-weight: bold !important;
@@ -1851,13 +1851,13 @@ background-color:rgba(255, 255, 255, 0.15);
 
     #contentWidget QPushButton:hover {
     background-color: #f0f0f0 !important;
-    color: #002352 !important;
+    color: #1a1a1a !important;
     border: 1px solid #f0f0f0 !important;
     }
 
     /* Force modal overlay styles */
     ModalOverlay QWidget#contentWidget {
-    background: #003366 !important;
+    background: #1a1a1a !important;
     }
 
     /* Ensure text readability in modal overlay */
@@ -1940,8 +1940,8 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SendCoinsDialog .QPushButton#clearButton { /* Clear Button */
-    background-color:#0066cc;
-    border:1px solid #0066cc;
+    background-color:#9e141a;
+    border:1px solid #9e141a;
     color:#ffffff !important;
     padding-left:10px;
     padding-right:10px;
@@ -1949,7 +1949,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SendCoinsDialog .QPushButton#clearButton:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     color:#ffffff !important;
     }
 
@@ -1958,8 +1958,8 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SendCoinsDialog .QPushButton#addButton { /* Add Button */
-    background-color:#0066cc;
-    border:1px solid #0066cc;
+    background-color:#9e141a;
+    border:1px solid #9e141a;
     color:#ffffff !important;
     padding-left:10px;
     padding-right:10px;
@@ -1967,7 +1967,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#SendCoinsDialog .QPushButton#addButton:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     color:#ffffff !important;
     }
 
@@ -1978,7 +1978,7 @@ background-color:rgba(255, 255, 255, 0.15);
     QDialog#SendCoinsDialog .QCheckBox#checkUsePrivateSend { /* PrivateSend Checkbox */
     color:#fff;
     font-weight:bold;
-    background: #003366;
+    background: #1a1a1a;
     border-radius:5px;
     padding-top:20px;
     padding-bottom:18px;
@@ -1987,7 +1987,7 @@ background-color:rgba(255, 255, 255, 0.15);
     QDialog#SendCoinsDialog .QCheckBox#checkUseInstantSend { /* InstantSend Checkbox */
     color:#fff;
     font-weight:bold;
-    background: #003366;
+    background: #1a1a1a;
     border-radius:5px;
     padding-top:20px;
     padding-bottom:18px;
@@ -2030,7 +2030,7 @@ background-color:rgba(255, 255, 255, 0.15);
     /* SEND COINS ENTRY */
 
     QStackedWidget#SendCoinsEntry .QFrame#SendCoins > .QLabel { /* Send Coin Entry Labels */
-    background-color:#0066CC;
+    background-color:#9e141a;
     min-width:102px;
     font-weight:bold;
     color:#ffffff;
@@ -2041,13 +2041,13 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QStackedWidget#SendCoinsEntry .QFrame#SendCoins .QLabel#amountLabel {
-    color: #003366;
+    color: #1a1a1a;
     background-color:#ffffff;
     font-weight:bold;
     }
 
     QStackedWidget#SendCoinsEntry .QFrame#SendCoins .QLabel#payToLabel {
-    color: #003366;
+    color: #1a1a1a;
     background-color:#ffffff;
     font-weight:bold;
     }
@@ -2082,7 +2082,7 @@ background-color:rgba(255, 255, 255, 0.15);
     /* COIN CONTROL POPUP */
 
     QDialog#CoinControlDialog { /* Coin Control Dialog Window */
-    background-color:#002352;
+    background-color:#1a1a1a;
     }
 
     QDialog#CoinControlDialog .QLabel#labelCoinControlQuantityText { /* Coin Control Quantity Label */
@@ -2151,9 +2151,9 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#CoinControlDialog .QFrame#frame .QPushButton#pushButtonSelectAll { /* (un)select all button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#ffffff;
-    border:1px solid #0066cc;
+    border:1px solid #9e141a;
     padding-left:10px;
     padding-right:10px;
     min-height:25px;
@@ -2162,13 +2162,13 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#CoinControlDialog .QFrame#frame .QPushButton#pushButtonSelectAll:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     }
 
     QDialog#CoinControlDialog .QFrame#frame .QPushButton#pushButtonToggleLock { /* Toggle lock state button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#ffffff;
-    border:1px solid #0066cc;
+    border:1px solid #9e141a;
     padding-left:10px;
     padding-right:10px;
     min-height:25px;
@@ -2177,7 +2177,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#CoinControlDialog .QFrame#frame .QPushButton#pushButtonToggleLock:hover {
-    background-color:#0088ff;
+    background-color:#9e141a;
     }
 
     QDialog#CoinControlDialog .QDialogButtonBox#buttonBox QPushButton { /* Coin Control 'OK' button */
@@ -2207,7 +2207,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::item:selected { /* Coin Control Item (selected) */
-    background-color:#0066CC;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -2219,7 +2219,7 @@ background-color:rgba(255, 255, 255, 0.15);
     QDialog#CoinControlDialog .CoinControlTreeWidget#treeWidget::branch:selected { /* Coin Control Branch Icon */
     background-repeat:no-repeat;
     background-position:center;
-    background-color:#0066CC;
+    background-color:#9e141a;
     color:#ffffff;
     }
 
@@ -2250,7 +2250,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     /* Ensure table headers are visible */
     QDialog#CoinControlDialog QHeaderView::section {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff !important;
     padding: 8px;
     border: none;
@@ -2261,8 +2261,8 @@ background-color:rgba(255, 255, 255, 0.15);
     /* RECEIVE COINS */
 
     QWidget#ReceiveCoinsDialog .QFrame#frame2 .QLabel#label_2 { /* Label Label */
-    background-color:#0066cc;
-    border: 1px solid #0066cc;
+    background-color:#9e141a;
+    border: 1px solid #9e141a;
     min-width:102px;
     color:#ffffff;
     font-weight:bold;
@@ -2275,7 +2275,7 @@ background-color:rgba(255, 255, 255, 0.15);
     background-color:#ffffff;
     border: 1px solid #ffffff;
     min-width:102px;
-    color:#003366;
+    color:#1a1a1a;
     font-weight:bold;
     padding-right:5px;
     padding: 8px;
@@ -2283,8 +2283,8 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame2 .QLabel#label_3 { /* Message Label */
-    background-color:#0066cc;
-    border: 1px solid #0066cc;
+    background-color:#9e141a;
+    border: 1px solid #9e141a;
     min-width:102px;
     color:#ffffff;
     font-weight:bold;
@@ -2297,7 +2297,7 @@ background-color:rgba(255, 255, 255, 0.15);
     QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#receiveButton {
     background-color:#ffffff;
     border:1px solid #ffffff;
-    color:#003366;
+    color:#1a1a1a;
     padding-left:20px;
     padding-right:20px;
     padding-top:10px;
@@ -2309,18 +2309,18 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#receiveButton:hover {
     background-color:#f0f0f0;
-    color:#002352;
+    color:#1a1a1a;
     }
 
     /* Also target by position if ID doesn't work */
     QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton:first-child {
     background-color:#ffffff !important;
-    color:#003366 !important;
+    color:#1a1a1a !important;
     font-weight:bold;
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#clearButton { /* Clear Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     padding-left:10px;
@@ -2328,7 +2328,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame2 QPushButton#clearButton:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -2337,7 +2337,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#showRequestButton { /* Show Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     padding-left:10px;
@@ -2345,7 +2345,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#showRequestButton:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -2354,7 +2354,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#removeRequestButton { /* Remove Button */
-    background-color:#0066cc;
+    background-color:#9e141a;
     border:1px solid #d2d2d2;
     color:#fff;
     padding-left:10px;
@@ -2362,7 +2362,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#ReceiveCoinsDialog .QFrame#frame QPushButton#removeRequestButton:hover {
-    background-color:#0066cc;
+    background-color:#9e141a;
     color:#333;
     }
 
@@ -2412,7 +2412,7 @@ background-color:rgba(255, 255, 255, 0.15);
     TransactionView QComboBox {
     margin-bottom:1px;
     margin-right:1px;
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: 2px solid #ffffff;
     border-radius: 4px;
@@ -2420,7 +2420,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     TransactionView QComboBox:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
     }
 
     TransactionView QComboBox::drop-down {
@@ -2435,9 +2435,9 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     TransactionView QComboBox QAbstractItemView {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff;
-    selection-background-color: #0066CC;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
     border: 2px solid #ffffff;
     }
@@ -2454,7 +2454,7 @@ background-color:rgba(255, 255, 255, 0.15);
     /* TRANSACTION DETAIL DIALOG - DARK MODE */
 
     QDialog#TransactionDescDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff;
     }
 
@@ -2472,22 +2472,22 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QDialog#TransactionDescDialog QPushButton {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
-    border: 2px solid #0066CC;
+    border: 2px solid #9e141a;
     border-radius: 4px;
     padding: 8px 16px;
     font-weight: bold;
     }
 
     QDialog#TransactionDescDialog QPushButton:hover {
-    background-color: #0088ff;
-    border-color: #0088ff;
+    background-color: #9e141a;
+    border-color: #9e141a;
     }
 
     QDialog#TransactionDescDialog QPushButton:pressed {
-    background-color: #0055aa;
-    border-color: #0055aa;
+    background-color: #9e141a;
+    border-color: #9e141a;
     }
 
     /* ENHANCED FOOTER BRANDING */
@@ -2508,7 +2508,7 @@ background-color:rgba(255, 255, 255, 0.15);
     }
 
     QWidget#digibyteFooter QLabel#brandSubtitle {
-    color: #0066CC;
+    color: #9e141a;
     font-size: 12px;
     font-weight: bold;
     }
@@ -2520,20 +2520,20 @@ background-color:rgba(255, 255, 255, 0.15);
 
 
     /******************************************************
-   MISSING WIDGET STYLES - BLUE THEME
+   MISSING WIDGET STYLES - BRAND THEME
 *******************************************************/
 
 /* Text Editors */
 QTextEdit {
     color: #000000;
     background-color: #ffffff;
-    border: 1px solid #0066cc;
+    border: 1px solid #9e141a;
 }
 
 QPlainTextEdit {
     color: #000000;
     background-color: #ffffff;
-    border: 1px solid #0066cc;
+    border: 1px solid #9e141a;
 }
 
 /* Radio Buttons */
@@ -2545,13 +2545,13 @@ QRadioButton::indicator {
     width: 16px;
     height: 16px;
     background-color: #ffffff;
-    border: 2px solid #0066cc;
+    border: 2px solid #9e141a;
     border-radius: 8px;
 }
 
 QRadioButton::indicator:checked {
-    background-color: #0066cc;
-    border-color: #0066cc;
+    background-color: #9e141a;
+    border-color: #9e141a;
 }
 
 QRadioButton::indicator:checked::after {
@@ -2566,8 +2566,8 @@ QRadioButton::indicator:checked::after {
 }
 
 QRadioButton::indicator:unchecked:hover {
-    background-color: #e6f2ff;
-    border-color: #0088ff;
+    background-color: #c3c7c7;
+    border-color: #9e141a;
 }
 
 QRadioButton::indicator:disabled {
@@ -2579,12 +2579,12 @@ QRadioButton::indicator:disabled {
 QTreeView {
     color: #ffffff;
     background-color: transparent;
-    selection-background-color: #0066cc;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
 }
 
 QTreeView::item:hover {
-    background-color: #004488;
+    background-color: #9e141a;
 }
 
 /* Tooltips */
@@ -2599,7 +2599,7 @@ QToolTip {
 QGroupBox {
     color: #ffffff;
     font-weight: bold;
-    border: 1px solid #0066cc;
+    border: 1px solid #9e141a;
     border-radius: 5px;
     margin-top: 10px;
     padding-top: 10px;
@@ -2614,32 +2614,32 @@ QGroupBox::title {
 /* Sliders */
 QSlider::groove:horizontal {
     height: 6px;
-    background: #002244;
+    background: #1a1a1a;
     border-radius: 3px;
 }
 
 QSlider::handle:horizontal {
-    background: #0066cc;
-    border: 1px solid #004488;
+    background: #9e141a;
+    border: 1px solid #9e141a;
     width: 14px;
     margin: -4px 0;
     border-radius: 7px;
 }
 
 QSlider::handle:horizontal:hover {
-    background: #0088ff;
+    background: #9e141a;
 }
 
 /* Disabled Button State */
 QPushButton:disabled {
     color: #666666;
-    background: #002244;
+    background: #1a1a1a;
 }
 
 /* Dialog Button Boxes */
 QDialogButtonBox QPushButton {
     min-width: 80px;
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: none;
     padding: 8px 16px;
@@ -2648,11 +2648,11 @@ QDialogButtonBox QPushButton {
 }
 
 QDialogButtonBox QPushButton:hover {
-    background-color: #0052A3;
+    background-color: #9e141a;
 }
 
 QDialogButtonBox QPushButton:pressed {
-    background-color: #004080;
+    background-color: #9e141a;
 }
 
 /* Dock Widgets */
@@ -2661,54 +2661,54 @@ QDockWidget {
 }
 
 QDockWidget::title {
-    background: #002244;
+    background: #1a1a1a;
     padding: 5px;
 }
 
 /* Splitters */
 QSplitter::handle {
-    background-color: #004488;
+    background-color: #9e141a;
 }
 
 QSplitter::handle:hover {
-    background-color: #0066cc;
+    background-color: #9e141a;
 }
 
 /* Table Improvements */
 QTableView::item:alternate {
-    background-color: #002244;
+    background-color: #1a1a1a;
 }
 
 QTableView::item:selected {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 /* List View Improvements */
 QListView::item:alternate {
-    background-color: #002244;
+    background-color: #1a1a1a;
 }
 
 QListView::item:selected {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 /* Menu Improvements */
 QMenu {
     color: #ffffff;
-    background-color: #002244;
-    border: 1px solid #0066cc;
+    background-color: #1a1a1a;
+    border: 1px solid #9e141a;
 }
 
 QMenu::item:selected {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 QMenu::separator {
     height: 1px;
-    background-color: #004488;
+    background-color: #9e141a;
     margin: 5px 0;
 }
 
@@ -2719,14 +2719,14 @@ QMenu::item:disabled {
 
 /* Progress Bar Generic Style */
 QProgressBar {
-    border: 1px solid #0066cc;
+    border: 1px solid #9e141a;
     border-radius: 3px;
     text-align: center;
     color: #ffffff;
 }
 
 QProgressBar::chunk {
-    background-color: #0066cc;
+    background-color: #9e141a;
     border-radius: 3px;
 }
 
@@ -2749,9 +2749,9 @@ QStatusBar {
 /* Header View */
 QHeaderView::section {
     color: #ffffff;
-    background-color: #002244;
+    background-color: #1a1a1a;
     padding: 4px;
-    border: 1px solid #004488;
+    border: 1px solid #9e141a;
 }
 
 /* Scroll Area */
@@ -2761,7 +2761,7 @@ QScrollArea {
 
 /* Focus Indicator */
 *:focus {
-    outline: 1px solid #0088ff;
+    outline: 1px solid #9e141a;
 }
 
 /* Input fields text color fix */
@@ -2777,7 +2777,7 @@ QComboBox {
 QComboBox QAbstractItemView {
     color: #000000;
     background-color: #ffffff;
-    selection-background-color: #0066cc;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
 }
 
@@ -2787,7 +2787,7 @@ QComboBox QAbstractItemView {
 
 /* Send Page Main Container */
 QWidget#SendCoinsDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
 }
 
 /* Send Page Entry Fields */
@@ -2825,7 +2825,7 @@ QWidget#SendCoinsDialog QLabel#labelBalance {
 
 /* Receive Page Main Container */
 QWidget#ReceiveCoinsDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
 }
 
 /* Receive Page Form */
@@ -2854,15 +2854,15 @@ QWidget#ReceiveCoinsDialog QTableView::item {
 }
 
 QWidget#ReceiveCoinsDialog QTableView::item:selected {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 QWidget#ReceiveCoinsDialog QHeaderView::section {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
     font-weight: bold;
-    border: 1px solid #0055aa;
+    border: 1px solid #9e141a;
 }
 
 /******************************************************
@@ -2871,7 +2871,7 @@ QWidget#ReceiveCoinsDialog QHeaderView::section {
 
 /* Transactions Page Main Container */
 TransactionView {
-    background-color: #002352;
+    background-color: #1a1a1a;
 }
 
 /* Transaction List Table */
@@ -2883,31 +2883,31 @@ TransactionView QTableView {
 
 TransactionView QTableView::item {
     /* Don't override color here - let the model set red/green for amounts */
-    background-color: #003366;
+    background-color: #1a1a1a;
     padding: 4px;
 }
 
 TransactionView QTableView::item:selected {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 TransactionView QTableView::item:alternate {
-    background-color: #002952;
+    background-color: #1a1a1a;
 }
 
 /* Transaction Table Headers */
 TransactionView QHeaderView::section {
-    background-color: #0066cc;
+    background-color: #9e141a;
     color: #ffffff;
     font-weight: bold;
-    border: 1px solid #0055aa;
+    border: 1px solid #9e141a;
     padding: 5px;
 }
 
 /* Transaction Filters */
 TransactionView QComboBox {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: 2px solid #ffffff;
     font-weight: bold;
@@ -2931,7 +2931,7 @@ QLabel#transactionSumLabel {
 }
 
 QLabel#transactionSum {
-    color: #87ceeb;
+    color: #c3c7c7;
     font-weight: bold;
 }
 
@@ -2946,7 +2946,7 @@ TransactionView QTableView {
 
 /* Alternative approach using data attributes if available */
 QTableView[role="transactionview"] {
-    selection-background-color: #0066cc;
+    selection-background-color: #9e141a;
 }
 
 /* Target amount cells specifically */
@@ -2962,7 +2962,7 @@ QTableView::item[role="sent"] {
 
 /* Create Wallet Dialog */
 QDialog#CreateWalletDialog {
-background-color: #002352;
+background-color: #1a1a1a;
 }
 
 QDialog#CreateWalletDialog QLabel {
@@ -2990,9 +2990,9 @@ margin-right: 2px;
 }
 
 QDialog#OptionsDialog .QTabWidget QTabBar::tab:selected {
-background-color: #0066CC;
+background-color: #9e141a;
 color: #ffffff !important;
-border: 1px solid #0066CC;
+border: 1px solid #9e141a;
 }
 
 /* Modal Overlay Progress */
@@ -3047,7 +3047,7 @@ QFrame#frame_2 > * {
 
 /* Send Page */
 #SendCoinsDialog {
-    background-color:#002352;
+    background-color:#1a1a1a;
 }
 
 #SendCoinsDialog QLabel {
@@ -3075,7 +3075,7 @@ QFrame#frame_2 > * {
 
 /* Inputs button styling */
 #SendCoinsDialog QPushButton#pushButtonCoinControl {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: none;
     border-radius: 4px;
@@ -3085,7 +3085,7 @@ QFrame#frame_2 > * {
 }
 
 #SendCoinsDialog QPushButton#pushButtonCoinControl:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 
 /* Custom change address checkbox */
@@ -3106,7 +3106,7 @@ QFrame#frame_2 > * {
 }
 
 #SendCoinsDialog QFrame#frameCoinControl QValidatedLineEdit#lineEditCoinControlChange:focus {
-    border-color: #0066CC;
+    border-color: #9e141a;
     background-color: rgba(255, 255, 255, 0.15);
 }
 
@@ -3129,16 +3129,16 @@ QFrame#frame_2 > * {
 /* Style Pay To label - white background */
 SendCoinsEntry QLabel#payToLabel {
     background-color: #ffffff;
-    color: #003366;
+    color: #1a1a1a;
     padding: 8px 16px;
     border-radius: 4px;
     font-weight: bold;
     font-size: 11pt;
     min-width: 80px;
 }
-/* Style Label label - blue background */
+/* Style Label label - brand-red background */
 SendCoinsEntry QLabel#labellLabel {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     padding: 8px 16px;
     border-radius: 4px;
@@ -3149,7 +3149,7 @@ SendCoinsEntry QLabel#labellLabel {
 /* Amount label - white background */
 SendCoinsEntry QLabel#amountLabel {
     background-color: #ffffff;
-    color: #003366;
+    color: #1a1a1a;
     padding: 8px 16px;
     border-radius: 4px;
     font-weight: bold;
@@ -3173,7 +3173,7 @@ SendCoinsEntry QValidatedLineEdit {
 
 #SendCoinsDialog QLineEdit:focus,
 SendCoinsEntry QLineEdit:focus {
-    border-color: #0066CC;
+    border-color: #9e141a;
     background-color: rgba(255, 255, 255, 0.15);
 }
 
@@ -3233,7 +3233,7 @@ SendCoinsEntry DigiByteAmountField QAbstractSpinBox::down-button,
 /* DGB dropdown - match Receive page */
 #SendCoinsDialog QComboBox,
 SendCoinsEntry DigiByteAmountField QComboBox {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff !important;
     border: 2px solid #ffffff;
     border-radius: 4px;
@@ -3253,19 +3253,19 @@ SendCoinsEntry DigiByteAmountField QComboBox::item {
 /* Fix dropdown item selection colors for Send dialog */
 #SendCoinsDialog QComboBox::item:selected,
 SendCoinsEntry DigiByteAmountField QComboBox::item:selected {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 #SendCoinsDialog QComboBox::item:hover,
 SendCoinsEntry DigiByteAmountField QComboBox::item:hover {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 #SendCoinsDialog QComboBox:hover,
 SendCoinsEntry DigiByteAmountField QComboBox:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 #SendCoinsDialog QComboBox::drop-down,
 SendCoinsEntry DigiByteAmountField QComboBox::drop-down {
@@ -3281,9 +3281,9 @@ SendCoinsEntry DigiByteAmountField QComboBox::down-arrow {
 /* Dropdown list styling */
 #SendCoinsDialog QComboBox QAbstractItemView,
 SendCoinsEntry DigiByteAmountField QComboBox QAbstractItemView {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff !important;
-    selection-background-color: #0066CC !important;
+    selection-background-color: #9e141a !important;
     selection-color: #ffffff !important;
     border: 2px solid #ffffff;
 }
@@ -3298,13 +3298,13 @@ SendCoinsEntry DigiByteAmountField QComboBox QAbstractItemView::item {
 
 #SendCoinsDialog QComboBox QAbstractItemView::item:selected,
 SendCoinsEntry DigiByteAmountField QComboBox QAbstractItemView::item:selected {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 #SendCoinsDialog QComboBox QAbstractItemView::item:hover,
 SendCoinsEntry DigiByteAmountField QComboBox QAbstractItemView::item:hover {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
@@ -3341,8 +3341,8 @@ SendCoinsEntry DigiByteAmountField QComboBox QAbstractItemView::item:hover {
 }
 
 #SendCoinsDialog QRadioButton::indicator:checked {
-    background-color: #0066CC;
-    border-color: #0066CC;
+    background-color: #9e141a;
+    border-color: #9e141a;
 }
 
 /* Transaction Fee Section */
@@ -3385,12 +3385,12 @@ SendCoinsEntry DigiByteAmountField QComboBox QAbstractItemView::item:hover {
 #SendCoinsDialog QPushButton#buttonChooseFee:hover,
 #SendCoinsDialog QPushButton#buttonMinimizeFee:hover {
     background-color: rgba(255, 255, 255, 0.2);
-    border-color: #0066CC;
+    border-color: #9e141a;
 }
 
 /* Use available balance button */
 SendCoinsEntry QPushButton#useAvailableBalanceButton {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: none;
     border-radius: 4px;
@@ -3400,12 +3400,12 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton {
 }
 
 SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 
 /* Send and Clear buttons styling */
 #SendCoinsDialog QPushButton#sendButton {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: none;
     border-radius: 4px;
@@ -3417,7 +3417,7 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
 }
 
 #SendCoinsDialog QPushButton#sendButton:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 
 #SendCoinsDialog QPushButton#clearButton {
@@ -3434,7 +3434,7 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
 
 #SendCoinsDialog QPushButton#clearButton:hover {
     background-color: rgba(255, 255, 255, 0.2);
-    border-color: #0066CC;
+    border-color: #9e141a;
     color: #ffffff !important;
 }
 
@@ -3452,13 +3452,13 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
 
 #SendCoinsDialog QPushButton#addButton:hover {
     background-color: rgba(255, 255, 255, 0.2);
-    border-color: #0066CC;
+    border-color: #9e141a;
     color: #ffffff !important;
 }
 
 /* Receive Page */
 #ReceiveCoinsDialog {
-    background-color:#002352;
+    background-color:#1a1a1a;
 }
 
 #ReceiveCoinsDialog QLabel {
@@ -3480,7 +3480,7 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
 
 /* Style the form labels like Overview page */
 #ReceiveCoinsDialog QLabel[buddy] {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     padding: 8px 16px;
     border-radius: 4px;
@@ -3489,9 +3489,9 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
     min-width: 80px;
 }
 
-/* Specifically style the Amount label to ensure it's blue */
+/* Specifically style the Amount label to ensure it's brand-red */
 #ReceiveCoinsDialog QLabel#label_3 {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
     padding: 8px 16px;
     border-radius: 4px;
@@ -3512,7 +3512,7 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
 }
 
 #ReceiveCoinsDialog QLineEdit:focus {
-    border-color: #0066CC;
+    border-color: #9e141a;
     background-color: rgba(255, 255, 255, 0.15);
 }
 
@@ -3593,7 +3593,7 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 /* DGB unit dropdown and Bech32 dropdown */
 #ReceiveCoinsDialog QComboBox,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff !important;
     border: 2px solid #ffffff;
     border-radius: 4px;
@@ -3613,19 +3613,19 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 /* Fix dropdown item selection colors for Receive dialog */
 #ReceiveCoinsDialog QComboBox::item:selected,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox::item:selected {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 #ReceiveCoinsDialog QComboBox::item:hover,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox::item:hover {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 #ReceiveCoinsDialog QComboBox:hover,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 
 #ReceiveCoinsDialog QComboBox::drop-down,
@@ -3644,9 +3644,9 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 /* Dropdown list styling */
 #ReceiveCoinsDialog QComboBox QAbstractItemView,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox QAbstractItemView {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff !important;
-    selection-background-color: #0066CC !important;
+    selection-background-color: #9e141a !important;
     selection-color: #ffffff !important;
     border: 2px solid #ffffff;
 }
@@ -3661,13 +3661,13 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 
 #ReceiveCoinsDialog QComboBox QAbstractItemView::item:selected,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox QAbstractItemView::item:selected {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 #ReceiveCoinsDialog QComboBox QAbstractItemView::item:hover,
 #ReceiveCoinsDialog DigiByteAmountField QComboBox QAbstractItemView::item:hover {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
@@ -3698,7 +3698,7 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
     background-color: rgba(255, 255, 255, 0.05);
     alternate-background-color: rgba(255, 255, 255, 0.08);
     color: #ffffff;
-    selection-background-color: #0066CC;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
     border: none;
     font-size: 11pt;
@@ -3714,12 +3714,12 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 
 /* Force table cells to have dark background */
 #ReceiveCoinsDialog QTableView::item:selected {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 #ReceiveCoinsDialog QTableView::item:hover {
-    background-color: rgba(0, 102, 204, 0.3);
+    background-color: rgba(158, 20, 26, 0.3);
     color: #ffffff;
 }
 
@@ -3739,7 +3739,7 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 }
 
 #ReceiveCoinsDialog QHeaderView::section {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     padding: 8px;
     border: none;
@@ -3761,12 +3761,12 @@ QWidget#ReceiveCoinsDialog DigiByteAmountField QAbstractSpinBox::down-button,
 
 #ReceiveCoinsDialog QPushButton#clearButton:hover {
     background-color: rgba(255, 255, 255, 0.2);
-    border-color: #0066CC;
+    border-color: #9e141a;
 }
 
 /* Receive Request Dialog (shown when clicking Show) */
 QDialog#ReceiveRequestDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
 }
 
 QDialog#ReceiveRequestDialog QLabel {
@@ -3793,7 +3793,7 @@ QDialog#ReceiveRequestDialog QRImageWidget {
 
 /* Coin Control Dialog */
 QDialog#CoinControlDialog {
-    background-color: #002352;
+    background-color: #1a1a1a;
 }
 
 QDialog#CoinControlDialog QLabel {
@@ -3806,7 +3806,7 @@ QDialog#CoinControlDialog QTreeWidget {
     background-color: rgba(255, 255, 255, 0.05);
     alternate-background-color: rgba(255, 255, 255, 0.08);
     color: #ffffff;
-    selection-background-color: #0066CC;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
     border: none;
     font-size: 11pt;
@@ -3821,12 +3821,12 @@ QDialog#CoinControlDialog QTreeWidget::item {
 }
 
 QDialog#CoinControlDialog QTreeWidget::item:selected {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 QDialog#CoinControlDialog QTreeWidget::item:hover {
-    background-color: rgba(0, 102, 204, 0.3);
+    background-color: rgba(158, 20, 26, 0.3);
     color: #ffffff;
 }
 
@@ -3837,7 +3837,7 @@ QDialog#CoinControlDialog QTreeWidget::item:alternate {
 
 /* Tree Widget Headers - Match Receive page style */
 QDialog#CoinControlDialog QHeaderView::section {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     padding: 8px;
     border: none;
@@ -3854,20 +3854,20 @@ QDialog#CoinControlDialog QCheckBox::indicator {
     width: 16px;
     height: 16px;
     background-color: #ffffff;
-    border: 2px solid #0066cc;
+    border: 2px solid #9e141a;
     border-radius: 3px;
 }
 
 QDialog#CoinControlDialog QCheckBox::indicator:checked {
     background-color: #ffffff;
-    border: 2px solid #0066cc;
+    border: 2px solid #9e141a;
     border-radius: 3px;
 }
 
 /* Lock/Unlock buttons */
 QDialog#CoinControlDialog QPushButton#pushButtonSelectAll,
 QDialog#CoinControlDialog QPushButton {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: none;
     border-radius: 4px;
@@ -3876,7 +3876,7 @@ QDialog#CoinControlDialog QPushButton {
 }
 
 QDialog#CoinControlDialog QPushButton:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 
 /* Info labels at bottom */
@@ -3924,20 +3924,20 @@ QDialog#OptionsDialog QComboBox::item {
 }
 
 QDialog#OptionsDialog QComboBox::item:selected {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 QDialog#OptionsDialog QComboBox::item:hover {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 /* Options Dialog Dropdown Lists */
 QDialog#OptionsDialog QComboBox QAbstractItemView {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff !important;
-    selection-background-color: #0066CC !important;
+    selection-background-color: #9e141a !important;
     selection-color: #ffffff !important;
     border: 2px solid rgba(255, 255, 255, 0.3);
 }
@@ -3949,12 +3949,12 @@ QDialog#OptionsDialog QComboBox QAbstractItemView::item {
 }
 
 QDialog#OptionsDialog QComboBox QAbstractItemView::item:selected {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 QDialog#OptionsDialog QComboBox QAbstractItemView::item:hover {
-    background-color: #0066CC !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
@@ -3977,7 +3977,7 @@ QDialog QRadioButton {
 
 /* RPC Console / Node Window */
 RPCConsole, QDialog#RPCConsole {
-    background-color: #002352;
+    background-color: #1a1a1a;
     color: #ffffff !important;
 }
 
@@ -3990,7 +3990,7 @@ RPCConsole *, QDialog#RPCConsole * {
 }
 
 RPCConsole QTabWidget::pane, QDialog#RPCConsole QTabWidget::pane {
-    background-color: #002352;
+    background-color: #1a1a1a;
     border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -4006,12 +4006,12 @@ RPCConsole QTabBar::tab, QDialog#RPCConsole QTabBar::tab {
 }
 
 RPCConsole QTabBar::tab:selected, QDialog#RPCConsole QTabBar::tab:selected {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
 }
 
 RPCConsole QTabBar::tab:hover, QDialog#RPCConsole QTabBar::tab:hover {
-    background-color: rgba(0, 102, 204, 0.5);
+    background-color: rgba(158, 20, 26, 0.5);
 }
 
 /* Console tab */
@@ -4035,7 +4035,7 @@ RPCConsole QTableView, QDialog#RPCConsole QTableView {
     alternate-background-color: rgba(255, 255, 255, 0.05);
     color: #ffffff !important;
     gridline-color: rgba(255, 255, 255, 0.1);
-    selection-background-color: #0066CC;
+    selection-background-color: #9e141a;
     selection-color: #ffffff;
     border: none;
 }
@@ -4051,12 +4051,12 @@ RPCConsole QTableView::item:alternate, QDialog#RPCConsole QTableView::item:alter
 }
 
 RPCConsole QTableView::item:selected, QDialog#RPCConsole QTableView::item:selected, #RPCConsole QTableView::item:selected {
-    background-color: #0066cc !important;
+    background-color: #9e141a !important;
     color: #ffffff !important;
 }
 
 RPCConsole QHeaderView::section, QDialog#RPCConsole QHeaderView::section {
-    background-color: rgba(0, 102, 204, 0.8);
+    background-color: rgba(158, 20, 26, 0.8);
     color: #ffffff;
     padding: 6px;
     border: none;
@@ -4070,7 +4070,7 @@ RPCConsole QHeaderView::section, QDialog#RPCConsole QHeaderView::section {
 
 /* Buttons in RPC Console */
 RPCConsole QPushButton, QDialog#RPCConsole QPushButton {
-    background-color: #0066CC;
+    background-color: #9e141a;
     color: #ffffff;
     border: none;
     border-radius: 4px;
@@ -4079,11 +4079,11 @@ RPCConsole QPushButton, QDialog#RPCConsole QPushButton {
 }
 
 RPCConsole QPushButton:hover, QDialog#RPCConsole QPushButton:hover {
-    background-color: #0088ff;
+    background-color: #9e141a;
 }
 
 RPCConsole QPushButton:pressed, QDialog#RPCConsole QPushButton:pressed {
-    background-color: #0044aa;
+    background-color: #9e141a;
 }
 
 /* Info labels styling */

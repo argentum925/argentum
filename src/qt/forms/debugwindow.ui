@@ -20,7 +20,7 @@
       <bool>false</bool>
      </property>
      <property name="styleSheet">
-      <string notr="true">QLabel { background-color: #6bb6ff; color: #003366; padding: 10px; border-radius: 4px; }</string>
+      <string notr="true">QLabel { background-color: #c3c7c7; color: #1a1a1a; padding: 10px; border-radius: 4px; }</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>

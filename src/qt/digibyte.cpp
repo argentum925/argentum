@@ -297,8 +297,8 @@ void DigiByteApplication::applyTheme()
     
     QString theme = optionsModel->getOption(OptionsModel::Theme).toString();
     if (theme.isEmpty()) {
-        // Default to Native (no custom CSS) theme if no theme is selected
-        theme = "native";
+        // arg: default to the ARG-Light theme (argentum red/silver) if none selected
+        theme = "light";
     }
 
     // "Native" theme = no custom stylesheet (stock Qt / Bitcoin-Core look)
