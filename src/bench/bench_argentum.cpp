@@ -30,6 +30,8 @@ static void SetupBenchArgs(ArgsManager& argsman)
     argsman.AddArg("-min_time=<milliseconds>", strprintf("Minimum runtime per benchmark, in milliseconds (default: %d)", DEFAULT_MIN_TIME_MS), ArgsManager::ALLOW_ANY | ArgsManager::DISALLOW_NEGATION, OptionsCategory::OPTIONS);
     argsman.AddArg("-output_csv=<output.csv>", "Generate CSV file with the most important benchmark results", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-output_json=<output.json>", "Generate JSON file with all benchmark results", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+    argsman.AddArg("-sanity-check", "Run benchmarks once to check for memory errors etc., without timing (default: false)", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+    argsman.AddArg("-priority-level=<l1,l2,...>", strprintf("Run benchmarks of the specified priority level(s) (%s)", benchmark::ListPriorities()), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
 }
 
 // parses a comma separated list like "10,20,30,50"
@@ -113,6 +115,11 @@ int main(int argc, char** argv)
     args.output_csv = fs::PathFromString(argsman.GetArg("-output_csv", ""));
     args.output_json = fs::PathFromString(argsman.GetArg("-output_json", ""));
     args.regex_filter = argsman.GetArg("-filter", DEFAULT_BENCH_FILTER);
+    // arg: these two were left uninitialized (undefined behavior -> spurious sanity-check runs
+    // and unpredictable priority filtering). Parse them like upstream, defaulting to a normal
+    // timed run over all priority levels.
+    args.sanity_check = argsman.GetBoolArg("-sanity-check", false);
+    args.priority = benchmark::StringToPriority(argsman.GetArg("-priority-level", "all"));
 
     benchmark::BenchRunner::RunAll(args);
 

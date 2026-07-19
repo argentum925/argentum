@@ -19,6 +19,7 @@ bench_bench_argentum_SOURCES = \
   bench/bench.h \
   bench/bench_argentum.cpp \
   bench/bip324_ecdh.cpp \
+  bench/argentum_sighash_dos.cpp \
   bench/block_assemble.cpp \
   bench/ccoins_caching.cpp \
   bench/chacha20.cpp \
