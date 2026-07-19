@@ -1,0 +1,11 @@
+# argentum maintainer signing keys - OpenSSH signature verification.
+#
+# Verify signed commits/tags:
+#   git config gpg.ssh.allowedSignersFile contrib/builder-keys/allowed_signers
+#   git verify-commit <rev>   /   git verify-tag <tag>
+# Verify a signed file (e.g. release SHA256SUMS):
+#   ssh-keygen -Y verify -f contrib/builder-keys/allowed_signers \
+#     -I 298029874+Plutus47@users.noreply.github.com -n file -s SHA256SUMS.sig < SHA256SUMS
+#
+# principal(committer noreply)                key                     comment
+298029874+Plutus47@users.noreply.github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID5BDD3xFRcr/NtC4t1qjTIMJQg+J1dYdkk8OmKI/BwP Plutus47

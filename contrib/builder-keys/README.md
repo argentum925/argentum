@@ -1,27 +1,42 @@
-## PGP keys of builders and Developers
+## Signing keys of maintainers and builders
 
-The file `keys.txt` contains fingerprints of the public keys of builders and
-active developers.
+argentum tags, commits, and release checksums are signed with **SSH signatures**
+(OpenSSH `ssh-keygen -Y` / git SSH signing). The maintainer signing keys are
+listed, one per line, in `allowed_signers`, in the OpenSSH allowed-signers
+format:
 
-The associated keys are mainly used to sign git commits or the build results
-of Guix builds.
-
-The most recent version of each pgp key can be found on most pgp key servers.
-
-Fetch the latest version from the key server to see if any key was revoked in
-the meantime.
-To fetch the latest version of all pgp keys in your gpg homedir,
-
-```sh
-gpg --refresh-keys
+```
+<principal> <key-type> <public-key> [comment]
 ```
 
-To fetch keys of builders and active developers, feed the list of fingerprints
-of the primary keys into gpg:
+where `<principal>` is the signer's committer identity (the
+`<id>+<user>@users.noreply.github.com` address).
+
+### Verify a signed commit or tag
 
 ```sh
-while read fingerprint keyholder_name; do gpg --keyserver hkp://subset.pool.sks-keyservers.net --recv-keys ${fingerprint}; done < ./keys.txt
+git config gpg.ssh.allowedSignersFile contrib/builder-keys/allowed_signers
+git verify-commit <commit>
+git verify-tag <tag>
 ```
 
-Add your key to the list if you provided Gitian signatures for two major or
-minor releases of DigiByte Core.
+### Verify a signed release file (e.g. `SHA256SUMS`)
+
+```sh
+ssh-keygen -Y verify -f contrib/builder-keys/allowed_signers \
+  -I <principal> -n file -s SHA256SUMS.sig < SHA256SUMS
+```
+
+### Adding a key
+
+Maintainers add their SSH signing **public** key (never the private key) to
+`allowed_signers`. Use a signing key that is separate from your authentication
+key, and register the public key on your GitHub account as a *Signing Key* so
+signatures also verify there.
+
+---
+
+`keys.txt` is the legacy PGP fingerprint list. Nothing in this repository reads
+it — the Guix attestation flow takes builder keys from a separate `guix.sigs`
+repository — so it is kept purely as a record. It holds no argentum entries yet;
+the inherited upstream fingerprints were removed.
