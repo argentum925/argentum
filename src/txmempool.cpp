@@ -754,7 +754,12 @@ void CTxMemPool::check(const CCoinsViewCache& active_coins_tip, int64_t spendhei
         TxValidationState dummy_state; // Not used. CheckTxInputs() should always pass
         CAmount txfee = 0;
         assert(!tx.IsCoinBase());
-        assert(Consensus::CheckTxInputs(tx, dummy_state, mempoolDuplicate, spendheight, txfee, Params().GetConsensus().nCoinbaseMaturityV2Start));
+        // arg (BIP54): enforce_bip54=false here -- this is a mempool-consistency sanity check, not a
+        // consensus gate. A -acceptnonstdtxn node (test chains only) may legitimately hold a
+        // >2500-legacy-sigop tx that was consensus-valid when accepted pre-activation and only becomes
+        // invalid once the cleanup fork activates; asserting the cap here would abort the node. Standard
+        // mempools never admit such a tx (the always-on relay filter in PreChecks keeps it out).
+        assert(Consensus::CheckTxInputs(tx, dummy_state, mempoolDuplicate, spendheight, txfee, Params().GetConsensus().nCoinbaseMaturityV2Start, /*enforce_bip54=*/false));
         for (const auto& input: tx.vin) mempoolDuplicate.SpendCoin(input.prevout);
         AddCoins(mempoolDuplicate, tx, std::numeric_limits<int>::max());
     }

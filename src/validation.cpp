@@ -783,9 +783,22 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         return state.Invalid(TxValidationResult::TX_PREMATURE_SPEND, "non-BIP68-final");
     }
 
+    // arg (BIP54): the consensus per-tx legacy-sigop cap is enforced here only once the cleanup fork is
+    // active at the next block -- so a peer relaying a then-consensus-VALID >2500-sigop tx is never
+    // punished (TX_CONSENSUS -> Misbehaving). Pre-activation the cap is applied as non-punishing relay
+    // standardness just below, matching Bitcoin Core master.
+    const bool bip54_active{m_active_chainstate.m_chain.Height() + 1 >= m_active_chainstate.m_chainman.GetConsensus().nConsensusCleanupHeight};
     // The mempool holds txs for the next block, so pass height+1 to CheckTxInputs
-    if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees, m_active_chainstate.m_chainman.GetConsensus().nCoinbaseMaturityV2Start)) {
+    if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees, m_active_chainstate.m_chainman.GetConsensus().nCoinbaseMaturityV2Start, /*enforce_bip54=*/bip54_active)) {
         return false; // state filled in by CheckTxInputs
+    }
+
+    // arg (BIP54): always-on relay filter (Bitcoin Core master disposition). A tx exceeding the per-tx
+    // legacy sigop cap is NON-STANDARD (TX_INPUTS_NOT_STANDARD, which net_processing does NOT punish), so
+    // it never enters the mempool or a block template -- without discouraging the peer that relayed it.
+    // The consensus check above (once active) is what makes such a tx invalid inside a block.
+    if (m_pool.m_require_standard && !Consensus::CheckSigopsBIP54(tx, m_view)) {
+        return state.Invalid(TxValidationResult::TX_INPUTS_NOT_STANDARD, "bad-txns-nonstandard-inputs", "non-witness sigops exceed bip54 limit");
     }
 
     // Check for non-standard pay-to-script-hash in inputs
@@ -2506,6 +2519,9 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     int nInputs = 0;
     int64_t nSigOpsCost = 0;
     blockundo.vtxundo.reserve(block.vtx.size() - 1);
+    // arg (BIP54): the per-tx legacy sigop cap activates at the consensus-cleanup height. Constant for
+    // the whole block; threaded into CheckTxInputs so the block (consensus) and mempool share one gate.
+    const bool enforce_bip54{pindex->nHeight >= params.GetConsensus().nConsensusCleanupHeight};
     for (unsigned int i = 0; i < block.vtx.size(); i++)
     {
         const CTransaction &tx = *(block.vtx[i]);
@@ -2516,7 +2532,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         {
             CAmount txfee = 0;
             TxValidationState tx_state;
-            if (!Consensus::CheckTxInputs(tx, tx_state, view, pindex->nHeight, txfee, m_chainman.GetConsensus().nCoinbaseMaturityV2Start)) {
+            if (!Consensus::CheckTxInputs(tx, tx_state, view, pindex->nHeight, txfee, m_chainman.GetConsensus().nCoinbaseMaturityV2Start, /*enforce_bip54=*/enforce_bip54)) {
                 // Any transaction validation failure in ConnectBlock is a block consensus failure
                 state.Invalid(BlockValidationResult::BLOCK_CONSENSUS,
                             tx_state.GetRejectReason(), tx_state.GetDebugMessage());
@@ -4314,8 +4330,17 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
                                       pindexPrev->GetMedianTimePast() :
                                       block.GetBlockTime()};
 
+    // arg (BIP53): from the consensus-cleanup height, reject any transaction whose serialized size
+    // without witness data is exactly 64 bytes -- indistinguishable from an inner merkle node (two
+    // concatenated 32-byte child hashes), which enables forged SPV inclusion proofs. The historical
+    // chain contains none, and legacy peers still relay them, so the rule anchors at the cleanup
+    // height rather than genesis. Folded into the finality pass so it is one loop over block.vtx.
+    const bool enforce_no_64byte_txs{nHeight >= chainman.GetConsensus().nConsensusCleanupHeight};
     // Check that all transactions are finalized
     for (const auto& tx : block.vtx) {
+        if (enforce_no_64byte_txs && ::GetSerializeSize(*tx, PROTOCOL_VERSION | SERIALIZE_TRANSACTION_NO_WITNESS) == INVALID_TX_NONWITNESS_SIZE) {
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-size", "block contains a 64 bytes transaction");
+        }
         if (!IsFinalTx(*tx, nHeight, nLockTimeCutoff)) {
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-nonfinal", "non-final transaction");
         }

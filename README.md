@@ -68,6 +68,10 @@ legacy 4.14.x client. Highlights:
   algorithms that could not sustain year-round miner presence retire, VerusHash
   and Equihash (144,5) join SHA256D and Scrypt, and the DigitalSilver subsidy
   schedule begins.
+- **Consensus cleanup** (BIP53/54): at a dedicated activation height, 64-byte
+  transactions (which enable forged SPV inclusion proofs) and transactions
+  with more than 2500 legacy signature operations (a validation-DoS vector)
+  become invalid. No existing coins are affected.
 
 The complete feature list is in [doc/release-notes.md](doc/release-notes.md).
 

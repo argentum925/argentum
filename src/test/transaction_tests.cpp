@@ -6,10 +6,13 @@
 #include <test/data/tx_valid.json.h>
 #include <test/util/setup_common.h>
 
+#include <addresstype.h>
 #include <checkqueue.h>
 #include <clientversion.h>
 #include <consensus/amount.h>
+#include <consensus/consensus.h>
 #include <consensus/tx_check.h>
+#include <consensus/tx_verify.h>
 #include <consensus/validation.h>
 #include <core_io.h>
 #include <key.h>
@@ -409,6 +412,82 @@ BOOST_AUTO_TEST_CASE(test_Get)
     t1.vout[0].scriptPubKey << OP_1;
 
     BOOST_CHECK(AreInputsStandard(CTransaction(t1), coins));
+}
+
+BOOST_AUTO_TEST_CASE(bip54_legacy_sigops)
+{
+    // arg (BIP54): Consensus::CheckSigopsBIP54 counts the potentially-executed legacy sigops of a
+    // transaction -- per input, the accurate CHECKSIG/CHECKMULTISIG count of the scriptSig plus the
+    // spent scriptPubKey (bare, or the P2SH redeemScript); witness sigops and the coinbase excluded --
+    // and rejects once the total exceeds MAX_TX_LEGACY_SIGOPS. This exercises all three counting terms,
+    // the exact 2500/2501 boundary, the witness exclusion, and the CheckTxInputs enforce_bip54 gate.
+    // Mirrors upstream (bitcoin master max_standard_legacy_sigops / inquisition #99 bip54_tests).
+    CKey key;
+    key.MakeNewKey(true);
+    CCoinsView coinsDummy;
+    CCoinsViewCache coins(&coinsDummy);
+
+    // --- (1) P2SH-redeemScript branch + bare-scriptPubKey branch; boundary at exactly 2500 -> 2501 ---
+    // Pathological P2SH redeemScript padded to MAX_P2SH_SIGOPS (15) accurate sigops (as upstream).
+    CScript p2sh_redeem{CScript() << std::vector<unsigned char>{} << ToByteVector(key.GetPubKey())};
+    for (unsigned i{0}; i + 1 < MAX_P2SH_SIGOPS; ++i) p2sh_redeem << OP_2DUP << OP_CHECKSIG << OP_DROP;
+    p2sh_redeem << OP_CHECKSIG << OP_NOT;
+    const CScript p2sh_spk{GetScriptForDestination(ScriptHash(p2sh_redeem))};
+    const CScript p2sh_scriptsig{CScript() << ToByteVector(p2sh_redeem)};      // push-only -> 0 scriptSig sigops
+    const CScript p2pk_spk{CScript() << ToByteVector(key.GetPubKey()) << OP_CHECKSIG};  // bare P2PK -> 1 sigop
+
+    CMutableTransaction fund;
+    const unsigned n_p2sh{MAX_TX_LEGACY_SIGOPS / MAX_P2SH_SIGOPS};              // 166 -> 2490 sigops
+    const unsigned n_p2pk{MAX_TX_LEGACY_SIGOPS - n_p2sh * MAX_P2SH_SIGOPS + 1}; // 11 (10 reach 2500, +1 spare)
+    for (unsigned i{0}; i < n_p2sh; ++i) fund.vout.emplace_back(10000, p2sh_spk);
+    for (unsigned i{0}; i < n_p2pk; ++i) fund.vout.emplace_back(10000, p2pk_spk);
+    AddCoins(coins, CTransaction(fund), 0);
+    const uint256 fund_id{fund.GetHash()};
+
+    CMutableTransaction spend;
+    for (unsigned i{0}; i < n_p2sh; ++i) spend.vin.emplace_back(COutPoint(fund_id, i), p2sh_scriptsig);
+    for (unsigned i{0}; i + 1 < n_p2pk; ++i) spend.vin.emplace_back(COutPoint(fund_id, n_p2sh + i));
+    spend.vout.emplace_back(0, CScript() << OP_RETURN);
+
+    // 2490 (P2SH) + 10 (P2PK) = exactly 2500 -> within the cap.
+    BOOST_CHECK_EQUAL(GetP2SHSigOpCount(CTransaction(spend), coins), n_p2sh * MAX_P2SH_SIGOPS);
+    BOOST_CHECK(Consensus::CheckSigopsBIP54(CTransaction(spend), coins));
+    // one more P2PK input -> 2501 -> over the cap.
+    spend.vin.emplace_back(COutPoint(fund_id, n_p2sh + n_p2pk - 1));
+    BOOST_CHECK(!Consensus::CheckSigopsBIP54(CTransaction(spend), coins));
+
+    // CheckTxInputs: enforce_bip54=true rejects with "bad-txns-legacy-sigops"; =false passes the gate.
+    {
+        TxValidationState state; CAmount fee{0};
+        BOOST_CHECK(!Consensus::CheckTxInputs(CTransaction(spend), state, coins, 1, fee, 0, /*enforce_bip54=*/true));
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), "bad-txns-legacy-sigops");
+    }
+    {
+        TxValidationState state; CAmount fee{0};
+        BOOST_CHECK(Consensus::CheckTxInputs(CTransaction(spend), state, coins, 1, fee, 0, /*enforce_bip54=*/false));
+    }
+
+    // --- (2) scriptSig term isolated: OP_TRUE prevout (0 scriptPubKey sigops); all sigops from scriptSig ---
+    CMutableTransaction fund2;
+    fund2.vout.emplace_back(10000, CScript() << OP_TRUE);
+    AddCoins(coins, CTransaction(fund2), 0);
+    CScript sig_2500;
+    for (unsigned i{0}; i < MAX_TX_LEGACY_SIGOPS; ++i) sig_2500 << OP_CHECKSIG;
+    CMutableTransaction ss;
+    ss.vin.emplace_back(COutPoint(fund2.GetHash(), 0), sig_2500);
+    ss.vout.emplace_back(0, CScript() << OP_RETURN);
+    BOOST_CHECK(Consensus::CheckSigopsBIP54(CTransaction(ss), coins));         // exactly 2500 via scriptSig
+    ss.vin[0].scriptSig << OP_CHECKSIG;                                        // -> 2501
+    BOOST_CHECK(!Consensus::CheckSigopsBIP54(CTransaction(ss), coins));        // scriptSig term IS counted
+
+    // --- (3) witness prevout contributes 0 legacy sigops (witness sigops excluded) ---
+    CMutableTransaction fund3;
+    fund3.vout.emplace_back(10000, GetScriptForDestination(WitnessV0KeyHash(key.GetPubKey())));
+    AddCoins(coins, CTransaction(fund3), 0);
+    CMutableTransaction wtx;
+    wtx.vin.emplace_back(COutPoint(fund3.GetHash(), 0));
+    wtx.vout.emplace_back(0, CScript() << OP_RETURN);
+    BOOST_CHECK(Consensus::CheckSigopsBIP54(CTransaction(wtx), coins));        // 0 legacy sigops
 }
 
 static void CreateCreditAndSpend(const FillableSigningProvider& keystore, const CScript& outscript, CTransactionRef& output, CMutableTransaction& input, bool success = true)

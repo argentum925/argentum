@@ -197,6 +197,7 @@ public:
         consensus.nBIP146Height = 2977000;
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled (placeholder; set at release, must be > current tip)
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics NOT scheduled (placeholder; set == nVerusSwapHeight at release)
+        consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup (64-byte ban + per-tx sigop cap) NOT scheduled (placeholder; decoupled from the algo swap)
         consensus.nDsBootstrapBlocks = 700800;   // 1 yr @ 45s — flat 3.0 ARG for miners
         consensus.nDsStepBlocks = 700800;     // 1 yr @ 45s per step
         consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
@@ -459,6 +460,7 @@ public:
         consensus.nBIP146Height = 100;
         consensus.nVerusSwapHeight = 1000; // arg: VerusHash swap (fresh testnet — exercises the swap)
         consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; == nVerusSwapHeight, one fork)
+        consensus.nConsensusCleanupHeight = 1000; // arg: BIP54 consensus cleanup (fresh testnet -- exercises the 64-byte ban + per-tx sigop cap)
         consensus.nDsBootstrapBlocks = 700800;
         consensus.nDsStepBlocks = 700800;
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
@@ -636,6 +638,7 @@ public:
         consensus.nBIP146Height = 0;
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap parked (signet de-branded)
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics parked (signet de-branded)
+        consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup parked (signet de-branded)
         consensus.nDsBootstrapBlocks = 700800;
         consensus.nDsStepBlocks = 700800;
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
@@ -761,6 +764,7 @@ public:
         consensus.nBIP146Height = 0;
         consensus.nVerusSwapHeight = 250; // arg: VerusHash swap (regtest — existing tests stay below 250; boundary test crosses it)
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics parked by default (existing tests below it); -digitalsilverheight override activates it
+        consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup parked by default (existing tests unaffected); -consensuscleanupheight override activates it
         consensus.nDsBootstrapBlocks = 4;        // tiny: the boundary test walks boot->4 steps->floor in a few blocks
         consensus.nDsStepBlocks = 2;
         consensus.nBlockSequentialAlgoRuleStart1 = 200;
@@ -823,6 +827,7 @@ public:
         // "rogue" peer with a divergent swap height (e.g. -verusswapheight=5) against an honest node
         // and exercise the P2P REJECTION of a premature/wrong-for-height block.
         if (opts.verus_swap_height) consensus.nVerusSwapHeight = *opts.verus_swap_height;
+        if (opts.consensus_cleanup_height) consensus.nConsensusCleanupHeight = *opts.consensus_cleanup_height;
         // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P accept/reject tests).
         if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
         // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).

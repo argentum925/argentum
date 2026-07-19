@@ -94,6 +94,24 @@ unaffected until then.
   bootstrap at 3.0 ARG, then yearly steps of 2.0, 1.5, 1.0 and 0.5 ARG,
   settling to a perpetual 0.25 ARG floor. `MAX_MONEY` becomes 47,000,000 ARG
   (a value-range bound, not a fixed supply cap).
+- **64-byte transaction ban (BIP53)** (ARG): from a dedicated consensus-cleanup
+  activation height (announced separately from the algo swap),
+  transactions whose serialized size without witness data is exactly 64
+  bytes are consensus-invalid. A 64-byte transaction is indistinguishable
+  from an inner node of the block merkle tree, which enables forged SPV
+  inclusion proofs against light clients. The historical chain contains no
+  such transaction, and they are already non-standard for relay, so no
+  existing coins or users are affected.
+- **Per-transaction legacy sigop limit (BIP54)** (ARG): a transaction may carry
+  at most 2500 potentially-executed legacy (pre-SegWit) signature operations.
+  Legacy signature hashing is quadratic in transaction size, so without this a
+  single transaction could consume the entire per-block sigop budget and take
+  many minutes to validate; the cap bounds any one transaction's worst-case cost
+  to seconds. It is enforced as relay standardness always (such transactions
+  never enter the mempool or a block template) and as consensus from the same
+  consensus-cleanup activation height as the 64-byte ban above. Witness
+  (SegWit/Taproot) spends are unaffected. No standard transaction approaches
+  this limit.
 
 Peer-to-peer network
 --------------------

@@ -458,6 +458,7 @@ void SetupServerArgs(ArgsManager& argsman)
     argsman.AddArg("-fastprune", "Use smaller block files and lower minimum prune height for testing purposes", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-verusswapheight=<n>", "Override the VerusHash algo-swap activation height (regtest-only; for P2P accept/reject-across-the-swap testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-digitalsilverheight=<n>", "Override the DigitalSilver economics activation height (regtest-only; for subsidy boundary + P2P accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-consensuscleanupheight=<n>", "Override the consensus-cleanup activation height (BIP53 64-byte ban + BIP54 sigop cap) (regtest-only; for P2P accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-powwindowstart=<n>", "Override the PoW window start (regtest-only; for in-window PoW accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-powwindowend=<n>", "Override the PoW window end (regtest-only; for in-window PoW accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
 #if HAVE_SYSTEM

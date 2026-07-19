@@ -144,6 +144,31 @@ unsigned int GetP2SHSigOpCount(const CTransaction& tx, const CCoinsViewCache& in
     return nSigOps;
 }
 
+bool Consensus::CheckSigopsBIP54(const CTransaction& tx, const CCoinsViewCache& inputs)
+{
+    Assert(!tx.IsCoinBase());
+
+    unsigned int sigops{0};
+    for (const auto& txin : tx.vin) {
+        const CTxOut& prev_txo{inputs.AccessCoin(txin.prevout).out};
+
+        // Unlike the existing block-wide sigop limit which counts sigops present in the block itself
+        // (including the scriptPubKey, which is not executed until spent later), BIP54 counts sigops
+        // where they are potentially executed (only) -- so sigops in the SPENT scriptPubKey count.
+        // fAccurate = correctly account CHECKMULTISIG(VERIFY) with <=16 pubkeys (BIP16 method, reused
+        // by BIP54). GetSigOpCount(scriptSig) on the previous scriptPubKey counts both bare and P2SH
+        // sigops (it falls back to accurate self-counting when the prevout is not P2SH).
+        sigops += txin.scriptSig.GetSigOpCount(/*fAccurate=*/true);
+        sigops += prev_txo.scriptPubKey.GetSigOpCount(txin.scriptSig);
+
+        if (sigops > MAX_TX_LEGACY_SIGOPS) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& inputs, uint32_t flags)
 {
     int64_t nSigOps = GetLegacySigOpCount(tx) * WITNESS_SCALE_FACTOR;
@@ -165,12 +190,21 @@ int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& i
     return nSigOps;
 }
 
-bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCoinbaseMaturityV2Start)
+bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCoinbaseMaturityV2Start, bool enforce_bip54)
 {
     // are the actual inputs available?
     if (!inputs.HaveInputs(tx)) {
         return state.Invalid(TxValidationResult::TX_MISSING_INPUTS, "bad-txns-inputs-missingorspent",
                          strprintf("%s: inputs missing/spent", __func__));
+    }
+
+    // arg (BIP54): bound the potentially-executed legacy sigops of this transaction. enforce_bip54 is the
+    // consensus-cleanup activation state, so this rejects at CONSENSUS severity (TX_CONSENSUS) only from
+    // the cleanup height -- in ConnectBlock, and on the mempool path once active. Pre-activation the
+    // mempool applies the same cap as non-punishing relay standardness via a separate CheckSigopsBIP54
+    // call in PreChecks, so a peer relaying a then-consensus-valid tx is never discouraged (BTC master).
+    if (enforce_bip54 && !Consensus::CheckSigopsBIP54(tx, inputs)) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-legacy-sigops", "too many legacy sigops (BIP54)");
     }
 
     CAmount nValueIn = 0;

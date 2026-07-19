@@ -48,6 +48,7 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
 
     // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P tests).
     if (args.IsArgSet("-digitalsilverheight")) options.digital_silver_height = static_cast<int>(args.GetIntArg("-digitalsilverheight", 0));
+    if (args.IsArgSet("-consensuscleanupheight")) options.consensus_cleanup_height = static_cast<int>(args.GetIntArg("-consensuscleanupheight", 0));
 
     // arg: regtest-only override of the PoW window [start,end] so a functional test can
     // exercise the in-window PoW rule (declared/sha256d/pin accept + forged-no-work reject) over the wire.

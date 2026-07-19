@@ -27,8 +27,23 @@ namespace Consensus {
  *            consensus check is net-aware: regtest/testnet mature at 100, mainnet keeps the
  *            by-height 10/100 split required for byte-exact IBD replay.
  * Preconditions: tx.IsCoinBase() is false.
+ * @param[in] enforce_bip54 arg (BIP54): when true, also reject the tx (TX_CONSENSUS) if its
+ *            potentially-executed legacy sigop count exceeds MAX_TX_LEGACY_SIGOPS. Callers pass the
+ *            consensus-cleanup activation state (spend height >= nConsensusCleanupHeight), so this fires
+ *            only once the fork is active -- never punishing a peer for a pre-activation, consensus-valid
+ *            tx. The always-on, non-punishing relay filter is a separate CheckSigopsBIP54 call in
+ *            mempool acceptance (Bitcoin Core master disposition).
  */
-[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCoinbaseMaturityV2Start);
+[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCoinbaseMaturityV2Start, bool enforce_bip54);
+
+/**
+ * arg (BIP54): return whether the transaction's potentially-executed legacy signature-operation count
+ * is within MAX_TX_LEGACY_SIGOPS. Per input it counts the CHECKSIG/CHECKMULTISIG operations (BIP16
+ * accurate) in the input scriptSig and in the spent output's scriptPubKey (bare or the P2SH
+ * redeemScript). Witness sigops (linear, BIP143) and the coinbase are excluded. Bounds the worst-case
+ * quadratic legacy sighash cost of one transaction. Precondition: tx.IsCoinBase() is false.
+ */
+[[nodiscard]] bool CheckSigopsBIP54(const CTransaction& tx, const CCoinsViewCache& inputs);
 } // namespace Consensus
 
 /** Auxiliary functions for transaction validation (ideally should not be exposed) */

@@ -176,6 +176,10 @@ struct Params {
     int nDigitalSilverHeight;           // arg: DigitalSilver economics fork. >= H: new subsidy curve +
                                         // MAX_MONEY 47M. Set == nVerusSwapHeight at launch (one fork);
                                         // own field so its regtest test-knobs don't perturb verushash's.
+    int nConsensusCleanupHeight;        // arg: BIP54 "consensus cleanup" fork. >= H: 64-byte tx ban
+                                        // (BIP53) + per-tx legacy sigop cap (BIP54, MAX_TX_LEGACY_SIGOPS).
+                                        // Own field, decoupled from the algo swap (may activate on a
+                                        // different height). main = far-future placeholder until scheduled.
     int nDsBootstrapBlocks;             // arg: DigitalSilver bootstrap length (main 700,800 = 1yr@45s; flat 3.0 for miners)
     int nDsStepBlocks;                  // arg: DigitalSilver step length (main 700,800 = 1yr@45s)
     int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)

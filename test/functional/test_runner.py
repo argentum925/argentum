@@ -125,6 +125,8 @@ BASE_SCRIPTS = [
     # the 95%-not-75% per-deployment threshold boundary, and NODE_WITNESS-on-segwit-active
     # peer selection
     'feature_argentum_witness_change_guard.py',
+    'feature_argentum_64byte_tx_p2p.py',
+    'feature_argentum_tx_sigop_limit.py',
     'feature_argentum_segwit_threshold.py',
     'p2p_argentum_witness_services.py',
 
