@@ -6,7 +6,6 @@
 
 from copy import deepcopy
 from decimal import Decimal
-import math
 
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.messages import (
@@ -81,10 +80,16 @@ class MempoolAcceptanceTest(DigiByteTestFramework):
         assert_raises_rpc_error(-22, 'TX decode failed', lambda: node.testmempoolaccept(rawtxs=['ff00baar']))
 
         self.log.info('A transaction already in the blockchain')
-        tx = self.wallet.create_self_transfer()['tx']  # Pick a random coin(base) to spend
+        # arg: derive amounts from the actual coinbase value MiniWallet spends. The regtest
+        # subsidy is 3 ARG per mature coinbase (the block-1 premine is not MiniWallet's), so the
+        # inherited DigiByte 72000-coin amounts are replaced by value-relative ones. Spend an
+        # explicit coinbase so its value is known for the rest of the test.
+        coinbase = self.wallet.get_utxo()  # largest mature coin: a regtest coinbase
+        coin_value = coinbase['value']
+        tx = self.wallet.create_self_transfer(utxo_to_spend=coinbase)['tx']
         tx.vout.append(deepcopy(tx.vout[0]))
         tx.vout[0].nValue = int(0.3 * COIN)
-        tx.vout[1].nValue = int(71998.7 * COIN)  # DigiByte: leave 1 DGB for fee
+        tx.vout[1].nValue = int((coin_value - Decimal('0.4')) * COIN)  # 0.3 above + ~0.1 to fee
         raw_tx_in_block = tx.serialize().hex()
         txid_in_block = self.wallet.sendrawtransaction(from_node=node, tx_hex=raw_tx_in_block)
         self.generate(node, 1)
@@ -115,7 +120,7 @@ class MempoolAcceptanceTest(DigiByteTestFramework):
         tx.vout[0].nValue = int(output_amount * COIN)
         raw_tx_final = tx.serialize().hex()
         tx = tx_from_hex(raw_tx_final)
-        fee_expected = Decimal('72000.0') - output_amount  # DigiByte: 72000 DGB
+        fee_expected = coin_value - output_amount  # arg: whole coinbase minus the single output
         self.check_mempool_result(
             result_expected=[{'txid': tx.rehash(), 'allowed': True, 'vsize': tx.get_vsize(), 'fees': {'base': fee_expected}}],
             rawtxs=[tx.serialize().hex()],
@@ -196,8 +201,13 @@ class MempoolAcceptanceTest(DigiByteTestFramework):
         )
 
         self.log.info('A really large transaction')
+        # arg: exceed MAX_BLOCK_WEIGHT with a single oversized output rather than hundreds of
+        # thousands of duplicated inputs. argentum's MAX_BLOCK_WEIGHT is 40M (10x Bitcoin's), so
+        # the inherited many-inputs form builds a ~10 MB, ~244k-input tx whose pure-Python
+        # serialization is pathologically slow; one big OP_RETURN trips the same size check
+        # (checked before any input processing) as a single fast bytes object.
         tx = tx_from_hex(raw_tx_reference)
-        tx.vin = [tx.vin[0]] * math.ceil(MAX_BLOCK_WEIGHT // 4 / len(tx.vin[0].serialize()))
+        tx.vout[0].scriptPubKey = CScript([OP_RETURN, b'\x00' * (MAX_BLOCK_WEIGHT // 4)])
         self.check_mempool_result(
             result_expected=[{'txid': tx.rehash(), 'allowed': False, 'reject-reason': 'bad-txns-oversize'}],
             rawtxs=[tx.serialize().hex()],
@@ -301,12 +311,18 @@ class MempoolAcceptanceTest(DigiByteTestFramework):
             result_expected=[{'txid': tx.rehash(), 'allowed': False, 'reject-reason': 'dust'}],
             rawtxs=[tx.serialize().hex()],
         )
+        # arg: multiple OP_RETURN data-carrier outputs are permitted (the single-OP_RETURN
+        # restriction was lifted alongside the uncapped data-carrier size). The two null-data
+        # outputs carry no value, so the input value covers them and the tx is accepted.
         tx = tx_from_hex(raw_tx_reference)
         tx.vout[0].scriptPubKey = CScript([OP_RETURN, b'\xff'])
+        tx.vout[0].nValue = 0
         tx.vout = [tx.vout[0]] * 2
+        # Both outputs carry zero value, so the whole 0.1 input is fee.
         self.check_mempool_result(
-            result_expected=[{'txid': tx.rehash(), 'allowed': False, 'reject-reason': 'multi-op-return'}],
+            result_expected=[{'txid': tx.rehash(), 'allowed': True, 'vsize': tx.get_vsize(), 'fees': {'base': Decimal('0.1')}}],
             rawtxs=[tx.serialize().hex()],
+            maxfeerate=0,
         )
 
         self.log.info('A timelocked transaction')

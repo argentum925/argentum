@@ -112,6 +112,10 @@ Peer-to-peer network
 - **Launch-protective fee floors** (ARG): minimum relay and mempool fees
   ship deliberately high for the upgrade period and can be lowered by
   policy later; they are relay policy, not consensus.
+- **Uncapped OP_RETURN data carrier** (ARG): `-datacarriersize` defaults to
+  100,000 bytes, and multiple OP_RETURN outputs per transaction are relayed.
+  OP_RETURN outputs are provably unspendable and never enter the UTXO set,
+  making them the least harmful place for data; the fee floors price it.
 - **Tor v3, I2P and CJDNS support** (BTC): modern privacy-network
   integrations, including automatic Tor onion service creation.
 - **addrv2, anchors, and eviction protections** (BTC): modern peer

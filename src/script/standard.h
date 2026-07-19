@@ -27,11 +27,9 @@ struct ScriptHash;
 
 // CScriptID moved to script/script.h
 
-/**
- * Default setting for nMaxDatacarrierBytes. 80 bytes of data, +1 for OP_RETURN,
- * +2 for the pushdata opcodes.
- */
-// MAX_OP_RETURN_RELAY moved to policy/policy.h
+// arg: the historical 83-byte datacarrier derivation (80-byte payload + 1 OP_RETURN + 2 pushdata
+// opcodes) no longer applies; the current value and rationale live in one place -- MAX_OP_RETURN_RELAY
+// in policy/policy.h.
 
 /**
  * A data carrying output is an unspendable output containing data. The script

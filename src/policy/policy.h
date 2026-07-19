@@ -68,10 +68,14 @@ static constexpr unsigned int DEFAULT_DESCENDANT_SIZE_LIMIT_KVB{101};
 /** Default for -datacarrier */
 static constexpr bool DEFAULT_ACCEPT_DATACARRIER{true};
 /**
- * Default setting for -datacarriersize. 80 bytes of data, +1 for OP_RETURN,
- * +2 for the pushdata opcodes.
+ * Default setting for -datacarriersize, in vbytes. Derived as
+ * MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR (currently 100,000): effectively
+ * uncapped, since a standard transaction cannot exceed MAX_STANDARD_TX_WEIGHT
+ * anyway. OP_RETURN outputs are provably unspendable and never enter the UTXO
+ * set, making them the least harmful place for data; the relay fee floor prices it.
+ * arg: raised from the historical 83 (80-byte payload); -datacarriersize=83 restores the old cap.
  */
-static constexpr unsigned int MAX_OP_RETURN_RELAY{83};
+static constexpr unsigned int MAX_OP_RETURN_RELAY{MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR};
 /**
  * An extra transaction can be added to a package, as long as it only has one
  * ancestor and is no larger than this. Not really any reason to make this
