@@ -29,6 +29,8 @@ and has been re-based onto a modern Bitcoin Core codebase.
 
 **Ticker Symbol**: ARG
 
+**Brand colors**: red `#9e141a` · silver `#C3C7C7`
+
 **Blockchain Type**: Public, decentralized, UTXO-based, multi-algorithm proof-of-work
 
 **Genesis headline**: "Edward Snowden says he's behind NSA leaks - CNN - June 10 2013"
