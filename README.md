@@ -2,7 +2,13 @@
 argentum integration/staging tree
 =====================================
 
-https://argentum925.github.io
+<div align="center">
+
+### 🪙 [DigitalSilver](doc/argentum-digitalsilver.md) &nbsp;·&nbsp; 📄 [Release notes](doc/release-notes.md) &nbsp;·&nbsp; ⚙️ [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/)
+
+*The block-reward glide-path &nbsp;·&nbsp; the full v5.26.2 change list &nbsp;·&nbsp; the chain-data case for the network upgrade*
+
+</div>
 
 
 What is argentum?
@@ -66,7 +72,9 @@ legacy 4.14.x client. Highlights:
 - **A network upgrade is staged** (height to be announced): the four
   algorithms that could not sustain year-round miner presence retire, VerusHash
   and Equihash (144,5) join SHA256D and Scrypt, and the DigitalSilver subsidy
-  schedule begins.
+  schedule begins. The chain data behind the four-algorithm decision is at
+  [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/); the
+  reward glide-path is in [doc/argentum-digitalsilver.md](doc/argentum-digitalsilver.md).
 - **Consensus cleanup** (BIP53/54): at a dedicated activation height, 64-byte
   transactions (which enable forged SPV inclusion proofs) and transactions
   with more than 2500 legacy signature operations (a validation-DoS vector)

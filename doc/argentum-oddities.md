@@ -157,7 +157,8 @@ above H. `nChainWork` is local fork-choice only (never serialized) → non-conse
 Equihash is the only upgrade algo that CHANGES the header byte-layout (241-byte extended header:
 nHeight + nReserved[7] + 256-bit nNonce256 + committed nSolution); verushash is layout-neutral (base
 80-byte). Both are native-only (the auxpow allow-list stays sha256d/scrypt). Detail:
-`doc/argentum-version-bits.md`.
+`doc/argentum-version-bits.md`. The chain-data case for *why* the set drops 6→4 (idle-algo
+stalls, block-scheduling simulations): <https://plutus47.github.io/ARG-algo-upgrade/>.
 
 ---
 

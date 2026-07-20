@@ -6,6 +6,9 @@ network's consensus rules and full block history, carried onto a current
 Bitcoin Core (v26-era) codebase. It replaces the legacy 4.14.x (v14) client
 generation.
 
+**Why the network upgrade — the chain data behind argentum's move to four
+algorithms:** <https://plutus47.github.io/ARG-algo-upgrade/>
+
   Website:     <https://argentum925.github.io>
   Source code: <https://github.com/argentum925/argentum>
 
@@ -88,12 +91,15 @@ unaffected until then.
   algorithms that could not sustain year-round miner presence — and admits
   **VerusHash** and **Equihash (144,5)**, for an active set of four:
   SHA256D, Scrypt, VerusHash, Equihash. Per-algorithm difficulty carries
-  over; retired algorithms are rejected from the swap height on.
+  over; retired algorithms are rejected from the swap height on. The chain
+  data behind the four-algorithm decision: <https://plutus47.github.io/ARG-algo-upgrade/>.
 - **DigitalSilver economics** (ARG): at the same upgrade height, the block
   subsidy changes from the flat 3 ARG to a stepped schedule — a one-year
   bootstrap at 3.0 ARG, then yearly steps of 2.0, 1.5, 1.0 and 0.5 ARG,
   settling to a perpetual 0.25 ARG floor. `MAX_MONEY` becomes 47,000,000 ARG
-  (a value-range bound, not a fixed supply cap).
+  (a value-range bound, not a fixed supply cap) — the atomic number of silver,
+  the metal argentum is named for. Rationale and the full glide-path:
+  `doc/argentum-digitalsilver.md`.
 - **64-byte transaction ban (BIP53)** (ARG): from a dedicated consensus-cleanup
   activation height (announced separately from the algo swap),
   transactions whose serialized size without witness data is exactly 64
