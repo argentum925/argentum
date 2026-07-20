@@ -1330,6 +1330,12 @@ background-color:rgba(255, 255, 255, 0.15);
     /* HELP MENU */
 
     /* Command Line Options Dialog */
+    QDialog#HelpMessageDialog QTextEdit#helpMessage { /* command-line options text */
+    background-color: #c3c7c7;
+    color: #1a1a1a;
+    border: 1px solid #c3c7c7;
+    }
+
     QDialog#HelpMessageDialog {
     background-color: #c3c7c7;
     }

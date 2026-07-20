@@ -1,12 +1,9 @@
-<img width="450" type="image/svg+xml" src="./doc/logo_horizontal_github.svg" />
 
 argentum integration/staging tree
 =====================================
 
 https://argentum925.github.io
 
-For an immediately usable, binary version of the argentum software, see
-https://argentum925.github.io
 
 What is argentum?
 ---------------------

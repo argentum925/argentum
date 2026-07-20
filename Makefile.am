@@ -22,6 +22,28 @@ pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = libdigibyteconsensus.pc
 endif
 
+if ENABLE_QT
+# arg: desktop entry + themed icons, so an installed GUI gets a launcher and a
+# taskbar icon instead of the generic fallback.
+ICON_SIZES = 16 32 64 128 256
+
+install-data-local:
+	$(MKDIR_P) $(DESTDIR)$(datadir)/applications
+	$(INSTALL_DATA) $(top_srcdir)/contrib/debian/digibyte-qt.desktop \
+	  $(DESTDIR)$(datadir)/applications/$(DIGIBYTE_GUI_NAME).desktop
+	for s in $(ICON_SIZES); do \
+	  $(MKDIR_P) $(DESTDIR)$(datadir)/icons/hicolor/$${s}x$${s}/apps; \
+	  $(INSTALL_DATA) $(top_srcdir)/share/pixmaps/argentum$${s}.png \
+	    $(DESTDIR)$(datadir)/icons/hicolor/$${s}x$${s}/apps/argentum.png; \
+	done
+
+uninstall-local:
+	rm -f $(DESTDIR)$(datadir)/applications/$(DIGIBYTE_GUI_NAME).desktop
+	for s in $(ICON_SIZES); do \
+	  rm -f $(DESTDIR)$(datadir)/icons/hicolor/$${s}x$${s}/apps/argentum.png; \
+	done
+endif
+
 DIGIBYTED_BIN=$(top_builddir)/src/$(DIGIBYTE_DAEMON_NAME)$(EXEEXT)
 DIGIBYTE_QT_BIN=$(top_builddir)/src/qt/$(DIGIBYTE_GUI_NAME)$(EXEEXT)
 DIGIBYTE_TEST_BIN=$(top_builddir)/src/test/$(DIGIBYTE_TEST_NAME)$(EXEEXT)
