@@ -93,13 +93,15 @@ public:
         // arg: no SegwitHeight -- SegWit activates by BIP9 miner signaling only
         // (a height deadline can't be made safe when pool/miner upgrades can't be
         // forced). See vDeployments[DEPLOYMENT_SEGWIT] below.
-        // arg: the BIP9 "unknown new rules" warning (validation.cpp WarningBitsConditionChecker)
-        // is structurally inapplicable to Argentum -- every block stamps the auxpow chain ID
-        // (bits 16+, which also sets the BIP9 top bit) and algo bits (9-13), none of which
-        // ComputeBlockVersion expects, so it would false-fire on every block above this height.
-        // Set effectively-never (warning-only / non-consensus). DGB used the Odo height 9152640,
-        // which has no meaning on Argentum and the chain would exceed in ~2M blocks.
-        consensus.MinBIP9WarningHeight = 0x7FFFFFFF;
+        // arg: unknown-rules warning armed from 7,000,000. Structural bits are masked
+        // (BLOCK_VERSION_STRUCTURAL_MASK -- any chain-ID value passes, 0x23DF included),
+        // so only the free bits {0-7, 14, 15} can fire; none is set on any block in
+        // [3,064,320 .. 7,242,581] (census + gap scan), so arming is silent
+        // on the existing chain. Warning-only / non-consensus.
+        consensus.MinBIP9WarningHeight = 7000000;
+        // arg: warning-walk time bound, just under block 7,000,000's MTP (1,756,691,313);
+        // unbounded, the first post-start tip update walks the whole index (42.8s).
+        consensus.MinBIP9WarningTime = 1756000000;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 20);
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
         consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2 (v14 reference tree)

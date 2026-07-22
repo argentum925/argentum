@@ -2225,13 +2225,18 @@ private:
 public:
     explicit WarningBitsConditionChecker(const ChainstateManager& chainman, int bit) : m_chainman{chainman}, m_bit(bit) {}
 
-    int64_t BeginTime(const Consensus::Params& params) const override { return 0; }
+    // arg: bounds the history walk; the genesis-deep default measured 42.8s under cs_main
+    int64_t BeginTime(const Consensus::Params& params) const override { return params.MinBIP9WarningTime; }
     int64_t EndTime(const Consensus::Params& params) const override { return std::numeric_limits<int64_t>::max(); }
     int Period(const Consensus::Params& params) const override { return params.nMinerConfirmationWindow; }
     int Threshold(const Consensus::Params& params) const override { return params.nRuleChangeActivationThreshold; }
 
     bool Condition(const CBlockIndex* pindex, const Consensus::Params& params) const override
     {
+        // arg: auxpow/algo/chain-ID fields are stamped on every block, never signalling --
+        // masked by position so any chain-ID value passes (fStrictChainId=false). Bit 2
+        // (BLOCK_VERSION_DEFAULT) is already suppressed by the ComputeBlockVersion clause.
+        if ((int32_t{1} << m_bit) & BLOCK_VERSION_STRUCTURAL_MASK) return false;
         return pindex->nHeight >= params.MinBIP9WarningHeight &&
                ((pindex->nVersion & VERSIONBITS_TOP_MASK) == VERSIONBITS_TOP_BITS) &&
                ((pindex->nVersion >> m_bit) & 1) != 0 &&

@@ -505,4 +505,50 @@ BOOST_AUTO_TEST_CASE(versionbits_argentum_per_deployment_threshold)
     }
 }
 
+// arg: the unknown-BIP9-warning scan must exclude the structural nVersion fields
+// (auxpow flag, algo field, chain-ID field) by position -- see
+// BLOCK_VERSION_STRUCTURAL_MASK (pureheader.h) and WarningBitsConditionChecker
+// (validation.cpp).
+BOOST_AUTO_TEST_CASE(versionbits_argentum_structural_mask)
+{
+    // exact expected value: bit 8 | bits 9-13 | bits 16-28
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_STRUCTURAL_MASK, 0x1FFF3F00);
+
+    // per-bit membership across the whole BIP9 range
+    for (int bit = 0; bit < VERSIONBITS_NUM_BITS; ++bit) {
+        const bool structural = (bit == 8) || (bit >= 9 && bit <= 13) || (bit >= 16 && bit <= 28);
+        BOOST_CHECK_EQUAL(((BLOCK_VERSION_STRUCTURAL_MASK >> bit) & 1) != 0, structural);
+    }
+
+    // real on-chain version patterns: everything they set inside the BIP9 range must be
+    // either structural (masked) or bit 2 (BLOCK_VERSION_DEFAULT, which ComputeBlockVersion
+    // itself sets, so the warning checker's final clause suppresses it).
+    const int32_t warnable_or_default = ~BLOCK_VERSION_STRUCTURAL_MASK & 0x1FFFFFFF;
+    for (const int32_t v : {
+             0x24A30A04,                              // native yescrypt, standard chain ID
+             0x24A30304,                              // auxpow sha256d (bit 8), standard chain ID
+             0x23DF0A04,                              // the live anomalous 0x23DF chain-ID stamp
+             0x24A30004 | BLOCK_VERSION_EQUIHASH,     // equihash (bit 12)
+             0x24A30004 | BLOCK_VERSION_VERUSHASH,    // verushash (bit 13)
+         }) {
+        BOOST_CHECK_EQUAL(v & warnable_or_default, 0x4 /* bit 2 only */);
+    }
+
+    // mainnet arming values
+    {
+        const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
+        const Consensus::Params& params = chainParams->GetConsensus();
+        BOOST_CHECK_EQUAL(params.MinBIP9WarningHeight, 7000000);
+        // walk bound sits below the median-time-past of block 7,000,000 (1,756,691,313)
+        BOOST_CHECK_EQUAL(params.MinBIP9WarningTime, 1756000000);
+        BOOST_CHECK(params.MinBIP9WarningTime < 1756691313);
+    }
+
+    // test nets keep the unbounded walk (their chains are short)
+    {
+        const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+        BOOST_CHECK_EQUAL(chainParams->GetConsensus().MinBIP9WarningTime, 0);
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

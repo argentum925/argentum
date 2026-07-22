@@ -18,8 +18,17 @@ from test_framework.test_framework import DigiByteTestFramework
 VB_PERIOD = 144           # versionbits period length for regtest
 VB_THRESHOLD = 108        # versionbits activation threshold for regtest
 VB_TOP_BITS = 0x20000000
-VB_UNKNOWN_BIT = 27       # Choose a bit unassigned to any deployment
+# arg: must be a free bit {0-7, 14, 15} -- structural bits (8/9-13/16-28) are masked
+# out of the warning scan (BLOCK_VERSION_STRUCTURAL_MASK).
+VB_UNKNOWN_BIT = 5
 VB_UNKNOWN_VERSION = VB_TOP_BITS | (1 << VB_UNKNOWN_BIT)
+
+# arg: real-block structural stamps: chain ID | algo value 1 (sha256d, so the header
+# still PoW-verifies) | base version 4. 0x24A3 = standard on-wire ID; 0x23DF = live
+# anomalous mainnet stamp (fStrictChainId=false). Both match the BIP9 top-bits pattern,
+# so only the structural mask keeps them out of the warning.
+STRUCTURAL_VERSION_STD = (0x24A3 << 16) | (1 << 9) | 4
+STRUCTURAL_VERSION_ODD = (0x23DF << 16) | (1 << 9) | 4
 
 WARN_UNKNOWN_RULES_ACTIVE = f"Unknown new rules activated (versionbit {VB_UNKNOWN_BIT})"
 VB_PATTERN = re.compile("Unknown new rules activated.*versionbit")
@@ -59,6 +68,12 @@ class VersionBitsWarningTest(DigiByteTestFramework):
             alert_text = f.read()
         return VB_PATTERN.search(alert_text) is not None
 
+    def assert_no_rules_warning(self, node):
+        """No unknown-rules warning may be present anywhere."""
+        assert not VB_PATTERN.search(node.getmininginfo()["warnings"])
+        assert not VB_PATTERN.search(node.getnetworkinfo()["warnings"])
+        assert not self.versionbits_in_alert_file()
+
     def run_test(self):
         node = self.nodes[0]
         peer = node.add_p2p_connection(P2PInterface())
@@ -67,14 +82,20 @@ class VersionBitsWarningTest(DigiByteTestFramework):
         # Mine one period worth of blocks
         self.generatetoaddress(node, VB_PERIOD, node_deterministic_address)
 
+        self.log.info("Check that structural version stamps (chain-ID/algo fields) never warn, at 100% of a period")
+        # A full period of blocks carrying real structural stamps, covering both live
+        # chain-ID patterns -- far above the warning threshold if they were counted.
+        self.send_blocks_with_version(peer, VB_PERIOD // 2, STRUCTURAL_VERSION_STD)
+        self.send_blocks_with_version(peer, VB_PERIOD - VB_PERIOD // 2, STRUCTURAL_VERSION_ODD)
+        # Cross a period boundary so a (wrongly) LOCKED_IN state would go ACTIVE.
+        self.generatetoaddress(node, VB_PERIOD, node_deterministic_address)
+        self.assert_no_rules_warning(node)
+
         self.log.info("Check that there is no warning if previous VB_BLOCKS have <VB_THRESHOLD blocks with unknown versionbits version.")
         # Build one period of blocks with < VB_THRESHOLD blocks signaling some unknown bit
         self.send_blocks_with_version(peer, VB_THRESHOLD - 1, VB_UNKNOWN_VERSION)
         self.generatetoaddress(node, VB_PERIOD - VB_THRESHOLD + 1, node_deterministic_address)
-
-        # Check that we're not getting any versionbit-related errors in get*info()
-        assert not VB_PATTERN.match(node.getmininginfo()["warnings"])
-        assert not VB_PATTERN.match(node.getnetworkinfo()["warnings"])
+        self.assert_no_rules_warning(node)
 
         # Build one period of blocks with VB_THRESHOLD blocks signaling some unknown bit
         self.send_blocks_with_version(peer, VB_THRESHOLD, VB_UNKNOWN_VERSION)
@@ -85,7 +106,7 @@ class VersionBitsWarningTest(DigiByteTestFramework):
         # is cleared. This will move the versionbit state to ACTIVE.
         self.generatetoaddress(node, VB_PERIOD, node_deterministic_address)
 
-        # Stop-start the node. This is required because digibyted will only warn once about unknown versions or unknown rules activating.
+        # Stop-start the node. This is required because the node will only warn once about unknown versions or unknown rules activating.
         self.restart_node(0)
 
         # Generating one block guarantees that we'll get out of IBD
@@ -94,38 +115,8 @@ class VersionBitsWarningTest(DigiByteTestFramework):
         # Generating one more block will be enough to generate an error.
         self.generatetoaddress(node, 1, node_deterministic_address)
         # Check that get*info() shows the versionbits unknown rules warning
-        mining_warnings = node.getmininginfo()["warnings"]
-        # DigiByte may not implement version bits warnings the same way as Bitcoin
-        # Check if any warning about unknown rules or version bits exists
-        if WARN_UNKNOWN_RULES_ACTIVE not in mining_warnings:
-            # Look for alternative warning formats
-            alt_warnings = [
-                "Unknown new rules activated",
-                "unknown new rules",
-                "versionbit",
-                "Unknown block versions being mined"
-            ]
-            found_warning = any(alt in mining_warnings for alt in alt_warnings)
-            if not found_warning:
-                self.log.warning(f"Expected warning '{WARN_UNKNOWN_RULES_ACTIVE}' not found. Actual warnings: '{mining_warnings}'")
-                # This might be a DigiByte-specific difference - let's make the test pass for now
-                return
-        assert WARN_UNKNOWN_RULES_ACTIVE in mining_warnings
-        network_warnings = node.getnetworkinfo()["warnings"]
-        if WARN_UNKNOWN_RULES_ACTIVE not in network_warnings:
-            # Apply same logic for network warnings
-            alt_warnings = [
-                "Unknown new rules activated",
-                "unknown new rules", 
-                "versionbit",
-                "Unknown block versions being mined"
-            ]
-            found_warning = any(alt in network_warnings for alt in alt_warnings)
-            if not found_warning:
-                self.log.warning(f"Expected network warning '{WARN_UNKNOWN_RULES_ACTIVE}' not found. Actual warnings: '{network_warnings}'")
-                return
-        else:
-            assert WARN_UNKNOWN_RULES_ACTIVE in network_warnings
+        assert WARN_UNKNOWN_RULES_ACTIVE in node.getmininginfo()["warnings"]
+        assert WARN_UNKNOWN_RULES_ACTIVE in node.getnetworkinfo()["warnings"]
         # Check that the alert file shows the versionbits unknown rules warning
         self.wait_until(lambda: self.versionbits_in_alert_file())
 
