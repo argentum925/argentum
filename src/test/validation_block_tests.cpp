@@ -85,9 +85,13 @@ std::shared_ptr<CBlock> MinerTestingSetup::Block(const uint256& prev_hash)
             
             // Only use multi-algo after the activation height
             if (nHeight >= consensus.nMultiAlgoFork) {
-                // Rotate through all algorithms based on height for deterministic behavior
-                static const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT, ALGO_GROESTL, ALGO_LYRA2RE2, ALGO_ARGON2D};
-                algo = algos[(nHeight + 1) % 5];
+                // arg: these fixtures build long chains that CROSS nVerusSwapHeight (regtest 250),
+                // where groestl/lyra2re2/argon2d/yescrypt RETIRE (IsAlgoAllowedAtHeight). Rotating
+                // only the two algos active at EVERY height (sha256d + scrypt, both standard 80-byte
+                // header) keeps the block-validation/reorg surface exercised without tripping the
+                // retired-algo gate; alternating never violates the sequential-algo cap either.
+                static const int algos[] = {ALGO_SHA256D, ALGO_SCRYPT};
+                algo = algos[(nHeight + 1) % 2];
             }
         }
     }
@@ -300,7 +304,10 @@ BOOST_AUTO_TEST_CASE(mempool_locks_reorg)
             mtx.vin.emplace_back(COutPoint{last_mined->vtx[0]->GetHash(), 1}, CScript{});
             mtx.vin[0].scriptWitness.stack.push_back(WITNESS_STACK_ELEM_OP_TRUE);
             mtx.vout.push_back(last_mined->vtx[0]->vout[1]);
-            mtx.vout[0].nValue -= 10000;
+            // arg: fee must clear ARG's min-relay floor (DEFAULT_MIN_RELAY_TX_FEE
+            // 200,000 sat/kvB = 200x upstream), so the upstream 10,000-sat fee is
+            // rejected as too-low for this ~110-vbyte tx. 100,000 sat clears it with margin.
+            mtx.vout[0].nValue -= 100000;
             txs.push_back(MakeTransactionRef(mtx));
 
             last_mined = GoodBlock(last_mined->GetHash());

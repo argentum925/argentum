@@ -21,7 +21,14 @@
 #include <random>
 
 namespace wallet {
-BOOST_FIXTURE_TEST_SUITE(coinselector_tests, WalletTestingSetup)
+// arg: run the suite on regtest -- the coin fixtures derive bech32 destinations,
+// which a main-params wallet refuses until the network upgrade activates SegWit.
+// Regtest has SegWit/Taproot ALWAYS_ACTIVE; the selection algorithms are chain-agnostic.
+struct RegWalletTestingSetup : public WalletTestingSetup {
+    RegWalletTestingSetup() : WalletTestingSetup{ChainType::REGTEST} {}
+};
+
+BOOST_FIXTURE_TEST_SUITE(coinselector_tests, RegWalletTestingSetup)
 
 // how many times to run all the tests to have a chance to catch errors that only show up with particular random shuffles
 #define RUN_TESTS 100

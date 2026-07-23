@@ -11,7 +11,9 @@
 #include <boost/test/unit_test.hpp>
 
 namespace wallet {
-BOOST_FIXTURE_TEST_SUITE(group_outputs_tests, TestingSetup)
+// arg: regtest fixture -- the grouping fixtures derive bech32 destinations, which a
+// main-params wallet refuses until the network upgrade activates SegWit.
+BOOST_FIXTURE_TEST_SUITE(group_outputs_tests, RegTestingSetup)
 
 static int nextLockTime = 0;
 

@@ -208,13 +208,14 @@ BOOST_AUTO_TEST_CASE(test_assumeutxo)
     }
 
     // arg: values for ARG's regtest m_assumeutxo_data (kernel/chainparams.cpp),
-    // generated from a real 110-block regtest chain via dumptxoutset.
+    // from the deterministic TestChain100Setup + 10-block chain (height 110) that the
+    // snapshot activation tests build (byte-reproducible: fixed coinbase key + mocktime).
     const auto out110 = *params->AssumeutxoForHeight(110);
-    BOOST_CHECK_EQUAL(out110.hash_serialized.ToString(), "8fb9eaf6124615924e4f02605168679fcbd92075871a024e5889eb085b9043d6");
+    BOOST_CHECK_EQUAL(out110.hash_serialized.ToString(), "7cafffa54305c78b22328db23f937cda24b19347a20d8fd3aafde91c7edd66c7");
     BOOST_CHECK_EQUAL(out110.nChainTx, 111U);
 
-    const auto out110_2 = *params->AssumeutxoForBlockhash(uint256S("0x9f4004d51b28fde84f4b4861bc47f44f54232bd88aeb302bd1dd01822cbf036e"));
-    BOOST_CHECK_EQUAL(out110_2.hash_serialized.ToString(), "8fb9eaf6124615924e4f02605168679fcbd92075871a024e5889eb085b9043d6");
+    const auto out110_2 = *params->AssumeutxoForBlockhash(uint256S("0x80d2286a194895cd80b8165693518861d9fc8bb911d5aafec5a00614490670eb"));
+    BOOST_CHECK_EQUAL(out110_2.hash_serialized.ToString(), "7cafffa54305c78b22328db23f937cda24b19347a20d8fd3aafde91c7edd66c7");
     BOOST_CHECK_EQUAL(out110_2.nChainTx, 111U);
 }
 

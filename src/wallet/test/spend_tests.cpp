@@ -15,8 +15,8 @@
 namespace wallet {
 BOOST_FIXTURE_TEST_SUITE(spend_tests, WalletTestingSetup)
 
-// DigiByte: This test has been modified to work with DigiByte's different
-// block reward (72000 DGB vs Bitcoin's 50 BTC) and dust thresholds.
+// arg: at height 101 the wallet's single mature coin is the block-1 regtest
+// premine (200000 COIN), so the send amounts are sized against that input.
 BOOST_FIXTURE_TEST_CASE(SubtractFee, TestChain100Setup)
 {
     CreateAndProcessBlock({}, GetScriptForRawPubKey(coinbaseKey.GetPubKey()));
@@ -28,8 +28,8 @@ BOOST_FIXTURE_TEST_CASE(SubtractFee, TestChain100Setup)
     // leftover input amount which would have been change to the recipient
     // instead of the miner.
     auto check_tx = [&wallet](CAmount leftover_input_amount) {
-        // DigiByte: Use 72000 DGB (current block reward) instead of 50 BTC
-        CRecipient recipient{PubKeyDestination({}), 72000 * COIN - leftover_input_amount, /*subtract_fee=*/true};
+        // Send the full 200000 COIN premine input (minus the leftover being tested)
+        CRecipient recipient{PubKeyDestination({}), 200000 * COIN - leftover_input_amount, /*subtract_fee=*/true};
         constexpr int RANDOM_CHANGE_POSITION = -1;
         CCoinControl coin_control;
         coin_control.m_feerate.emplace(10000);
@@ -68,18 +68,19 @@ BOOST_FIXTURE_TEST_CASE(wallet_duplicated_preset_inputs_test, TestChain100Setup)
 {
     // Verify that the wallet's Coin Selection process does not include pre-selected inputs twice in a transaction.
 
-    // Add 4 spendable UTXO, 72000 DGB each, to the wallet (total balance 288000 DGB)
+    // Add 4 spendable UTXOs to the wallet: the 200000 COIN block-1 premine plus
+    // three 3 COIN coinbases (total balance 200009 COIN)
     for (int i = 0; i < 4; i++) CreateAndProcessBlock({}, GetScriptForRawPubKey(coinbaseKey.GetPubKey()));
     auto wallet = CreateSyncedWallet(*m_node.chain, WITH_LOCK(Assert(m_node.chainman)->GetMutex(), return m_node.chainman->ActiveChain()), coinbaseKey);
 
     LOCK(wallet->cs_wallet);
     auto available_coins = AvailableCoins(*wallet);
     std::vector<COutput> coins = available_coins.All();
-    // Preselect the first 3 UTXO (216000 DGB total)
+    // Preselect the first 3 UTXOs
     std::set<COutPoint> preset_inputs = {coins[0].outpoint, coins[1].outpoint, coins[2].outpoint};
 
     // Try to create a tx that spends more than what preset inputs + wallet selected inputs are covering for.
-    // The wallet can cover up to 288000 DGB, and the tx target is 299000 DGB.
+    // The wallet can cover up to 200009 COIN, and the tx target is 299000 COIN.
     std::vector<CRecipient> recipients{{*Assert(wallet->GetNewDestination(OutputType::BECH32, "dummy")),
                                            /*nAmount=*/299000 * COIN, /*fSubtractFeeFromAmount=*/true}};
     CCoinControl coin_control;
@@ -88,16 +89,16 @@ BOOST_FIXTURE_TEST_CASE(wallet_duplicated_preset_inputs_test, TestChain100Setup)
         coin_control.Select(outpoint);
     }
 
-    // Attempt to send 299000 DGB from a wallet that only has 288000 DGB. The wallet should exclude
+    // Attempt to send 299000 COIN from a wallet that only has 200009 COIN. The wallet should exclude
     // the preset inputs from the pool of available coins, realize that there is not enough
-    // money to fund the 299000 DGB payment, and fail with "Insufficient funds".
+    // money to fund the 299000 COIN payment, and fail with "Insufficient funds".
     //
-    // Even with SFFO, the wallet can only afford to send 288000 DGB.
+    // Even with SFFO, the wallet can only afford to send 200009 COIN.
     // If the wallet does not properly exclude preset inputs from the pool of available coins
     // prior to coin selection, it may create a transaction that does not fund the full payment
     // amount or, through SFFO, incorrectly reduce the recipient's amount by the difference
-    // between the original target and the wrongly counted inputs (in this case 11000 DGB)
-    // so that the recipient's amount is no longer equal to the user's selected target of 299000 DGB.
+    // between the original target and the wrongly counted inputs
+    // so that the recipient's amount is no longer equal to the user's selected target of 299000 COIN.
 
     // First case, use 'subtract_fee_from_outputs=true'
     util::Result<CreatedTransactionResult> res_tx = CreateTransaction(*wallet, recipients, /*change_pos*/-1, coin_control);

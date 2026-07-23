@@ -65,15 +65,9 @@ BOOST_AUTO_TEST_CASE(validation_chainstate_resize_caches)
 //!
 //! When run on the background chainstate, UpdateTip should do a subset
 //! of what it does for the active chainstate.
-// FIXME: This test is temporarily disabled because it relies on assumeutxo data
-// that contains Bitcoin-specific block hashes. DigiByte generates different
-// block hashes due to using ALGO_SCRYPT instead of SHA256D for mining.
-// To fix this test:
-// 1. Run digibyte-cli in regtest mode
-// 2. Generate blocks to heights 110 and 299
-// 3. Use dumptxoutset RPC to get the UTXO set hashes
-// 4. Update the assumeutxo data in chainparams.cpp with DigiByte values
-// See VALIDATION_TEST_FIX.md for detailed instructions
+// arg: runs on the deterministic TestChain100Setup regtest chain (mine to height 110);
+// the regtest m_assumeutxo_data in kernel/chainparams.cpp matches this chain exactly
+// (blockhash 0x80d2286a... / hash_serialized 0x7cafffa5...), so the snapshot activates.
 BOOST_FIXTURE_TEST_CASE(chainstate_update_tip, TestChain100Setup)
 {
     ChainstateManager& chainman = *Assert(m_node.chainman);

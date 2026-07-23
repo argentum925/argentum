@@ -62,8 +62,8 @@ BOOST_AUTO_TEST_CASE(key_io_valid_parse)
             std::string flipped_string = exp_base58string;
             
             // Check if this is a bech32 address
-            bool is_bech32 = (flipped_string.find("dgb1") == 0 || flipped_string.find("dgbt1") == 0 || 
-                              flipped_string.find("dgbrt1") == 0 || flipped_string.find("bc1") == 0 || 
+            bool is_bech32 = (flipped_string.find("ag1") == 0 || flipped_string.find("tag1") == 0 ||
+                              flipped_string.find("agrt1") == 0 || flipped_string.find("bc1") == 0 ||
                               flipped_string.find("tb1") == 0 || flipped_string.find("bcrt1") == 0);
             
             if (is_bech32 && try_case_flip) {

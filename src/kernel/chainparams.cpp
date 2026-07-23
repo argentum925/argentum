@@ -885,18 +885,17 @@ public:
             }
         };
 
-        // arg: generated from an actual Argentum regtest chain --
-        //   digibyted -regtest; generatetoaddress 110 <addr>; dumptxoutset utxo.dat
-        // (nChainTx 111 = genesis + 110 coinbase-only blocks). Exercised by
-        // validation_tests/test_assumeutxo. The snapshot is not byte-reproducible
-        // here (mined to a fresh wallet address); regenerate these alongside the
-        // feature_assumeutxo.py port when a deterministic regtest chain is wired.
+        // arg: values for the DETERMINISTIC unit-test regtest chain -- TestChain100Setup
+        // + 10 blocks (height 110; fixed coinbase key + mocktime => byte-reproducible).
+        // Consumed by CreateAndActivateUTXOSnapshot in validation_chainstate_tests +
+        // validation_chainstatemanager_tests (snapshot activation), and asserted by
+        // validation_tests/test_assumeutxo. nChainTx 111 = genesis + 110 coinbase-only blocks.
         m_assumeutxo_data = {
             {
                 .height = 110,
-                .hash_serialized = AssumeutxoHash{uint256S("0x8fb9eaf6124615924e4f02605168679fcbd92075871a024e5889eb085b9043d6")},
+                .hash_serialized = AssumeutxoHash{uint256S("0x7cafffa54305c78b22328db23f937cda24b19347a20d8fd3aafde91c7edd66c7")},
                 .nChainTx = 111,
-                .blockhash = uint256S("0x9f4004d51b28fde84f4b4861bc47f44f54232bd88aeb302bd1dd01822cbf036e")
+                .blockhash = uint256S("0x80d2286a194895cd80b8165693518861d9fc8bb911d5aafec5a00614490670eb")
             }
         };
 

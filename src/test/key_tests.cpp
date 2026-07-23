@@ -17,16 +17,16 @@
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
-static const std::string strSecret1 = "5HwoXVkHoRM8sL2KmNRS217n1g8mPPBomrY7yehCuXC1115WWsh";
-static const std::string strSecret2 = "5J5KUK3VXP8HUefNVYPxwxVRokScZdWXpu1Tj8LfaAXMqHzMmbk";
-static const std::string strSecret1C = "KwntMbt59tTsj8xqpqYqRRWufyjGunvhSyeMo3NTYpFYzZbXJ5Hp"; 
-static const std::string strSecret2C = "KxN4XYdzu6f9j3EMryaMwZvUVLk3y29M4QZ2xwPoFP2zwka1aWxU";
-static const std::string addr1 = "DS1P3gwq6MFtatWprr2e2J32xGPd89n75C";
-static const std::string addr2 = "DMQ3t1L7BmTwL5wpZ9mek1KUaCRLJSXJWV";
-static const std::string addr1C = "DU9umLs2Ze8eNRo69wbSj5HeufphJawFPh"; 
-static const std::string addr2C = "DCiLe5VAcdLpGXURTDsaoryMWdMVBP9NoN";
+static const std::string strSecret1 = "64evaq52QCuLyCPYchhQxNub5JJHLaZwsZAbb6WpmbLvMD3GZzp";
+static const std::string strSecret2 = "64nSXeNE8AgVaX2bLsfwtLHEsNc8WptfvbdwLaAHSEgHBZkzxJc";
+static const std::string strSecret1C = "PM8PWKAmBRY393GWYadNjRh7PyMH7RARC8yMfVLdqpavUBASDZr6"; 
+static const std::string strSecret2C = "PMhZgFvgvdjK8wY2aieuFa6gDLN4AeP4oZt2qPMyYPNNRN5MEkMe";
+static const std::string addr1 = "AceA9vrp861krrYDguhQdR8XYjb29B8qSD";
+static const std::string addr2 = "AY2pzFF6DWDoc3yDPDSRM8QyAfcjKCZR81";
+static const std::string addr1C = "Aengsan1bNtWePpUz1GDLCP9W926Pz2Xwu"; 
+static const std::string addr2C = "APM7kKQ9eN6gYVVpHHYMQz4r76YtFT7DEx";
 
-static const std::string strAddressBad = "DHV9Lc3sNHZxwj4Zk6fB38tEmBryq2cBiF";
+static const std::string strAddressBad = "AceA9vrp861krrYDguhQdR8XYjb29B8qS2";
 
 BOOST_FIXTURE_TEST_SUITE(key_tests, BasicTestingSetup)
 

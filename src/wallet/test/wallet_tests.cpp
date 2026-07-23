@@ -126,7 +126,8 @@ BOOST_FIXTURE_TEST_CASE(scan_for_wallet_transactions, TestChain100Setup)
         BOOST_CHECK(result.last_failed_block.IsNull());
         BOOST_CHECK_EQUAL(result.last_scanned_block, newTip->GetBlockHash());
         BOOST_CHECK_EQUAL(*result.last_scanned_height, newTip->nHeight);
-        BOOST_CHECK_EQUAL(GetBalance(wallet).m_mine_immature, 2 * 72000 * COIN);
+        // arg: regtest subsidy is 3 COIN at these heights (blocks 100 + 101 scanned)
+        BOOST_CHECK_EQUAL(GetBalance(wallet).m_mine_immature, 2 * 3 * COIN);
 
         {
             CBlockLocator locator;
@@ -162,7 +163,7 @@ BOOST_FIXTURE_TEST_CASE(scan_for_wallet_transactions, TestChain100Setup)
         BOOST_CHECK_EQUAL(result.last_failed_block, oldTip->GetBlockHash());
         BOOST_CHECK_EQUAL(result.last_scanned_block, newTip->GetBlockHash());
         BOOST_CHECK_EQUAL(*result.last_scanned_height, newTip->nHeight);
-        BOOST_CHECK_EQUAL(GetBalance(wallet).m_mine_immature, 72000 * COIN);
+        BOOST_CHECK_EQUAL(GetBalance(wallet).m_mine_immature, 3 * COIN);
     }
 
     // Prune the remaining block file.
@@ -356,7 +357,8 @@ BOOST_FIXTURE_TEST_CASE(coin_mark_dirty_immature_credit, TestChain100Setup)
     // credit amount is calculated.
     wtx.MarkDirty();
     AddKey(wallet, coinbaseKey);
-    BOOST_CHECK_EQUAL(CachedTxGetImmatureCredit(wallet, wtx, ISMINE_SPENDABLE), 72000*COIN);
+    // arg: m_coinbase_txns.back() is block 100's coinbase (regtest subsidy 3 COIN)
+    BOOST_CHECK_EQUAL(CachedTxGetImmatureCredit(wallet, wtx, ISMINE_SPENDABLE), 3*COIN);
 }
 
 static int64_t AddTx(ChainstateManager& chainman, CWallet& wallet, uint32_t lockTime, int64_t mockTime, int64_t blockTime)
@@ -621,7 +623,8 @@ BOOST_FIXTURE_TEST_CASE(ListCoinsTest, ListCoinsTestingSetup)
     BOOST_CHECK_EQUAL(list.begin()->second.size(), 1U);
 
     // Check initial balance from one mature coinbase transaction.
-    BOOST_CHECK_EQUAL(72000 * COIN, WITH_LOCK(wallet->cs_wallet, return AvailableCoins(*wallet).GetTotalAmount()));
+    // arg: at height 101 the single mature coinbase is block 1 = the 200000 COIN regtest premine
+    BOOST_CHECK_EQUAL(200000 * COIN, WITH_LOCK(wallet->cs_wallet, return AvailableCoins(*wallet).GetTotalAmount()));
 
     // Add a transaction creating a change address, and confirm ListCoins still
     // returns the coin associated with the change address underneath the
@@ -678,6 +681,11 @@ void TestCoinsResult(ListCoinsTest& context, OutputType out_type, CAmount amount
 
 BOOST_FIXTURE_TEST_CASE(BasicOutputTypesTest, ListCoinsTest)
 {
+    // arg: the shipped default address type is LEGACY (SegWit-safe before the network
+    // upgrade), which makes TransactionChangeType send ALL change to legacy. This test
+    // exercises the change-matches-payment-type logic, so give the test wallet a bech32
+    // default (regtest has SegWit/Taproot active) to keep that path covered.
+    wallet->m_default_address_type = OutputType::BECH32;
     std::map<OutputType, size_t> expected_coins_sizes;
     for (const auto& out_type : OUTPUT_TYPES) { expected_coins_sizes[out_type] = 0U; }
 
@@ -807,6 +815,10 @@ BOOST_FIXTURE_TEST_CASE(wallet_descriptor_test, BasicTestingSetup)
 BOOST_FIXTURE_TEST_CASE(CreateWallet, TestChain100Setup)
 {
     m_args.ForceSetArg("-unsafesqlitesync", "1");
+    // arg: regtest COINBASE_MATURITY is 100, so at height 100 the early coinbases spent
+    // below ([89]/[79]/[69]/[59]) are still immature. Mine 100 more blocks first so every
+    // one of them is >100 deep by the time it is spent.
+    mineBlocks(100);
     // Create new wallet with known key and unload it.
     WalletContext context;
     context.args = &m_args;
@@ -844,8 +856,7 @@ BOOST_FIXTURE_TEST_CASE(CreateWallet, TestChain100Setup)
         promise.get_future().wait();
     });
     std::string error;
-    // DigiByte optimization: Use already mature coinbase from block 90 (we're at block 100)
-    // This avoids mining extra blocks just for maturity
+    // Spend the block-90 coinbase (mature: >100 deep after the mineBlocks(100) above)
     auto block_tx = TestSimpleSpend(*m_coinbase_txns[89], 0, coinbaseKey, GetScriptForRawPubKey(key.GetPubKey()));
     m_coinbase_txns.push_back(CreateAndProcessBlock({block_tx}, GetScriptForRawPubKey(coinbaseKey.GetPubKey())).vtx[0]);
     
@@ -899,8 +910,7 @@ BOOST_FIXTURE_TEST_CASE(CreateWallet, TestChain100Setup)
     addtx_count = 0;
     auto handler = HandleLoadWallet(context, [&](std::unique_ptr<interfaces::Wallet> wallet) {
             BOOST_CHECK(rescan_completed);
-            // DigiByte optimization: Use mature coinbases instead of mining new ones
-            // We're now at block 101, so blocks 70 and 60 are definitely mature
+            // Spend two more deep (mature) coinbases, blocks 70 and 60
             block_tx = TestSimpleSpend(*m_coinbase_txns[69], 0, coinbaseKey, GetScriptForRawPubKey(key.GetPubKey()));
             m_coinbase_txns.push_back(CreateAndProcessBlock({block_tx}, GetScriptForRawPubKey(coinbaseKey.GetPubKey())).vtx[0]);
             
@@ -982,7 +992,10 @@ BOOST_FIXTURE_TEST_CASE(ZapSelectTx, TestChain100Setup)
  * Checks a wallet invalid state where the inputs (prev-txs) of a new arriving transaction are not marked dirty,
  * while the transaction that spends them exist inside the in-memory wallet tx map (not stored on db due a db write failure).
  */
-BOOST_FIXTURE_TEST_CASE(wallet_sync_tx_invalid_state_test, TestingSetup)
+// arg: regtest fixture -- the test derives a bech32m destination, and on main-params
+// the wallet refuses taproot addresses until the deployments activate (SegWit gates
+// witness v0+v1, Taproot gates v1). Regtest has both ALWAYS_ACTIVE.
+BOOST_FIXTURE_TEST_CASE(wallet_sync_tx_invalid_state_test, RegTestingSetup)
 {
     CWallet wallet(m_node.chain.get(), "", CreateMockableWalletDatabase());
     {
