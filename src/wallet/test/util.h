@@ -31,7 +31,8 @@ static const DatabaseFormat DATABASE_FORMATS[] = {
 #endif
 };
 
-const std::string ADDRESS_BCRT1_UNSPENDABLE = "bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq3xueyj";
+// arg: all-zero witness-v0 program under the argentum regtest hrp (nothing can sign for it)
+const std::string ADDRESS_AGRT1_UNSPENDABLE = "agrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6f5e8v";
 
 std::unique_ptr<CWallet> CreateSyncedWallet(interfaces::Chain& chain, CChain& cchain, const CKey& key);
 

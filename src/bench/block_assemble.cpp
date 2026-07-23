@@ -30,8 +30,10 @@ static void AssembleBlock(benchmark::Bench& bench)
         CMutableTransaction tx;
         tx.vin.emplace_back(MineBlock(test_setup->m_node, P2WSH_OP_TRUE));
         tx.vin.back().scriptWitness = witness;
-        tx.vout.emplace_back(1337, P2WSH_OP_TRUE);
-        if (NUM_BLOCKS - b >= COINBASE_MATURITY)
+        // arg: 1 COIN keeps the output above the dust threshold at argentum's relay rates
+        // (every input is a >= 3 COIN coinbase, so the tx stays fundable)
+        tx.vout.emplace_back(COIN, P2WSH_OP_TRUE);
+        if (NUM_BLOCKS - b >= COINBASE_MATURITY_2)
             txs.at(b) = MakeTransactionRef(tx);
     }
     {
