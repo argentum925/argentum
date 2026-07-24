@@ -3373,6 +3373,11 @@ int CWallet::GetTxBlocksToMaturity(const CWalletTx& wtx) const
     }
     int chain_depth = GetTxDepthInMainChain(wtx);
     assert(chain_depth >= 0); // coinbase tx should not be conflicted
+    // arg: the wallet applies the later maturity at every height, while consensus
+    // requires COINBASE_MATURITY below nCoinbaseMaturityV2Start and COINBASE_MATURITY_2
+    // at or above it. Being stricter than consensus can only withhold a coinbase the
+    // chain would already accept, never offer one it would reject, and every coinbase
+    // predating the change is long past the larger depth.
     return std::max(0, (COINBASE_MATURITY_2+1) - chain_depth);
 }
 
