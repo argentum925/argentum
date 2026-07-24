@@ -159,6 +159,7 @@ public:
         std::optional<int> verus_swap_height{}; // arg: regtest-only override of nVerusSwapHeight (P2P accept/reject-across-the-swap tests)
         std::optional<int> digital_silver_height{}; // arg: regtest-only override of nDigitalSilverHeight (DigitalSilver economics boundary + P2P tests)
         std::optional<int> consensus_cleanup_height{}; // arg: regtest-only override of nConsensusCleanupHeight (BIP53/54 boundary + P2P accept/reject tests)
+        std::optional<int> bip146_height{}; // arg: regtest-only override of nBIP146Height (LOW_S/NULLFAIL boundary; lets tests stage pre-BIP146 script rules)
         std::optional<int> pow_window_start{}; // arg: regtest-only override of nPowWindowStart (PoW window; for in-window P2P accept/reject tests)
         std::optional<int> pow_window_end{};   // arg: regtest-only override of nPowWindowEnd
     };

@@ -831,6 +831,8 @@ public:
         // and exercise the P2P REJECTION of a premature/wrong-for-height block.
         if (opts.verus_swap_height) consensus.nVerusSwapHeight = *opts.verus_swap_height;
         if (opts.consensus_cleanup_height) consensus.nConsensusCleanupHeight = *opts.consensus_cleanup_height;
+        // arg: regtest-only override of the BIP146 (LOW_S/NULLFAIL) boundary.
+        if (opts.bip146_height) consensus.nBIP146Height = *opts.bip146_height;
         // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P accept/reject tests).
         if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
         // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).
