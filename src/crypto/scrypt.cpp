@@ -64,7 +64,11 @@ void
 PBKDF2_SHA256(const uint8_t *passwd, size_t passwdlen, const uint8_t *salt,
     size_t saltlen, uint64_t c, uint8_t *buf, size_t dkLen)
 {
-	CHMAC_SHA256 hctx(NULL, 0);
+	/* Placeholder state only: overwritten from PShctx before first use. A non-null
+	 * zero-length key yields the identical all-zero rkey without the undefined
+	 * NULL-pointer argument (the constructor memcpy's the key unconditionally). */
+	static const uint8_t nokey[1] = {0};
+	CHMAC_SHA256 hctx(nokey, 0);
 	size_t i;
 	uint8_t ivec[4];
 	uint8_t U[32];

@@ -1,2 +1,7 @@
 # Suppress warnings triggered in dependencies
 leak:libQt5Widgets
+
+# One-time std::locale facet allocations inside libstdc++ (live until process
+# exit; reported when a test forks or the suite ends, but never a real leak)
+leak:libstdc++
+leak:__newlocale
