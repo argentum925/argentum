@@ -732,6 +732,8 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     // conflicting transaction is included in a block.
     for (const CTxIn &txin : tx.vin)
     {
+        // arg: first-seen mempool -- a transaction conflicting with one already in the
+        // mempool is always rejected; there is no replacement (RBF removed).
         if (m_pool.GetConflictTx(txin.prevout)) {
             return state.Invalid(TxValidationResult::TX_MEMPOOL_POLICY, "txn-mempool-conflict");
         }
