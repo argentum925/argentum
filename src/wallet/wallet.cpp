@@ -2206,10 +2206,13 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         return *change_type;
     }
 
-    // if m_default_address_type is legacy, use legacy address as change.
-    if (m_default_address_type == OutputType::LEGACY) {
-        return OutputType::LEGACY;
-    }
+    // arg: change mirrors the payment's format. A type is usable only when this wallet
+    // actually has its keychain (external-signer/descriptor-import/multisig wallets may
+    // lack some) AND, for witness types, the deployment is active on this network --
+    // otherwise selection falls through, ending at the legacy default.
+    const auto usable = [this](OutputType type) {
+        return GetScriptPubKeyMan(type, /*internal=*/true) != nullptr && !WitnessTypeInactiveError(type);
+    };
 
     bool any_tr{false};
     bool any_wpkh{false};
@@ -2228,35 +2231,34 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         }
     }
 
-    const bool has_bech32m_spkman(GetScriptPubKeyMan(OutputType::BECH32M, /*internal=*/true));
-    if (has_bech32m_spkman && any_tr) {
+    if (any_tr && usable(OutputType::BECH32M)) {
         // Currently tr is the only type supported by the BECH32M spkman
         return OutputType::BECH32M;
     }
-    const bool has_bech32_spkman(GetScriptPubKeyMan(OutputType::BECH32, /*internal=*/true));
-    if (has_bech32_spkman && any_wpkh) {
+    if (any_wpkh && usable(OutputType::BECH32)) {
         // Currently wpkh is the only type supported by the BECH32 spkman
         return OutputType::BECH32;
     }
-    const bool has_p2sh_segwit_spkman(GetScriptPubKeyMan(OutputType::P2SH_SEGWIT, /*internal=*/true));
-    if (has_p2sh_segwit_spkman && any_sh) {
+    if (any_sh && usable(OutputType::P2SH_SEGWIT)) {
         // Currently sh_wpkh is the only type supported by the P2SH_SEGWIT spkman
         // As of 2021 about 80% of all SH are wrapping WPKH, so use that
         return OutputType::P2SH_SEGWIT;
     }
-    const bool has_legacy_spkman(GetScriptPubKeyMan(OutputType::LEGACY, /*internal=*/true));
-    if (has_legacy_spkman && any_pkh) {
+    if (any_pkh && usable(OutputType::LEGACY)) {
         // Currently pkh is the only type supported by the LEGACY spkman
         return OutputType::LEGACY;
     }
 
-    if (has_bech32m_spkman) {
+    // No payment type matched: prefer the wallet default, then any usable witness type.
+    if (usable(m_default_address_type)) {
+        return m_default_address_type;
+    }
+    if (usable(OutputType::BECH32M)) {
         return OutputType::BECH32M;
     }
-    if (has_bech32_spkman) {
+    if (usable(OutputType::BECH32)) {
         return OutputType::BECH32;
     }
-    // else use m_default_address_type for change
     return m_default_address_type;
 }
 

@@ -1051,5 +1051,65 @@ BOOST_FIXTURE_TEST_CASE(wallet_sync_tx_invalid_state_test, RegTestingSetup)
                           HasReason("DB error adding transaction to wallet, write failed"));
 }
 
+//! Change is returned in the format the payment was sent in: each recipient type
+//! selects the matching change type, and a spend with no matching recipient type
+//! falls back to the wallet's default (legacy).
+BOOST_FIXTURE_TEST_CASE(wallet_change_type_mirrors_payment, RegTestingSetup)
+{
+    BOOST_REQUIRE(DEFAULT_ADDRESS_TYPE == OutputType::LEGACY);
+
+    CWallet wallet(m_node.chain.get(), "", CreateMockableWalletDatabase());
+    {
+        LOCK(wallet.cs_wallet);
+        wallet.SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+        wallet.SetupDescriptorScriptPubKeyMans();
+    }
+    const auto pay_to = [&wallet](OutputType type) {
+        return std::vector<CRecipient>{{*Assert(wallet.GetNewDestination(type, "")), 1 * COIN, /*subtract_fee=*/false}};
+    };
+
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, pay_to(OutputType::LEGACY)) == OutputType::LEGACY);
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, pay_to(OutputType::P2SH_SEGWIT)) == OutputType::P2SH_SEGWIT);
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, pay_to(OutputType::BECH32)) == OutputType::BECH32);
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, pay_to(OutputType::BECH32M)) == OutputType::BECH32M);
+
+    // Nothing to mirror (no recipient of a known type): the wallet default applies.
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, {}) == OutputType::LEGACY);
+
+    // An explicit -changetype still overrides the payment format.
+    BOOST_CHECK(wallet.TransactionChangeType(OutputType::LEGACY, pay_to(OutputType::BECH32)) == OutputType::LEGACY);
+    BOOST_CHECK(wallet.TransactionChangeType(OutputType::BECH32, pay_to(OutputType::LEGACY)) == OutputType::BECH32);
+}
+
+//! A wallet without a legacy keychain (external-signer, descriptor-import, multisig)
+//! must not be handed a legacy change type it cannot produce: selection falls through
+//! to a type the wallet can actually derive.
+BOOST_FIXTURE_TEST_CASE(wallet_change_type_without_legacy_spkm, RegTestingSetup)
+{
+    BOOST_REQUIRE(DEFAULT_ADDRESS_TYPE == OutputType::LEGACY);
+
+    // Set up a full descriptor wallet, then deactivate the legacy keychains (the same
+    // mechanism importdescriptors uses when replacing an active descriptor).
+    CWallet wallet(m_node.chain.get(), "", CreateMockableWalletDatabase());
+    {
+        LOCK(wallet.cs_wallet);
+        wallet.SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+        wallet.SetupDescriptorScriptPubKeyMans();
+        for (bool internal : {false, true}) {
+            ScriptPubKeyMan* legacy_spkm = wallet.GetScriptPubKeyMan(OutputType::LEGACY, internal);
+            BOOST_REQUIRE(legacy_spkm);
+            wallet.DeactivateScriptPubKeyMan(legacy_spkm->GetID(), OutputType::LEGACY, internal);
+        }
+        BOOST_REQUIRE(!wallet.GetScriptPubKeyMan(OutputType::LEGACY, /*internal=*/true));
+    }
+    const std::vector<CRecipient> to_bech32{{*Assert(wallet.GetNewDestination(OutputType::BECH32, "")), 1 * COIN, /*subtract_fee=*/false}};
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, to_bech32) == OutputType::BECH32);
+
+    // Even a legacy payment cannot yield legacy change here; fall through to a
+    // derivable type rather than failing the spend.
+    const std::vector<CRecipient> to_pkh{{PKHash(), 1 * COIN, /*subtract_fee=*/false}};
+    BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, to_pkh) == OutputType::BECH32M);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 } // namespace wallet
