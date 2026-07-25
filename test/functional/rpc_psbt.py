@@ -185,11 +185,19 @@ class PSBTTest(DigiByteTestFramework):
 
         # If inputs are specified, do not automatically add more:
         utxo1 = self.nodes[0].listunspent()[0]
+        # arg: target derived from ARG's coin denominations. A mining-funded wallet
+        # holds one 200000 premine UTXO plus many 3-COIN block-subsidy UTXOs, and
+        # utxo1 (listunspent()[0]) is a 3-COIN coin. The upstream 73000 target forces
+        # the premine plus a random number of 3-COIN coins (single-random-draw), so
+        # the vin count is non-deterministic. Choosing 3 < target <= 2*3 keeps utxo1
+        # alone insufficient (below still fails without add_inputs) while exactly one
+        # more 3-COIN input covers it, preserving the "add_inputs adds one input -> 2
+        # vins" property deterministically.
         assert_raises_rpc_error(-4, "The preselected coins total amount does not cover the transaction target. "
                                     "Please allow other inputs to be automatically selected or include more coins manually",
-                                self.nodes[0].walletcreatefundedpsbt, [{"txid": utxo1['txid'], "vout": utxo1['vout']}], {self.nodes[2].getnewaddress():73000})
+                                self.nodes[0].walletcreatefundedpsbt, [{"txid": utxo1['txid'], "vout": utxo1['vout']}], {self.nodes[2].getnewaddress():5})
 
-        psbtx1 = self.nodes[0].walletcreatefundedpsbt([{"txid": utxo1['txid'], "vout": utxo1['vout']}], {self.nodes[2].getnewaddress():73000}, 0, {"add_inputs": True})['psbt']
+        psbtx1 = self.nodes[0].walletcreatefundedpsbt([{"txid": utxo1['txid'], "vout": utxo1['vout']}], {self.nodes[2].getnewaddress():5}, 0, {"add_inputs": True})['psbt']
         assert_equal(len(self.nodes[0].decodepsbt(psbtx1)['tx']['vin']), 2)
 
         # Inputs argument can be null
@@ -735,7 +743,15 @@ class PSBTTest(DigiByteTestFramework):
         addr_info = self.nodes[0].getaddressinfo(addr)
 
         self.nodes[0].sendtoaddress(addr, 10)
-        self.nodes[0].sendtoaddress(wallet.getnewaddress(), 10)
+        # arg: fund the extfund wallet's own coin as bech32 (segwit). ARG's default
+        # address type is legacy, so the auto-selected funding input would be P2PKH.
+        # That makes the wallet's is_segwit tx-size detection flip between the pre-
+        # import (ext input unsolvable, tx looks non-segwit) and post-import (ext
+        # input infers as segwit) walletcreatefundedpsbt calls below, adding the
+        # segwit marker/flag + empty-witness bytes (~1 vbyte) only post-import and
+        # breaking the provided-weight-override equality check further down. Requesting
+        # bech32 explicitly keeps the added input segwit in both calls so the fees match.
+        self.nodes[0].sendtoaddress(wallet.getnewaddress("", "bech32"), 10)
         self.generate(self.nodes[0], 6)
         ext_utxo = self.nodes[0].listunspent(addresses=[addr])[0]
 
@@ -866,7 +882,15 @@ class PSBTTest(DigiByteTestFramework):
             self.generate(self.nodes[0], 1)
             self.nodes[0].importdescriptors([{"desc": descsum_create("tr({})".format(privkey)), "timestamp":"now"}])
 
-            psbt = watchonly.sendall([wallet.getnewaddress(), addr])["psbt"]
+            # arg: pass an explicit fee_rate. ARG's fallbackfee (200 sat/vB) equals the
+            # min relay floor (200000 sat/kvB), so there is no margin: the wallet
+            # under-estimates the tr(H_POINT,pk()) script-path input's size (it sizes
+            # the sig but the actual spend also carries the 34-byte leaf script + 33-byte
+            # control block, ~17 vB), dropping the realized feerate below the floor so
+            # the tx is rejected. 200*163/146 ~= 223 sat/vB is the break-even; 300 clears
+            # the floor with margin (and stays well under the 10000 sat/vB
+            # sendrawtransaction maxfeerate cap).
+            psbt = watchonly.sendall([wallet.getnewaddress(), addr], fee_rate=300)["psbt"]
             processed_psbt = self.nodes[0].walletprocesspsbt(psbt)
             txid = self.nodes[0].sendrawtransaction(processed_psbt["hex"])
             vout = find_vout_for_address(self.nodes[0], txid, addr)
@@ -883,7 +907,11 @@ class PSBTTest(DigiByteTestFramework):
             addr = self.nodes[0].getnewaddress("", "bech32m")
             txid = self.nodes[0].sendtoaddress(addr, 1)
             vout = find_vout_for_address(self.nodes[0], txid, addr)
-            psbt = self.nodes[0].createpsbt([{"txid": txid, "vout": vout}], [{self.nodes[0].getnewaddress(): 0.9999}])
+            # arg: leave a larger fee. The tx is a 99-vByte taproot key-path spend; at
+            # ARG's 200 sat/vB min relay floor (200000 sat/kvB) it needs >=19800 sat, so
+            # the upstream 0.9999 output (0.0001 = 10000 sat fee) is rejected.
+            # 1 - 0.9997 = 0.0003 (30000 sat, ~303 sat/vB) clears the floor.
+            psbt = self.nodes[0].createpsbt([{"txid": txid, "vout": vout}], [{self.nodes[0].getnewaddress(): 0.9997}])
             signed = self.nodes[0].walletprocesspsbt(psbt)
             rawtx = signed["hex"]
             self.nodes[0].sendrawtransaction(rawtx)

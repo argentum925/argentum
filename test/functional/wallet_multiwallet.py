@@ -197,7 +197,8 @@ class MultiWalletTest(DigiByteTestFramework):
         assert_equal(set(node.listwallets()), {"w4", "w5"})
         w5 = wallet("w5")
         w5_info = w5.getwalletinfo()
-        assert_equal(w5_info['immature_balance'], 72000)
+        # arg: w5 mined the first block of the clean chain = the 200000 coin premine
+        assert_equal(w5_info['immature_balance'], 200000)
 
         competing_wallet_dir = os.path.join(self.options.tmpdir, 'competing_walletdir')
         os.mkdir(competing_wallet_dir)
@@ -222,7 +223,8 @@ class MultiWalletTest(DigiByteTestFramework):
         self.generatetoaddress(node, nblocks=1, address=wallets[0].getnewaddress(), sync_fun=self.no_op)
         for wallet_name, wallet in zip(wallet_names, wallets):
             info = wallet.getwalletinfo()
-            assert_equal(info['immature_balance'], 72000 if wallet is wallets[0] else 0)
+            # arg: wallets[0] mined block 2 (regtest subsidy 3 coins past the premine)
+            assert_equal(info['immature_balance'], 3 if wallet is wallets[0] else 0)
             assert_equal(info['walletname'], wallet_name)
 
         # accessing invalid wallet fails
@@ -232,8 +234,9 @@ class MultiWalletTest(DigiByteTestFramework):
         assert_raises_rpc_error(-19, "Wallet file not specified", node.getwalletinfo)
 
         w1, w2, w3, w4, *_ = wallets
-        self.generatetoaddress(node, nblocks=COINBASE_MATURITY_2 + 1, address=w1.getnewaddress(), sync_fun=self.no_op)
-        assert_equal(w1.getbalance(), 72000 * 2)
+        # arg: +3 so four of w1's 3-coin coinbases mature -- enough to fund the sends below
+        self.generatetoaddress(node, nblocks=COINBASE_MATURITY_2 + 3, address=w1.getnewaddress(), sync_fun=self.no_op)
+        assert_equal(w1.getbalance(), 3 * 4)
         assert_equal(w2.getbalance(), 0)
         assert_equal(w3.getbalance(), 0)
         assert_equal(w4.getbalance(), 0)

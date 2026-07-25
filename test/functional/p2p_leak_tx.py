@@ -9,6 +9,7 @@ from test_framework.p2p import p2p_lock, P2PDataStore, P2PTxInvStore
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
+    assert_raises_rpc_error,
 )
 from test_framework.wallet import MiniWallet
 
@@ -65,10 +66,10 @@ class P2PLeakTxTest(DigiByteTestFramework):
 
         tx_b = tx_a["tx"]
         tx_b.vout[0].nValue -= 1500
-        self.gen_node.sendrawtransaction(tx_b.serialize().hex(), 1000)  # 1000 DGB/kvB limit
-        inbound_peer.wait_until(lambda: "tx" in inbound_peer.last_message and inbound_peer.last_message.get("tx").tx.getwtxid() == tx_b.getwtxid())
+        # arg: first-seen mempool -- the conflicting tx_b is rejected and tx_a stays
+        assert_raises_rpc_error(-26, "txn-mempool-conflict", self.gen_node.sendrawtransaction, tx_b.serialize().hex(), 1000)
 
-        self.log.info("Re-request of tx_a after replacement is answered with notfound")
+        self.log.info("Re-request of tx_a after the rejected conflict is still answered")
         req_vec = [
             CInv(t=MSG_TX, h=int(tx_a["txid"], 16)),
             CInv(t=MSG_WTX, h=int(tx_a["wtxid"], 16)),
@@ -80,8 +81,8 @@ class P2PLeakTxTest(DigiByteTestFramework):
             inbound_peer.last_message.pop("tx", None)
         inbound_peer.send_and_ping(want_tx)
 
-        assert_equal(inbound_peer.last_message.get("notfound").vec, req_vec)
-        assert "tx" not in inbound_peer.last_message
+        assert "notfound" not in inbound_peer.last_message
+        assert_equal(inbound_peer.last_message.get("tx").tx.getwtxid(), tx_a["wtxid"])
 
     def test_notfound_on_unannounced_tx(self):
         self.log.info("Check that we don't leak txs to inbound peers that we haven't yet announced to")

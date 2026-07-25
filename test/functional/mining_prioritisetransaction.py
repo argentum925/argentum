@@ -39,7 +39,7 @@ class PrioritiseTransactionTest(DigiByteTestFramework):
         assert_equal(node.getprioritisedtransactions(), {})
 
     def test_replacement(self):
-        self.log.info("Test tx prioritisation stays after a tx is replaced")
+        self.log.info("Test tx prioritisation is unaffected by a rejected conflicting tx")
         conflicting_input = self.wallet.get_utxo()
         tx_replacee = self.wallet.create_self_transfer(utxo_to_spend=conflicting_input, fee_rate=Decimal("0.01"))  # DigiByte: 100x higher fee rate
         tx_replacement = self.wallet.create_self_transfer(utxo_to_spend=conflicting_input, fee_rate=Decimal("0.05"))  # DigiByte: 10x higher fee rate
@@ -48,13 +48,14 @@ class PrioritiseTransactionTest(DigiByteTestFramework):
         assert_equal(self.nodes[0].getprioritisedtransactions(), { tx_replacee["txid"] : { "fee_delta" : 100, "in_mempool" : False}})
         self.nodes[0].sendrawtransaction(tx_replacee["hex"], 0)
         assert_equal(self.nodes[0].getprioritisedtransactions(), { tx_replacee["txid"] : { "fee_delta" : 100, "in_mempool" : True}})
-        self.nodes[0].sendrawtransaction(tx_replacement["hex"], 0)
-        assert tx_replacee["txid"] not in self.nodes[0].getrawmempool()
-        assert_equal(self.nodes[0].getprioritisedtransactions(), { tx_replacee["txid"] : { "fee_delta" : 100, "in_mempool" : False}})
+        # arg: first-seen mempool -- the conflicting replacement is rejected, the
+        # original stays, and its prioritisation is unaffected
+        assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[0].sendrawtransaction, tx_replacement["hex"], 0)
+        assert tx_replacee["txid"] in self.nodes[0].getrawmempool()
+        assert_equal(self.nodes[0].getprioritisedtransactions(), { tx_replacee["txid"] : { "fee_delta" : 100, "in_mempool" : True}})
 
         # PrioritiseTransaction is additive
         self.nodes[0].prioritisetransaction(tx_replacee["txid"], 0, COIN)
-        self.nodes[0].sendrawtransaction(tx_replacee["hex"], 0)
         assert_equal(self.nodes[0].getprioritisedtransactions(), { tx_replacee["txid"] : { "fee_delta" : COIN + 100, "in_mempool" : True}})
         self.generate(self.nodes[0], 1)
         assert_equal(self.nodes[0].getprioritisedtransactions(), {})

@@ -293,7 +293,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.nodes[0].createrawtransaction(inputs=[], outputs={})  # Should not throw for backwards compatibility
         self.nodes[0].createrawtransaction(inputs=[], outputs=[])
         assert_raises_rpc_error(-8, "Data must be hexadecimal string", self.nodes[0].createrawtransaction, [], {'data': 'foo'})
-        assert_raises_rpc_error(-5, "Invalid Argentum address", self.nodes[0].createrawtransaction, [], {'foo': 0})
+        assert_raises_rpc_error(-5, "Invalid argentum address", self.nodes[0].createrawtransaction, [], {'foo': 0})
         assert_raises_rpc_error(-3, "Invalid amount", self.nodes[0].createrawtransaction, [], {address: 'foo'})
         assert_raises_rpc_error(-3, "Amount out of range", self.nodes[0].createrawtransaction, [], {address: -1})
         assert_raises_rpc_error(-8, "Invalid parameter, duplicated address: %s" % address, self.nodes[0].createrawtransaction, [], multidict([(address, 1), (address, 1)]))
@@ -396,14 +396,15 @@ class RawTransactionsTest(DigiByteTestFramework):
         fee_exceeds_max = "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)"
 
         # Test a transaction with a small fee.
-        # Fee rate is 0.00100000 DGB/kvB
-        tx = self.wallet.create_self_transfer(fee_rate=Decimal('0.00100000'))
+        # arg: fee rate 0.003/kvB sits above the 0.002/kvB minimum relay rate and above
+        # the 0.001/kvB cap passed below, so the cap (not min-relay) rejects it
+        tx = self.wallet.create_self_transfer(fee_rate=Decimal('0.00300000'))
         # Thus, testmempoolaccept should reject
-        testres = self.nodes[2].testmempoolaccept([tx['hex']], 0.00001000)[0]
+        testres = self.nodes[2].testmempoolaccept([tx['hex']], 0.00100000)[0]
         assert_equal(testres['allowed'], False)
         assert_equal(testres['reject-reason'], 'max-fee-exceeded')
         # and sendrawtransaction should throw
-        assert_raises_rpc_error(-25, fee_exceeds_max, self.nodes[2].sendrawtransaction, tx['hex'], 0.00001000)
+        assert_raises_rpc_error(-25, fee_exceeds_max, self.nodes[2].sendrawtransaction, tx['hex'], 0.00100000)
         # and the following calls should both succeed
         testres = self.nodes[2].testmempoolaccept(rawtxs=[tx['hex']])[0]
         assert_equal(testres['allowed'], True)
@@ -415,7 +416,9 @@ class RawTransactionsTest(DigiByteTestFramework):
         # wallet's UTXOs into a single output large enough to afford the high fee rate
         # (leaving the remaining UTXOs for later subtests).
         consolidate_utxos = [self.wallet.get_utxo(confirmed_only=True) for _ in range(10)]
-        self.wallet.send_self_transfer_multi(from_node=self.nodes[2], utxos_to_spend=consolidate_utxos, num_outputs=1)
+        # arg: 10-input tx needs ~111k sats at the 200 sat/vB relay floor; the MiniWallet
+        # default is too small, so pay a comfortably adequate flat fee
+        self.wallet.send_self_transfer_multi(from_node=self.nodes[2], utxos_to_spend=consolidate_utxos, num_outputs=1, fee_per_output=400000)
         self.generate(self.nodes[2], 1)
         big_utxo = self.wallet.get_utxo()
         tx = self.wallet.create_self_transfer(fee_rate=Decimal("150.00000000"), utxo_to_spend=big_utxo)

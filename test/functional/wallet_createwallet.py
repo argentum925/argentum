@@ -95,8 +95,10 @@ class CreateWalletTest(DigiByteTestFramework):
         else:
             w3.sethdseed()
         assert_equal(w3.getwalletinfo()['keypoolsize'], 1)
-        w3.getnewaddress()
-        w3.getrawchangeaddress()
+        # arg: w3 only imported wpkh() descriptors; the argentum default address type is
+        # legacy, so ask for the type the wallet actually has
+        w3.getnewaddress(address_type="bech32")
+        w3.getrawchangeaddress(address_type="bech32")
 
         self.log.info("Test blank creation with privkeys enabled and then encryption")
         self.nodes[0].createwallet(wallet_name='w4', disable_private_keys=False, blank=True)
@@ -124,8 +126,9 @@ class CreateWalletTest(DigiByteTestFramework):
                 }])
             else:
                 w4.sethdseed()
-            w4.getnewaddress()
-            w4.getrawchangeaddress()
+            # arg: w4 only imported wpkh() descriptors (legacy is the argentum default type)
+            w4.getnewaddress(address_type="bech32")
+            w4.getrawchangeaddress(address_type="bech32")
 
         self.log.info("Test blank creation with privkeys disabled and then encryption")
         self.nodes[0].createwallet(wallet_name='w5', disable_private_keys=True, blank=True)

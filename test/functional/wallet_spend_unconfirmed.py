@@ -236,7 +236,13 @@ class UnconfirmedInputTest(DigiByteTestFramework):
         self.log.info("Start test with low parent and higher low grandparent tx")
         wallet = self.setup_and_fund_wallet("low_and_lower_chain_wallet")
 
-        grandparent_txid = wallet.sendtoaddress(address=wallet.getnewaddress(), amount=1.8, fee_rate=15000)  # Higher than parent but below target
+        # arg: 15000 -> 13000. This must be strictly BELOW target_fee_rate (15000) for
+        # assert_undershoots_target; at exactly the target the realized rate rounds above it
+        # (fee is computed on the estimated vsize, the signed tx is often a byte smaller) and
+        # the assert fails intermittently. 13000 keeps the intended ordering
+        # parent (10000) < grandparent (13000) < target (15000), matching every other
+        # "below target" rate in this file.
+        grandparent_txid = wallet.sendtoaddress(address=wallet.getnewaddress(), amount=1.8, fee_rate=13000)  # Higher than parent but below target
         gp_tx = wallet.gettransaction(txid=grandparent_txid, verbose=True)
 
         # grandparent has higher feerate, but below target
@@ -365,7 +371,8 @@ class UnconfirmedInputTest(DigiByteTestFramework):
         self.assert_undershoots_target(parent_tx)
 
         # create sibling tx
-        sibling_txid = wallet.sendtoaddress(address=self.def_wallet.getnewaddress(), amount=0.9, fee_rate=3*self.target_fee_rate)
+        # arg: 0.9->0.5 — argentum's ~100x fees make the high-feerate sibling's need (amount + own fee + parent CPFP bump ~1.08 ARG at 0.9) exceed a single 1.0-ARG parent output, so it spent BOTH, leaving the child no parent output; 0.5 keeps the sibling on one output and preserves the other for the ancestor-aware child
+        sibling_txid = wallet.sendtoaddress(address=self.def_wallet.getnewaddress(), amount=0.5, fee_rate=3*self.target_fee_rate)
         sibling_tx = wallet.gettransaction(txid=sibling_txid, verbose=True)
         self.assert_beats_target(sibling_tx)
 
@@ -396,8 +403,14 @@ class UnconfirmedInputTest(DigiByteTestFramework):
         self.generate(self.nodes[0], 1) # Wallet has two confirmed UTXOs of ~1DGB each
         unconfirmed_parent_txid = wallet.sendtoaddress(address=wallet.getnewaddress(), amount=0.5, fee_rate=10500)  # Just above minimum
 
-        # wallet has one confirmed UTXO of 1DGB and two unconfirmed UTXOs of ~0.5DGB each
-        ancestor_aware_txid = wallet.sendtoaddress(address=self.def_wallet.getnewaddress(), amount=1.4, fee_rate=self.target_fee_rate)
+        # wallet has one confirmed UTXO of ~1DGB and two unconfirmed UTXOs of ~0.5DGB each
+        # arg: 1.4->1.2. Argentum's ~100x fees shrink the confirmed parent below 1.0 and make the
+        # two unconfirmed UTXOs unequal (~0.5 and ~0.44), so at 1.4 only `confirmed + 0.5` covers
+        # the need (~1.45) while `confirmed + 0.44` falls short -> coin selection intermittently
+        # pulls a 3rd input, breaking the exactly-two-parents count. 1.2 lets EITHER 2-input combo
+        # suffice (worst ~1.41 vs need ~1.25) while a single UTXO still cannot, so it deterministically
+        # spends the confirmed parent + one unconfirmed parent.
+        ancestor_aware_txid = wallet.sendtoaddress(address=self.def_wallet.getnewaddress(), amount=1.2, fee_rate=self.target_fee_rate)
         ancestor_aware_tx = wallet.gettransaction(txid=ancestor_aware_txid, verbose=True)
         self.assert_spends_only_parents(ancestor_aware_tx, [confirmed_parent_txid, unconfirmed_parent_txid])
         resulting_fee_rate = self.calc_fee_rate(ancestor_aware_tx)

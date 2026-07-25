@@ -70,10 +70,11 @@ class WitnessChangeGuardTest(DigiByteTestFramework):
         k1 = node.getaddressinfo(node.getnewaddress("", "legacy"))["pubkey"]
         k2 = node.getaddressinfo(node.getnewaddress("", "legacy"))["pubkey"]
         BECH32_HRP = "agrt1"  # regtest bech32 HRP
-        node.createwallet(wallet_name="legms_p1", descriptors=False)
-        legms = node.get_wallet_rpc("legms_p1")
-        assert legms.addmultisigaddress(2, [k1, k2], "", "bech32")["address"].startswith(BECH32_HRP)
-        node.unloadwallet("legms_p1")
+        if self.is_bdb_compiled():  # arg: addmultisigaddress needs a legacy (BDB) wallet; sqlite-only builds cannot create one, making that path unreachable in them
+            node.createwallet(wallet_name="legms_p1", descriptors=False)
+            legms = node.get_wallet_rpc("legms_p1")
+            assert legms.addmultisigaddress(2, [k1, k2], "", "bech32")["address"].startswith(BECH32_HRP)
+            node.unloadwallet("legms_p1")
         assert node.createmultisig(2, [k1, k2], "bech32")["address"].startswith(BECH32_HRP)
 
         # ===== Phase 2: SAME binary/wallet/coins, SegWit INACTIVE — the guard MUST fire =====
@@ -99,19 +100,20 @@ class WitnessChangeGuardTest(DigiByteTestFramework):
         assert_raises_rpc_error(None, GUARD_MSG, node.createmultisig, 2, [k1, k2], "bech32")
         assert_raises_rpc_error(None, GUARD_MSG, node.createmultisig, 2, [k1, k2], "p2sh-segwit")
         assert not node.createmultisig(2, [k1, k2], "legacy")["address"].startswith(BECH32_HRP)
-        node.createwallet(wallet_name="legms_p2", descriptors=False)
-        legms2 = node.get_wallet_rpc("legms_p2")
-        assert_raises_rpc_error(None, GUARD_MSG, legms2.addmultisigaddress, 2, [k1, k2], "", "bech32")
-        assert_raises_rpc_error(None, GUARD_MSG, legms2.addmultisigaddress, 2, [k1, k2], "", "p2sh-segwit")
-        assert not legms2.addmultisigaddress(2, [k1, k2], "", "legacy")["address"].startswith(BECH32_HRP)
-        node.unloadwallet("legms_p2")
+        if self.is_bdb_compiled():  # arg: see the phase-1 note -- legacy-wallet-only surface
+            node.createwallet(wallet_name="legms_p2", descriptors=False)
+            legms2 = node.get_wallet_rpc("legms_p2")
+            assert_raises_rpc_error(None, GUARD_MSG, legms2.addmultisigaddress, 2, [k1, k2], "", "bech32")
+            assert_raises_rpc_error(None, GUARD_MSG, legms2.addmultisigaddress, 2, [k1, k2], "", "p2sh-segwit")
+            assert not legms2.addmultisigaddress(2, [k1, k2], "", "legacy")["address"].startswith(BECH32_HRP)
+            node.unloadwallet("legms_p2")
 
         # (3) POSITIVE / non-vacuity — legacy change still works and IS legacy (pubkeyhash)
         funded = node.fundrawtransaction(rawtx2, {"change_type": "legacy"})
         dec = node.decoderawtransaction(funded["hex"])
         assert_equal(dec["vout"][funded["changepos"]]["scriptPubKey"]["type"], "pubkeyhash")
 
-        # (4) default send (no explicit change type) succeeds — default change is legacy on ARG
+        # (4) default send (no explicit change type) succeeds — change mirrors the legacy payment
         txid = node.sendtoaddress(node.getnewaddress("", "legacy"), 1.0)
         assert txid in node.getrawmempool()
 

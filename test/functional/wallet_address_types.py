@@ -353,8 +353,13 @@ class AddressTypeTest(DigiByteTestFramework):
         self.generate(self.nodes[5], 1)
         assert_equal(self.nodes[4].getbalance(), 1)
 
-        self.log.info("Nodes with addresstype=legacy never use a P2WPKH change output (unless changetype is set otherwise):")
-        self.test_change_output_type(0, [to_address_bech32_1], 'legacy')
+        # arg: change mirrors the payment's format regardless of -addresstype, so a
+        # legacy-addresstype node paying a bech32 destination gets bech32 change.
+        # -changetype still pins it (node 2/4 below); a legacy payment still yields
+        # legacy change (node 1's p2sh case and the getrawchangeaddress checks).
+        self.log.info("Nodes with addresstype=legacy still match the change output to the payment:")
+        self.test_change_output_type(0, [to_address_bech32_1], 'bech32')
+        self.test_change_output_type(0, [self.nodes[0].getnewaddress()], 'legacy')
 
         self.log.info("Nodes with addresstype=p2sh-segwit match the change output")
         self.test_change_output_type(1, [to_address_p2sh], 'p2sh-segwit')

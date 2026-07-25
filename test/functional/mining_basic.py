@@ -93,7 +93,9 @@ class MiningTest(DigiByteTestFramework):
         gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
         assert gbt_version & VERSIONBITS_TOP_BITS
         assert_equal((gbt_version >> 16) & 0xff, REGTEST_AUXPOW_CHAINID)
-        assert_equal(gbt_version & 0xff, 4)
+        # arg: regtest signals the always-started testdummy deployment on bit 6 (kept
+        # below the chain-ID field), so it lands in the low byte next to the base version
+        assert_equal(gbt_version & 0xff, 4 | (1 << 6))
         self.restart_node(0)
         self.connect_nodes(0, 1)
 

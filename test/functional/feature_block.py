@@ -512,10 +512,22 @@ class FullBlockTest(DigiByteTestFramework):
         b39_outputs += 1
 
         # Until block is full, add tx's with 1 satoshi to p2sh_script, the rest to OP_TRUE
+        #
+        # arg: cap the number of P2SH outputs instead of filling to MAX_BLOCK_WEIGHT. Upstream fills
+        # the whole block only to create plenty of P2SH outputs, but ARG's 40 MB weight cap turns that
+        # into ~100k+ chained 1-sat txs -- a >10 MB block the Python test peer cannot serialise and
+        # deliver inside the node's block-download timeout (nPowTargetSpacing = 60 s on regtest, see
+        # net_processing.cpp). The node then DISCONNECTS the peer mid-download (not a consensus reject),
+        # which is what broke b39. b39 only needs enough 50-sigop P2SH outputs for b40 to exceed the
+        # block sigop limit: b40 spends numTxes = (MAX_BLOCK_SIGOPS - sigops)//50 of them and asserts
+        # numTxes <= b39_outputs. The ceiling is MAX_BLOCK_SIGOPS//b39_sigops_per_output = 1,000,000//50
+        # = 20,000, so cap at 20,050 (20,000 + 50 margin). The block stays a valid ~1.9 MB block full of
+        # P2SH outputs, delivered well within the timeout; no b39 assertion requires MAX_BLOCK_WEIGHT.
+        B39_TARGET_OUTPUTS = MAX_BLOCK_SIGOPS // b39_sigops_per_output + 50
         tx_new = None
         tx_last = tx
         total_weight = b39.get_weight()
-        while total_weight < MAX_BLOCK_WEIGHT:
+        while total_weight < MAX_BLOCK_WEIGHT and b39_outputs < B39_TARGET_OUTPUTS:
             tx_new = self.create_tx(tx_last, 1, 1, p2sh_script)
             tx_new.vout.append(CTxOut(tx_last.vout[1].nValue - 1, CScript([OP_TRUE])))
             tx_new.rehash()

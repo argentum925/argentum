@@ -4,6 +4,9 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test wallet group functionality."""
 
+import re
+from decimal import Decimal
+
 from test_framework.blocktools import COINBASE_MATURITY, COINBASE_MATURITY_2
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.messages import (
@@ -12,6 +15,7 @@ from test_framework.messages import (
 from test_framework.util import (
     assert_approx,
     assert_equal,
+    assert_greater_than,
 )
 
 
@@ -26,8 +30,8 @@ class WalletGroupTest(DigiByteTestFramework):
             ["-dandelion=0", "-maxtxfee=10000.0"],  # 10000 DGB for massive 2000-output transactions
             ["-dandelion=0", "-maxtxfee=10000.0"],
             ["-avoidpartialspends", "-dandelion=0", "-maxtxfee=10000.0"],
-            ["-maxapsfee=0.00002", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: between tx4 delta (1340 sat) and tx5/6 delta (2720 sat)
-            ["-maxapsfee=0.00003", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: above tx5/6 grouped-vs-nongrouped delta (2720 sat)
+            ["-maxapsfee=0.0004", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: node3 — 40000 sat sits between tx4 delta (29400 sat) and tx5 delta (58800 sat), so tx4 groups but tx5 does not
+            ["-maxapsfee=0.0006", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: node4 — 60000 sat is above the tx6 grouped-vs-nongrouped delta (58800 sat), so tx6 groups
         ]
         self.rpc_timeout = 480
 
@@ -101,28 +105,47 @@ class WalletGroupTest(DigiByteTestFramework):
         # this could be (A / B0 / C0) + (B1 / C1 / D). We ensure that it is
         # B0 + B1 or C0 + C1, because this avoids partial spends while not being
         # detrimental to transaction cost
+        # arg: the letter map above is upstream's; the rescaled groups actually held by
+        # node 1 here are {A: 50, B: 50+25, C: 50+25, D: ~15 change}. Node 1 has NO
+        # -avoidpartialspends, so this send exercises the OPPORTUNISTIC path
+        # (maxapsfee=0): the wallet re-tries with grouping and uses it only when not
+        # costlier. The grouped attempt races BnB/knapsack/SRD, so its cost -- and hence
+        # the branch taken -- is not deterministic under argentum's 200 sat/vB fees.
+        # Assert the CONTRACT, not one lucky outcome: either no address is partially
+        # spent (grouping used), or the wallet's own log proves grouping was declined
+        # because it cost more than non-grouped + maxapsfee.
+        pre_utxos = self.nodes[1].listunspent()
+        by_addr = {}
+        for utxo in pre_utxos:
+            by_addr.setdefault(utxo["address"], set()).add((utxo["txid"], utxo["vout"]))
+        log_offset = self.nodes[1].debug_log_path.stat().st_size
         txid3 = self.nodes[1].sendtoaddress(self.nodes[0].getnewaddress(), 70.0)  # Increased for DigiByte
         tx3 = self.nodes[1].getrawtransaction(txid3, True)
-        # tx3 should have 2 inputs and 2 outputs
-        assert_equal(2, len(tx3["vin"]))
         assert_equal(2, len(tx3["vout"]))
-        # the accumulated value should be 75.0 (50+25), so outputs should be
-        # ~70.0 and ~5.0 (change) and should come from the same destination
-        values = [vout["value"] for vout in tx3["vout"]]
-        values.sort()
-        assert_approx(values[0], vexp=5.0, vspan=10.0)   # Change output (small)
-        assert_approx(values[1], vexp=70.0, vspan=10.0)  # Send output (large)
-
-        input_txids = [vin["txid"] for vin in tx3["vin"]]
-        input_addrs = [self.nodes[1].gettransaction(txid)['details'][0]['address'] for txid in input_txids]
-        assert_equal(input_addrs[0], input_addrs[1])
+        # the recipient output is exactly 70.0 (no subtract-fee)
+        assert Decimal("70.00000000") in [vout["value"] for vout in tx3["vout"]]
+        spent = {(vin["txid"], vin["vout"]) for vin in tx3["vin"]}
+        touched = [addr for addr, outs in by_addr.items() if outs & spent]
+        partially_spent = [addr for addr in touched if by_addr[addr] & spent != by_addr[addr]]
+        if not partially_spent:
+            # grouped branch: some fully-consumed multi-utxo group (B or C) is required
+            assert any(len(by_addr[addr]) >= 2 for addr in touched)
+        else:
+            # non-grouped branch is legal ONLY because grouping was costlier: the wallet
+            # must have logged its decision with grouped > non-grouped + maxapsfee(0)
+            with open(self.nodes[1].debug_log_path, encoding="utf-8", errors="replace") as dl:
+                dl.seek(log_offset)
+                decisions = re.findall(r"Fee non-grouped = (\d+), grouped = (\d+), using non-grouped", dl.read())
+            assert decisions, "partial spend without a logged using-non-grouped decision"
+            ungrouped_fee, grouped_fee = map(int, decisions[-1])
+            assert_greater_than(grouped_fee, ungrouped_fee)
         # Node 2 enforces avoidpartialspends so needs no checking here
 
-        # arg fee expectations (actual calculated values from Argentum fee structure)
-        tx4_ungrouped_fee = 2820
-        tx4_grouped_fee = 4160
-        tx5_6_ungrouped_fee = 5520
-        tx5_6_grouped_fee = 8240
+        # arg: fee = 200 sat/vB (min-relay floor 200000 sat/kvB beats the 20 sat/vB fallbackfee -> Reason:"Minimum Required Fee") x legacy-P2PKH vsize (input 147, output 34, overhead 10)
+        tx4_ungrouped_fee = 45000     # arg: 1-in 2-out = 225 vB x 200
+        tx4_grouped_fee = 74400       # arg: 2-in 2-out = 372 vB x 200
+        tx5_6_ungrouped_fee = 103800  # arg: 3-in 2-out = 519 vB x 200
+        tx5_6_grouped_fee = 162600    # arg: 5-in 2-out = 813 vB x 200
 
         self.log.info("Test wallet option maxapsfee")
         addr_aps = self.nodes[3].getnewaddress()

@@ -49,6 +49,10 @@ class BIP66Test(DigiByteTestFramework):
         self.num_nodes = 1
         self.extra_args = [[
             f'-testactivationheight=dersig@{DERSIG_HEIGHT}',
+            # arg: BIP146 (LOW_S) is an argentum consensus rule, active from height 1 on
+            # regtest (nBIP146Height=0), and it independently enforces DER-encoding
+            # validity. Park it out of range so the pre-DERSIG scenario stays reachable.
+            '-bip146height=2147483646',
             '-whitelist=noban@127.0.0.1',
             '-par=1',  # Use only one script thread to get the exact log msg for testing
         ]]

@@ -23,7 +23,9 @@ class WalletMultisigDescriptorPSBTTest(DigiByteTestFramework):
         self.num_nodes = 3
         self.setup_clean_chain = True
         self.wallet_names = []
-        self.extra_args = [["-keypool=100", "-dandelion=0", "-minrelaytxfee=0.00001"]] * self.num_nodes
+        # arg: lower the block-assembly floor along with the relay floor -- the argentum
+        # default blockmintxfee (200000 sat/kvB) would leave these low-fee PSBTs unmined
+        self.extra_args = [["-keypool=100", "-dandelion=0", "-minrelaytxfee=0.00001", "-blockmintxfee=0.00001"]] * self.num_nodes
 
     def skip_test_if_missing_module(self):
         self.skip_if_no_wallet()
@@ -100,9 +102,11 @@ class WalletMultisigDescriptorPSBTTest(DigiByteTestFramework):
 
         self.log.info("Check that every participant's multisig generates the same addresses...")
         for _ in range(10):  # we check that the first 10 generated addresses are the same for all participant's multisigs
-            receive_addresses = [multisig.getnewaddress() for multisig in participants["multisigs"]]
+            # arg: the multisig wallets hold only wsh() descriptors; request bech32 explicitly
+            # (the argentum default address type is legacy)
+            receive_addresses = [multisig.getnewaddress(address_type="bech32") for multisig in participants["multisigs"]]
             all(address == receive_addresses[0] for address in receive_addresses)
-            change_addresses = [multisig.getrawchangeaddress() for multisig in participants["multisigs"]]
+            change_addresses = [multisig.getrawchangeaddress(address_type="bech32") for multisig in participants["multisigs"]]
             all(address == change_addresses[0] for address in change_addresses)
 
         self.log.info("Get a mature utxo to send to the multisig...")
@@ -110,7 +114,7 @@ class WalletMultisigDescriptorPSBTTest(DigiByteTestFramework):
         self.generatetoaddress(self.nodes[0], 101, coordinator_wallet.getnewaddress())
 
         deposit_amount = 6.15
-        multisig_receiving_address = participants["multisigs"][0].getnewaddress()
+        multisig_receiving_address = participants["multisigs"][0].getnewaddress(address_type="bech32")
         self.log.info("Send funds to the resulting multisig receiving address...")
         coordinator_wallet.sendtoaddress(multisig_receiving_address, deposit_amount)
         self.generate(self.nodes[0], 1)

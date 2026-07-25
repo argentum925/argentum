@@ -37,6 +37,15 @@ class ReorgsRestoreTest(DigiByteTestFramework):
         txid_conflict_from = self.nodes[0].sendtoaddress(self.nodes[0].getnewaddress(), Decimal("10"))
         self.generate(self.nodes[0], 1)
 
+        # arg: lock the 10-ARG conflict-source output so node0's later 10-ARG send cannot
+        # auto-select it. ARG's wallet holds the premine plus small 3-COIN coinbases, so
+        # coin selection sometimes picks this exact 10-ARG output to fund the send below,
+        # spending it on node0's chain and making node2's conflicting tx fail with -25
+        # (intermittently). The explicit-input conflicted/conflicting spends are unaffected
+        # by the lock; it only blocks automatic selection.
+        nA = next(tx_out["vout"] for tx_out in self.nodes[0].gettransaction(txid_conflict_from)["details"] if tx_out["amount"] == Decimal("10"))
+        self.nodes[0].lockunspent(False, [{"txid": txid_conflict_from, "vout": nA}])
+
         # Disconnect node1 from others to reorg its chain later
         self.disconnect_nodes(0, 1)
         self.disconnect_nodes(1, 2)
@@ -51,7 +60,6 @@ class ReorgsRestoreTest(DigiByteTestFramework):
 
         # Disconnect node0 from node2 to broadcast a conflict on their respective chains
         self.disconnect_nodes(0, 2)
-        nA = next(tx_out["vout"] for tx_out in self.nodes[0].gettransaction(txid_conflict_from)["details"] if tx_out["amount"] == Decimal("10"))
         inputs = []
         inputs.append({"txid": txid_conflict_from, "vout": nA})
         outputs_1 = {}

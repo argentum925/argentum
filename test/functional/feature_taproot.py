@@ -614,6 +614,11 @@ ERR_STACK_EMPTY = {"err_msg": "Operation not valid with the current stack size"}
 ERR_SIGOPS_RATIO = {"err_msg": "Too much signature validation relative to witness weight"}
 ERR_UNDECODABLE = {"err_msg": "Opcode missing or not understood"}
 ERR_NO_SUCCESS = {"err_msg": "Script evaluated without error but finished with a false/empty top stack element"}
+# arg: BIP146 NULLFAIL is a CONSENSUS rule on Argentum from height 1 (nBIP146Height=0 on regtest; see
+# validation.cpp GetBlockScriptFlags). A legacy/segwit-v0 ECDSA CHECK(MULTI)SIG that fails with a
+# NON-EMPTY signature is rejected as SIG_NULLFAIL, where stock Bitcoin/DGB (BIP146 policy-only) let the
+# block through and finish with a false top stack element (ERR_NO_SUCCESS).
+ERR_NULLFAIL = {"err_msg": "Signature must be zero for failed CHECK(MULTI)SIG operation"}
 ERR_EMPTY_WITNESS = {"err_msg": "Witness program was passed an empty witness"}
 ERR_CHECKSIGVERIFY = {"err_msg": "Script failed an OP_CHECKSIGVERIFY operation"}
 
@@ -640,8 +645,8 @@ SIG_POP_BYTE = {"failure": {"sign": byte_popper(default_sign)}}
 SINGLE_SIG = {"inputs": [getter("sign")]}
 SIG_ADD_ZERO = {"failure": {"sign": zero_appender(default_sign)}}
 
-DUST_LIMIT = 60000
-MIN_FEE = 130000000
+DUST_LIMIT = 182000    # arg: P2PKH dust threshold at ARG dustRelayFee 1000000 sat/kvB (182 vB * 1000000 / 1000); the max over legacy/p2sh/bech32 outputs
+MIN_FEE = 728000       # arg: = 4 * DUST_LIMIT, the floor that keeps `fee - 4*DUST_LIMIT >= MIN_FEE` satisfiable at the randrange floor fee = 2*MIN_FEE
 
 # === Actual test cases ===
 
@@ -1198,8 +1203,9 @@ def spenders_taproot_active():
             for witv0 in [False, True]:
                 for hashtype in VALID_SIGHASHES_ECDSA + [random.randrange(0x04, 0x80), random.randrange(0x84, 0x100)]:
                     standard = (hashtype in VALID_SIGHASHES_ECDSA) and (compressed or not witv0)
-                    add_spender(spenders, "legacy/pk-wrongkey", hashtype=hashtype, p2sh=p2sh, witv0=witv0, standard=standard, script=key_to_p2pk_script(pubkey1), **SINGLE_SIG, key=eckey1, failure={"key": eckey2}, sigops_weight=4-3*witv0, **ERR_NO_SUCCESS)
-                    add_spender(spenders, "legacy/pkh-sighashflip", hashtype=hashtype, p2sh=p2sh, witv0=witv0, standard=standard, pkh=pubkey1, key=eckey1, **SIGHASH_BITFLIP, sigops_weight=4-3*witv0, **ERR_NO_SUCCESS)
+                    # arg: failure feeds a non-empty but invalid ECDSA signature to CHECKSIG -> SIG_NULLFAIL on ARG (consensus), not ERR_NO_SUCCESS.
+                    add_spender(spenders, "legacy/pk-wrongkey", hashtype=hashtype, p2sh=p2sh, witv0=witv0, standard=standard, script=key_to_p2pk_script(pubkey1), **SINGLE_SIG, key=eckey1, failure={"key": eckey2}, sigops_weight=4-3*witv0, **ERR_NULLFAIL)
+                    add_spender(spenders, "legacy/pkh-sighashflip", hashtype=hashtype, p2sh=p2sh, witv0=witv0, standard=standard, pkh=pubkey1, key=eckey1, **SIGHASH_BITFLIP, sigops_weight=4-3*witv0, **ERR_NULLFAIL)
 
     # Verify that OP_CHECKSIGADD wasn't accidentally added to pre-taproot validation logic.
     for p2sh in [False, True]:
@@ -1347,6 +1353,12 @@ class TaprootTest(DigiByteTestFramework):
             host_spks.append(spk)
             host_pubkeys.append(bytes.fromhex(info['pubkey']))
 
+        # arg: ARG regtest pays only 3 COIN/block, so mine enough blocks to mature the coinbases that
+        # fund the spenders — each spender UTXO must cover MIN_FEE + 5*DUST_LIMIT at ARG's fee floors.
+        # Height-guarded: later spender batches start far higher and reuse circulated coin.
+        while node.getblockcount() < 200 and node.getbalance() < 200:
+            self.generate(node, 25)
+
         self.init_blockinfo(node)
 
         # Create transactions spending up to 50 of the wallet's inputs, with one output for each spender, and
@@ -1449,7 +1461,7 @@ class TaprootTest(DigiByteTestFramework):
 
             # Decide fee, and add CTxIns to tx.
             amount = sum(utxo.output.nValue for utxo in input_utxos)
-            fee = min(random.randrange(MIN_FEE * 2, MIN_FEE * 4), amount - DUST_LIMIT)  # 10000-20000 sat fee
+            fee = min(random.randrange(MIN_FEE * 2, MIN_FEE * 4), amount - DUST_LIMIT)  # arg: fee in [2*MIN_FEE, 4*MIN_FEE), capped at the spendable amount
             in_value = amount - fee
             tx.vin = [CTxIn(outpoint=utxo.outpoint, nSequence=random.randint(min_sequence, 0xffffffff)) for utxo in input_utxos]
             tx.wit.vtxinwit = [CTxInWitness() for _ in range(len(input_utxos))]

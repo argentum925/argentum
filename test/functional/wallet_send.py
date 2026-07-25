@@ -19,7 +19,6 @@ from test_framework.util import (
     assert_fee_amount,
     assert_greater_than,
     assert_raises_rpc_error,
-    count_bytes,
 )
 from test_framework.wallet_util import generate_keypair
 
@@ -232,7 +231,8 @@ class WalletSendTest(DigiByteTestFramework):
             assert_equal(res, [{"success": True}, {"success": True}])
 
         for _ in range(3):
-            a2_receive = w2.getnewaddress()
+            # arg: w2 only imported wpkh() descriptors (legacy is the argentum default type)
+            a2_receive = w2.getnewaddress(address_type="bech32")
             if not self.options.descriptors:
                 # Because legacy wallets use exclusively hardened derivation, we can't do a ranged import like we do for descriptors
                 a2_change = w2.getrawchangeaddress() # doesn't actually use change derivation
@@ -320,26 +320,32 @@ class WalletSendTest(DigiByteTestFramework):
         assert res["complete"]
 
         self.log.info("Test setting explicit fee rate")
+        # arg: w0 funded a bech32 address above, so its change is bech32 too and these
+        # spends carry witness data. Fees are charged on virtual size, so measure that
+        # rather than the raw serialized length (identical for non-witness txs).
+        def tx_vsize(res):
+            return self.nodes[0].decoderawtransaction(res["hex"])["vsize"]
+
         res1 = self.test_send(from_wallet=w0, to_wallet=w1, amount=1, arg_fee_rate="10000", add_to_wallet=False)
         res2 = self.test_send(from_wallet=w0, to_wallet=w1, amount=1, fee_rate="10000", add_to_wallet=False)
         assert_equal(self.nodes[1].decodepsbt(res1["psbt"])["fee"], self.nodes[1].decodepsbt(res2["psbt"])["fee"])
 
         res = self.test_send(from_wallet=w0, to_wallet=w1, amount=1, fee_rate=70000, add_to_wallet=False)
         fee = self.nodes[1].decodepsbt(res["psbt"])["fee"]
-        assert_fee_amount(fee, count_bytes(res["hex"]), Decimal("0.7"))
+        assert_fee_amount(fee, tx_vsize(res), Decimal("0.7"))
 
         # "unset" and None are treated the same for estimate_mode
         res = self.test_send(from_wallet=w0, to_wallet=w1, amount=1, fee_rate=20000, estimate_mode="unset", add_to_wallet=False)
         fee = self.nodes[1].decodepsbt(res["psbt"])["fee"]
-        assert_fee_amount(fee, count_bytes(res["hex"]), Decimal("0.2"))
+        assert_fee_amount(fee, tx_vsize(res), Decimal("0.2"))
 
         res = self.test_send(from_wallet=w0, to_wallet=w1, amount=1, arg_fee_rate=45310, add_to_wallet=False)
         fee = self.nodes[1].decodepsbt(res["psbt"])["fee"]
-        assert_fee_amount(fee, count_bytes(res["hex"]), Decimal("0.4531"))
+        assert_fee_amount(fee, tx_vsize(res), Decimal("0.4531"))
 
         res = self.test_send(from_wallet=w0, to_wallet=w1, amount=1, arg_fee_rate=30000, add_to_wallet=False)
         fee = self.nodes[1].decodepsbt(res["psbt"])["fee"]
-        assert_fee_amount(fee, count_bytes(res["hex"]), Decimal("0.3"))
+        assert_fee_amount(fee, tx_vsize(res), Decimal("0.3"))
 
         # Test that passing fee_rate as both an argument and an option raises.
         self.test_send(from_wallet=w0, to_wallet=w1, amount=1, arg_fee_rate=10000, fee_rate=10000, add_to_wallet=False,
@@ -367,13 +373,14 @@ class WalletSendTest(DigiByteTestFramework):
 
         # Test setting explicit fee rate just below the minimum of 1 sat/vB.
         self.log.info("Explicit fee rate raises RPC error 'fee rate too low' if fee_rate of 0.999 is passed")
-        msg = "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (1.000 sat/vB)"
+        # arg: the argentum minimum relay fee rate is 200 sat/vB
+        msg = "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)"
         self.test_send(from_wallet=w0, to_wallet=w1, amount=1, fee_rate=0.999, expect_error=(-4, msg))
         self.test_send(from_wallet=w0, to_wallet=w1, amount=1, arg_fee_rate=0.999, expect_error=(-4, msg))
 
         self.log.info("Explicit fee rate raises if invalid fee_rate is passed")
         # Test fee_rate with zero values.
-        msg = "Fee rate (0.000 sat/vB) is lower than the minimum fee rate setting (1.000 sat/vB)"
+        msg = "Fee rate (0.000 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)"
         for zero_value in [0, 0.000, 0.00000000, "0", "0.000", "0.00000000"]:
             self.test_send(from_wallet=w0, to_wallet=w1, amount=1, fee_rate=zero_value, expect_error=(-4, msg))
             self.test_send(from_wallet=w0, to_wallet=w1, amount=1, arg_fee_rate=zero_value, expect_error=(-4, msg))
@@ -560,7 +567,8 @@ class WalletSendTest(DigiByteTestFramework):
         signed = ext_wallet.walletprocesspsbt(res["psbt"])
         signed = ext_fund.walletprocesspsbt(res["psbt"])
         assert signed["complete"]
-        testres = self.nodes[0].testmempoolaccept([signed["hex"]])[0]
+        # arg: fee_rate=100000 sat/vB exceeds testmempoolaccept's default maxfeerate cap; disable it
+        testres = self.nodes[0].testmempoolaccept([signed["hex"]], maxfeerate=0)[0]
         assert_equal(testres["allowed"], True)
         assert_fee_amount(testres["fees"]["base"], testres["vsize"], Decimal(1.0))
 

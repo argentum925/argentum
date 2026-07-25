@@ -242,7 +242,8 @@ class WalletMiniscriptTest(DigiByteTestFramework):
         )
 
         self.log.info("Testing we detect funds sent to one of them")
-        addr = self.ms_wo_wallet.getnewaddress()
+        # arg: miniscript wallets hold only wsh() descriptors (legacy is the argentum default type)
+        addr = self.ms_wo_wallet.getnewaddress(address_type="bech32")
         txid = self.funder.sendtoaddress(addr, 0.01)
         self.wait_until(
             lambda: len(self.ms_wo_wallet.listunspent(minconf=0, addresses=[addr])) == 1

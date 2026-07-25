@@ -20,7 +20,9 @@ def create_transactions(node, address, amt, fees):
     # Create and sign raw transactions from node to address for amt.
     # Creates a transaction for each fee and returns an array
     # of the raw transactions.
-    utxos = [u for u in node.listunspent(0) if u['spendable']]
+    # arg: deterministic input order (unconfirmed first) -- upstream relied on listunspent
+    # ordering luck for node 1's send to spend its unconfirmed receive; pin the scenario
+    utxos = sorted((u for u in node.listunspent(0) if u['spendable']), key=lambda u: u['confirmations'])
 
     # Create transactions
     inputs = []
@@ -39,12 +41,22 @@ def create_transactions(node, address, amt, fees):
         # prevent 0 change output
         if ins_total > amt + fee:
             outputs[node.getrawchangeaddress()] = ins_total - amt - fee
-        raw_tx = node.createrawtransaction(inputs, outputs, 0, True)
+        raw_tx = node.createrawtransaction(inputs, outputs, 0)  # arg: no BIP125 replaceable arg -- the first-seen mempool removed replacement
         raw_tx = node.signrawtransactionwithwallet(raw_tx)
         assert_equal(raw_tx['complete'], True)
         txs.append(raw_tx)
 
     return txs
+
+# arg: regtest pays the 200000 premine in block 1 and 3 per block afterwards, so the two
+# nodes cannot each mine an equal round balance the way this test is written. Mine the
+# premine on node 0 and split it in two instead: each node then holds exactly one
+# confirmed UTXO of START, the single-UTXO shape the arithmetic below assumes.
+PREMINE = Decimal('200000')
+SPLIT_FEE = Decimal('0.02')
+START = (PREMINE - SPLIT_FEE) / 2  # 99999.99 each
+SUBSIDY = Decimal('3')             # every block after the premine
+
 
 class WalletTest(DigiByteTestFramework):
     def add_options(self, parser):
@@ -80,42 +92,63 @@ class WalletTest(DigiByteTestFramework):
 
         self.log.info("Mining blocks ...")
         self.generate(self.nodes[0], 1)
-        self.generate(self.nodes[1], 1)
+        # arg: node 1 is funded from the premine split below, so its filler block pays the
+        # watch-only address instead of its own wallet
+        self.generatetoaddress(self.nodes[1], 1, ADDRESS_WATCHONLY)
 
         # Verify listunspent returns immature coinbase if 'include_immature_coinbase' is set
-        assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': True})), 1)
+        # arg: the legacy wallet also lists the watch-only coinbase node 1 just mined
+        assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': True})), 1 if self.options.descriptors else 2)
         assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': False})), 0)
 
         self.generatetoaddress(self.nodes[1], COINBASE_MATURITY_2 + 1, ADDRESS_WATCHONLY)
 
         # Verify listunspent returns all immature coinbases if 'include_immature_coinbase' is set
         # For now, only the legacy wallet will see the coinbases going to the imported 'ADDRESS_WATCHONLY'
-        assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': False})), 1 if self.options.descriptors else 2)
-        assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': True})), 1 if self.options.descriptors else COINBASE_MATURITY_2 + 2)
+        # arg: every block but the premine pays the watch-only address, so the legacy wallet
+        # sees the premine plus one coinbase per block mined so far
+        assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': False})), 1 if self.options.descriptors else 3)
+        assert_equal(len(self.nodes[0].listunspent(query_options={'include_immature_coinbase': True})), 1 if self.options.descriptors else COINBASE_MATURITY_2 + 3)
+
+        self.log.info("Split the matured premine so both nodes hold one equal UTXO")
+        premine = self.nodes[0].listunspent()[0]
+        assert_equal(premine['amount'], PREMINE)
+        split = self.nodes[0].createrawtransaction(
+            inputs=[{'txid': premine['txid'], 'vout': premine['vout']}],
+            outputs=[{self.nodes[0].getnewaddress(): START}, {self.nodes[1].getnewaddress(): START}])
+        split = self.nodes[0].signrawtransactionwithwallet(split)
+        assert_equal(split['complete'], True)
+        # the split fee is far above the relay floor on purpose (it has to divide the premine
+        # evenly), so it needs the sendrawtransaction fee cap lifted
+        self.nodes[0].sendrawtransaction(hexstring=split['hex'], maxfeerate=0)
+        self.generatetoaddress(self.nodes[0], 1, ADDRESS_WATCHONLY)
+        # three watch-only coinbases have matured by now, the rest are still immature
+        watchonly_trusted = 3 * SUBSIDY
+        watchonly_immature = COINBASE_MATURITY_2 * SUBSIDY
 
         if not self.options.descriptors:
             # Tests legacy watchonly behavior which is not present (and does not need to be tested) in descriptor wallets
-            assert_equal(self.nodes[0].getbalances()['mine']['trusted'], 72000)
-            assert_equal(self.nodes[0].getwalletinfo()['balance'], 72000)
-            assert_equal(self.nodes[1].getbalances()['mine']['trusted'], 72000)
+            assert_equal(self.nodes[0].getbalances()['mine']['trusted'], START)
+            assert_equal(self.nodes[0].getwalletinfo()['balance'], START)
+            assert_equal(self.nodes[1].getbalances()['mine']['trusted'], START)
 
-            assert_equal(self.nodes[0].getbalances()['watchonly']['immature'], COINBASE_MATURITY_2 * 72000)
+            assert_equal(self.nodes[0].getbalances()['watchonly']['immature'], watchonly_immature)
             assert 'watchonly' not in self.nodes[1].getbalances()
 
-            assert_equal(self.nodes[0].getbalance(), 72000)
-            assert_equal(self.nodes[1].getbalance(), 72000)
+            assert_equal(self.nodes[0].getbalance(), START)
+            assert_equal(self.nodes[1].getbalance(), START)
 
         self.log.info("Test getbalance with different arguments")
-        assert_equal(self.nodes[0].getbalance("*"), 72000)
-        assert_equal(self.nodes[0].getbalance("*", 1), 72000)
-        assert_equal(self.nodes[0].getbalance(minconf=1), 72000)
+        assert_equal(self.nodes[0].getbalance("*"), START)
+        assert_equal(self.nodes[0].getbalance("*", 1), START)
+        assert_equal(self.nodes[0].getbalance(minconf=1), START)
         if not self.options.descriptors:
-            assert_equal(self.nodes[0].getbalance(minconf=0, include_watchonly=True), 144000)
-            assert_equal(self.nodes[0].getbalance("*", 1, True), 144000)
+            assert_equal(self.nodes[0].getbalance(minconf=0, include_watchonly=True), START + watchonly_trusted)
+            assert_equal(self.nodes[0].getbalance("*", 1, True), START + watchonly_trusted)
         else:
-            assert_equal(self.nodes[0].getbalance(minconf=0, include_watchonly=True), 72000)
-            assert_equal(self.nodes[0].getbalance("*", 1, True), 72000)
-        assert_equal(self.nodes[1].getbalance(minconf=0, include_watchonly=True), 72000)
+            assert_equal(self.nodes[0].getbalance(minconf=0, include_watchonly=True), START)
+            assert_equal(self.nodes[0].getbalance("*", 1, True), START)
+        assert_equal(self.nodes[1].getbalance(minconf=0, include_watchonly=True), START)
 
         # Send 40 DGB from 0 to 1 and 60 DGB from 1 to 0.
         txs = create_transactions(self.nodes[0], self.nodes[1].getnewaddress(), 40, [Decimal('0.01')])
@@ -133,7 +166,7 @@ class WalletTest(DigiByteTestFramework):
 
         self.log.info("Test balances with unconfirmed inputs")
 
-        # Before `test_balance()`, we have had two nodes with a balance of 72000
+        # Before `test_balance()`, we have had two nodes with a balance of START
         # each and then we:
         #
         # 1) Sent 40 from node A to node B with fee 0.01
@@ -166,24 +199,27 @@ class WalletTest(DigiByteTestFramework):
         # 1) Sent 40 from node A to node B with fee 0.01
         # 2) Sent 10 from node B to node A with fee 0.01
         #
-        # Then our node would report a confirmed balance of 40 + 72000 - 10 = 72030
-        # DGB, which is more than would be available if transaction 1 were
+        # Then our node would report a confirmed balance of 40 + START - 10,
+        # which is more than would be available if transaction 1 were
         # replaced.
 
 
         def test_balances(*, fee_node_1=0):
             # getbalances
             expected_balances_0 = {'mine':      {'immature':          Decimal('0E-8'),
-                                                 'trusted':           Decimal('71959.99'),  # change from node 0's send
+                                                 'trusted':           START - Decimal('40.01'),  # change from node 0's send
                                                  'untrusted_pending': Decimal('60.0')},
-                                   'watchonly': {'immature':          COINBASE_MATURITY_2 * 72000,
-                                                 'trusted':           Decimal('72000.0'),
+                                   'watchonly': {'immature':          watchonly_immature,
+                                                 'trusted':           watchonly_trusted,
                                                  'untrusted_pending': Decimal('0E-8')}}
-            # Bitcoin correctly sets trusted to 0 here because node 1's transaction spent an unconfirmed input
-            # DigiByte wrongly trusts the change, exposing users to double-spend attacks
+            # arg: node 1's transaction spent an unconfirmed (not-from-us) input, so nothing
+            # of it is trusted and the whole change output is pending -- the post-#16766
+            # behavior described above. (The DGB-inherited "BUG-008" annotations claimed
+            # DigiByte wrongly trusts this change; argentum's wallet keeps the upstream
+            # taint logic and provably does not -- these asserts pin that.)
             expected_balances_1 = {'mine':      {'immature':          Decimal('0E-8'),
-                                                 'trusted':           Decimal('71940.0') - fee_node_1,  # BUG: should be 0
-                                                 'untrusted_pending': Decimal('40.0')}}  # BUG: should be 71970-fee
+                                                 'trusted':           Decimal('0E-8'),
+                                                 'untrusted_pending': START + 40 - 60 - fee_node_1}}
             if self.options.descriptors:
                 del expected_balances_0["watchonly"]
             balances_0 = self.nodes[0].getbalances()
@@ -194,47 +230,46 @@ class WalletTest(DigiByteTestFramework):
             assert_equal(balances_0, expected_balances_0)
             assert_equal(balances_1, expected_balances_1)
             # getbalance without any arguments includes unconfirmed transactions, but not untrusted transactions
-            assert_equal(self.nodes[0].getbalance(), Decimal('71959.99'))  # change from node 0's send
-            # FIXME: BUG-008 - should return 0 as node 1's send had an unsafe input
-            assert_equal(self.nodes[1].getbalance(), Decimal('71940.0') - fee_node_1)  # BUG: incorrectly trusts unsafe change
+            assert_equal(self.nodes[0].getbalance(), START - Decimal('40.01'))  # change from node 0's send
+            assert_equal(self.nodes[1].getbalance(), Decimal('0'))  # arg: unsafe-input spend is untrusted
             # Same with minconf=0
-            assert_equal(self.nodes[0].getbalance(minconf=0), Decimal('71959.99'))
-            # FIXME: BUG-008 - should return 0 with minconf=0
-            assert_equal(self.nodes[1].getbalance(minconf=0), Decimal('71940.0') - fee_node_1)  # BUG: trusts unsafe change
+            assert_equal(self.nodes[0].getbalance(minconf=0), START - Decimal('40.01'))
+            assert_equal(self.nodes[1].getbalance(minconf=0), Decimal('0'))  # arg: unsafe-input spend is untrusted
             # getbalance with a minconf incorrectly excludes coins that have been spent more recently than the minconf blocks ago
             # TODO: fix getbalance tracking of coin spentness depth
             assert_equal(self.nodes[0].getbalance(minconf=1), Decimal('0'))
             assert_equal(self.nodes[1].getbalance(minconf=1), Decimal('0'))
             # getunconfirmedbalance
             assert_equal(self.nodes[0].getunconfirmedbalance(), Decimal('60'))  # output of node 1's spend
-            assert_equal(self.nodes[1].getunconfirmedbalance(), Decimal('40'))  # BUG: should be 71970-fee
+            # arg: node 1's whole change is pending (its spend consumed the unconfirmed 40)
+            assert_equal(self.nodes[1].getunconfirmedbalance(), START + 40 - 60 - fee_node_1)
             # getwalletinfo.unconfirmed_balance
             assert_equal(self.nodes[0].getwalletinfo()["unconfirmed_balance"], Decimal('60'))
-            # FIXME: BUG-008 - unconfirmed balance wrong
-            assert_equal(self.nodes[1].getwalletinfo()["unconfirmed_balance"], Decimal('40'))  # BUG: should be 71970-fee
+            assert_equal(self.nodes[1].getwalletinfo()["unconfirmed_balance"], START + 40 - 60 - fee_node_1)  # arg: as above
 
         test_balances(fee_node_1=Decimal('0.01'))
 
-        # Node 1 bumps the transaction fee and resends
-        self.nodes[1].sendrawtransaction(txs[1]['hex'])
-        self.nodes[0].sendrawtransaction(txs[1]['hex'])  # sending on both nodes is faster than waiting for propagation
+        # arg: first-seen mempool -- node 1's fee-bumped resend conflicts with the original
+        # and is rejected outright on both nodes; the fee-0.01 original stays put
+        assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[1].sendrawtransaction, txs[1]['hex'])
+        assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[0].sendrawtransaction, txs[1]['hex'])
         self.sync_all()
 
-        self.log.info("Test getbalance and getbalances.mine.untrusted_pending with conflicted unconfirmed inputs")
-        test_balances(fee_node_1=Decimal('0.02'))
+        self.log.info("Test that balances are unchanged after the conflicting resend is rejected")
+        test_balances(fee_node_1=Decimal('0.01'))
 
         self.generatetoaddress(self.nodes[1], 1, ADDRESS_WATCHONLY)
 
         # balances are correct after the transactions are confirmed
-        balance_node0 = Decimal('72019.99')  # node 1's send plus change from node 0's send
-        balance_node1 = Decimal('71979.98')  # change from node 1's send
+        balance_node0 = START + Decimal('19.99')  # node 1's send plus change from node 0's send
+        balance_node1 = START - Decimal('20.01')  # change from node 1's send (the fee-0.01 original confirmed)
         assert_equal(self.nodes[0].getbalances()['mine']['trusted'], balance_node0)
         assert_equal(self.nodes[1].getbalances()['mine']['trusted'], balance_node1)
         assert_equal(self.nodes[0].getbalance(), balance_node0)
         assert_equal(self.nodes[1].getbalance(), balance_node1)
 
         # Send total balance away from node 1
-        txs = create_transactions(self.nodes[1], self.nodes[0].getnewaddress(), Decimal('71979.97'), [Decimal('0.01')])
+        txs = create_transactions(self.nodes[1], self.nodes[0].getnewaddress(), balance_node1 - Decimal('0.01'), [Decimal('0.01')])
         self.nodes[1].sendrawtransaction(txs[0]['hex'])
         self.generatetoaddress(self.nodes[1], 2, ADDRESS_WATCHONLY)
 
@@ -259,9 +294,12 @@ class WalletTest(DigiByteTestFramework):
 
         # Create 3 more wallet txs, where the last is not accepted to the
         # mempool because it is the third descendant of the tx above
+        # arg: same shape as upstream -- sweep almost the whole balance, leaving one coin
+        # of headroom for the fee -- scaled to the argentum starting balance
+        sweep = START - 1
         for _ in range(3):
             # Set amount high enough such that all coins are spent by each tx
-            txid = self.nodes[0].sendtoaddress(self.nodes[0].getnewaddress(), 72000 - 1)
+            txid = self.nodes[0].sendtoaddress(self.nodes[0].getnewaddress(), sweep)
 
         self.log.info('Check that wallet txs not in the mempool are untrusted')
         assert txid not in self.nodes[0].getrawmempool()
@@ -270,15 +308,15 @@ class WalletTest(DigiByteTestFramework):
         
         # The transaction is correctly marked as untrusted but still included in balance
         # This is a different issue from BUG-008 but both relate to trust handling
-        # Bitcoin correctly returns 0 here, DigiByte returns 71999
-        assert_equal(self.nodes[0].getbalance(minconf=0), Decimal('71999'))  # BUG: should be 0
+        # Bitcoin correctly returns 0 here, DigiByte returns the swept amount
+        assert_equal(self.nodes[0].getbalance(minconf=0), sweep)  # BUG: should be 0
 
         self.log.info("Test replacement and reorg of non-mempool tx")
         tx_orig = self.nodes[0].gettransaction(txid)['hex']
         # Increase fee by 1 coin
         tx_replace = tx_orig.replace(
-            struct.pack("<q", (72000 - 1) * 10**8).hex(),
-            struct.pack("<q", (72000 - 2) * 10**8).hex(),
+            struct.pack("<q", int(sweep * 10**8)).hex(),
+            struct.pack("<q", int((sweep - 1) * 10**8)).hex(),
         )
         tx_replace = self.nodes[0].signrawtransactionwithwallet(tx_replace)['hex']
         # Total balance is given by the sum of outputs of the tx
@@ -289,16 +327,16 @@ class WalletTest(DigiByteTestFramework):
         # Now confirm tx_replace
         block_reorg = self.generatetoaddress(self.nodes[1], 1, ADDRESS_WATCHONLY)[0]
         # Should be: total_amount (only the confirmed replacement tx)
-        # Actually is: total_amount + 71999 (incorrectly includes the untrusted UTXO)
-        assert_equal(self.nodes[0].getbalance(minconf=0), total_amount + Decimal('71999'))
+        # Actually is: total_amount + sweep (incorrectly includes the untrusted UTXO)
+        assert_equal(self.nodes[0].getbalance(minconf=0), total_amount + sweep)
 
         self.log.info('Put txs back into mempool of node 1 (not node 0)')
         self.nodes[0].invalidateblock(block_reorg)
         self.nodes[1].invalidateblock(block_reorg)
-        # Bitcoin correctly returns 0, DigiByte returns 71999
-        # Due to a race condition, this intermittently returns 0 or 71999
+        # Bitcoin correctly returns 0, DigiByte returns the swept amount
+        # Due to a race condition, this intermittently returns 0 or the swept amount
         balance = self.nodes[0].getbalance(minconf=0)
-        assert balance in [Decimal('0'), Decimal('71999')], f"Unexpected balance: {balance}"
+        assert balance in [Decimal('0'), sweep], f"Unexpected balance: {balance}"
         self.generatetoaddress(self.nodes[0], 1, ADDRESS_WATCHONLY, sync_fun=self.no_op)
 
         # Now confirm tx_orig
@@ -309,8 +347,8 @@ class WalletTest(DigiByteTestFramework):
         self.generatetoaddress(self.nodes[1], 1, ADDRESS_WATCHONLY)
         # NOTE: Balance calculation after reorg differs from Bitcoin
         # Bitcoin: total_amount + 1 (the fee recovered from the reorg)
-        # DigiByte: 71999 (from tx_orig being confirmed)
-        assert_equal(self.nodes[0].getbalance(minconf=0), Decimal('71999'))  # Bitcoin: total_amount + 1
+        # DigiByte: the swept amount (from tx_orig being confirmed)
+        assert_equal(self.nodes[0].getbalance(minconf=0), sweep)  # Bitcoin: total_amount + 1
 
         if not self.options.descriptors:
             self.log.info('Check if mempool is taken into account after import*')
