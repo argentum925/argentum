@@ -148,8 +148,10 @@ FUZZ_TARGET(tx_pool_standard, .init = initialize_tx_pool)
     outpoints_spendable = outpoints_supply;
 
     // The sum of the values of all spendable outpoints
-    // DigiByte: Using 8000 DGB per block (Period III reward)
-    constexpr CAmount SUPPLY_TOTAL{COINBASE_MATURITY * 8000 * COIN};
+    // arg: the mature set is heights 1..COINBASE_MATURITY. On regtest nStartAuxPow is 1, so the
+    // pre-auxpow branch of GetBlockSubsidy applies only at height 1, where the premine override
+    // pays 200000; every later height falls through to the flat 3 per block.
+    constexpr CAmount SUPPLY_TOTAL{200000 * COIN + (COINBASE_MATURITY - 1) * 3 * COIN};
 
     SetMempoolConstraints(*node.args, fuzzed_data_provider);
     CTxMemPool tx_pool_{MakeMempool(fuzzed_data_provider, node)};

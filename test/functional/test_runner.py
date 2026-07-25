@@ -386,6 +386,7 @@ BASE_SCRIPTS = [
     'feature_init.py',
     'wallet_coinbase_category.py --legacy-wallet',
     'wallet_coinbase_category.py --descriptors',
+    'wallet_coinbase_maturity.py --descriptors',
     'feature_filelock.py',
     'feature_loadblock.py',
     # DigiByte: Disabled - requires MultiAlgo PoW adaptation for DGB specifics
