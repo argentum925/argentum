@@ -433,9 +433,23 @@ void CConnman::AddDandelionDestination(CNode* pnode)
         }
     }
     
-    LogPrintf("AddDandelionDestination: Peer %d confirmed to support Dandelion - inbound=%d, outbound=%d, current destinations=%d\n", 
+    LogPrintf("AddDandelionDestination: Peer %d confirmed to support Dandelion - inbound=%d, outbound=%d, current destinations=%d\n",
              pnode->GetId(), isInbound, isOutbound, vDandelionDestination.size());
-    
+
+    // arg: BIP156 -- "Dandelion destinations are a subset of outbound peers." A stem
+    // successor must be a peer we chose to connect to. An inbound peer is supplied by
+    // whoever dialled us, and any peer can reach this point simply by asking for the
+    // discovery hash, so accepting one would let an attacker take the destination slot
+    // and receive every transaction we originate before anyone else -- the precise
+    // deanonymization Dandelion exists to prevent. DandelionShuffle() already rebuilds
+    // destinations from outbound peers only; this keeps the discovery path consistent
+    // with it. Inbound peers stay in vDandelionInbound, where they are routed FROM.
+    if (isInbound) {
+        LogPrint(BCLog::DANDELION, "AddDandelionDestination: peer %d is inbound, not eligible as a stem destination\n",
+                 pnode->GetId());
+        return;
+    }
+
     // Only add if we haven't reached the maximum destinations
     if (vDandelionDestination.size() < DANDELION_MAX_DESTINATIONS) {
         vDandelionDestination.push_back(pnode);

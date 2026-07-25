@@ -10,6 +10,7 @@
 #include <chainparams.h>
 #include <clientversion.h>
 #include <core_io.h>
+#include <common/args.h>
 #include <net.h>
 #include <net_permissions.h>
 #include <net_processing.h>
@@ -618,6 +619,11 @@ static RPCHelpMan getnetworkinfo()
                         {RPCResult::Type::NUM, "connections_in", "the number of inbound connections"},
                         {RPCResult::Type::NUM, "connections_out", "the number of outbound connections"},
                         {RPCResult::Type::BOOL, "networkactive", "whether p2p networking is enabled"},
+                        {RPCResult::Type::OBJ, "dandelion", "Dandelion transaction relay privacy",
+                        {
+                            {RPCResult::Type::BOOL, "enabled", "whether Dandelion relay is enabled"},
+                            {RPCResult::Type::BOOL, "stemming", "whether a stem destination is available; when false, transactions are broadcast directly and Dandelion provides no origin privacy"},
+                        }},
                         {RPCResult::Type::ARR, "networks", "information per network",
                         {
                             {RPCResult::Type::OBJ, "", "",
@@ -669,6 +675,14 @@ static RPCHelpMan getnetworkinfo()
         obj.pushKV("connections", node.connman->GetNodeCount(ConnectionDirection::Both));
         obj.pushKV("connections_in", node.connman->GetNodeCount(ConnectionDirection::In));
         obj.pushKV("connections_out", node.connman->GetNodeCount(ConnectionDirection::Out));
+        // arg: surface whether Dandelion is actually protecting this node. It is enabled
+        // by default but can only stem through an outbound peer that supports it, so a node
+        // may be relaying with no origin privacy at all; that state should be visible rather
+        // than assumed.
+        UniValue dandelion(UniValue::VOBJ);
+        dandelion.pushKV("enabled", gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION));
+        dandelion.pushKV("stemming", node.connman->usingDandelion());
+        obj.pushKV("dandelion", dandelion);
     }
     obj.pushKV("networks",      GetNetworksInfo());
     if (node.mempool) {
