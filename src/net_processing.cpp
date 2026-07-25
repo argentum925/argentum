@@ -5349,7 +5349,6 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
 
     if (msg_type == NetMsgType::DANDELIONTX)
     {
-        TxValidationState state;
         CTransactionRef ptx;
         vRecv >> ptx;
         const CTransaction& tx = *ptx;
@@ -5357,6 +5356,14 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         LOCK(cs_main);
         if (m_connman.isDandelionInbound(&pfrom)) {
             if (!m_stempool.exists(inv.hash)) {
+                // arg: a transaction we have already rejected must not be revalidated every
+                // time a peer resends it; stem transactions are unsolicited and validation
+                // runs script checks.
+                if (m_recent_rejects.contains(tx.GetWitnessHash())) {
+                    LogPrint(BCLog::MEMPOOLREJ, "dandeliontx %s from peer=%d already rejected; not revalidating\n",
+                             tx.GetHash().ToString(), pfrom.GetId());
+                    return;
+                }
                 MempoolAcceptResult result = AcceptToMemoryPoolForStempool(m_chainman.ActiveChainstate(), m_stempool, m_mempool, ptx, false);
                 if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
                     LogPrint(BCLog::MEMPOOL, "AcceptToStemPool: peer=%d: accepted %s (poolsz %u txn, %u kB)\n",
@@ -5366,10 +5373,15 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     m_connman.insertDandelionEmbargo(tx.GetHash(),nEmbargo);
                     auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
                     LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", tx.GetHash().ToString(), embargo_timeout);
-                }
-                if (state.IsInvalid()) {
+                } else {
+                    const TxValidationState& state = result.m_state;
+                    // A missing input may arrive later, so that rejection is not cached.
+                    if (state.GetResult() != TxValidationResult::TX_MISSING_INPUTS) {
+                        m_recent_rejects.insert(tx.GetWitnessHash());
+                    }
                     LogPrint(BCLog::MEMPOOLREJ, "%s from peer=%d was not accepted: %s\n", tx.GetHash().ToString(),
                              pfrom.GetId(), state.ToString());
+                    MaybePunishNodeForTx(pfrom.GetId(), state);
                 }
             }
             if (m_stempool.exists(inv.hash)) {

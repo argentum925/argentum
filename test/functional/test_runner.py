@@ -286,6 +286,8 @@ BASE_SCRIPTS = [
     'p2p_addrfetch.py',
     # DigiByte-specific tests
     'p2p_dandelion.py',
+    'p2p_dandelion_dos.py',
+    'p2p_dandelion_stempool_limit.py',
     'rpc_getblockreward.py',
     'rpc_net.py',
     'wallet_keypool.py --legacy-wallet',
@@ -338,6 +340,7 @@ BASE_SCRIPTS = [
     'mempool_accept.py',
     'mempool_fee_floor.py',
     'mempool_first_seen.py',
+    'mempool_first_seen_dandelion.py',
     'mempool_expiry.py',
     'wallet_import_with_label.py --legacy-wallet',
     'wallet_importdescriptors.py --descriptors',

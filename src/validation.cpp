@@ -1532,6 +1532,22 @@ MempoolAcceptResult AcceptToMemoryPoolForStempool(Chainstate& active_chainstate,
     AssertLockHeld(::cs_main);
     const CChainParams& chainparams{active_chainstate.m_chainman.GetParams()};
 
+    // arg: first-seen mempool -- the stem path validates against the stempool, so PreChecks
+    // only ever sees stempool conflicts. A transaction spending an input already spent by a
+    // main-mempool transaction can never be relayed: when its embargo expires it is submitted
+    // to the main mempool and rejected there as txn-mempool-conflict. Reject it up front
+    // instead of paying for a full validation and holding it for the length of the embargo.
+    {
+        LOCK(mempool.cs);
+        for (const auto& txin : tx->vin) {
+            if (mempool.GetConflictTx(txin.prevout)) {
+                TxValidationState state;
+                state.Invalid(TxValidationResult::TX_MEMPOOL_POLICY, "txn-mempool-conflict");
+                return MempoolAcceptResult::Failure(state);
+            }
+        }
+    }
+
     // First check if all inputs are available (either in UTXO set or mempool)
     // This prevents the "bad-txns-inputs-missingorspent" error for transactions
     // that spend outputs from the mempool
@@ -1550,6 +1566,12 @@ MempoolAcceptResult AcceptToMemoryPoolForStempool(Chainstate& active_chainstate,
     std::vector<COutPoint> coins_to_uncache;
     auto args = MemPoolAccept::ATMPArgs::SingleAccept(chainparams, GetTime(), bypass_limits, coins_to_uncache, test_accept);
     MempoolAcceptResult result = MemPoolAccept(stempool, active_chainstate).AcceptSingleTransaction(tx, args);
+    if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
+        // arg: the stempool is constructed with a size limit like the main mempool, but
+        // nothing enforced it. Trim after each accept so the configured limit is real.
+        LOCK(stempool.cs);
+        stempool.TrimToSize(stempool.m_max_size_bytes);
+    }
     if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
         // Remove coins that were not present in the coins cache before calling
         // AcceptSingleTransaction(); this is to prevent memory DoS in case we receive a large

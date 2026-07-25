@@ -1635,6 +1635,7 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         CTxMemPool::Options stempool_opts{
             .estimator = nullptr,
             .check_ratio = 0,
+            .max_size_bytes = mempool_opts.max_size_bytes,  // Use same size limit as mempool
             .min_relay_feerate = mempool_opts.min_relay_feerate,  // Use same relay fee as mempool
             .max_datacarrier_bytes = mempool_opts.max_datacarrier_bytes,  // Use same datacarrier settings as mempool
             .is_stempool = true,
