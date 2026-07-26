@@ -9,6 +9,7 @@
 #include <pow.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -390,6 +391,76 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
       auto [ok, st] = run(c); params.mapPowPinnedBlocks.clear();
       BOOST_CHECK_MESSAGE(!ok, "a pinned height with a non-matching hash must be rejected");
       BOOST_CHECK(st == St::FINAL); }
+}
+
+// arg: CompressedHeader must round-trip EVERY algo-gated field, or the presync redownload phase
+// reconstructs a header whose hash differs from the one it committed to -- it then fails PoW and
+// fails to connect, stalling headers sync. Equihash is the only algo with a layout-changing header
+// (241 bytes: self-declared nHeight + nReserved[7] + 256-bit nNonce256 + the 100-byte Wagner
+// solution, all committed into GetHash()), and auxpow headers carry a whole parent-block payload.
+// Both are carried by CompressedHeader specifically for this path and neither had a test.
+//
+// This is a unit test rather than a functional one by necessity: presync only engages on a batch at
+// the count cap (20,000) or the THRESHOLD_HEADERS_SIZE byte cap (62 MiB) -- roughly 270,000 equihash
+// headers, i.e. ~a year of regtest mining at ~1-4 min per memory-hard solve. The reconstruction
+// itself is a pure data round-trip, so it is testable directly.
+BOOST_AUTO_TEST_CASE(compressed_header_algo_field_roundtrip)
+{
+    // --- equihash: the layout-changing algo ---
+    CBlockHeader eqh;
+    eqh.nVersion = 4 | BLOCK_VERSION_EQUIHASH;
+    eqh.hashPrevBlock = uint256S("0x1111111111111111111111111111111111111111111111111111111111111111");
+    eqh.hashMerkleRoot = uint256S("0x2222222222222222222222222222222222222222222222222222222222222222");
+    eqh.nHeight = 123456;
+    eqh.nReserved.fill(0);
+    eqh.nTime = 1893456000;
+    eqh.nBits = 0x1e0ffff0;
+    eqh.nNonce256 = uint256S("0x3333333333333333333333333333333333333333333333333333333333333333");
+    eqh.nSolution.assign(EQUIHASH_SOLUTION_SIZE, 0xab);
+
+    const uint256 eqh_hash{eqh.GetHash()};
+
+    CompressedHeader compressed{eqh};
+    CBlockHeader rebuilt{compressed.GetFullHeader(eqh.hashPrevBlock)};
+
+    // THE assertion: the reconstructed header must be the same block. GetHash() covers nHeight,
+    // nReserved, nNonce256 and nSolution on the equihash branch, so a dropped field shows up here.
+    BOOST_CHECK_MESSAGE(rebuilt.GetHash() == eqh_hash,
+                        "equihash header lost a committed field through CompressedHeader");
+    BOOST_CHECK_EQUAL(rebuilt.nHeight, eqh.nHeight);
+    BOOST_CHECK(rebuilt.nNonce256 == eqh.nNonce256);
+    BOOST_CHECK(rebuilt.nSolution == eqh.nSolution);
+    // nReserved is consensus-required all-zero (validation.cpp rejects any non-zero), which is why
+    // GetFullHeader rebuilds it rather than carrying it. Confirm the rebuild.
+    BOOST_CHECK(std::all_of(rebuilt.nReserved.begin(), rebuilt.nReserved.end(),
+                            [](uint32_t r) { return r == 0; }));
+
+    // Negative control: the hash check above is only meaningful if GetHash() actually depends on the
+    // solution. Perturb one byte and require the hash to move -- otherwise a CompressedHeader that
+    // silently dropped nSolution would still "pass" the equality check.
+    CBlockHeader perturbed{eqh};
+    perturbed.nSolution[0] ^= 0x01;
+    BOOST_CHECK_MESSAGE(perturbed.GetHash() != eqh_hash,
+                        "GetHash() ignores nSolution -- the round-trip assertion proves nothing");
+
+    // --- auxpow: carried by the same mechanism, same failure mode ---
+    CBlockHeader aux;
+    aux.nVersion = 4;
+    aux.SetAuxpowVersion(true);   // sets CPureBlockHeader::VERSION_AUXPOW (bit 8)
+    aux.hashPrevBlock = uint256S("0x4444444444444444444444444444444444444444444444444444444444444444");
+    aux.hashMerkleRoot = uint256S("0x5555555555555555555555555555555555555555555555555555555555555555");
+    aux.nTime = 1893456001;
+    aux.nBits = 0x1e0ffff0;
+    aux.nNonce = 0;
+    aux.auxpow = std::make_shared<CAuxPow>();
+
+    CompressedHeader aux_compressed{aux};
+    CBlockHeader aux_rebuilt{aux_compressed.GetFullHeader(aux.hashPrevBlock)};
+    BOOST_CHECK_MESSAGE(aux_rebuilt.auxpow != nullptr,
+                        "auxpow payload dropped through CompressedHeader -- acceptance would hit "
+                        "\"flag set but no auxpow data\"");
+    BOOST_CHECK(aux_rebuilt.auxpow == aux.auxpow);
+    BOOST_CHECK(aux_rebuilt.GetHash() == aux.GetHash());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

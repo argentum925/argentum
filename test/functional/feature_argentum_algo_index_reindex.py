@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 The argentum developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+"""Indexes, -reindex and post-swap chainwork over verushash and equihash blocks.
+
+An equihash block serializes a 241-byte header (nHeight + nReserved[7] + nNonce256 + nSolution)
+rather than the 80-byte one, and its hash is taken over that extended form. Three subsystems
+re-read blocks from disk or key structures on that hash, and none of them had ever seen an
+equihash block:
+
+  -reindex          rebuilds the block index and re-validates every block from the block files,
+                    a different code path from the LoadBlockIndexGuts reload that
+                    feature_argentum_equihash_restart_serve.py already covers.
+  -txindex          maps txid -> (block, offset) using positions recorded while reading blocks.
+  -coinstatsindex   accumulates per-block UTXO stats keyed by block.
+
+The suite crossed regtest's nVerusSwapHeight in a dozen tests but never mined the new algos,
+because generatetoaddress defaults to ALGO_SCRYPT -- so all of the above were only ever
+exercised over scrypt blocks. Crossing the activation height is not the same as mining the new
+algo, which is why the per-block algo guard is the first assertion here.
+
+The test also pins post-swap chainwork: GetGeometricMeanPrevWork3 is recomputed from scratch
+during -reindex, so comparing chainwork across the restart proves that path is deterministic
+over an algo set that includes equihash.
+
+Runtime is dominated by the memory-hard equihash solve and varies widely (~1-4 min observed).
+"""
+
+from test_framework.test_framework import DigiByteTestFramework
+from test_framework.util import assert_equal
+from test_framework.wallet import getnewdestination
+
+H = 250                       # regtest nVerusSwapHeight
+MAX_TRIES = 100_000_000
+INDEX_ARGS = ["-txindex=1", "-coinstatsindex=1", "-dandelion=0"]
+
+
+class AlgoIndexReindexTest(DigiByteTestFramework):
+    def set_test_params(self):
+        self.num_nodes = 1
+        self.setup_clean_chain = True
+        self.rpc_timeout = 1200
+        self.extra_args = [INDEX_ARGS]
+
+    def mine(self, addr, algo, n=1):
+        return self.nodes[0].generatetoaddress(n, addr, MAX_TRIES, algo, invalid_call=False)
+
+    def indexes_synced(self):
+        return all(i["synced"] for i in self.nodes[0].getindexinfo().values())
+
+    def check_indexes_over(self, tag, height, blockhash):
+        """Both indexes must resolve data inside a block of the named algo."""
+        node = self.nodes[0]
+        # txindex: no blockhash hint, so this can only succeed via the index.
+        txid = node.getblock(blockhash)["tx"][0]
+        tx = node.getrawtransaction(txid, True)
+        assert_equal(tx["txid"], txid)
+        assert_equal(tx["blockhash"], blockhash)
+        # coinstatsindex: a historical height is only answerable from the index.
+        stats = node.gettxoutsetinfo(hash_type="muhash", hash_or_height=height, use_index=True)
+        assert_equal(stats["bestblock"], blockhash)
+        assert stats["muhash"], f"empty muhash at {tag} height {height}"
+        return tx["hex"], stats["muhash"]
+
+    def run_test(self):
+        node = self.nodes[0]
+        tagged = {}
+
+        def mine_tagged(algo, want_post):
+            """Mine one block with `algo` and prove it really used it before continuing.
+
+            Asking for an algo is not the same as getting it; if a block silently fell back to
+            scrypt the rest of the test would exercise scrypt again and pass for the wrong
+            reason. Checking here also means a fallback fails in seconds rather than after the
+            memory-hard solve.
+            """
+            _, _, addr = getnewdestination('legacy')
+            h = self.mine(addr, algo)[0]
+            height = node.getblockcount()
+            assert_equal(node.getblock(h)["pow_algo"], algo)
+            if want_post:
+                assert height >= H, f"{algo} at height {height} is below H"
+            else:
+                assert height < H, f"{algo} at height {height} is not below H"
+            tagged[algo] = (h, height)
+
+        self.log.info("Build a chain up to H-1 with scrypt")
+        _, _, pad_addr = getnewdestination('legacy')
+        self.mine(pad_addr, "scrypt", H - 1)
+        assert_equal(node.getblockcount(), H - 1)
+
+        self.log.info("Mine the post-swap algos at/above H, checking each really used it")
+        for algo in ["verushash", "equihash"]:
+            mine_tagged(algo, want_post=True)
+
+        self.wait_until(self.indexes_synced)
+        tip_before = node.getbestblockhash()
+        height_before = node.getblockcount()
+        # Post-swap chainwork comes from GetGeometricMeanPrevWork3 over the active algo set.
+        work_before = {a: node.getblock(h)["chainwork"] for a, (h, _) in tagged.items()}
+
+        self.log.info("txindex and coinstatsindex resolve data inside the new-algo blocks")
+        before = {}
+        for algo, (h, height) in tagged.items():
+            before[algo] = self.check_indexes_over(algo, height, h)
+
+        self.log.info("Restart with -reindex: block index and both indexes rebuild from disk")
+        self.restart_node(0, extra_args=INDEX_ARGS + ["-reindex"])
+        self.wait_until(self.indexes_synced)
+
+        self.log.info("Chain survived the reindex intact")
+        assert_equal(node.getbestblockhash(), tip_before)
+        assert_equal(node.getblockcount(), height_before)
+        for algo, (h, height) in tagged.items():
+            assert_equal(node.getblockhash(height), h)
+            assert_equal(node.getblock(h)["pow_algo"], algo)
+
+        self.log.info("Post-swap chainwork is reproduced exactly by the reindex")
+        # GetGeometricMeanPrevWork3 is recomputed from scratch here. A mismatch would mean the
+        # post-swap work path is not deterministic over an algo set containing equihash.
+        for algo, (h, _) in tagged.items():
+            assert_equal(node.getblock(h)["chainwork"], work_before[algo])
+
+        self.log.info("Both indexes still resolve the same data after the reindex")
+        for algo, (h, height) in tagged.items():
+            assert_equal(self.check_indexes_over(algo, height, h), before[algo])
+
+
+if __name__ == '__main__':
+    AlgoIndexReindexTest().main()

@@ -51,6 +51,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <set>
 #include <vector>
 
 BOOST_FIXTURE_TEST_SUITE(equihash_tests, BasicTestingSetup)
@@ -258,6 +259,49 @@ BOOST_AUTO_TEST_CASE(equihash_diskindex_reload_roundtrip)
     BOOST_CHECK(disk2.nSolution == h.nSolution);
     // Rebuilds nHeight from the persisted index height + nReserved zeros -> must match the header hash.
     BOOST_CHECK(disk2.ConstructBlockHash() == h.GetHash());
+}
+
+// arg: the two solver implementations must produce the SAME solution set. BasicSolve is the
+// straightforward Wagner walk; OptimisedSolve is the in-place/step-row variant that carries the
+// byte/word punning for which src/Makefile.am builds this lib with -fno-strict-aliasing. Nothing
+// compared them before -- the round-trip case above stops at the first solution from BasicSolve
+// alone, so a divergence in the optimised path (a miscompile, an off-by-one in the table walk)
+// would be invisible while every existing assertion still passed.
+//
+// This is a cross-check that does not share an author with either solver: agreement between two
+// independent implementations over the same seeded state is evidence neither a single-solver
+// round-trip nor a sanitizer can give. Found while sanitizing the solver, where both
+// returned an identical 47 solutions over 40 nonces.
+BOOST_AUTO_TEST_CASE(equihash_basic_and_optimised_solvers_agree)
+{
+    Equihash<48, 5> eh;
+    int total = 0;
+
+    for (uint32_t nonce = 0; nonce < 20; ++nonce) {
+        eh_HashState state = SeedState(eh, nonce);
+
+        // Collect EVERY solution from each solver (return false keeps the walk going) rather than
+        // stopping at the first, so the comparison covers the whole table, not one lucky hit.
+        std::set<std::vector<unsigned char>> basic, optimised;
+        eh.BasicSolve(state,
+                      [&](std::vector<unsigned char> s) { basic.insert(std::move(s)); return false; },
+                      never_cancel);
+        eh.OptimisedSolve(state,
+                          [&](std::vector<unsigned char> s) { optimised.insert(std::move(s)); return false; },
+                          never_cancel);
+
+        BOOST_CHECK_MESSAGE(basic == optimised,
+                            "solvers disagree at nonce " << nonce << ": BasicSolve found "
+                            << basic.size() << ", OptimisedSolve found " << optimised.size());
+        // Everything either solver returns must verify, and be the right size.
+        for (const auto& soln : basic) {
+            BOOST_CHECK_EQUAL(soln.size(), equihash_solution_size(48, 5));
+            BOOST_CHECK(eh.IsValidSolution(state, soln));
+        }
+        total += basic.size();
+    }
+    // Guard against a vacuous pass: two solvers that both found nothing would "agree".
+    BOOST_CHECK_MESSAGE(total > 0, "no solutions found at all -- the comparison proved nothing");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -117,6 +117,18 @@ BASE_SCRIPTS = [
     'feature_argentum_equihash_field_reject.py',
     'feature_argentum_equihash_restart_serve.py',
     'feature_argentum_equihash_premature_reject.py',
+    # arg: BIP157/158 compact filters over every algo, both sides of the swap height. Runtime is
+    # dominated by one memory-hard equihash solve, which varies widely (~1-4 min observed).
+    'feature_argentum_algo_blockfilters.py',
+    # arg: -reindex, -txindex, -coinstatsindex and post-swap chainwork over verushash/equihash
+    # blocks. Same equihash-solve runtime characteristic as the line above.
+    'feature_argentum_algo_index_reindex.py',
+    # arg: merkle proofs (gettxoutproof/verifytxoutproof) over the equihash and auxpow header forms.
+    'feature_argentum_algo_txoutproof.py',
+    # arg: an equihash block that CONTAINS transactions -- non-degenerate merkle tree, real proof
+    # branches, filter elements from spent prevouts. Every other equihash block in the suite is
+    # coinbase-only.
+    'feature_argentum_equihash_block_txs.py',
     # arg: DigitalSilver economics — block-subsidy boundary + P2P accept/reject (DigitalSilver branch)
     'feature_argentum_digitalsilver_subsidy.py',
     'feature_argentum_digitalsilver_subsidy_p2p.py',
