@@ -65,8 +65,8 @@ census OR was `0x24e30f07` — the delta is the live `0x23DF` chain-ID populatio
 | bit(s) | role | on-chain? |
 |---|---|---|
 | 0,1,2 | legacy version / CSV signal / LEGBIT+`BLOCK_VERSION_DEFAULT` | **set** — never reuse |
-| **3** | **SEGWIT deployment bit** (BIP9, armed 2026-07-24) | 0 blocks before assignment ✓ |
-| **4** | **TAPROOT deployment bit** (BIP9, armed 2026-07-24, co-armed with SegWit) | 0 blocks before assignment ✓ |
+| **3** | **SEGWIT deployment bit** (BIP9, signalling starts 2026-08-18) | 0 blocks before assignment ✓ |
+| **4** | **TAPROOT deployment bit** (BIP9, signalling starts 2026-08-18, co-armed with SegWit) | 0 blocks before assignment ✓ |
 | **5–7** | free (preferred bits for the next BIP9 deployments) | **0 blocks — free** ✓ |
 | 8 | auxpow flag | set |
 | 9,10,11 | historical algo field (`7<<9`) | set (all three) |
