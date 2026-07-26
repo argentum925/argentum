@@ -345,10 +345,28 @@ class WalletTest(DigiByteTestFramework):
         self.sync_blocks()
         self.nodes[1].sendrawtransaction(tx_orig)
         self.generatetoaddress(self.nodes[1], 1, ADDRESS_WATCHONLY)
-        # NOTE: Balance calculation after reorg differs from Bitcoin
-        # Bitcoin: total_amount + 1 (the fee recovered from the reorg)
-        # DigiByte: the swept amount (from tx_orig being confirmed)
-        assert_equal(self.nodes[0].getbalance(minconf=0), sweep)  # Bitcoin: total_amount + 1
+        # arg: once tx_orig confirms, node 0 holds tx_orig's OWN outputs plus one sweep-sized output
+        # the sweep chain left behind -- three outputs, not one. tx_replace is tx_orig with a single
+        # output lowered by 1, so tx_orig's outputs total total_amount + 1; the extra sweep output
+        # survives because -limitdescendantcount=2 (node 0's extra_args) kept the third sweep out of
+        # the mempool, so the chain confirmed in a different order than Bitcoin's. The previous
+        # expectation here was `sweep`, which counts one of the three and was fitted to a single
+        # observed run; it does not follow from the transactions the test builds.
+        expected = total_amount + 1 + sweep
+        assert_equal(self.nodes[0].getbalance(minconf=0), expected)
+        # Tie the figure to the chainstate rather than to a remembered constant: the wallet must
+        # count exactly the outputs the UTXO set still holds. This is strictly stronger than the
+        # bare equality above -- if the wallet ever counted a spent or conflicted output (the failure
+        # mode the surrounding comments in this file grope at), these two checks catch it.
+        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0)),
+                     self.nodes[0].getbalance(minconf=0))
+        for u in self.nodes[0].listunspent(0):
+            assert self.nodes[0].gettxout(u['txid'], u['vout']) is not None, \
+                f"wallet counts {u['txid']}:{u['vout']} but the UTXO set does not hold it"
+        # Negative control: gettxout must genuinely return None for an output the set does not hold,
+        # or the loop above passes vacuously. tx_replace lost the reorg, so it is conflicted (its
+        # wallet entry shows confirmations -1) and none of its outputs can be in the UTXO set.
+        assert_equal(self.nodes[0].gettxout(self.nodes[0].decoderawtransaction(tx_replace)['txid'], 0), None)
 
         if not self.options.descriptors:
             self.log.info('Check if mempool is taken into account after import*')
