@@ -373,6 +373,16 @@ static inline bool MayHaveUsefulAddressDB(ServiceFlags services)
 }
 
 /** A CService with information about it as peer */
+/** Thrown when a peers.dat record carries a CAddress disk format this build does not recognise.
+ *  Distinct from generic stream corruption so a caller can tell an unreadable-but-intact file
+ *  written by an older client apart from a damaged one, which must still be fatal. Mirrors
+ *  InvalidAddrManVersionError, which draws the same line one level up. */
+class InvalidCAddressVersionError : public std::ios_base::failure
+{
+public:
+    InvalidCAddressVersionError(std::string msg) : std::ios_base::failure(msg) { }
+};
+
 class CAddress : public CService
 {
     static constexpr std::chrono::seconds TIME_INIT{100000000};
@@ -437,7 +447,7 @@ public:
                 // Only support v2 deserialization if V2 is set.
                 use_v2 = true;
             } else {
-                throw std::ios_base::failure("Unsupported CAddress disk format version");
+                throw InvalidCAddressVersionError("Unsupported CAddress disk format version");
             }
         } else {
             assert(params.fmt == Format::Network);

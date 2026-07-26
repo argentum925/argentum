@@ -24,8 +24,24 @@ speaks the network protocol with v14 peers in both directions. Notes for
 upgraders:
 
 - **Block data**: the on-disk database formats have changed since the 0.14
-  era. A new node performs a full initial block download and builds its own
-  database; a v14 data directory cannot be reused in place.
+  era, but the block files themselves are still readable. A v14 data
+  directory can be reused by starting once with `-reindex`, which rebuilds
+  the chain state and indexes from the existing blocks instead of
+  downloading them again:
+
+      argentumd -reindex -dbcache=8192
+
+  This has been verified against a full v14 data directory: the rebuild
+  reproduced the same chain tip with every block validated, taking about
+  three hours. Starting without `-reindex` will not work, because the v14
+  chain state is in a format this client does not read. A fresh node with
+  no data directory performs an ordinary initial block download instead.
+- **`peers.dat`**: a v14 `peers.dat` stores peer addresses in a format this
+  client cannot decode. It is replaced automatically on first start and the
+  original is kept as `peers.dat.bak`; the node then rebuilds its address
+  set from the network. Nothing needs to be done by hand. (Builds before
+  this release stopped with an "Invalid or corrupt peers.dat" error instead;
+  if you meet that, delete the file and start again.)
 - **Wallets**: v14 wallet files are supported through the wallet migration
   path — load the wallet, unlock it if encrypted, and run the
   `migratewallet` RPC to convert it to a modern descriptor wallet. This

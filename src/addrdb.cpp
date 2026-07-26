@@ -229,6 +229,25 @@ util::Result<std::unique_ptr<AddrMan>> LoadAddrman(const NetGroupManager& netgro
         addrman = std::make_unique<AddrMan>(netgroupman, /*deterministic=*/false, /*consistency_check_ratio=*/check_addrman);
         LogPrintf("Creating new peers.dat because the file version was not compatible (%s). Original backed up to peers.dat.bak\n", fs::quoted(fs::PathToString(path_addr)));
         DumpPeerAddresses(args, *addrman);
+    } catch (const InvalidCAddressVersionError& e) {
+        // arg: a peers.dat written by an older client can hold records this build cannot
+        // decode -- the address format carries its own version, and an unrecognised one is
+        // reported here rather than as an addrman version mismatch. That is the same class
+        // of problem as the case above, not corruption, and peers.dat only caches peer
+        // addresses. Keep the original and start from an empty address set instead of
+        // refusing to run, which would otherwise strand every node upgrading from a client
+        // that predates the current format.
+        // Caught by its own type, NOT as a plain ios_base::failure: a damaged file (a bad
+        // addrman compat byte, a truncated record) throws that too, and those must stay
+        // fatal rather than be silently papered over.
+        if (!RenameOver(path_addr, (fs::path)path_addr + ".bak")) {
+            return util::Error{strprintf(_("Failed to rename unreadable peers.dat file. Please move or delete it and try again."))};
+        }
+        // Addrman can be in an inconsistent state after failure, reset it
+        addrman = std::make_unique<AddrMan>(netgroupman, /*deterministic=*/false, /*consistency_check_ratio=*/check_addrman);
+        LogPrintf("Creating new peers.dat because the existing file could not be read (%s: %s). Original backed up to peers.dat.bak\n",
+                  fs::quoted(fs::PathToString(path_addr)), e.what());
+        DumpPeerAddresses(args, *addrman);
     } catch (const std::exception& e) {
         return util::Error{strprintf(_("Invalid or corrupt peers.dat (%s). If you believe this is a bug, please report it to %s. As a workaround, you can move the file (%s) out of the way (rename, move, or delete) to have a new one created on the next start."),
                                      e.what(), PACKAGE_BUGREPORT, fs::quoted(fs::PathToString(path_addr)))};
