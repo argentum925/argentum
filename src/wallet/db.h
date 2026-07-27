@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 class ArgsManager;
 struct bilingual_str;
@@ -163,6 +164,10 @@ public:
 
     /** Return path to main database file for logs and error messages. */
     virtual std::string Filename() = 0;
+
+    /** Return paths to every file this database created, so a caller cleaning up after itself can
+     *  remove them individually instead of removing the directory that holds them. */
+    virtual std::vector<fs::path> Files() { return {fs::PathFromString(Filename())}; }
 
     virtual std::string Format() = 0;
 

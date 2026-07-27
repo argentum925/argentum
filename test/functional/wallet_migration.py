@@ -306,6 +306,15 @@ class WalletMigrationTest(DigiByteTestFramework):
         imports0.importaddress(import_addr)
         imports0.setlabel(import_addr, "imported")
         received_watchonly_txid = default.sendtoaddress(import_addr, 10)
+        # The watched addresses belong to `default`, so its coin selection is free to spend this
+        # output again to fund the next send -- and then imports0 sees that transaction as a
+        # watch-only send too, on top of the receive this case is setting up. Regtest coinbases are
+        # small enough here that a 10 unit output is an attractive input, so lock it and let the
+        # transaction count below mean what it says.
+        default.lockunspent(False, [{
+            "txid": received_watchonly_txid,
+            "vout": find_vout_for_address(self.nodes[0], received_watchonly_txid, import_addr),
+        }])
 
         # Received watchonly tx that is then spent
         import_sent_addr = default.getnewaddress()
@@ -509,6 +518,59 @@ class WalletMigrationTest(DigiByteTestFramework):
         wallet.gettransaction(txid)
 
         assert_equal(bals, wallet.getbalances())
+
+    def test_migration_failure(self, wallet_name):
+        pretty_name = "unnamed (default)" if wallet_name == "" else f'"{wallet_name}"'
+        self.log.info(f"Test that a failed migration leaves the wallet directory intact: {pretty_name}")
+        node = self.nodes[0]
+        wallets_dir = node.wallets_path
+        # An unnamed wallet has no directory of its own -- its database sits in the wallet
+        # directory, alongside every other wallet and, on a data directory carried over from an
+        # older release, alongside blocks and chain state.
+        wallet_file = wallets_dir / "wallet.dat" if wallet_name == "" else wallets_dir / wallet_name / "wallet.dat"
+
+        wallet = self.create_legacy_wallet(wallet_name)
+        # Give the wallet a watch-only script so that migration has to create a second wallet...
+        wallet.importaddress(get_generate_key().p2pkh_addr)
+        # ...then make that creation fail by occupying the directory it would use.
+        watchonly_dir = wallets_dir / f"{wallet_name}_watchonly"
+        watchonly_dir.mkdir()
+        shutil.copyfile(wallet_file, watchonly_dir / "wallet.dat")
+
+        # A wallet that predates this test and must still be there afterwards.
+        canary = wallets_dir / self.default_wallet_name
+
+        mocked_time = int(time.time())
+        node.setmocktime(mocked_time)
+        assert_raises_rpc_error(-4, "Failed to create database", wallet.migratewallet)
+        node.setmocktime(0)
+
+        # Nothing that existed before the attempt may have been removed.
+        assert wallets_dir.is_dir()
+        assert canary.is_dir()
+        assert (canary / "wallet.dat").is_file()
+
+        # The backup is in the wallet directory, named after the wallet rather than starting with
+        # the timestamp separator, and it is still there to be restored from.
+        backup_prefix = "default_wallet" if wallet_name == "" else wallet_name
+        backup_path = wallets_dir / f"{backup_prefix}-{mocked_time}.legacy.bak"
+        assert backup_path.is_file()
+
+        # The wallet is back as the legacy wallet it was, not left half converted to sqlite.
+        assert wallet_name in node.listwallets()
+        assert_equal(wallet.getwalletinfo()["format"], "bdb")
+        wallet.unloadwallet()
+        with open(wallet_file, "rb") as f:
+            _, _, magic = struct.unpack("QII", f.read(16))
+            assert_equal(magic, BTREE_MAGIC)
+
+        # Leave the wallet directory as it was found, for the tests that follow.
+        backup_path.unlink()
+        shutil.rmtree(watchonly_dir)
+        if wallet_name == "":
+            wallet_file.unlink()
+        else:
+            shutil.rmtree(wallets_dir / wallet_name)
 
     def test_default_wallet(self):
         self.log.info("Test migration of the wallet named as the empty string")
@@ -773,11 +835,13 @@ class WalletMigrationTest(DigiByteTestFramework):
                 break
             locktime += 1
 
-        # conflict with parent
+        # conflict with parent. The mempool is first-seen and has no replacement, so the conflicting
+        # transaction cannot be relayed while the parent sits there -- it is mined directly instead,
+        # which is how a wallet conflict actually arises here: a block confirms the other spend.
         conflict_unsigned = self.nodes[0].createrawtransaction(inputs=[conflict_utxo], outputs=[{wallet.getnewaddress(): 9.971}])
         conflict_signed = wallet.signrawtransactionwithwallet(conflict_unsigned)["hex"]
-        conflict_txid = self.nodes[0].sendrawtransaction(conflict_signed, 0)
-        self.generate(self.nodes[0], 1)
+        conflict_txid = self.nodes[0].decoderawtransaction(conflict_signed)["txid"]
+        self.generateblock(self.nodes[0], output=wallet.getnewaddress(), transactions=[conflict_signed])
         assert_equal(wallet.gettransaction(txid=parent_txid)["confirmations"], -1)
         assert_equal(wallet.gettransaction(txid=child_txid)["confirmations"], -1)
         assert_equal(wallet.gettransaction(txid=conflict_txid)["confirmations"], 1)
@@ -890,6 +954,8 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_encrypted()
         self.test_unloaded()
         self.test_unloaded_by_path()
+        for wallet_name in ["", "named_fail"]:
+            self.test_migration_failure(wallet_name)
         self.test_default_wallet()
         self.test_direct_file()
         self.test_addressbook()

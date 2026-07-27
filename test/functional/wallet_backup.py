@@ -40,6 +40,7 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
     assert_raises_rpc_error,
+    sha256sum_file,
 )
 
 
@@ -135,9 +136,49 @@ class WalletBackupTest(DigiByteTestFramework):
         backup_file = self.nodes[0].datadir_path / 'wallet.bak'
         wallet_name = "res0"
         wallet_file = node.wallets_path / wallet_name
-        error_message = "Failed to create database path '{}'. Database already exists.".format(wallet_file)
+        error_message = "Failed to restore wallet. Database file exists in '{}'.".format(wallet_file / "wallet.dat")
         assert_raises_rpc_error(-36, error_message, node.restorewallet, wallet_name, backup_file)
         assert wallet_file.exists()
+
+    def restore_unnamed_wallet(self):
+        # An empty name resolves to the wallet directory itself. Only migration restoring its own
+        # backup may name it, so the RPC must refuse rather than treat the directory as a wallet.
+        node = self.nodes[3]
+        backup_file = self.nodes[0].datadir_path / 'wallet.bak'
+        before = sorted(p.name for p in node.wallets_path.iterdir())
+        assert_raises_rpc_error(-8, "Wallet name cannot be empty", node.restorewallet, "", backup_file)
+        assert_equal(before, sorted(p.name for p in node.wallets_path.iterdir()))
+
+    def test_restore_existent_dir(self):
+        self.log.info("Test restore into a directory that already exists")
+        node = self.nodes[3]
+        backup_file = self.nodes[0].datadir_path / 'wallet.bak'
+        wallet_name = "restored_wallet"
+        wallet_dir = node.wallets_path / wallet_name
+        wallet_file = wallet_dir / "wallet.dat"
+
+        # An empty directory is not a wallet, so it is no obstacle.
+        os.mkdir(wallet_dir)
+        assert_equal(node.restorewallet(wallet_name, backup_file)['name'], wallet_name)
+        node.unloadwallet(wallet_name)
+
+        # Neither is a directory holding files that are not a wallet database, and restoring must
+        # leave them where they are.
+        os.remove(wallet_file)
+        extra_file = wallet_dir / "not_a_wallet.txt"
+        extra_file.touch()
+        assert_equal(node.restorewallet(wallet_name, backup_file)['name'], wallet_name)
+        assert extra_file.exists()
+        node.unloadwallet(wallet_name)
+
+        # A database that would be overwritten is still refused, and survives untouched.
+        original_shasum = sha256sum_file(wallet_file)
+        error_message = "Failed to restore wallet. Database file exists in '{}'.".format(wallet_file)
+        assert_raises_rpc_error(-36, error_message, node.restorewallet, wallet_name, backup_file)
+        assert wallet_dir.exists()
+        assert_equal(original_shasum, sha256sum_file(wallet_file))
+
+        shutil.rmtree(wallet_dir)
 
     def run_test(self):
         self.log.info("Generating initial blockchain")
@@ -152,6 +193,15 @@ class WalletBackupTest(DigiByteTestFramework):
         assert_equal(self.nodes[1].getbalance(), 3)
         assert_equal(self.nodes[2].getbalance(), 3)
         assert_equal(self.nodes[3].getbalance(), 0)
+
+        # arg: a single coinbase leaves nodes 1 and 2 holding 3 units each, and the ten rounds below
+        # send up to 1 unit twice per node per round -- so a run of unlucky draws empties them and
+        # the test fails on "Insufficient funds". Stake them from the premine. One block is dropped
+        # from the generate after the rounds to pay for the one confirming this, so the height, and
+        # the supply asserted there, are unchanged.
+        for node_num in (1, 2):
+            self.nodes[0].sendtoaddress(self.nodes[node_num].getnewaddress(), 50)
+        self.generate(self.nodes[3], 1)
 
         self.log.info("Creating transactions")
         # Five rounds of sending each other transactions.
@@ -171,8 +221,9 @@ class WalletBackupTest(DigiByteTestFramework):
         for _ in range(5):
             self.do_one_round()
 
-        # Generate 101 more blocks, so any fees paid mature
-        self.generate(self.nodes[3], COINBASE_MATURITY_2 + 1)
+        # Generate 100 more blocks, so any fees paid mature (one of the 101 was spent above
+        # confirming the stake for nodes 1 and 2)
+        self.generate(self.nodes[3], COINBASE_MATURITY_2)
 
         balance0 = self.nodes[0].getbalance()
         balance1 = self.nodes[1].getbalance()
@@ -210,6 +261,8 @@ class WalletBackupTest(DigiByteTestFramework):
         assert_equal(res2_rpc.getbalance(), balance2)
 
         self.restore_wallet_existent_name()
+        self.restore_unnamed_wallet()
+        self.test_restore_existent_dir()
 
         if not self.options.descriptors:
             self.log.info("Restoring using dumped wallet")

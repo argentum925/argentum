@@ -481,8 +481,17 @@ std::shared_ptr<CWallet> CreateWallet(WalletContext& context, const std::string&
     return wallet;
 }
 
-std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings)
+std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings, bool allow_unnamed)
 {
+    // An empty name resolves to the wallet directory itself, which holds every other wallet and,
+    // on a data directory carried over from an older release, the block and chain state as well.
+    // Only migration, restoring the wallet it has just backed up, is allowed to name it.
+    if (!allow_unnamed && wallet_name.empty()) {
+        error = Untranslated("Wallet name cannot be empty");
+        status = DatabaseStatus::FAILED_INVALID_BACKUP_FILE;
+        return nullptr;
+    }
+
     DatabaseOptions options;
     ReadDatabaseArgs(*context.args, options);
     options.require_existing = true;
@@ -490,6 +499,8 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
     const fs::path wallet_path = fsbridge::AbsPathJoin(GetWalletDir(), fs::u8path(wallet_name));
     auto wallet_file = wallet_path / "wallet.dat";
     std::shared_ptr<CWallet> wallet;
+    bool wallet_file_copied = false;
+    bool created_wallet_dir = false;
 
     try {
         if (!fs::exists(backup_file)) {
@@ -498,13 +509,30 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
             return nullptr;
         }
 
-        if (fs::exists(wallet_path) || !TryCreateDirectories(wallet_path)) {
-            error = Untranslated(strprintf("Failed to create database path '%s'. Database already exists.", fs::PathToString(wallet_path)));
+        // The destination directory may exist as long as it holds no database to overwrite. An
+        // unnamed wallet has no directory of its own -- it is the wallet directory -- so demanding
+        // an absent one would make it impossible to restore.
+        if (fs::exists(wallet_path)) {
+            if (!fs::is_directory(wallet_path)) {
+                error = Untranslated(strprintf("Failed to restore wallet. Database file exists '%s'.", fs::PathToString(wallet_path)));
+                status = DatabaseStatus::FAILED_ALREADY_EXISTS;
+                return nullptr;
+            }
+            if (fs::exists(wallet_file)) {
+                error = Untranslated(strprintf("Failed to restore wallet. Database file exists in '%s'.", fs::PathToString(wallet_file)));
+                status = DatabaseStatus::FAILED_ALREADY_EXISTS;
+                return nullptr;
+            }
+        } else if (!TryCreateDirectories(wallet_path)) {
+            error = Untranslated(strprintf("Failed to create database path '%s'.", fs::PathToString(wallet_path)));
             status = DatabaseStatus::FAILED_ALREADY_EXISTS;
             return nullptr;
+        } else {
+            created_wallet_dir = true;
         }
 
         fs::copy_file(backup_file, wallet_file, fs::copy_options::none);
+        wallet_file_copied = true;
 
         wallet = LoadWallet(context, wallet_name, load_on_start, options, status, error, warnings);
     } catch (const std::exception& e) {
@@ -512,8 +540,11 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
         if (!error.empty()) error += Untranslated("\n");
         error += strprintf(Untranslated("Unexpected exception: %s"), e.what());
     }
+    // Undo only what this call created. A directory that was already there is left alone, along
+    // with everything in it.
     if (!wallet) {
-        fs::remove_all(wallet_path);
+        if (wallet_file_copied) fs::remove(wallet_file);
+        if (created_wallet_dir && Assume(fs::is_empty(wallet_path))) fs::remove(wallet_path);
     }
 
     return wallet;
@@ -4264,10 +4295,12 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
         return util::Error{_("Error: This wallet is already a descriptor wallet")};
     }
 
-    // Make a backup of the DB
-    fs::path this_wallet_dir = fs::absolute(fs::PathFromString(local_wallet->GetDatabase().Filename())).parent_path();
-    fs::path backup_filename = fs::PathFromString(strprintf("%s-%d.legacy.bak", wallet_name, GetTime()));
-    fs::path backup_path = this_wallet_dir / backup_filename;
+    // Make a backup of the DB, in the wallet directory. The wallet's own directory would be the
+    // same place for an unnamed wallet, which has none of its own, and the cleanup below then has
+    // nowhere to put the backup that is not already the backup.
+    const std::string backup_prefix = wallet_name.empty() ? "default_wallet" : wallet_name;
+    fs::path backup_filename = fs::PathFromString(strprintf("%s-%d.legacy.bak", backup_prefix, GetTime()));
+    fs::path backup_path = fsbridge::AbsPathJoin(GetWalletDir(), backup_filename);
     if (!local_wallet->BackupWallet(fs::PathToString(backup_path))) {
         return util::Error{_("Error: Unable to make a backup of your wallet")};
     }
@@ -4297,17 +4330,29 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
         success = DoMigration(*local_wallet, context, error, res);
     }
 
-    // In case of reloading failure, we need to remember the wallet dirs to remove
-    // Set is used as it may be populated with the same wallet directory paths multiple times,
-    // both before and after reloading. This ensures the set is complete even if one of the wallets
-    // fails to reload.
-    std::set<fs::path> wallet_dirs;
+    // What this migration created, remembered so that a failure can undo exactly that and no more.
+    // Sets are used as they may be populated with the same paths multiple times, both before and
+    // after reloading. This ensures they are complete even if one of the wallets fails to reload.
+    //
+    // A wallet's directory is only listed when the migration created it, which is never true of the
+    // wallet being migrated: an unnamed wallet's directory is the wallet directory itself, holding
+    // every other wallet, and on a data directory carried over from an older release that is the
+    // data directory, blocks and chain state included.
+    std::set<fs::path> wallet_files_to_remove;
+    std::set<fs::path> wallet_empty_dirs_to_remove;
+    const auto& track_for_cleanup = [&](const CWallet& w) {
+        const auto files = w.GetDatabase().Files();
+        wallet_files_to_remove.insert(files.begin(), files.end());
+        if (w.GetName() != wallet_name) {
+            wallet_empty_dirs_to_remove.insert(fs::PathFromString(w.GetDatabase().Filename()).parent_path());
+        }
+    };
     if (success) {
         // Migration successful, unload all wallets locally, then reload them.
         const auto& reload_wallet = [&](std::shared_ptr<CWallet>& to_reload) {
             assert(to_reload.use_count() == 1);
             std::string name = to_reload->GetName();
-            wallet_dirs.insert(fs::PathFromString(to_reload->GetDatabase().Filename()).parent_path());
+            track_for_cleanup(*to_reload);
             to_reload.reset();
             to_reload = LoadWallet(context, name, /*load_on_start=*/std::nullopt, options, status, error, warnings);
             return to_reload != nullptr;
@@ -4326,10 +4371,8 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
         }
     }
     if (!success) {
-        // Migration failed, cleanup
-        // Copy the backup to the actual wallet dir
-        fs::path temp_backup_location = fsbridge::AbsPathJoin(GetWalletDir(), backup_filename);
-        fs::copy_file(backup_path, temp_backup_location, fs::copy_options::none);
+        // Migration failed, cleanup. The backup already sits in the wallet directory and stays
+        // there: nothing below may remove it, and it is what the wallet is restored from.
 
         // Make list of wallets to cleanup
         std::vector<std::shared_ptr<CWallet>> created_wallets;
@@ -4337,9 +4380,9 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
         if (res.watchonly_wallet) created_wallets.push_back(std::move(res.watchonly_wallet));
         if (res.solvables_wallet) created_wallets.push_back(std::move(res.solvables_wallet));
 
-        // Get the directories to remove after unloading
+        // Get the paths to remove after unloading
         for (std::shared_ptr<CWallet>& w : created_wallets) {
-            wallet_dirs.emplace(fs::PathFromString(w->GetDatabase().Filename()).parent_path());
+            track_for_cleanup(*w);
         }
 
         // Unload the wallets
@@ -4358,22 +4401,24 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
             }
         }
 
-        // Delete the wallet directories
-        for (const fs::path& dir : wallet_dirs) {
-            fs::remove_all(dir);
+        // Delete the database files this migration wrote, and nothing else.
+        for (const fs::path& file : wallet_files_to_remove) {
+            fs::remove(file);
         }
 
-        // Restore the backup
+        // Then the directories it created for the new wallets, and only while they are empty --
+        // anything left in one was not put there by the migration.
+        for (const fs::path& dir : wallet_empty_dirs_to_remove) {
+            if (Assume(fs::is_empty(dir))) fs::remove(dir);
+        }
+
+        // Restore the backup over the wallet that was migrated in place.
         DatabaseStatus status;
         std::vector<bilingual_str> warnings;
-        if (!RestoreWallet(context, temp_backup_location, wallet_name, /*load_on_start=*/std::nullopt, status, error, warnings)) {
+        if (!RestoreWallet(context, backup_path, wallet_name, /*load_on_start=*/std::nullopt, status, error, warnings, /*allow_unnamed=*/true)) {
             error += _("\nUnable to restore backup of wallet.");
             return util::Error{error};
         }
-
-        // Move the backup to the wallet dir
-        fs::copy_file(temp_backup_location, backup_path, fs::copy_options::none);
-        fs::remove(temp_backup_location);
 
         return util::Error{error};
     }
