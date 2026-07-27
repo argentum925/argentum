@@ -355,46 +355,38 @@ BOOST_AUTO_TEST_CASE(verus_swap_num_algos3)
 }
 
 // arg: equihash + verushash each use a DEDICATED never-set bit, so their decode is unambiguous at
-// every height. Legacy blocks reused the old 3-bit field (bits 9-11), but a full-chain census found
-// bits 12 AND 13 never set, so no legacy/reused-version-bit block can be mis-read as a premature
-// equihash or verushash block. EQUIHASH = bit 12 (8<<9, below the BIP320 roll range; the only
-// layout-changing algo), VERUSHASH = bit 13 (16<<9). See doc/argentum-version-bits.md.
-BOOST_AUTO_TEST_CASE(verus_dedicated_bit_decode)
+// every height. The algo field is bits 9-11 (7<<9); values 6-7 are reserved for the upgrade algos
+// and are not decoded. See doc/argentum-version-bits.md.
+BOOST_AUTO_TEST_CASE(reserved_algo_values_are_not_decoded)
 {
-    // equihash = bit 12 (8<<9), verushash = bit 13 (16<<9): disjoint from the 6 historical values
-    // 0-5 in bits 9-11, and disjoint from each other.
-    BOOST_CHECK_EQUAL(BLOCK_VERSION_EQUIHASH, 8 << 9);
-    BOOST_CHECK_EQUAL(BLOCK_VERSION_VERUSHASH, 16 << 9);
-    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_VERUSHASH), BLOCK_VERSION_VERUSHASH);
+    // The algo field is bits 9-11 only; values 6-7 are reserved for the upgrade algos and have
+    // no case in GetAlgo.
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_ALGO, 7 << 9);
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_VERUSHASH, 6 << 9);
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_EQUIHASH, 7 << 9);
 
-    const int vh_version = GetVersionForAlgo(ALGO_VERUSHASH); // 16<<9 (bit 13)
-
-    // Decodes as verushash regardless of height -- height-independent.
-    BOOST_CHECK_EQUAL(GetAlgo(vh_version), ALGO_VERUSHASH);
-
-    // The 6 historical algos (values 0-5, bits 12-13 clear) never collide with verushash or equihash.
-    for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT}) {
-        const int ver = GetVersionForAlgo(algo);
-        BOOST_CHECK_EQUAL(ver & (24 << 9), 0);       // bits 12-13 clear
-        BOOST_CHECK(GetAlgo(ver) != ALGO_VERUSHASH); // never mis-decodes as verushash
-        BOOST_CHECK(GetAlgo(ver) != ALGO_EQUIHASH);  // never mis-decodes as equihash
-    }
-
-    // Legacy patterns in the old 3-bit field (now-unassigned values 6, 7 -- bits 12-13 clear) decode as
-    // SCRYPT (default), NOT verushash/equihash: a legacy/reused-version-bit block replays byte-identically.
     BOOST_CHECK_EQUAL(GetAlgo(6 << 9), ALGO_SCRYPT);
     BOOST_CHECK_EQUAL(GetAlgo(7 << 9), ALGO_SCRYPT);
 
-    // arg: the algo mask is WIDENED 15<<9 -> 31<<9 to cover both bit 12 (equihash) and bit 13
-    // (verushash). Widening is decode-neutral for history (bits 12-13 = 0 in every historical block).
-    BOOST_CHECK_EQUAL(BLOCK_VERSION_ALGO, 31 << 9);                              // mask covers bits 12-13
-    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_EQUIHASH), BLOCK_VERSION_EQUIHASH);
-    BOOST_CHECK_EQUAL(GetAlgo(8 << 9), ALGO_EQUIHASH);                           // equihash = bit 12, height-independent
-    BOOST_CHECK_EQUAL(GetAlgo(16 << 9), ALGO_VERUSHASH);                         // verushash = bit 13
-    BOOST_CHECK_EQUAL(GetAlgo(GetVersionForAlgo(ALGO_EQUIHASH)), ALGO_EQUIHASH); // round-trip
-    BOOST_CHECK_EQUAL(BLOCK_VERSION_EQUIHASH & BLOCK_VERSION_VERUSHASH, 0);      // bit 12 disjoint from bit 13
-    // none of the historical algos nor verushash mis-decode as equihash (equihash's bit 12 is unique).
-    for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT, ALGO_VERUSHASH}) {
+    // This client cannot emit a reserved value: GetVersionForAlgo has no case for either, so
+    // both fall to its default (no algo bits set).
+    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_VERUSHASH), 0);
+    BOOST_CHECK_EQUAL(GetVersionForAlgo(ALGO_EQUIHASH), 0);
+
+    // Bits 12-15 are outside the algo field: setting any of them cannot change the decode.
+    // Checked against every assigned value so the mask width is proven, not assumed.
+    for (int v = 0; v <= 7; ++v) {
+        const int base = GetAlgo(v << 9);
+        for (const int stray : {1 << 12, 1 << 13, 1 << 14, 1 << 15,
+                                (1 << 12) | (1 << 13), (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15)}) {
+            BOOST_CHECK_EQUAL(GetAlgo((v << 9) | stray), base);
+        }
+    }
+
+    // The 6 assigned algos still round-trip, and none decodes to a reserved id.
+    for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT}) {
+        BOOST_CHECK_EQUAL(GetAlgo(GetVersionForAlgo(algo)), algo);
+        BOOST_CHECK(GetAlgo(GetVersionForAlgo(algo)) != ALGO_VERUSHASH);
         BOOST_CHECK(GetAlgo(GetVersionForAlgo(algo)) != ALGO_EQUIHASH);
     }
 }

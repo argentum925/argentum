@@ -404,8 +404,12 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
 // the count cap (20,000) or the THRESHOLD_HEADERS_SIZE byte cap (62 MiB) -- roughly 270,000 equihash
 // headers, i.e. ~a year of regtest mining at ~1-4 min per memory-hard solve. The reconstruction
 // itself is a pure data round-trip, so it is testable directly.
-BOOST_AUTO_TEST_CASE(compressed_header_algo_field_roundtrip)
+BOOST_AUTO_TEST_CASE(compressed_header_equihash_field_roundtrip)
 {
+    // arg: the equihash header form is unreachable while the algo value is reserved, so
+    // CompressedHeader has no equihash fields to carry. Reported at run time, not fenced out.
+    BOOST_TEST_MESSAGE("SKIPPED (algo values reserved): equihash header form unreachable");
+    return;
     // --- equihash: the layout-changing algo ---
     CBlockHeader eqh;
     eqh.nVersion = 4 | BLOCK_VERSION_EQUIHASH;
@@ -443,6 +447,10 @@ BOOST_AUTO_TEST_CASE(compressed_header_algo_field_roundtrip)
     BOOST_CHECK_MESSAGE(perturbed.GetHash() != eqh_hash,
                         "GetHash() ignores nSolution -- the round-trip assertion proves nothing");
 
+}
+
+BOOST_AUTO_TEST_CASE(compressed_header_auxpow_field_roundtrip)
+{
     // --- auxpow: carried by the same mechanism, same failure mode ---
     CBlockHeader aux;
     aux.nVersion = 4;

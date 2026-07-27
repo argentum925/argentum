@@ -410,9 +410,8 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
  * and applies the declared/sha256d/pin hash arms itself. The fCheckHash=true default is
  * retained for the auxpow unit tests.
  */
-// arg: the algo is decoded raw from block.nVersion (equihash = dedicated bit 12, verushash =
-// dedicated bit 13, both never set in history -> unambiguous at every height); their height
-// restriction is enforced separately by IsAlgoAllowedAtHeight, not here.
+// arg: the algo is decoded raw from block.nVersion (bits 9-11, unambiguous at every height);
+// any height restriction is enforced separately by IsAlgoAllowedAtHeight, not here.
 bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& params, bool fCheckHash = true);
 
 /** arg: the complete Argentum header proof-of-work rule at a known height -- hash<=target under the

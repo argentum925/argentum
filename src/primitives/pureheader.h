@@ -48,38 +48,31 @@ enum {
     // primary version
     BLOCK_VERSION_DEFAULT        = 4,
 
-    // algo -- a value field at bits 9-13 (mask 31<<9). Bit 8 (1<<8) is the auxpow flag; chain ID
-    // is bits 16+. The 6 HISTORICAL algos are values 0-5 in bits 9-11 (0=scrypt with NO bits set,
-    // 1=sha256d, 2=lyra2re2, 3=groestl, 4=argon2d, 5=yescrypt). Bits 9-11 were historically reused
-    // for version-signal bits, so legacy blocks carry arbitrary patterns there -- but a full-chain
-    // census found 0 blocks with bit 12 or 13 set. The two upgrade algos take those DEDICATED
-    // never-set bits (unambiguous decode at every height, no height-gate); the mask was WIDENED
-    // 7<<9 -> 15<<9 -> 31<<9 (decode-neutral: bits 12-13 are 0 in every historical block).
-    // EQUIHASH = value 8 = bit 12 (8<<9); VERUSHASH = value 16 = bit 13 (16<<9). EQUIHASH is
-    // deliberately on bit 12 -- BELOW the BIP320 version-roll range (0x1fffe000 = bits 13-28) --
-    // because equihash is the ONLY algo that changes the header BYTE-LAYOUT (adds nHeight/
-    // nReserved/nNonce256/nSolution); keeping its bit out of the roll range is defense-in-depth.
-    // VERUSHASH sits on the roll-exposed bit 13 harmlessly because it is LAYOUT-NEUTRAL (base
-    // 80-byte header). NB the correctness guarantee does NOT rest on this bit choice: the auxpow
-    // PARENT header (a FOREIGN chain header with arbitrary/version-rolled bits) is ALWAYS serialized
-    // + hashed as the base 80-byte header via SerializeBase/GetBase* -- GetAlgo is NEVER applied to a
-    // parent (see auxpow.h) -- so a foreign parent can never misdecode as the equihash layout,
-    // whatever its version bits. Values 6-7 (bits 9-11, bits 12-13 clear) stay UNASSIGNED -> SCRYPT
-    // default; a 10th algo widens into bit 14. Assigned values can NEVER be reclaimed -- history
-    // carries 100,000s of blocks at values 1-5, so GetAlgo must keep decoding them. NB: this
-    // nVersion algo VALUE differs from the ALGO_* enum above -- here SCRYPT=0/SHA256D=1, but in the
-    // enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value -> the enum. Full bit map +
-    // mining/deployment rules: doc/argentum-version-bits.md.
-    BLOCK_VERSION_ALGO           = (31 << 9),
+    // algo -- a value field at bits 9-11 (mask 7<<9), the v14 reference tree's width. Bit 8 (1<<8)
+    // is the auxpow flag; chain ID is bits 16+. The 6 algos are values 0-5 (0=scrypt with NO bits
+    // set, 1=sha256d, 2=lyra2re2, 3=groestl, 4=argon2d, 5=yescrypt). Bits 9-11 were historically
+    // reused for version-signal bits, so legacy blocks carry arbitrary patterns there, handled
+    // exactly as v14 handles them. Values 6-7 are RESERVED and NOT decoded -- see below. NB the
+    // auxpow PARENT header (a FOREIGN chain header with arbitrary/version-rolled bits) is ALWAYS
+    // serialized + hashed as the base 80-byte header
+    // via SerializeBase/GetBase* -- GetAlgo is NEVER applied to a parent (see auxpow.h) -- so a
+    // foreign parent's version bits can never influence this decode. Assigned values can NEVER be
+    // reclaimed -- history carries 100,000s of blocks at values 1-5, so GetAlgo must keep decoding
+    // them. NB: this nVersion algo VALUE differs from the ALGO_* enum above -- here
+    // SCRYPT=0/SHA256D=1, but in the enum SHA256D=0/SCRYPT=1; GetAlgo() maps the nVersion value ->
+    // the enum. Full bit map + mining/deployment rules: doc/argentum-version-bits.md.
+    BLOCK_VERSION_ALGO           = (7 << 9),
     BLOCK_VERSION_SHA256D        = (1 << 9),
     BLOCK_VERSION_LYRA2RE2       = (2 << 9),
     BLOCK_VERSION_GROESTL        = (3 << 9),
     BLOCK_VERSION_ARGON2D        = (4 << 9),
     BLOCK_VERSION_YESCRYPT       = (5 << 9),
-    BLOCK_VERSION_EQUIHASH       = (8 << 9),  // arg: dedicated bit 12 -- BELOW the BIP320 roll range; the only layout-changing algo
-    BLOCK_VERSION_VERUSHASH      = (16 << 9), // arg: dedicated bit 13 -- roll-exposed but LAYOUT-NEUTRAL (base 80-byte) so harmless
+    // arg: RESERVED, not decoded. GetAlgo() has no case for either value.
+    // Wiring them up is an upgrade-only change.
+    BLOCK_VERSION_VERUSHASH      = (6 << 9),
+    BLOCK_VERSION_EQUIHASH       = (7 << 9),
 
-    // arg: structural fields, never BIP9 signals: auxpow flag (8) | algo (9-13) | chain ID
+    // arg: structural fields, never BIP9 signals: auxpow flag (8) | algo (9-11) | chain ID
     // in-range (16-28; the field is 16-31, 29-31 being the BIP9 top bits). The warning
     // scan excludes them by position -- the ID field holds arbitrary values
     // (fStrictChainId=false) -- leaving {0-7, 14, 15} for deployment signalling.
@@ -93,9 +86,9 @@ enum {
 // equihash crypto header into this primitive.
 static const size_t EQUIHASH_SOLUTION_SIZE = 100;
 
-/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h). Raw, height-INDEPENDENT
- *  decode: equihash = value 8 (bit 12) and verushash = value 16 (bit 13), both never set in history,
- *  so they are unambiguous at every height; values 6-7 and any other unassigned pattern -> SCRYPT. */
+/** arg: extract algo from nVersion (free function; v14 reference tree pureheader.h). Raw,
+ *  height-INDEPENDENT decode over bits 9-11: values 0-5 are the 6 algos; values 6-7 are reserved
+ *  and have no case, identical to the v14 reference tree. */
 int GetAlgo(int nVersion);
 
 std::string GetAlgoName(int Algo);
@@ -118,10 +111,6 @@ inline int GetVersionForAlgo(int algo)
             return BLOCK_VERSION_ARGON2D;
         case ALGO_YESCRYPT:
             return BLOCK_VERSION_YESCRYPT;
-        case ALGO_VERUSHASH:
-            return BLOCK_VERSION_VERUSHASH;
-        case ALGO_EQUIHASH:
-            return BLOCK_VERSION_EQUIHASH;
         default:
             return 0; // arg: matches v14 reference tree SetAlgo (unknown -> no bits)
     }

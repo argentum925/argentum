@@ -22,9 +22,10 @@ census before assigning any new bit.
 | 4 | **TAPROOT deployment** (`DEPLOYMENT_TAPROOT`) | BIP9 signaling bit — signalling starts 2026-08-18 (co-armed with SegWit), `NO_TIMEOUT`, 95% per-deployment threshold; census-clean like bit 3 |
 | 5–7 | **free** | **verified never set across all 7,231,274 mainnet blocks** (full-chain census) — the preferred bits for future BIP9 deployments |
 | 8 | **auxpow flag** (`VERSION_AUXPOW = 1<<8`) | gates auxpow payload (de)serialization; set **only on merge-mined scrypt/sha256d** blocks |
-| 9–13 | **algo selector** (`BLOCK_VERSION_ALGO = 31<<9`) | bits 9–11 hold the 6 historical algos (values 0–5); equihash = dedicated **bit 12** (value 8); verushash = dedicated **bit 13** (value 16) — both never-set bits → unambiguous decode, no height gate — see below |
+| 9–11 | **algo selector** (`BLOCK_VERSION_ALGO = 7<<9`) | holds the 6 algos as values 0–5; values **6–7 are RESERVED** for the upgrade algos and are **not decoded** — see below |
+| 12 | **free** | **verified never set on-chain** (census) and BELOW the BIP320 roll range (`0x1fffe000` = bits 13–28) — with 5–7, one of only four roll-safe free bits |
 | 14–15 | **free** | **verified never set on-chain** (census), but version-roll-exposed (inside `0x1fffe000`); a *10th* algo would widen the field into bit 14, removing it from deployment use |
-| 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in. ⚠️ live since ~7,219,232: a second population (~50% of blocks, all algos) stamps `0x23DF` — three historical chain-ID populations (`0x0062` era, `0x24A3`, `0x23DF`) make this field permanently unusable for anything else |
+| 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in. ⚠️ a further population stamps `0x23DF` from ~7,219,232 — three historical chain-ID populations (`0x0062` era, `0x24A3`, `0x23DF`) make this field permanently unusable for anything else |
 | 29–31 | **BIP9 versionbits top bits** | fixed `001` |
 
 **CSV is resolved (not an open versionbits item):** CSV (BIP68/112/113) signaled on bit 0 and
@@ -34,37 +35,30 @@ have since been filled in from a fully-synced node.
 
 ## Algorithm field & numbering
 
-The algo is a **value** field at bits 9–13 (`BLOCK_VERSION_ALGO = 31<<9`). `GetAlgo()` masks it, so
-unrelated bits never misdirect the algo. The **6 historical algos are values 0–5** in bits 9–11 (0
-scrypt, 1 sha256d, 2 lyra2re2, 3 groestl, 4 argon2d, 5 yescrypt). **Equihash is a DEDICATED bit:
-value 8 = bit 12** (`8<<9`) — deliberately BELOW the BIP320 version-roll range (`0x1fffe000` = bits
-13–28), since equihash is the only layout-changing algo. **Verushash is the next dedicated bit:
-value 16 = bit 13** (`16<<9`) — roll-exposed but harmless, being layout-neutral. The mask was widened
-`15<<9`→`31<<9` — decode-neutral for history, since bits 12–13 are 0 in every historical block (so
-`nVersion & 31<<9 == nVersion & 15<<9` for all pre-fork blocks).
+The algo is a **value** field at bits 9–11 (`BLOCK_VERSION_ALGO = 7<<9`), the same width as the v14
+reference tree. `GetAlgo()` masks it, so unrelated bits never misdirect the algo. The **6 algos are
+values 0–5** (0 scrypt, 1 sha256d, 2 lyra2re2, 3 groestl, 4 argon2d, 5 yescrypt). Values 6 and 7 are
+reserved and are not decoded, and `GetAlgo()` behaves exactly as the v14 reference tree does. The
+field is entirely BELOW the BIP320 version-roll range (`0x1fffe000` = bits 13–28), so
+version-rolling cannot disturb the algo selector.
 
-**Why a dedicated bit (not value 6/7 in the old field).** Bits 9–11 were historically *reused* for
-legacy version-signal bits (see `doc/argentum-oddities.md` #algo-field-reuse), so legacy blocks carry
-arbitrary patterns there. But the full-chain census found **zero blocks with bit 12 or 13 set** across
-all 7,209,039 blocks. Putting each on a never-set bit (**equihash bit 12, verushash bit 13**) makes
-their decode **unambiguous at every height** — no legacy block can read as equihash/verushash — so
-there is **no height-gated decode**.
-Verushash's height RESTRICTION (mineable only ≥ `nVerusSwapHeight`) lives solely in the acceptance rule
-`IsAlgoAllowedAtHeight`, not the decode. (This replaced an earlier value-6 + height-gate scheme, whose
-gate had to be applied on every decode path and was a recurring bug source — the headers presync path, the auxpow
-algoOverride, the getblock RPC.)
+**Values 6–7 are RESERVED for the two upgrade algos (verushash = 6, equihash = 7).** They are
+assigned in `pureheader.h` but deliberately **not wired into `GetAlgo` or `GetVersionForAlgo`**, so
+today they neither decode nor can be produced by this client. Wiring them up is an upgrade-only
+change; see the activation checklist beside `nVerusSwapHeight` in `src/kernel/chainparams.cpp`.
+Their height RESTRICTION (mineable only ≥ `nVerusSwapHeight`) lives in the acceptance rule
+`IsAlgoAllowedAtHeight`, never in the decode — the decode stays context-free at every height.
 
 **"Assigned" ≠ "mineable", and assigned values can NEVER be reclaimed.** The algo-swap retires
 lyra2re2/groestl/argon2d/yescrypt (values 2, 3, 4, 5) from *mining* at `nVerusSwapHeight`, but those values
 stay permanently assigned — historical blocks carry them and `GetAlgo` must keep decoding them for replay.
-The now-unassigned old values 6–7 (bits 9–11) decode as SCRYPT (default). **Equihash takes dedicated
-bit 12 (value 8) and verushash bit 13 (value 16); the field was widened `15<<9`→`31<<9` (bits 9–13)**,
-replay-safe for the same never-set reason; a further algo would widen once more into bit 14.
+Values 6–7 are reserved for verushash and equihash respectively but are **not yet decoded**.
+A 9th algo would require widening the field into bit 12.
 
 **Two numbering schemes — do not confuse them.** The internal `ALGO_*` enum and the nVersion
 field value disagree on scrypt vs sha256d:
 
-| algo | `ALGO_*` enum (internal id) | nVersion field value (bits 9–13) |
+| algo | `ALGO_*` enum (internal id) | nVersion field value (bits 9–11) |
 |------|-----------------------------|----------------------------------|
 | sha256d | 0 | 1 |
 | scrypt | 1 | 0 (no bits) |
@@ -72,8 +66,8 @@ field value disagree on scrypt vs sha256d:
 | groestl | 3 | 3 |
 | argon2d | 4 | 4 |
 | yescrypt | 5 | 5 |
-| verushash | 6 | 16 (bit 13) |
-| equihash | 7 | 8 (bit 12) |
+| verushash | 6 | 6 — *reserved, not decoded* |
+| equihash | 7 | 7 — *reserved, not decoded* |
 
 `GetAlgo(nVersion)` reads the field value and returns the enum id (bridging the swap). Software
 that parses/selects an algo **from the block version** must use the **nVersion field** numbering
@@ -126,8 +120,8 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
   chain (census at tip 7,231,273). **Bit 3 = SegWit, bit 4 = Taproot** (both
   census-clean at assignment). Do **not** use bits 0, 1, or 2
   (legacy version-number bits / legbit — set on historical and/or live blocks, would spuriously
-  lock in during replay or live mining), **not** bits 9–13 (the algo-selector field — historical
-  algos on 9–11, equihash on bit 12, verushash on bit 13), and **not** bits 16–28 (chain ID —
+  lock in during replay or live mining), **not** bits 9–11 (the algo-selector field — historical
+  algos on 9–11), and **not** bits 16–28 (chain ID —
   live/historical populations occupy 11 of its 13 bits; only bits 27–28 are unset, and they are
   still off-limits: they sit inside the chain-ID field, so setting them corrupts the on-wire chain ID).
 - **Prefer bits 5–7.** They sit *below* the BIP320 version-rolling mask `0x1fffe000` (bits
@@ -150,12 +144,17 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
 ## Chain ID and `fStrictChainId`
 
 `fStrictChainId = false` on all nets and **must stay false**. The on-wire `GetChainId()`
-(`nVersion >> 16`) evolved across history — `0` (legacy v1) → `0x0062` (early multi-algo)
-→ `0x04A3` (= the registered seed) → `0x24A3` (= seed + the BIP9 top bit, on every modern
-block). Because versionbits signaling folds the top bit into the chain-ID field, modern
-blocks report `0x24A3`, not the seed `0x004A3`, so a strict equality check would reject the
-entire live chain. The auxpow chain ID is still enforced where it matters — via the merkle
-position (`getExpectedIndex`), independent of `fStrictChainId`.
+(`nVersion >> 16`) took five values across history — `0x0000` (legacy v1), `0x0062` (early
+multi-algo), `0x04A3` (= the registered seed), `0x24A3` (= seed + the BIP9 top bit), and the
+anomalous `0x23DF`. These are **overlapping populations, not a clean succession**: each new
+form appears while the previous one is still being mined, and the `0x04A3` → `0x24A3` handover
+alone runs 100,403 heights with the bare seed in the majority for most of it. Because
+versionbits signaling folds the top bit into the chain-ID field, modern blocks report `0x24A3`,
+not the seed `0x004A3`, so a strict equality check would reject the entire live chain. Exact
+spans, counts and the safe height gate for any future strict check are in
+[`argentum-oddities.md` §10](argentum-oddities.md#strict-chain-id). The auxpow chain ID is still
+enforced where it matters — via the merkle position (`getExpectedIndex`), independent of
+`fStrictChainId`.
 
 ## Soft-fork script-flag handling
 
@@ -180,7 +179,7 @@ position (`getExpectedIndex`), independent of `fStrictChainId`.
 ## Header serialization — byte-exact, per algo (SPV / wallet / explorer spec)
 
 argentum's block header is **variable-length by algo**. A light client / wallet / explorer MUST parse
-per-algo (the algo is bits 9–13 of `nVersion`; see the bit map above). This is the same obligation AuxPoW
+per-algo (the algo is bits 9–11 of `nVersion`; see the bit map above). This is the same obligation AuxPoW
 already imposed since 2016 (merge-mined headers are variable-length), so equihash's solution field is one
 more branch, not a new category. Source of truth: `src/primitives/pureheader.h` `SERIALIZE_METHODS`.
 
@@ -198,7 +197,7 @@ more branch, not a new category. Source of truth: `src/primitives/pureheader.h` 
 
 Then, if `nVersion` bit 8 (auxpow) is set (scrypt/sha256d only), the AuxPoW blob follows (variable-length).
 
-**Equihash (algo == equihash, bit 12) — the Equihash-BTG 241-byte header:**
+**Equihash (reserved value 7; not currently decoded) — the Equihash-BTG 241-byte header:**
 
 | field | bytes | notes |
 |-------|-------|-------|

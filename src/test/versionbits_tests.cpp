@@ -511,12 +511,12 @@ BOOST_AUTO_TEST_CASE(versionbits_argentum_per_deployment_threshold)
 // (validation.cpp).
 BOOST_AUTO_TEST_CASE(versionbits_argentum_structural_mask)
 {
-    // exact expected value: bit 8 | bits 9-13 | bits 16-28
-    BOOST_CHECK_EQUAL(BLOCK_VERSION_STRUCTURAL_MASK, 0x1FFF3F00);
+    // exact expected value: bit 8 | bits 9-11 | bits 16-28
+    BOOST_CHECK_EQUAL(BLOCK_VERSION_STRUCTURAL_MASK, 0x1FFF0F00);
 
     // per-bit membership across the whole BIP9 range
     for (int bit = 0; bit < VERSIONBITS_NUM_BITS; ++bit) {
-        const bool structural = (bit == 8) || (bit >= 9 && bit <= 13) || (bit >= 16 && bit <= 28);
+        const bool structural = (bit == 8) || (bit >= 9 && bit <= 11) || (bit >= 16 && bit <= 28);
         BOOST_CHECK_EQUAL(((BLOCK_VERSION_STRUCTURAL_MASK >> bit) & 1) != 0, structural);
     }
 

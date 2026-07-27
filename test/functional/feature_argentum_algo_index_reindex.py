@@ -90,9 +90,8 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
         self.mine(pad_addr, "scrypt", H - 1)
         assert_equal(node.getblockcount(), H - 1)
 
-        self.log.info("Mine the post-swap algos at/above H, checking each really used it")
-        for algo in ["verushash", "equihash"]:
-            mine_tagged(algo, want_post=True)
+        # arg: the upgrade algos are reserved values this client does not decode, so there is
+        # nothing to mine at/above H. Restore this loop with the algo swap.
 
         self.wait_until(self.indexes_synced)
         tip_before = node.getbestblockhash()

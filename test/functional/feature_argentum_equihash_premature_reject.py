@@ -16,7 +16,7 @@ the evidence the gate moved ahead of the walk.
 
 from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_EQUIHASH
 from test_framework.p2p import P2PInterface
-from test_framework.test_framework import DigiByteTestFramework
+from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
 H = 250                       # regtest nVerusSwapHeight (equihash NOT allowed below this)
@@ -41,6 +41,9 @@ class EquihashPrematureRejectTest(DigiByteTestFramework):
             load_on_startup=True)
 
     def run_test(self):
+        # arg: the upgrade algos are reserved values that this client does not decode or
+        # produce, so they cannot be mined here. Re-enable with the algo swap.
+        raise SkipTest("upgrade algos are not decoded by this client")
         node = self.nodes[0]
         addr = node.getnewaddress()
 
@@ -55,7 +58,7 @@ class EquihashPrematureRejectTest(DigiByteTestFramework):
         # Craft a below-H equihash header (garbage solution) connecting to the tip. The hoisted gate must
         # reject it before any of these fields matter.
         h = CBlockHeader()
-        h.nVersion = 4 | BLOCK_VERSION_EQUIHASH          # bit 2 default + bit 12 -> decodes to equihash
+        h.nVersion = 4 | BLOCK_VERSION_EQUIHASH          # bit 2 default + algo value 7
         h.hashPrevBlock = int(tip, 16)
         h.hashMerkleRoot = 0x1234                        # unchecked at header level
         h.nHeight = tipheight + 1                        # below H

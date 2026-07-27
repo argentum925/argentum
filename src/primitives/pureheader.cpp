@@ -26,7 +26,7 @@ uint256 CPureBlockHeader::GetHash() const
 }
 
 // arg: historical algo decode -- ported verbatim from v14 reference tree
-// primitives/pureheader.cpp. The dead `case 1:` (the 31<<9 mask can never yield
+// primitives/pureheader.cpp. The dead `case 1:` (the algo mask can never yield
 // 1) and the SCRYPT default are preserved EXACTLY: any unrecognized version
 // pattern decodes as SCRYPT, which is consensus-critical for historical blocks.
 int GetAlgo(int nVersion)
@@ -45,10 +45,6 @@ int GetAlgo(int nVersion)
             return ALGO_ARGON2D;
         case BLOCK_VERSION_YESCRYPT:
             return ALGO_YESCRYPT;
-        case BLOCK_VERSION_VERUSHASH:
-            return ALGO_VERUSHASH;
-        case BLOCK_VERSION_EQUIHASH:
-            return ALGO_EQUIHASH;
     }
     return ALGO_SCRYPT;
 }

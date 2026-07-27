@@ -25,9 +25,9 @@ DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 > and stall reindex, so any future change to algo-height acceptance must preserve the permissive below-fork
 > tier.
 
-`GetAlgo(nVersion)` reads the algo field (`BLOCK_VERSION_ALGO`, historically bits 9-11 / `7<<9`, since
-widened to bits 9-13 / `31<<9`) as the PoW algorithm. **That original 3-bit field meant different things
-in different eras**, because the algo set grew over time:
+`GetAlgo(nVersion)` reads the algo field (`BLOCK_VERSION_ALGO` = bits 9-11 / `7<<9`) as the PoW
+algorithm. **That 3-bit field meant different things in different eras**, because the algo set grew
+over time:
 
 | value (bits 9-11) | ARG v2.4 (2013-~2017) | v14 (argentumproject/argentum, ~2018+) | this port |
 |---|---|---|---|
@@ -40,10 +40,9 @@ in different eras**, because the algo set grew over time:
 | 6 | **scrypt** (default) | **scrypt** (default) | **scrypt** (default) |
 | 7 | scrypt (default) | scrypt (default) | scrypt (default) |
 
-> The two **upgrade** algos are NOT 3-bit values: the field was widened to bits 9-13 (`31<<9`) and they
-> took dedicated never-set bits — **equihash = value 8 (bit 12)**, **verushash = value 16 (bit 13)**. They
-> are absent from all history (bits 12-13 are 0 on every historical block), so the 3-bit table above still
-> fully describes the historical decode.
+> The two **upgrade** algos are RESERVED values in the same 3-bit field — **verushash = 6**,
+> **equihash = 7** — and are **not currently decoded** (`GetAlgo` has no case for either, so both fall
+> through to SCRYPT). They are absent from all history, so the table above fully describes the decode.
 
 **argentum is a SCRYPT-ONLY coin at origin.** scrypt is the *only* original algorithm. EVERY other
 algo — including sha256d — was added later and assigned a value in the `7<<9` field over successive
@@ -80,10 +79,10 @@ census OR was `0x24e30f07` — the delta is the live `0x23DF` chain-ID populatio
 | **30,31** | BIP9 top region | 0 blocks (top bits, not for deployments) |
 
 Takeaway: the free deployment bits are now **5–7** (preferred) and **14–15** (roll-exposed) — bits 3–4
-were census-clean and are spent on SegWit/Taproot. Bits **12–13** (equihash/verushash) remain
-empirically never-set in history. In the original 3-bit value field, values **6–7** are unassigned
-(→ scrypt); the upgrade algos took the widened bits 12–13 (equihash value 8, verushash value 16)
-instead of a 3-bit value. Re-run this census before relying on any "free" bit at a future upgrade.
+were census-clean and are spent on SegWit/Taproot. Bits **12–13** remain empirically never-set and
+are free — bit 12 is additionally BELOW the BIP320 roll range. In the 3-bit value field, values
+**6–7** are RESERVED for the upgrade algos and are not decoded. Re-run this census before
+relying on any "free" bit at a future upgrade.
 
 **Why it still validates:** the algo is unrestricted below `nMultiAlgoFork`, so a faithful
 replay accepts these legacy version-signal patterns exactly as v14 did.
@@ -95,17 +94,16 @@ replay accepts these legacy version-signal patterns exactly as v14 did.
   restricted (to sha256d+scrypt); outside it, any historical algo is valid. A stricter below-fork rule rejects early value-2
   blocks and breaks replay, and regtest cannot catch it (`nMultiAlgoFork=0` there) so it surfaces only
   on a full mainnet reindex.
-- **Upgrade algos use dedicated never-set bits (no height gate).** Rather than reuse an ambiguous 3-bit
-  value (an early draft put verushash at value 6, which collided with v14's `6 → SCRYPT` default and
-  needed a height-gated decode), equihash and verushash were placed on **dedicated bits the full-chain
-  census proved are never set** — equihash bit 12 (value 8), verushash bit 13 (value 16), mask widened
-  `7<<9` → `31<<9`. So `GetAlgo(nVersion)` decodes them unambiguously at EVERY height with NO height
-  gate, byte-identical to v14 for all history (which never sets bits 12-13). Their *height* restriction (not
-  valid below `nVerusSwapHeight`) is enforced separately by `IsAlgoAllowedAtHeight` in
-  `ContextualCheckBlockHeader`, not by the decode — so the swap is replay-safe **by construction**.
+- **Upgrade algo values are RESERVED, not decoded.** Verushash = 6 and equihash = 7 are assigned in
+  `pureheader.h` but have no case in `GetAlgo` or `GetVersionForAlgo`, so this client neither decodes
+  nor produces them. The decode is context-free at
+  every height — no height gate anywhere in it. Their *height* restriction (not valid below
+  `nVerusSwapHeight`) lives in `IsAlgoAllowedAtHeight` in `ContextualCheckBlockHeader`. Wiring the
+  values up is an upgrade-only change; see the activation checklist beside `nVerusSwapHeight` in
+  `src/kernel/chainparams.cpp`.
 
 Other `GetAlgo` quirks:
-- The `case 1: return ALGO_SCRYPT;` is **dead code** — `nVersion & (31<<9)` is always a multiple of
+- The `case 1: return ALGO_SCRYPT;` is **dead code** — `nVersion & (7<<9)` is always a multiple of
   `1<<9`, so it can never equal `1`. Preserved verbatim from v14 for fidelity.
 - The nVersion algo VALUE differs from the `ALGO_*` enum: in nVersion scrypt=0/sha256d=1, but in the
   enum `ALGO_SHA256D=0`/`ALGO_SCRYPT=1`. `GetAlgo()` bridges. Don't conflate them.
@@ -197,13 +195,10 @@ stalls, block-scheduling simulations): <https://plutus47.github.io/ARG-algo-upgr
 
 ## <a name="adding-an-algo"></a>7. Adding a future algorithm (the clean-split rule)
 
-**Capacity.** The algo field was originally 3 bits (9-11, `7<<9` = 8 values 0-7) and has already been
-**widened to 5 bits (9-13, `31<<9`)** for the upgrade algos. Historical values 0-5 are the 6 legacy algos;
-values 6-7 are unassigned (→ scrypt); the two upgrade algos took dedicated widened bits — **equihash =
-value 8 (bit 12), verushash = value 16 (bit 13)** — chosen because the full-chain census proved bits 12-13
-are never set (so the decode is unambiguous with NO height gate). Remaining headroom: the unassigned values
-6-7 plus the other bit-12/13 combinations, and the field can widen further into bit 14+ — you never need to
-reuse a populated value.
+**Capacity.** The algo field is 3 bits (9-11, `7<<9` = 8 values 0-7). Historical values 0-5 are the 6
+legacy algos; values **6-7 are RESERVED** for the two upgrade algos and are not decoded.
+That exhausts the 3-bit field: a 9th algo would require widening into bit 12, which is census-clean and
+below the BIP320 roll range. You never need to reuse a populated value.
 
 **Clean split vs dirty split — never reuse a populated value.** Adding a new algo at a *free* value is a
 "clean split": old clients folded that value into scrypt, but **zero historical blocks** carry it, so the
@@ -321,25 +316,51 @@ large per-peer × `-maxconnections` memory cost, so they are left at baseline. R
 
 ## <a name="strict-chain-id"></a>10. Chain-ID populations & the fold
 
-The chain-ID field (`nVersion` bits 16–28, `GetChainId() = nVersion >> 16`) has carried several
-distinct values across history:
+The chain-ID field (`nVersion` bits 16–28, `GetChainId() = nVersion >> 16`) has carried five
+distinct values across history. **Every transition is an overlap, not a succession** — two
+populations mine side by side for thousands of blocks while stacks upgrade, so no single height
+cleanly separates one era from the next:
 
-| on-wire field | who | span |
-|---|---|---|
-| `0x04A3` | the **bare registered seed** `0x004A3` — early auxpow-era blocks, before top-bit folding began | 1,802,676–2,876,578 |
-| `0x0062` | early multi-algo era chain ID | ~1.5M–2.0M |
-| `0x24A3` | the registered seed `0x004A3` **with the BIP9 top bit folded in** (`0x004A3 \| (0x20000000 >> 16)`) — every honest block since the fold began at 2,876,579, v14 and v26 alike | 2,876,579 → tip |
-| `0x23DF` | a mis-configured mining stack (correct algo/auxpow/legbit bits, wrong ID constant; all six algos incl. merge-mined sha256d) | since ~7,219,232, ~50% of blocks |
+| on-wire field | who | first–last | blocks | density in span |
+|---|---|---|---|---|
+| `0x0000` | legacy v1 era — no chain ID stamped | 0–1,795,411 | 1,793,085 | 99.9% |
+| `0x0062` | **pre-auxpow, pre-`nMultiAlgoFork`** stamp — 98.9% scrypt-stamped, zero auxpow; carries all 59 work-less pinned blocks | 1,792,033–1,816,878 | 13,371 | 53.8% |
+| `0x04A3` | the **bare registered seed** `0x004A3` — auxpow era, before *and through* the fold | 1,802,676–2,976,981 | 1,137,110 | 96.8% |
+| `0x24A3` | the registered seed `0x004A3` **with the BIP9 top bit folded in** (`0x004A3 \| (0x20000000 >> 16)`) — v14 and v26 alike | 2,876,579 → tip | 4,281,729 | 98.3% |
+| `0x23DF` | correct algo/auxpow/legbit bits, wrong ID constant; all six algos incl. merge-mined sha256d | 7,219,232 → tip | 5,979 | 49.7% |
 
-**The fold is the trap.** From height 2,876,579 onward every honest block folds the versionbits top bit
-into the field, so a modern block reads `0x24A3`, never the bare seed `0x004A3` — only the early
-auxpow-era blocks (1,802,676–2,876,578, ~1.07M of them) carried the bare seed. Namecoin (the auxpow
-authority) never folds — its miner hard-sets `SetBaseVersion(4, nChainId)` — which is why Namecoin's
-seed-comparison `fStrictChainId` checks work there and are **structurally inert here**: the own-ID seed
-form would reject every honest block from the fold height onward (all `0x24A3`), and the parent form
-catches no modern own-chain parent. `fStrictChainId` therefore stays `false` forever on argentum. Any
+Counts are exact over heights 0–7,231,273 and **sum to every height on the chain** — there is no
+sixth population. `→ tip` rows keep growing. Derived from the per-height `nVersion` census; re-derive rather than quoting these from memory.
+
+**These spans do not line up with the coded fork heights, and that is the point.** `0x0062` is *not*
+a multi-algo-era stamp: it ends at 1,816,878, which is 8,122 blocks below `nStartAuxPow` (1,825,000)
+and 113,122 below `nMultiAlgoFork` (1,930,000), and 98.9% of its blocks stamp algo 0 (scrypt) with
+the auxpow bit clear. What it actually spans is the BIP34/BIP66 activation (1,796,159) and the start
+of the defective PoW window (`nPowWindowStart` 1,796,711) — and **all 59 work-less pinned blocks**
+(`mapPowPinnedBlocks`, [1,801,975…1,802,065]) carry it. Two further alignments are exact rather than
+approximate: the first block with a non-zero algo field is **1,796,711 == `nPowWindowStart`** (a
+lyra2re2 stamp 133,289 blocks *below* `nMultiAlgoFork` — see the `IsAlgoAllowedAtHeight` comment in
+`validation.cpp`, which is why algo restrictions must not key on `<= nMultiAlgoFork`), and the last
+bare-seed block **2,976,981** sits 19 blocks below `nBIP146Height` (2,977,000), i.e. the fold
+finished with the client upgrade that activated BIP146.
+
+**The fold is the trap — and it is not a clean switch.** The first folded block is 2,876,579, but
+folding was *not* universal from there: across the next 100,403 heights both forms mine side by
+side and the **bare seed is still the majority** — 66,987 bare (66.7%) against 33,416 folded
+(33.3%). The last bare-seed block is **2,976,981**; only above that height does every honest block
+read `0x24A3`. Of the 1,137,110 bare-seed blocks, 1,070,123 sit below the fold start and 66,987
+above it.
+
+Namecoin (the auxpow authority) never folds — its miner hard-sets `SetBaseVersion(4, nChainId)` —
+which is why Namecoin's seed-comparison `fStrictChainId` checks work there and are **structurally
+inert here**: the own-ID seed form compares against the *bare* seed, so it would reject every
+`0x24A3` block — all 4.28M of them, i.e. every honest block above 2,976,981 and a third of the
+handover window — while the parent form catches no modern own-chain parent.
+`fStrictChainId` therefore stays `false` forever on argentum. Any
 future strict chain-ID check must be fold-aware (compare `0x24A3`, not the bare seed) and height-gated
-above the fold height.
+**above 2,976,981 — the last bare-seed block — NOT above the fold *start* 2,876,579**, which would
+reject 66,987 real historical blocks. Nothing enforces chain ID today: no such height gate exists in
+the tree, and `fStrictChainId` is `false` on every net.
 
 ## Where these live in code
 

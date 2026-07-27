@@ -33,7 +33,7 @@ SEGWIT_THRESHOLD = 137  # 95% of 144 — per-deployment BIP9Deployment::threshol
 GLOBAL_THRESHOLD = 108  # 75% of 144 — chain-wide nRuleChangeActivationThreshold
 
 VB_TOP_BITS = 0x20000000        # (nVersion & 0xE0000000) == 0x20000000 => BIP9-counting block
-ALGO_SHA256D = 1 << 9           # nVersion algo field (bits 9-13): sha256d = value 1
+ALGO_SHA256D = 1 << 9           # nVersion algo field (bits 9-11): sha256d = value 1
 LEGBIT = 0x4                    # bit 2 (non-consensus, set on real Argentum blocks)
 SEGWIT_BIT = 1 << 3             # SegWit signals on bit 3
 

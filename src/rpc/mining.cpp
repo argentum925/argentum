@@ -693,7 +693,7 @@ static RPCHelpMan getblocktemplate()
             RPCResult{"If the proposal was not accepted with mode=='proposal'", RPCResult::Type::STR, "", "According to BIP22"},
             RPCResult{"Otherwise", RPCResult::Type::OBJ, "", "",
             {
-                {RPCResult::Type::NUM, "version", "The preferred block version. ARGENTUM: nVersion encodes consensus data -- algo selector (bits 9-13), auxpow flag (bit 8), merge-mining chain ID (bits 16-28), BIP9 top bits (29-31). Use it VERBATIM. Do NOT version-roll any of bits 8-31 (consensus data); in particular the default BIP320 mask 0x1fffe000 (bits 13-28) overlaps the chain ID and algo bits and would corrupt them. SHA256D AsicBoost belongs on the merge-mined parent, not here. See doc/argentum-version-bits.md"},
+                {RPCResult::Type::NUM, "version", "The preferred block version. ARGENTUM: nVersion encodes consensus data -- algo selector (bits 9-11), auxpow flag (bit 8), merge-mining chain ID (bits 16-28), BIP9 top bits (29-31). Use it VERBATIM. Do NOT version-roll any of bits 8-31 (consensus data); in particular the default BIP320 mask 0x1fffe000 (bits 13-28) overlaps the chain ID and algo bits and would corrupt them. SHA256D AsicBoost belongs on the merge-mined parent, not here. See doc/argentum-version-bits.md"},
                 {RPCResult::Type::ARR, "rules", "specific block rules that are to be enforced",
                 {
                     {RPCResult::Type::STR, "", "name of a rule the client must understand to some extent; see BIP 9 for format"},

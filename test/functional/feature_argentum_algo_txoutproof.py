@@ -83,12 +83,8 @@ class AlgoTxoutProofTest(DigiByteTestFramework):
         self.mine(addr, "scrypt", pad)
         assert_equal(node.getblockcount(), H - 1)
 
-        self.log.info("Post-swap: an equihash block (the 241-byte header form)")
-        blocks["equihash"] = self.mine(addr, "equihash")[0]
-        # GUARD: asking for an algo is not the same as getting it. Without this a silent fallback to
-        # scrypt would make every assertion below pass while never touching the 241-byte layout.
-        assert_equal(node.getblock(blocks["equihash"])["pow_algo"], "equihash")
-        assert node.getblockcount() >= H
+        # arg: the 241-byte header form belongs to a reserved algo value this client does not
+        # decode, so no such block can be mined here. Restore with the algo swap.
 
         self.log.info("Merkle proof round-trips for every header form")
         proofs = {}
@@ -96,31 +92,28 @@ class AlgoTxoutProofTest(DigiByteTestFramework):
             proofs[tag] = self.prove_roundtrip(tag, blockhash)
             self.log.info(f"  {tag}: proof {len(proofs[tag][1]) // 2} bytes, verified")
 
-        # The equihash proof must be visibly larger than the scrypt one: same single-transaction
-        # merkle tree, but a 241-byte header instead of 80. If they matched, the header would not be
-        # travelling in the proof at all.
-        assert len(proofs["equihash"][1]) > len(proofs["scrypt"][1]), \
-            "equihash proof is not larger than the scrypt proof -- the extended header is missing"
-        # Likewise the auxpow proof carries the parent-block payload.
+        # The auxpow proof must be visibly larger than the scrypt one: same single-transaction
+        # merkle tree, but the header carries the parent-block payload. If they matched, the header
+        # would not be travelling in the proof at all.
         assert len(proofs["auxpow"][1]) > len(proofs["scrypt"][1]), \
             "auxpow proof is not larger than the scrypt proof -- the auxpow payload is missing"
 
         self.log.info("Negative control: a corrupted proof must not verify")
         # Without this the round-trips above could pass on a verifier that accepts anything. Flip a
-        # byte inside the serialized header region of the equihash proof.
-        good = proofs["equihash"][1]
+        # byte inside the serialized header region of the auxpow proof.
+        good = proofs["auxpow"][1]
         bad = good[:8] + ("0" if good[8] != "0" else "1") + good[9:]
         try:
             verified = node.verifytxoutproof(bad)
         except JSONRPCException:
             verified = []   # an RPC error is an equally acceptable rejection
-        assert proofs["equihash"][0] not in verified, \
+        assert proofs["auxpow"][0] not in verified, \
             "a corrupted proof still verified -- the round-trips above prove nothing"
 
         # And a proof cannot be minted for a transaction that is not in the named block.
         assert_raises_rpc_error(-5, "Not all transactions found in specified or retrieved block",
                                 node.gettxoutproof,
-                                [node.getblock(blocks["scrypt"])["tx"][0]], blocks["equihash"])
+                                [node.getblock(blocks["scrypt"])["tx"][0]], blocks["auxpow"])
 
 
 if __name__ == '__main__':

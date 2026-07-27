@@ -11,7 +11,7 @@ hoist moved IsAlgoAllowedAtHeight to run right after the algo decode -- BEFORE G
 traverse the whole chain to genesis under cs_main (a remote-triggerable cs_main DoS). Rejecting a
 not-allowed algo before any retarget work closes that.
 
-On this (equihash) branch verushash sits on the DEDICATED bit 13 (BLOCK_VERSION_VERUSHASH = 16<<9) and is
+Verushash is nVersion algo value 6 (BLOCK_VERSION_VERUSHASH = 6<<9) and is
 LAYOUT-NEUTRAL (base 80-byte header), so a below-H verushash header, connecting to the tip, must be
 rejected `bad-algo-for-height`, the peer marked misbehaving + disconnected, and never adopted. The
 companion feature_argentum_equihash_premature_reject.py proves the same hoist for the equihash arm (bit
@@ -23,7 +23,7 @@ release-line behavior: verushash below H is gate-rejected, acceptance-neutral.)
 
 from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_VERUSHASH
 from test_framework.p2p import P2PInterface
-from test_framework.test_framework import DigiByteTestFramework
+from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
 H = 250                       # regtest nVerusSwapHeight (verushash NOT allowed below this)
@@ -48,6 +48,9 @@ class VerusPrematureRejectTest(DigiByteTestFramework):
             load_on_startup=True)
 
     def run_test(self):
+        # arg: the upgrade algos are reserved values that this client does not decode or
+        # produce, so they cannot be mined here. Re-enable with the algo swap.
+        raise SkipTest("upgrade algos are not decoded by this client")
         node = self.nodes[0]
         addr = node.getnewaddress()
 
@@ -62,7 +65,7 @@ class VerusPrematureRejectTest(DigiByteTestFramework):
         # Craft a below-H verushash header connecting to the tip. The hoisted gate must reject it
         # bad-algo-for-height before GetNextWorkRequired's uncapped per-algo walk (and the PoW leaf).
         h = CBlockHeader()
-        h.nVersion = 4 | BLOCK_VERSION_VERUSHASH         # bit 2 default + bit 13 -> decodes to verushash
+        h.nVersion = 4 | BLOCK_VERSION_VERUSHASH         # bit 2 default + algo value 6
         h.hashPrevBlock = int(tip, 16)
         h.hashMerkleRoot = 0x1234                        # unchecked at header level
         h.nTime = node.getblockheader(tip)["time"] + 1

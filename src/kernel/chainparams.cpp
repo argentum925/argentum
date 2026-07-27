@@ -197,7 +197,19 @@ public:
         consensus.nMultiAlgoFork = 1930000;
         consensus.nGeoAvgWork_Start = 2387838; // arg: = the 2,387,838 multi-event fork height (see nCoinbaseMaturityV2Start note above)
         consensus.nBIP146Height = 2977000;
-        consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled (placeholder; set at release, must be > current tip)
+        // arg: VerusHash/Equihash algo swap NOT scheduled. Set a real height only when ALL of:
+        //   (1) the reserved algo values are wired into GetAlgo + GetVersionForAlgo
+        //       (pureheader.{h,cpp}) -- they are reserved-but-undecoded today;
+        //   (2) a fresh full-chain algo-field census shows the values being assigned are
+        //       unset on every block (doc/argentum-version-bits.md);
+        //   (3) the chainwork shift (chain.cpp GetGeometricMeanPrevWork3) and the V3/V2
+        //       retarget clamps are recalibrated for the post-swap active-algo count;
+        //   (4) sustained hashrate exists for each newly admitted algo at the shared
+        //       powLimit -- a new algo seeds AT the floor (pow.cpp InitialDifficulty);
+        //   (5) the upgrade is complete across the network and the height leaves
+        //       adequate notice (> current tip).
+        // A full mainnet replay must pass after any change to (1)-(3).
+        consensus.nVerusSwapHeight = 0x7FFFFFFF;
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics NOT scheduled (placeholder; set == nVerusSwapHeight at release)
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup (64-byte ban + per-tx sigop cap) NOT scheduled (placeholder; decoupled from the algo swap)
         consensus.nDsBootstrapBlocks = 700800;   // 1 yr @ 45s — flat 3.0 ARG for miners
@@ -243,20 +255,26 @@ public:
         //   bit 4      : 0.00% before assignment -- TAPROOT deployment bit (parked below)
         //   bits 5-7   : 0.00% -- FREE for BIP9 deployments (PREFERRED -- see below)
         //   bit 8      : AUXPOW flag (CPureBlockHeader::VERSION_AUXPOW = 1<<8)
-        //   bits 9-13  : ALGO selector (BLOCK_VERSION_ALGO = 31<<9). Bits 9-11 = the 6 historical
-        //                algos (values 0-5; scrypt=0/sha256d=1/lyra2re2=2/groestl=3/argon2d=4/
-        //                yescrypt=5; values 6-7 free); bit 12 = equihash (8<<9, BELOW the BIP320 roll
-        //                range); bit 13 = verushash (16<<9, roll-EXPOSED but layout-neutral). All of
-        //                bits 12-13 are 0.00% across history. NB the nVersion algo VALUE differs from the
-        //                ALGO_* enum (nVersion: scrypt=0/sha256d=1; enum: sha256d=0/scrypt=1); GetAlgo()
-        //                bridges. See doc/argentum-version-bits.md.
+        //   bits 9-11  : ALGO selector (BLOCK_VERSION_ALGO = 7<<9) = the 6 algos (values 0-5;
+        //                scrypt=0/sha256d=1/lyra2re2=2/groestl=3/argon2d=4/yescrypt=5); values 6-7
+        //                are RESERVED for the upgrade algos and are not decoded. NB the nVersion
+        //                algo VALUE differs from the ALGO_* enum (nVersion: scrypt=0/sha256d=1;
+        //                enum: sha256d=0/scrypt=1); GetAlgo() bridges.
+        //                See doc/argentum-version-bits.md.
+        //   bits 12-13 : 0.00% across history -- bit 12 is BELOW the BIP320 roll range, bit 13 is
+        //                inside it
         //   bits 14-15 : 0.00% -- free but version-roll-EXPOSED (inside 0x1fffe000)
-        //   bits 16-28 : CHAIN ID field -- reserved; touching it corrupts it. Three
-        //                populations occupy it on-chain: the legacy 0x0062 era, the standard
-        //                on-wire 0x24A3, and (live since ~7,219,232) an anomalous
-        //                0x23DF stamped by a misconfigured mining stack on ~50% of blocks --
-        //                harmless (not consensus-checked; fStrictChainId=false) but proof the
-        //                field can never host anything else.
+        //   bits 16-28 : CHAIN ID field -- reserved; touching it corrupts it. FOUR non-zero
+        //                populations occupy it on-chain (the legacy v1 era leaves it 0): the
+        //                0x0062 pre-auxpow era, the BARE seed 0x04A3 (1,137,110 blocks), the
+        //                standard on-wire 0x24A3, and a fourth appearing from 7,219,232. Bare
+        //                seed and folded form OVERLAP across 100,403 heights
+        //                [2,876,579..2,976,981], bare still the majority -- the fold is NOT a
+        //                clean switch, so any future strict chain-ID check must gate above
+        //                2,976,981, NOT the fold start 2,876,579 (which would reject 66,987
+        //                real blocks). All harmless (not consensus-checked;
+        //                fStrictChainId=false) but proof the field can never host anything
+        //                else. See doc/argentum-oddities.md section 10.
         //   bits 29-31 : BIP9 top bits (001)
         // => FREE for future deployments: bits 5-7 (PREFERRED -- below the BIP320 roll mask
         // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit), NOT 12-13
@@ -461,7 +479,7 @@ public:
         consensus.nMultiAlgoFork = 0;
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 100;
-        consensus.nVerusSwapHeight = 1000; // arg: VerusHash swap (fresh testnet — exercises the swap)
+        consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled
         consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; == nVerusSwapHeight, one fork)
         consensus.nConsensusCleanupHeight = 1000; // arg: BIP54 consensus cleanup (fresh testnet -- exercises the 64-byte ban + per-tx sigop cap)
         consensus.nDsBootstrapBlocks = 700800;
@@ -765,7 +783,7 @@ public:
         consensus.nMultiAlgoFork = 0;
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 0;
-        consensus.nVerusSwapHeight = 250; // arg: VerusHash swap (regtest — existing tests stay below 250; boundary test crosses it)
+        consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics parked by default (existing tests below it); -digitalsilverheight override activates it
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup parked by default (existing tests unaffected); -consensuscleanupheight override activates it
         consensus.nDsBootstrapBlocks = 4;        // tiny: the boundary test walks boot->4 steps->floor in a few blocks

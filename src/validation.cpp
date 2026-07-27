@@ -3841,8 +3841,8 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
         return error("%s : block does not have our chain ID (got %d, expected %d, full nVersion %d)",
                      __func__, block.GetChainId(), params.nAuxpowChainId, block.nVersion);
 
-    // arg: raw algo decode -- equihash (dedicated bit 12) and verushash (dedicated bit 13) are never
-    // set in history, so the block's own nVersion algo is unambiguous at every height.
+    // arg: raw algo decode over nVersion bits 9-11 -- the block's own algo is unambiguous at
+    // every height.
     const int algo = block.GetAlgo();
 
     // No auxpow -> just check the block's own PoW. Branch on the DATA POINTER.
@@ -4208,9 +4208,8 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
 
     // Check proof of work
     const Consensus::Params& consensusParams = chainman.GetConsensus();
-    // arg: raw algo decode -- equihash (dedicated bit 12) and verushash (bit 13) are never set in
-    // history, so the decode is unambiguous at every height. One decode feeds the diffbits check, the
-    // auxpow-aware PoW hash, and IsAlgoAllowedAtHeight.
+    // arg: raw algo decode over nVersion bits 9-11 -- unambiguous at every height. One decode
+    // feeds the diffbits check, the auxpow-aware PoW hash, and IsAlgoAllowedAtHeight.
     int algo = GetAlgo(block.nVersion);
 
     // arg: algo-timeline consensus gate -- HOISTED above GetNextWorkRequired (below). IsAlgoAllowedAtHeight
@@ -4229,8 +4228,8 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // closes that. ACCEPTANCE-NEUTRAL: an allowed algo passes unchanged; only an already-rejected not-allowed
     // algo changes its reject order. INERT in mainnet replay (nVerusSwapHeight = far-future placeholder
     // 0x7FFFFFFF, so all history is < H and the post-swap tier never fires). `algo` is the raw nVersion
-    // decode: equihash is the dedicated bit 12 / verushash bit 13, never set in history, so no legacy block
-    // is mis-rejected as a premature extended algo -- replay-safe by construction.
+    // decode over bits 9-11, so no legacy block
+    // is mis-rejected as a premature extended algo.
     if (!IsAlgoAllowedAtHeight(algo, nHeight, consensusParams)) {
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
     }

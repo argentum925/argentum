@@ -45,18 +45,18 @@ try:
 except ImportError:
     digibyte_scrypt = None
 
-# arg: multi-algo nVersion encoding -- algo id in bits 9-13 (mask 31<<9), matching
+# arg: multi-algo nVersion encoding -- algo id in bits 9-11 (mask 7<<9), matching
 # src/primitives/pureheader.h. SCRYPT has NO algo bits set (value 0). Bit 8 is the
 # auxpow flag and bits 16+ are the chain ID (not decoded here).
-BLOCK_VERSION_ALGO     = (31 << 9)  # bits 9-13 (equihash = bit 12, verushash = bit 13)
+BLOCK_VERSION_ALGO     = (7 << 9)   # bits 9-11
 BLOCK_VERSION_SCRYPT   = (0 << 9)
 BLOCK_VERSION_SHA256D  = (1 << 9)
 BLOCK_VERSION_LYRA2RE2 = (2 << 9)
 BLOCK_VERSION_GROESTL  = (3 << 9)
 BLOCK_VERSION_ARGON2D  = (4 << 9)
 BLOCK_VERSION_YESCRYPT = (5 << 9)
-BLOCK_VERSION_EQUIHASH  = (8 << 9)   # dedicated bit 12 (never set in history; below the roll range)
-BLOCK_VERSION_VERUSHASH = (16 << 9)  # dedicated bit 13 (never set in history)
+BLOCK_VERSION_VERUSHASH = (6 << 9)   # reserved, not decoded
+BLOCK_VERSION_EQUIHASH  = (7 << 9)   # reserved, not decoded
 # arg/auxpow: bit 8 of nVersion flags a merge-mined (auxpow) block. Mirrors
 # CPureBlockHeader::VERSION_AUXPOW (src/primitives/pureheader.h) and the bit-8-keyed
 # (de)serialization in CBlockHeader (src/primitives/block.h). When set, a CAuxPow blob
@@ -909,8 +909,8 @@ class CBlockHeader:
             self.powHash = uint256_from_str(self.calcPowHash(r))
 
     def getAlgo(self):
-        # arg: mirror GetAlgo(nVersion) in src/primitives/pureheader.cpp -- decode algo bits 9-13
-        # (equihash = dedicated bit 12, verushash = dedicated bit 13); any unrecognized pattern
+        # arg: mirror GetAlgo(nVersion) in src/primitives/pureheader.cpp -- decode algo bits 9-11;
+        # values 6-7 are reserved and have no case here either. Any unrecognized pattern
         # (incl. value 0) is scrypt.
         algoBits = (self.nVersion & BLOCK_VERSION_ALGO)
 
@@ -919,8 +919,6 @@ class CBlockHeader:
         if algoBits == BLOCK_VERSION_GROESTL:   return "groestl"
         if algoBits == BLOCK_VERSION_ARGON2D:   return "argon2d"
         if algoBits == BLOCK_VERSION_YESCRYPT:  return "yescrypt"
-        if algoBits == BLOCK_VERSION_EQUIHASH:  return "equihash"
-        if algoBits == BLOCK_VERSION_VERUSHASH: return "verushash"
         return "scrypt"
 
     def calcPowHash(self, h):

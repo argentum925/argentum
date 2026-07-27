@@ -53,7 +53,8 @@ MAX_TRIES = 100_000_000
 
 # Retired at H, so these are only mineable below it.
 PRE_ALGOS = ["sha256d", "scrypt", "lyra2re2", "groestl", "argon2d", "yescrypt"]
-# Admitted at H. equihash 144,5 is a memory-hard ~1 min solve; the rest are quick.
+# RESTORE-WITH-ALGO-SWAP: admitted at H; unused while those values are reserved.
+# equihash 144,5 is a memory-hard ~1 min solve; the rest are quick.
 POST_ALGOS = ["sha256d", "scrypt", "verushash", "equihash"]
 
 
@@ -131,9 +132,10 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
         self.mine(pad_addr, "scrypt", pad)
         assert_equal(node.getblockcount(), H - 1)
 
-        self.log.info("Mine one block per post-swap algo at/above H, checking each really used it")
-        for algo in POST_ALGOS:
-            mine_tagged(f"post-{algo}", algo, want_post=True)
+        # RESTORE-WITH-ALGO-SWAP: the post-swap algos are reserved values this client does not
+        # decode, so nothing can be mined at/above H. Restore the loop below with the algo swap:
+        #     for algo in POST_ALGOS:
+        #         mine_tagged(f"post-{algo}", algo, want_post=True)
 
         self.wait_until(lambda: all(i["synced"] for i in node.getindexinfo().values()))
 
@@ -171,23 +173,10 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
         for tag, (h, _) in tagged.items():
             assert h not in out["relevant_blocks"], f"unspendable address matched {tag} block {h}"
 
-        post_start = H
-        tip_hash = node.getbestblockhash()
-        n_post = len(POST_ALGOS)
+        # RESTORE-WITH-ALGO-SWAP: the P2P getcfilters check over the post-swap range is
+        # removed with the post-swap mining above. Restore both together with the algo swap.
 
-        self.log.info("P2P: getcfilters over the post-swap range matches the RPC bytes")
-        peer.send_and_ping(msg_getcfilters(
-            filter_type=FILTER_TYPE_BASIC,
-            start_height=post_start,
-            stop_hash=int(tip_hash, 16),
-        ))
-        wire = peer.pop_cfilters()
-        assert_equal(len(wire), n_post)
-        for msg, algo in zip(wire, POST_ALGOS):
-            h = tagged[f"post-{algo}"][0]
-            assert_equal(msg.filter_type, FILTER_TYPE_BASIC)
-            assert_equal(uint256_from_str(bytes.fromhex(h)[::-1]), msg.block_hash)
-            assert_equal(msg.filter_data.hex(), node.getblockfilter(h, "basic")["filter"])
+        tip_hash = node.getbestblockhash()
 
         self.log.info("P2P: getcfilters over the pre-swap range matches the RPC bytes")
         pre_stop = tagged[PRE_ALGOS[-1]][0]
