@@ -23,8 +23,9 @@ census before assigning any new bit.
 | 5–7 | **free** | **verified never set across all 7,231,274 mainnet blocks** (full-chain census) — the preferred bits for future BIP9 deployments |
 | 8 | **auxpow flag** (`VERSION_AUXPOW = 1<<8`) | gates auxpow payload (de)serialization; set **only on merge-mined scrypt/sha256d** blocks |
 | 9–11 | **algo selector** (`BLOCK_VERSION_ALGO = 7<<9`) | holds the 6 algos as values 0–5; values **6–7 are RESERVED** for the upgrade algos and are **not decoded** — see below |
-| 12 | **free** | **verified never set on-chain** (census) and BELOW the BIP320 roll range (`0x1fffe000` = bits 13–28) — with 5–7, one of only four roll-safe free bits |
-| 14–15 | **free** | **verified never set on-chain** (census), but version-roll-exposed (inside `0x1fffe000`); a *10th* algo would widen the field into bit 14, removing it from deployment use |
+| 12 | **RESERVED for algo-field expansion** | **verified never set on-chain** (census) and BELOW the BIP320 roll range (`0x1fffe000` = bits 13–28). The 3-bit field is full once values 6–7 are assigned, and widening into bit 12 is the only way to add a 9th algo — so do **NOT** spend it on a deployment. Bits 5–7 are equally roll-safe and are the ones to use |
+| 13 | **RESERVED for algo-field expansion** | **verified never set on-chain** (census); the bit after 12 if the field ever needs a 5th bit. Unusable for deployments in any case — it is inside the BIP320 roll range, so version-rolling would signal it unintentionally |
+| 14–15 | **free** | **verified never set on-chain** (census), but version-roll-exposed (inside `0x1fffe000`), so a deployment on either would be signalled by miners that never opted in |
 | 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in. ⚠️ a further population stamps `0x23DF` from ~7,219,232 — three historical chain-ID populations (`0x0062` era, `0x24A3`, `0x23DF`) make this field permanently unusable for anything else |
 | 29–31 | **BIP9 versionbits top bits** | fixed `001` |
 
