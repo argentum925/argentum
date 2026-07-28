@@ -159,7 +159,10 @@ unsigned int StabilX(const CBlockIndex* pindexLast, const CBlockHeader * /*pbloc
     for (int i = 0; pindexFirst && i < NUM_ALGOS*params.nAveragingInterval; i++)
         pindexFirst = pindexFirst->pprev;
 
-    const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgo(pindexLast, params, algo);
+    // arg: cached O(1) last-algo lookup, as DigiShield uses. The linear pprev walk it replaces is
+    // unbounded: for an algo with no block below this height it runs to genesis, and the caller
+    // reaches here before the header's proof of work has been checked.
+    const CBlockIndex* pindexPrevAlgo = GetLastBlockIndexForAlgoFast(pindexLast, params, algo);
     if (pindexPrevAlgo == nullptr || pindexFirst == nullptr)
         return nProofOfWorkLimit.GetCompact(); // not enough blocks available
 
