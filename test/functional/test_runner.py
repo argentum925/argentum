@@ -143,6 +143,7 @@ BASE_SCRIPTS = [
     'feature_argentum_taproot_activation.py',
     'feature_argentum_taproot_threshold.py',
     'feature_argentum_algo_field_parity.py',
+    'feature_argentum_checkpoint_ordering.py',
     'p2p_argentum_witness_services.py',
 
     # vv Tests less than 5m vv

@@ -856,6 +856,8 @@ public:
         // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).
         if (opts.pow_window_start) consensus.nPowWindowStart = *opts.pow_window_start;
         if (opts.pow_window_end)   consensus.nPowWindowEnd   = *opts.pow_window_end;
+        // arg: regtest-only extra checkpoint. Applied after checkpointData is assigned below --
+        // see the assignment site.
 
         for (const auto& [dep, height] : opts.activation_heights) {
             switch (dep) {
@@ -904,6 +906,14 @@ public:
                 {   0, uint256S("0x0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882")},
             }
         };
+
+        // arg: regtest-only extra checkpoint (-checkpoint=height:hash). Genesis alone cannot make
+        // the "fork prior to last checkpoint" rule fire, since no height precedes 0; a test needs a
+        // checkpoint above it to reach that branch at all. Off unless the arg is given, so the
+        // shipped regtest chain is unchanged.
+        if (opts.extra_checkpoint) {
+            checkpointData.mapCheckpoints[opts.extra_checkpoint->first] = opts.extra_checkpoint->second;
+        }
 
         // arg: values for the DETERMINISTIC unit-test regtest chain -- TestChain100Setup
         // + 10 blocks (height 110; fixed coinbase key + mocktime => byte-reproducible).

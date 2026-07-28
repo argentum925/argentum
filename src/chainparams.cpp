@@ -58,6 +58,26 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
     if (args.IsArgSet("-powwindowstart")) options.pow_window_start = static_cast<int>(args.GetIntArg("-powwindowstart", 0));
     if (args.IsArgSet("-powwindowend"))   options.pow_window_end   = static_cast<int>(args.GetIntArg("-powwindowend", 0));
 
+    // arg: regtest-only extra checkpoint "<height>:<hash>", so a test can reach the checkpoint rule
+    // in ContextualCheckBlockHeader. Regtest's shipped checkpoint set is genesis alone, which no
+    // block can precede, leaving that rule unreachable on this net.
+    if (args.IsArgSet("-checkpoint")) {
+        const std::string arg{args.GetArg("-checkpoint", "")};
+        const auto sep{arg.find(':')};
+        if (sep == std::string::npos) {
+            throw std::runtime_error(strprintf("Invalid format (%s) for -checkpoint=height:hash.", arg));
+        }
+        int32_t height;
+        if (!ParseInt32(arg.substr(0, sep), &height) || height < 0) {
+            throw std::runtime_error(strprintf("Invalid height (%s) for -checkpoint=height:hash.", arg));
+        }
+        const std::string hash_str{arg.substr(sep + 1)};
+        if (hash_str.size() != 64 || !IsHex(hash_str)) {
+            throw std::runtime_error(strprintf("Invalid hash (%s) for -checkpoint=height:hash.", arg));
+        }
+        options.extra_checkpoint = std::make_pair(int{height}, uint256S(hash_str));
+    }
+
     for (const std::string& arg : args.GetArgs("-testactivationheight")) {
         const auto found{arg.find('@')};
         if (found == std::string::npos) {

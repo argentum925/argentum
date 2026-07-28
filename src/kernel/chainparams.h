@@ -162,6 +162,12 @@ public:
         std::optional<int> bip146_height{}; // arg: regtest-only override of nBIP146Height (LOW_S/NULLFAIL boundary; lets tests stage pre-BIP146 script rules)
         std::optional<int> pow_window_start{}; // arg: regtest-only override of nPowWindowStart (PoW window; for in-window P2P accept/reject tests)
         std::optional<int> pow_window_end{};   // arg: regtest-only override of nPowWindowEnd
+        // arg: regtest-only extra checkpoint, "<height>:<hash>". Regtest ships only the genesis
+        // checkpoint, so nHeight < pcheckpoint->nHeight can never hold and the checkpoint rule in
+        // ContextualCheckBlockHeader is unreachable on this net -- it cannot be tested at all
+        // without one. The hash is not knowable before the chain exists, so a test mines to the
+        // height first, then restarts the node passing the mined hash back in.
+        std::optional<std::pair<int, uint256>> extra_checkpoint{};
     };
 
     static std::unique_ptr<const CChainParams> RegTest(const RegTestOptions& options);

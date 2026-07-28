@@ -462,6 +462,7 @@ void SetupServerArgs(ArgsManager& argsman)
     argsman.AddArg("-bip146height=<n>", "Override the BIP146 (LOW_S/NULLFAIL) activation height (regtest-only; for staging pre-BIP146 script rules in tests)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-powwindowstart=<n>", "Override the PoW window start (regtest-only; for in-window PoW accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-powwindowend=<n>", "Override the PoW window end (regtest-only; for in-window PoW accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-checkpoint=<height:hash>", "Add a checkpoint at the given height and block hash (regtest-only; regtest ships only the genesis checkpoint, so the fork-prior-to-checkpoint rule is otherwise unreachable in tests)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
 #if HAVE_SYSTEM
     argsman.AddArg("-blocknotify=<cmd>", "Execute command when the best block changes (%s in cmd is replaced by block hash)", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
 #endif
