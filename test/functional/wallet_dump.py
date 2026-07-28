@@ -67,13 +67,15 @@ def read_dump(file_name, addrs, script_addrs, hd_master_addr_old):
                 # count key types
                 for addrObj in addrs:
                     if addrObj['address'] == addr.split(",")[0] and addrObj['hdkeypath'] == keypath and keytype == "label=":
-                        if addr.startswith('t') or addr.startswith('s'):
-                            # P2PKH address
+                        # arg: count by the address type this address was REQUESTED as, recorded at
+                        # creation. Classifying on a base58/bech32 prefix means transcribing chain
+                        # parameters into the test, where they rot silently -- this file still
+                        # carried the reference chain's prefixes and counted zero of everything.
+                        if addrObj['argtype'] == 'legacy':
                             found_legacy_addr += 1
-                        elif addr.startswith('y'):
-                            # P2SH-segwit address
+                        elif addrObj['argtype'] == 'p2sh-segwit':
                             found_p2sh_segwit_addr += 1
-                        elif addr.startswith('dgbrt1'):
+                        elif addrObj['argtype'] == 'bech32':
                             found_bech32_addr += 1
                         break
                     elif keytype == "change=1":
@@ -123,6 +125,7 @@ class WalletDumpTest(DigiByteTestFramework):
             for _ in range(test_addr_count):
                 addr = self.nodes[0].getnewaddress(address_type=address_type)
                 vaddr = self.nodes[0].getaddressinfo(addr)  # required to get hd keypath
+                vaddr['argtype'] = address_type
                 addrs.append(vaddr)
 
         # Test scripts dump by adding a 1-of-1 multisig address

@@ -28,6 +28,7 @@ from test_framework.util import (
     assert_raises_rpc_error,
 )
 from test_framework.wallet_util import (
+    get_generate_key,
     get_key,
     get_multisig,
     test_address,
@@ -578,9 +579,13 @@ class ImportMultiTest(DigiByteTestFramework):
 
         # Test ranged descriptor fails if range is not specified
         xpriv = "tprv8ZgxMBicQKsPeuVhWwi6wuMQGfPKi9Li5GtX35jVNknACgqe3CY4g5xgkfDDJcmtF7o1QnxWDRYw4H5P26PXq7sbcUkEqeR4fg3Kxp2tigg"
-        addresses = ["yb48vjS8NsHWbMpTb3QAbNUeYGW3F8eRas", "yLNBqWLAfws7BAqX7NeGcMYrcePpo44GCY"] # hdkeypath=m/0'/0'/0' and 1'
-        addresses += ["dgbrt1qrd3n235cj2czsfmsuvqqpr3lu6lg0ju77h2ulg", "dgbrt1qfqeppuvj0ww98r6qghmdkj70tv8qpcheekaclu"] # wpkh subscripts corresponding to the above addresses
         desc = "sh(wpkh(" + xpriv + "/0'/0'/*'" + "))"
+        # arg: derive the expected addresses from the descriptor. Address encodings are
+        # chain-specific, and transcribing them from the reference chain is what made this fail.
+        # hdkeypath=m/0'/0'/0' and 1', plus the wpkh subscripts corresponding to them.
+        addresses = self.nodes[1].deriveaddresses(descsum_create(desc), [0, 1])
+        addresses += self.nodes[1].deriveaddresses(
+            descsum_create("wpkh(" + xpriv + "/0'/0'/*'" + ")"), [0, 1])
         self.log.info("Ranged descriptor import should fail without a specified range")
         self.test_importmulti({"desc": descsum_create(desc),
                                "timestamp": "now"},
@@ -616,8 +621,12 @@ class ImportMultiTest(DigiByteTestFramework):
                               success=False, error_code=-8, error_message='Range is too large')
 
         # Test importing a descriptor containing a WIF private key
-        wif_priv = "efJ5gWnzWEngkYAV6BqwZjV8x8GUopWXZJbE83kEnNZyUnMgHV4g"
-        address = "yRNbfPsvBYmb8QTyAdAjjMSfiqgi4J9rXC"
+        # arg: generate the key rather than transcribing a WIF and address from another chain --
+        # both encodings are chain-specific and were the reference chain's, so the import failed
+        # with "Invalid or unsupported Base58-encoded address".
+        wif_key = get_generate_key()
+        wif_priv = wif_key.privkey
+        address = wif_key.p2sh_p2wpkh_addr
         desc = "sh(wpkh(" + wif_priv + "))"
         self.log.info("Should import a descriptor with a WIF private key as spendable")
         self.test_importmulti({"desc": descsum_create(desc),
@@ -746,9 +755,13 @@ class ImportMultiTest(DigiByteTestFramework):
 
         # Bech32m addresses and descriptors cannot be imported
         self.log.info("Bech32m addresses and descriptors cannot be imported")
+        # arg: derive a bech32m address for THIS chain -- the human-readable part is chain-specific,
+        # so a transcribed one is rejected for being unparseable rather than for being bech32m,
+        # which is not what this case is asserting.
+        bech32m_addr = self.nodes[0].deriveaddresses(descsum_create("tr(" + pub + ")"))[0]
         self.test_importmulti(
             {
-                "scriptPubKey": {"address": "dgbrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq64ly68"},
+                "scriptPubKey": {"address": bech32m_addr},
                 "timestamp": "now",
             },
             success=False,
@@ -858,13 +871,9 @@ class ImportMultiTest(DigiByteTestFramework):
         assert_equal(wrpc.getwalletinfo()["keypoolsize"], 0)
         assert_equal(wrpc.getwalletinfo()["private_keys_enabled"], False)
         xpub = "tpubDAXcJ7s7ZwicqjprRaEWdPoHKrCS215qxGYxpusRLLmJuT69ZSicuGdSfyvyKpvUNYBW1s2U3NSrT6vrCYB9e6nZUEvrqnwXPF8ArTCRXMY"
-        addresses = [
-            'dgbrt1qtmp74ayg7p24uslctssvjm06q5phz4yrgndnyh', # m/0'/0'/0
-            'dgbrt1q8vprchan07gzagd5e6v9wd7azyucksq2ghtppu', # m/0'/0'/1
-            'dgbrt1qtuqdtha7zmqgcrr26n2rqxztv5y8rafj0228g8', # m/0'/0'/2
-            'dgbrt1qau64272ymawq26t90md6an0ps99qkrse6gwpz5', # m/0'/0'/3
-            'dgbrt1qsg97266hrh6cpmutqen8s4s962aryy77uw6jl5', # m/0'/0'/4
-        ]
+        # arg: derived, not transcribed -- see the note above. m/0'/0'/0 through 4.
+        addresses = wrpc.deriveaddresses(
+            descsum_create('wpkh([80002067/0h/0h]' + xpub + '/*)'), [0, 4])
         result = wrpc.importmulti(
             [{
                 'desc': descsum_create('wpkh([80002067/0h/0h]' + xpub + '/*)'),

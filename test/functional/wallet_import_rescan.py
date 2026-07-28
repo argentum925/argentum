@@ -182,6 +182,13 @@ class ImportRescanTest(DigiByteTestFramework):
 
     def run_test(self):
 
+        # arg: give node 0 one confirmed output per variant. Otherwise each funding send below
+        # spends the previous send's unconfirmed change, and the chain is refused by the mempool
+        # limits -- node 0 holds few large outputs here, not many coinbases.
+        prefund = [self.nodes[0].getnewaddress() for _ in IMPORT_VARIANTS]
+        self.nodes[0].sendmany(amounts={a: 3 for a in prefund})
+        self.generate(self.nodes[0], 1)
+
         # Create one transaction on node 0 with a unique amount for
         # each possible type of wallet import RPC.
         last_variants = []

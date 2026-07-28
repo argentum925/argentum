@@ -124,7 +124,8 @@ class WalletTest(DigiByteTestFramework):
         self.generatetoaddress(self.nodes[0], 1, ADDRESS_WATCHONLY)
         # three watch-only coinbases have matured by now, the rest are still immature
         watchonly_trusted = 3 * SUBSIDY
-        watchonly_immature = COINBASE_MATURITY_2 * SUBSIDY
+        # arg: the block after the split pays the watch-only address, so it collects the fee too
+        watchonly_immature = COINBASE_MATURITY_2 * SUBSIDY + SPLIT_FEE
 
         if not self.options.descriptors:
             # Tests legacy watchonly behavior which is not present (and does not need to be tested) in descriptor wallets
@@ -312,7 +313,8 @@ class WalletTest(DigiByteTestFramework):
         # which is in this node's own mempool and therefore trusted, and getbalance(minconf=0)
         # includes trusted unconfirmed outputs by definition. Verified from the node's own UTXO set.
         assert_equal(self.nodes[0].getbalance(minconf=0), sweep)
-        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0)),
+        # arg: listunspent includes watch-only, getbalance does not -- sum only spendable
+        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0) if u['spendable']),
                      self.nodes[0].getbalance(minconf=0))
 
         self.log.info("Test replacement and reorg of non-mempool tx")
@@ -335,7 +337,8 @@ class WalletTest(DigiByteTestFramework):
         # tx_replace's two outputs, which sum to total_amount, plus the first sweep's output. Their
         # sum is exactly what getbalance reports.
         assert_equal(self.nodes[0].getbalance(minconf=0), total_amount + sweep)
-        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0)),
+        # arg: listunspent includes watch-only, getbalance does not -- sum only spendable
+        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0) if u['spendable']),
                      self.nodes[0].getbalance(minconf=0))
         for u in self.nodes[0].listunspent(0):
             assert self.nodes[0].gettxout(u['txid'], u['vout']) is not None, \
@@ -354,7 +357,8 @@ class WalletTest(DigiByteTestFramework):
         # wallet counting something it does not have -- which the bare two-value tolerance would not.
         balance = self.nodes[0].getbalance(minconf=0)
         assert balance in [Decimal('0'), sweep], f"Unexpected balance: {balance}"
-        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0)), balance)
+        # arg: listunspent includes watch-only, getbalance does not -- sum only spendable
+        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0) if u['spendable']), balance)
         for u in self.nodes[0].listunspent(0):
             assert self.nodes[0].gettxout(u['txid'], u['vout']) is not None, \
                 f"wallet counts {u['txid']}:{u['vout']} but the UTXO set does not hold it"
@@ -379,7 +383,8 @@ class WalletTest(DigiByteTestFramework):
         # count exactly the outputs the UTXO set still holds. This is strictly stronger than the
         # bare equality above -- if the wallet ever counted a spent or conflicted output (the failure
         # mode the surrounding comments in this file grope at), these two checks catch it.
-        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0)),
+        # arg: listunspent includes watch-only, getbalance does not -- sum only spendable
+        assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0) if u['spendable']),
                      self.nodes[0].getbalance(minconf=0))
         for u in self.nodes[0].listunspent(0):
             assert self.nodes[0].gettxout(u['txid'], u['vout']) is not None, \
@@ -402,7 +407,8 @@ class WalletTest(DigiByteTestFramework):
             assert_equal(self.nodes[0].getbalances()['watchonly']['untrusted_pending'], Decimal('0.1'))
             self.nodes[0].importprivkey(privkey)
             assert_equal(self.nodes[0].getbalances()['mine']['untrusted_pending'], Decimal('0.1'))
-            assert_equal(self.nodes[0].getbalances()['watchonly']['untrusted_pending'], 0)
+            # arg: getbalances omits 'watchonly' once nothing is watched (RPC documents it optional)
+            assert_equal(self.nodes[0].getbalances().get('watchonly', {}).get('untrusted_pending', 0), 0)
             self.nodes[0].unloadwallet('w1')
             # check importprivkey on fresh wallet
             self.nodes[0].createwallet('w2', False, True)
