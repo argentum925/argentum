@@ -4234,6 +4234,21 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
     }
 
+    // arg: checkpoint test -- HOISTED above GetNextWorkRequired. It is O(1) and already has the
+    // height, while the multi-algo retarget below is not; cheap height-based rejections run first.
+    // ACCEPTANCE-NEUTRAL: the checks are conjunctive, so the same headers are accepted -- only the
+    // reject REASON changes for a header that fails more than one of them.
+    if (chainman.m_options.checkpoints_enabled) {
+        // Don't accept any forks from the main chain prior to last checkpoint.
+        // GetLastCheckpoint finds the last checkpoint in MapCheckpoints that's in our
+        // BlockIndex().
+        const CBlockIndex* pcheckpoint = blockman.GetLastCheckpoint(chainman.GetParams().Checkpoints());
+        if (pcheckpoint && nHeight < pcheckpoint->nHeight) {
+            LogPrintf("ERROR: %s: forked chain older than last checkpoint (height %d)\n", __func__, nHeight);
+            return state.Invalid(BlockValidationResult::BLOCK_CHECKPOINT, "bad-fork-prior-to-checkpoint");
+        }
+    }
+
     unsigned int nBitsExpected = GetNextWorkRequired(pindexPrev, &block, consensusParams, algo);
 
     if (block.nBits != nBitsExpected)
@@ -4291,17 +4306,8 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // rejected before the uncapped per-algo retarget walk (avoids a remote cs_main DoS). See the comment
     // there. Replay-safety + the DGB-Groestl-revival defense rationale live at the hoisted site.
 
-    // Check against checkpoints
-    if (chainman.m_options.checkpoints_enabled) {
-        // Don't accept any forks from the main chain prior to last checkpoint.
-        // GetLastCheckpoint finds the last checkpoint in MapCheckpoints that's in our
-        // BlockIndex().
-        const CBlockIndex* pcheckpoint = blockman.GetLastCheckpoint(chainman.GetParams().Checkpoints());
-        if (pcheckpoint && nHeight < pcheckpoint->nHeight) {
-            LogPrintf("ERROR: %s: forked chain older than last checkpoint (height %d)\n", __func__, nHeight);
-            return state.Invalid(BlockValidationResult::BLOCK_CHECKPOINT, "bad-fork-prior-to-checkpoint");
-        }
-    }
+    // arg: the checkpoint test (-> bad-fork-prior-to-checkpoint) was HOISTED to run BEFORE
+    // GetNextWorkRequired near the top of this function. See the comment there.
 
     // Check timestamp against prev
     if (block.GetBlockTime() <= pindexPrev->GetMedianTimePast())
