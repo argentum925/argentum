@@ -305,6 +305,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_stem_destination.py',
     'p2p_dandelion_dos.py',
     'p2p_dandelion_stempool_limit.py',
+    'p2p_dandelion_fallback.py',
     'rpc_getblockreward.py',
     'rpc_net.py',
     'wallet_keypool.py --legacy-wallet',

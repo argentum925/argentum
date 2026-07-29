@@ -1616,63 +1616,76 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
 
 void PeerManagerImpl::CheckDandelionEmbargoes()
 {
-    LOCK(m_connman.m_dandelion_embargo_mutex);
-    auto current_time = GetTime<std::chrono::milliseconds>();
-    
-    // Log every time we check embargoes
-    if (!m_connman.mDandelionEmbargo.empty()) {
-        LogPrintf("CheckDandelionEmbargoes: Checking %d embargoed transactions\n", m_connman.mDandelionEmbargo.size());
-        LogPrintf("CheckDandelionEmbargoes: Stempool size=%d, Mempool size=%d\n", m_stempool.size(), m_mempool.size());
-    }
-    
-    // Check if we now have Dandelion destinations available for stuck transactions
-    bool hasDandelionDestinations = m_connman.usingDandelion();
-    
-    for (auto iter = m_connman.mDandelionEmbargo.begin(); iter != m_connman.mDandelionEmbargo.end();) {
-        if (m_mempool.exists(iter->first)) {
-            LogPrint(BCLog::DANDELION, "Embargoed dandeliontx %s found in mempool; removing from embargo map\n", iter->first.ToString());
-            iter = m_connman.mDandelionEmbargo.erase(iter);
-        } else if (iter->second < current_time) {
-            LogPrintf("CheckDandelionEmbargoes: dandeliontx %s embargo expired\n", iter->first.ToString());
-            CTransactionRef ptx = m_stempool.get(iter->first);
-            if (ptx) {
-                LogPrintf("CheckDandelionEmbargoes: Moving transaction %s from stempool to mempool for broadcast\n", iter->first.ToString());
-                {
-                    LOCK(cs_main);
-                    const MempoolAcceptResult result = AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
-                    if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
-                        LogPrintf("CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", iter->first.ToString());
-                        LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
-                                                 iter->first.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
-                        RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
-                    } else {
-                        LogPrintf("CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s\n", 
-                                 iter->first.ToString(), result.m_state.ToString());
-                    }
-                }
-            } else {
-                LogPrintf("CheckDandelionEmbargoes: Transaction %s not found in stempool!\n", iter->first.ToString());
-            }
-            iter = m_connman.mDandelionEmbargo.erase(iter);
-        } else {
-            // Check if this is a transaction waiting for Dandelion peers
-            if (hasDandelionDestinations) {
+    // arg: the fluff below must NOT run while m_dandelion_embargo_mutex is held. The DANDELIONTX
+    // handler takes cs_main and then the embargo mutex (to record a new embargo); taking them the
+    // other way round here would be an inverted order on two mutexes across two threads -- the
+    // message-handling thread and the scheduler -- i.e. a deadlock. So this pass only decides, under
+    // the embargo mutex, which transactions have expired, and fluffs them afterwards with the mutex
+    // released. Entries are erased while deciding, so a transaction is fluffed at most once even
+    // though the map is unlocked in between.
+    std::vector<CTransactionRef> to_fluff;
+    {
+        LOCK(m_connman.m_dandelion_embargo_mutex);
+        auto current_time = GetTime<std::chrono::milliseconds>();
+
+        // Log every time we check embargoes
+        if (!m_connman.mDandelionEmbargo.empty()) {
+            LogPrintf("CheckDandelionEmbargoes: Checking %d embargoed transactions\n", m_connman.mDandelionEmbargo.size());
+            LogPrintf("CheckDandelionEmbargoes: Stempool size=%d, Mempool size=%d\n", m_stempool.size(), m_mempool.size());
+        }
+
+        // Check if we now have Dandelion destinations available for stuck transactions
+        bool hasDandelionDestinations = m_connman.usingDandelion();
+
+        for (auto iter = m_connman.mDandelionEmbargo.begin(); iter != m_connman.mDandelionEmbargo.end();) {
+            if (m_mempool.exists(iter->first)) {
+                LogPrint(BCLog::DANDELION, "Embargoed dandeliontx %s found in mempool; removing from embargo map\n", iter->first.ToString());
+                iter = m_connman.mDandelionEmbargo.erase(iter);
+            } else if (iter->second < current_time) {
+                LogPrintf("CheckDandelionEmbargoes: dandeliontx %s embargo expired\n", iter->first.ToString());
                 CTransactionRef ptx = m_stempool.get(iter->first);
                 if (ptx) {
-                    // Try to route through Dandelion again
-                    CInv inv(MSG_DANDELION_TX, iter->first);
-                    bool pushed = m_connman.localDandelionDestinationPushInventory(inv);
-                    if (pushed) {
-                        LogPrintf("CheckDandelionEmbargoes: Retrying Dandelion routing for transaction %s\n", iter->first.ToString());
-                        PushDandelionTransaction(iter->first);
+                    LogPrintf("CheckDandelionEmbargoes: Moving transaction %s from stempool to mempool for broadcast\n", iter->first.ToString());
+                    to_fluff.push_back(std::move(ptx));
+                } else {
+                    LogPrintf("CheckDandelionEmbargoes: Transaction %s not found in stempool!\n", iter->first.ToString());
+                }
+                iter = m_connman.mDandelionEmbargo.erase(iter);
+            } else {
+                // Check if this is a transaction waiting for Dandelion peers
+                if (hasDandelionDestinations) {
+                    CTransactionRef ptx = m_stempool.get(iter->first);
+                    if (ptx) {
+                        // Try to route through Dandelion again
+                        CInv inv(MSG_DANDELION_TX, iter->first);
+                        bool pushed = m_connman.localDandelionDestinationPushInventory(inv);
+                        if (pushed) {
+                            LogPrintf("CheckDandelionEmbargoes: Retrying Dandelion routing for transaction %s\n", iter->first.ToString());
+                            PushDandelionTransaction(iter->first);
+                        }
                     }
                 }
+
+                // Log remaining time
+                auto remaining = std::chrono::duration_cast<std::chrono::seconds>(iter->second - current_time).count();
+                LogPrint(BCLog::DANDELION, "Transaction %s embargo expires in %d seconds\n", iter->first.ToString(), remaining);
+                iter++;
             }
-            
-            // Log remaining time
-            auto remaining = std::chrono::duration_cast<std::chrono::seconds>(iter->second - current_time).count();
-            LogPrint(BCLog::DANDELION, "Transaction %s embargo expires in %d seconds\n", iter->first.ToString(), remaining);
-            iter++;
+        }
+    }
+
+    for (const CTransactionRef& ptx : to_fluff) {
+        const uint256 txid = ptx->GetHash();
+        LOCK(cs_main);
+        const MempoolAcceptResult result = AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
+        if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
+            LogPrintf("CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", txid.ToString());
+            LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
+                                     txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
+            RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
+        } else {
+            LogPrintf("CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s\n",
+                     txid.ToString(), result.m_state.ToString());
         }
     }
 }
@@ -4254,16 +4267,24 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 }
             } else if (inv.IsDandelionMsg()) {
                 if (auto tx_relay = peer->GetTxRelay(); tx_relay != nullptr) {
+                    // arg: resolved BEFORE m_tx_inventory_mutex is taken. isDandelionInbound()
+                    // acquires m_nodes_mutex, and the stem-relay path runs the two in the opposite
+                    // order (m_nodes_mutex held across localDandelionDestinationPushInventory ->
+                    // PushDandelionInventory -> m_tx_inventory_mutex). Taking them one way here and
+                    // the other way there is an inverted order on two mutexes reachable from the
+                    // message-handling and RPC threads. This value does not depend on anything the
+                    // inventory lock guards, so hoisting it costs nothing and removes the inversion.
+                    const bool dandelion_inbound = m_connman.isDandelionInbound(&pfrom);
                     LOCK(tx_relay->m_tx_inventory_mutex);
                     auto result = tx_relay->setDandelionInventoryKnown.insert(inv.hash);
                     const bool fAlreadyHave = !result.second;
                     LogPrintf("ProcessMessage INV: Got dandelion inv: %s  %s peer=%d\n", inv.ToString(), fAlreadyHave ? "have" : "new", pfrom.GetId());
                     if ((!fAlreadyHave && !m_chainman.IsInitialBlockDownload() &&
-                        m_connman.isDandelionInbound(&pfrom)) || (inv.hash == DANDELION_DISCOVERYHASH)) {
+                        dandelion_inbound) || (inv.hash == DANDELION_DISCOVERYHASH)) {
                         std::vector<CInv> vInv{inv};
-                        LogPrintf("ProcessMessage INV: Requesting dandelion inv %s from peer=%d (is_inbound=%d, is_discovery=%d)\n", 
-                                 inv.hash.ToString(), pfrom.GetId(), 
-                                 m_connman.isDandelionInbound(&pfrom), 
+                        LogPrintf("ProcessMessage INV: Requesting dandelion inv %s from peer=%d (is_inbound=%d, is_discovery=%d)\n",
+                                 inv.hash.ToString(), pfrom.GetId(),
+                                 dandelion_inbound,
                                  inv.hash == DANDELION_DISCOVERYHASH);
                         m_connman.PushMessage(&pfrom, msgMaker.Make(NetMsgType::GETDATA, vInv));
                     }

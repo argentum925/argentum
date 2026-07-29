@@ -187,9 +187,15 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                 // Only move from stempool to mempool if we haven't already done so
                 if (!already_in_mempool) {
                     LogPrintf("BroadcastTransaction: Moving transaction %s from stempool to mempool for regular broadcast\n", txid.ToString());
-                    // Remove from stempool and add to mempool for regular broadcast
-                    node.stempool->removeRecursive(*tx, MemPoolRemovalReason::REORG);
-                    const MempoolAcceptResult result = node.chainman->ProcessTransaction(tx, /*test_accept=*/ false);
+                    // Remove from stempool and add to mempool for regular broadcast.
+                    // arg: removeRecursive asserts the pool's own cs is held; every other call site
+                    // takes it (validation.cpp reorg handling holds it via the caller). Without it
+                    // this aborts the node on any build with assertions the moment the fallback runs.
+                    WITH_LOCK(node.stempool->cs, node.stempool->removeRecursive(*tx, MemPoolRemovalReason::REORG));
+                    // arg: ProcessTransaction asserts cs_main. The main path above takes it (the
+                    // scope ending at "// cs_main"); this fallback was added outside that scope and
+                    // never acquired it, so the fallback aborted the node on an assertion build.
+                    const MempoolAcceptResult result = WITH_LOCK(::cs_main, return node.chainman->ProcessTransaction(tx, /*test_accept=*/ false));
                     if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
                         return HandleATMPError(result.m_state, err_string);
                     }
