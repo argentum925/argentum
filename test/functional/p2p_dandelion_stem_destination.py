@@ -21,7 +21,7 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 
 # protocol.h: MSG_DANDELION_TX
-MSG_DANDELION_TX = 5
+MSG_DANDELION_TX = 6
 # net.h: DANDELION_DISCOVERYHASH is all bits set.
 DANDELION_DISCOVERYHASH = 2**256 - 1
 

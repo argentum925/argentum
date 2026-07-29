@@ -500,8 +500,11 @@ enum GetDataMsg : uint32_t {
     // The following can only occur in getdata. Invs always use TX/WTX or BLOCK.
     MSG_FILTERED_BLOCK = 3,                           //!< Defined in BIP37
     MSG_CMPCT_BLOCK = 4,                              //!< Defined in BIP152
-    MSG_DANDELION_TX = 5,
-    MSG_WTX = 6,                                      //!< Defined in BIP 339
+    MSG_WTX = 5,                                      //!< Defined in BIP 339
+    //! arg: BIP156 requires only that dandelion transactions differ by message type; it assigns
+    //! no inventory value, so this one is implementation-defined and sits above the BIP-assigned
+    //! range. It must never displace a value a BIP defines.
+    MSG_DANDELION_TX = 6,
     MSG_WITNESS_BLOCK = MSG_BLOCK | MSG_WITNESS_FLAG, //!< Defined in BIP144
     MSG_WITNESS_TX = MSG_TX | MSG_WITNESS_FLAG,       //!< Defined in BIP144
     MSG_DANDELION_WITNESS_TX = MSG_DANDELION_TX | MSG_WITNESS_FLAG,
