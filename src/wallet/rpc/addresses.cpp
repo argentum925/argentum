@@ -256,23 +256,6 @@ RPCHelpMan addmultisigaddress()
 
     LegacyScriptPubKeyMan& spk_man = EnsureLegacyScriptPubKeyMan(*pwallet);
 
-    LOCK2(pwallet->cs_wallet, spk_man.cs_KeyStore);
-
-    const std::string label{LabelFromValue(request.params[2])};
-
-    int required = request.params[0].getInt<int>();
-
-    // Get the public keys
-    const UniValue& keys_or_addrs = request.params[1].get_array();
-    std::vector<CPubKey> pubkeys;
-    for (unsigned int i = 0; i < keys_or_addrs.size(); ++i) {
-        if (IsHex(keys_or_addrs[i].get_str()) && (keys_or_addrs[i].get_str().length() == 66 || keys_or_addrs[i].get_str().length() == 130)) {
-            pubkeys.push_back(HexToPubKey(keys_or_addrs[i].get_str()));
-        } else {
-            pubkeys.push_back(AddrToPubKey(spk_man, keys_or_addrs[i].get_str()));
-        }
-    }
-
     OutputType output_type = pwallet->m_default_address_type;
     if (!request.params[3].isNull()) {
         std::optional<OutputType> parsed = ParseOutputType(request.params[3].get_str());
@@ -288,8 +271,30 @@ RPCHelpMan addmultisigaddress()
     // activates, exactly like single-key ones -- and AddAndGetMultisigDestination
     // below has no witness-activation check of its own, so refuse here (the same
     // guard every getnewaddress/change/reserve path uses).
+    //
+    // Resolved BEFORE the locks below deliberately: this reads deployment state under
+    // cs_main, and cs_main must be acquired before cs_KeyStore -- the ordering dumpwallet
+    // documents in rpc/backup.cpp and hoists its own cs_main work for. Taking cs_KeyStore
+    // first and reaching cs_main from inside it inverts that order.
     if (auto err = pwallet->WitnessTypeInactiveError(output_type)) {
         throw JSONRPCError(RPC_WALLET_ERROR, err->original);
+    }
+
+    LOCK2(pwallet->cs_wallet, spk_man.cs_KeyStore);
+
+    const std::string label{LabelFromValue(request.params[2])};
+
+    int required = request.params[0].getInt<int>();
+
+    // Get the public keys
+    const UniValue& keys_or_addrs = request.params[1].get_array();
+    std::vector<CPubKey> pubkeys;
+    for (unsigned int i = 0; i < keys_or_addrs.size(); ++i) {
+        if (IsHex(keys_or_addrs[i].get_str()) && (keys_or_addrs[i].get_str().length() == 66 || keys_or_addrs[i].get_str().length() == 130)) {
+            pubkeys.push_back(HexToPubKey(keys_or_addrs[i].get_str()));
+        } else {
+            pubkeys.push_back(AddrToPubKey(spk_man, keys_or_addrs[i].get_str()));
+        }
     }
 
     // Construct using pay-to-script-hash:
