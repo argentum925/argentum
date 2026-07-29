@@ -1699,7 +1699,8 @@ CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusP
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash)
 {
     // arg: DigitalSilver economics fork — at/above nDigitalSilverHeight the new schedule applies. Below H
-    // this branch is never taken (mainnet H = 0x7FFFFFFF placeholder) -> legacy replay is byte-identical.
+    // this branch is never taken, so the legacy replay is byte-identical. Mainnet H (7,300,000) is above
+    // the current tip, so no existing block reaches the new schedule.
     if (nHeight >= consensusParams.nDigitalSilverHeight)
         return GetDigitalSilverSubsidy(nHeight, consensusParams);
 

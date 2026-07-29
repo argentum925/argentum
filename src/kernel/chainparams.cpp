@@ -209,8 +209,13 @@ public:
         //   (5) the upgrade is complete across the network and the height leaves
         //       adequate notice (> current tip).
         // A full mainnet replay must pass after any change to (1)-(3).
-        consensus.nVerusSwapHeight = 0x7FFFFFFF;
-        consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics NOT scheduled (placeholder; set == nVerusSwapHeight at release)
+        consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: algo swap PARKED, NOT scheduled (placeholder)
+        // arg: DigitalSilver economics activate here, INDEPENDENTLY of the algo swap. The three fork
+        // heights above and below are deliberately separate: the subsidy path reads only
+        // nDigitalSilverHeight, so this schedule is live while the algo swap stays parked.
+        // v14 nodes stay in consensus for the whole bootstrap regime -- it pays the same flat 3.0 ARG
+        // they already pay -- and first diverge at the step-1 boundary, nDsBootstrapBlocks later.
+        consensus.nDigitalSilverHeight = 7300000;
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup (64-byte ban + per-tx sigop cap) NOT scheduled (placeholder; decoupled from the algo swap)
         consensus.nDsBootstrapBlocks = 700800;   // 1 yr @ 45s — flat 3.0 ARG for miners
         consensus.nDsStepBlocks = 700800;     // 1 yr @ 45s per step
@@ -480,7 +485,7 @@ public:
         consensus.nGeoAvgWork_Start = 0;
         consensus.nBIP146Height = 100;
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled
-        consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; == nVerusSwapHeight, one fork)
+        consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; independent of the parked nVerusSwapHeight)
         consensus.nConsensusCleanupHeight = 1000; // arg: BIP54 consensus cleanup (fresh testnet -- exercises the 64-byte ban + per-tx sigop cap)
         consensus.nDsBootstrapBlocks = 700800;
         consensus.nDsStepBlocks = 700800;

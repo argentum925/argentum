@@ -177,9 +177,11 @@ struct Params {
     int nVerusSwapHeight;               // arg: VerusHash+Equihash algo-swap fork. >= H: retire lyra2re2/
                                         // groestl/argon2d/yescrypt, admit verushash + equihash; active
                                         // count 6->4 (NUM_ALGOS2->NUM_ALGOS3). main = far-future placeholder.
-    int nDigitalSilverHeight;           // arg: DigitalSilver economics fork. >= H: new subsidy curve +
-                                        // MAX_MONEY 47M. Set == nVerusSwapHeight at launch (one fork);
-                                        // own field so its regtest test-knobs don't perturb verushash's.
+    int nDigitalSilverHeight;           // arg: DigitalSilver economics fork. >= H: new subsidy curve.
+                                        // Its OWN height, independent of nVerusSwapHeight — the subsidy
+                                        // path reads only this field, so it is scheduled (main 7,300,000)
+                                        // while the algo swap stays parked. MAX_MONEY (47M) is NOT gated
+                                        // on it: consensus/amount.h sets it unconditionally.
     int nConsensusCleanupHeight;        // arg: BIP54 "consensus cleanup" fork. >= H: 64-byte tx ban
                                         // (BIP53) + per-tx legacy sigop cap (BIP54, MAX_TX_LEGACY_SIGOPS).
                                         // Own field, decoupled from the algo swap (may activate on a

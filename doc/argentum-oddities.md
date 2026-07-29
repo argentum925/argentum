@@ -145,11 +145,18 @@ pointers**, not algo counts. Difficulty regimes by height: Legacy (250-block) �
 
 ---
 
-## 4. The algo swap (the network upgrade) — retire 4, add 2, at `nVerusSwapHeight`
+## 4. The algo swap (PARKED) — retire 4, add 2, at `nVerusSwapHeight`
+
+**Parked until further notice.** The swap is designed and its code is present, but it is not scheduled: it
+needs mining consensus that does not exist yet, so `nVerusSwapHeight` holds a placeholder on mainnet and
+nothing about the active algorithm set changes. It is independent of the DigitalSilver subsidy schedule
+(`nDigitalSilverHeight` = 7,300,000, `doc/argentum-digitalsilver.md`), which reads only its own height
+and therefore ships scheduled while this stays parked.
 
 At `nVerusSwapHeight` (H): retire lyra2re2/groestl/argon2d/yescrypt, admit **verushash + equihash** → active
-set `{sha256d, scrypt, verushash, equihash}` = 4 (`NUM_ALGOS3`). Per-net H: mainnet/signet `0x7FFFFFFF`
-(placeholder, set to a real height > tip at the network upgrade), testnet 1000, regtest 250. Below H the rule is
+set `{sha256d, scrypt, verushash, equihash}` = 4 (`NUM_ALGOS3`). Per-net H: `0x7FFFFFFF` on every net
+(placeholder, to be set to a real height > tip if and when the swap is scheduled; regtest tests
+override it via `-verusswapheight`). Below H the rule is
 byte-faithful to v14 (#1, #3). The retarget count and the chainwork exponent drop from 6 to 4
 above H. `nChainWork` is local fork-choice only (never serialized) → non-consensus.
 Equihash is the only upgrade algo that CHANGES the header byte-layout (241-byte extended header:
@@ -179,7 +186,9 @@ stalls, block-scheduling simulations): <https://plutus47.github.io/ARG-algo-upgr
 
 - **Subsidy RNG**: heights 1500..1,825,000 pay a random 1–5 COIN seeded from the prev-hash via
   `boost::mt19937` / `uniform_int` (NOT `std::`). Overrides: h==1 → 200,000 premine, h<500 → 0,
-  h<1000 → 1, h<1500 → 2; above 1,825,000 → flat 3 COIN. `MAX_MONEY = 47,000,000 × COIN` (DigitalSilver economics).
+  h<1000 → 1, h<1500 → 2; above 1,825,000 → flat 3 COIN. Superseded from `nDigitalSilverHeight`
+  (7,300,000) by the DigitalSilver schedule. `MAX_MONEY = 47,000,000 × COIN`, set unconditionally in
+  `consensus/amount.h` — it is a value-range bound and is NOT gated on any fork height.
 - **Coinbase maturity** 10 → 100 at `nCoinbaseMaturityV2Start` (2,387,838) — same height as BIP65 and
   the geo-mean chainwork start.
 - **Sequential-algo rule**: max 3 same-algo blocks in a row from 1,930,000, max 6 from 2,032,000.

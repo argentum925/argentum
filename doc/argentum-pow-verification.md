@@ -69,7 +69,11 @@ General recipe (all client types):
 2. **Verify block-header PoW normally above the anchor** — compute each header's declared-algo hash
    (header is the standard 80 bytes, 241 for equihash).
 
-**Anchor past the algo fork to avoid implementing the retired algorithms.** Argentum's algo-swap fork (at
+**Anchor past the algo fork to avoid implementing the retired algorithms.** ⚠️ This strategy is not
+available yet: the algo-swap fork is **PARKED until further notice** and `nVerusSwapHeight` holds a
+placeholder, so every header on the chain today is one of the six current algorithms and a light client
+must implement all six. The rest of this section describes the position once the swap is scheduled.
+Argentum's algo-swap fork (at
 `nVerusSwapHeight`) retires lyra2re2/groestl/argon2d/yescrypt and activates verushash + equihash, leaving
 the active set **{sha256d, scrypt, verushash, equihash}**. A light client whose anchor is **at or after
 that fork height only ever verifies post-fork headers, so it only needs those four algorithms — it never

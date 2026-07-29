@@ -69,12 +69,21 @@ legacy 4.14.x client. Highlights:
 - **SegWit ships enabled for signalling** (bit 3): argentum blocks signal
   readiness by default, and it activates once 95% of miners signal. No timeout.
   **Taproot** (bit 4) signals alongside it and activates together.
-- **A network upgrade is staged** (height to be announced): the four
-  algorithms that could not sustain year-round miner presence retire, VerusHash
-  and Equihash (144,5) join SHA256D and Scrypt, and the DigitalSilver subsidy
-  schedule begins. The chain data behind the four-algorithm decision is at
-  [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/); the
-  reward glide-path is in [doc/argentum-digitalsilver.md](doc/argentum-digitalsilver.md).
+- **The algorithm swap is designed, and PARKED until further notice.** It needs
+  mining consensus that does not exist yet. No height is set:
+  `nVerusSwapHeight` holds a placeholder, so nothing activates and the two
+  upgrade algorithms are not mineable. If and when it is scheduled, the four
+  algorithms that could not sustain year-round miner presence retire and
+  VerusHash and Equihash (144,5) join SHA256D and Scrypt. The chain data behind
+  the four-algorithm decision is at
+  [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/).
+- **DigitalSilver activates at block 7,300,000**, independently of the swap
+  above: the block subsidy leaves the flat 3 ARG for a stepped glide-path down
+  to a perpetual 0.25 ARG floor, reached five years later at block 10,804,000.
+  That takes annual inflation from ~9.6% today to ~0.63% at the floor, and
+  lower every year after. The bootstrap regime pays the same 3 ARG miners
+  earn today, so there is no reward shock at activation. Full schedule in
+  [doc/argentum-digitalsilver.md](doc/argentum-digitalsilver.md).
 - **Consensus cleanup** (BIP53/54): at a dedicated activation height, 64-byte
   transactions (which enable forged SPV inclusion proofs) and transactions
   with more than 2500 legacy signature operations (a validation-DoS vector)
@@ -90,8 +99,8 @@ argentum builds on the work of several open-source projects:
 - **Bitcoin Core** — the base node and protocol.
 - **DigiByte Core** — the multi-algorithm proof-of-work base argentum is derived from.
 - **Namecoin Core** — the merged-mining (AuxPoW) implementation.
-- **Bitcoin Gold** — the Equihash (144,5) proof-of-work added at the network upgrade.
-- **Verus** — the VerusHash proof-of-work added at the network upgrade.
+- **Bitcoin Gold** — the Equihash (144,5) proof-of-work.
+- **Verus** — the VerusHash proof-of-work.
 
 License
 -------

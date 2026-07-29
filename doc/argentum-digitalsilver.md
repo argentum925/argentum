@@ -4,23 +4,28 @@ DigitalSilver — the argentum block-reward glide-path
 **A five-year plan to take argentum from ~9.6% annual inflation down to a
 sub-1% perpetual tail — without gutting miner rewards overnight.**
 
-> Companion reading — the chain-data case for the algorithm side of the same
-> network upgrade: **[argentum · why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/)**.
+> Companion reading — the chain-data case for the separate, parked algorithm
+> change: **[argentum · why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/)**.
 
-DigitalSilver is the economic half of the argentum network upgrade. The other
-half retires four idle mining algorithms and admits VerusHash + Equihash (see
+DigitalSilver replaces the flat block reward with a stepped schedule that winds
+inflation down on a predictable, multi-year path.
+
+It ships **on its own**, at its own height. A separate change retires four idle
+mining algorithms and admits VerusHash + Equihash (see
 [argentum-version-bits.md](argentum-version-bits.md) and
-[argentum-oddities.md](argentum-oddities.md) §4); DigitalSilver replaces the
-flat block reward with a stepped schedule that winds inflation down on a
-predictable, multi-year path.
+[argentum-oddities.md](argentum-oddities.md) §4); that one is **parked** — it
+needs mining consensus that does not exist yet, so `nVerusSwapHeight` holds a
+placeholder and nothing about the active algorithm set changes. The two were
+once planned as halves of a single fork; they are now independent, and the
+subsidy schedule reads only its own height parameter.
 
 The problem: 9.6% is too much
 -----------------------------
 
 argentum has paid a flat **3.0 ARG** per block since block 1,825,000. At a
 45-second block target that is about 700,800 blocks a year, or ~2.1M new ARG
-minted annually against a circulating supply near 21.8M — an inflation rate of
-roughly **9.6% per year**.
+minted annually against a measured circulating supply of 21.97M — an
+inflation rate of roughly **9.6% per year**.
 
 For a network launched in 2013 that is unsustainable. For comparison, Dogecoin —
 the best-known intentionally-inflationary coin, with no supply cap at all — runs
@@ -37,23 +42,28 @@ steps down to a low, permanent floor.
 The schedule
 ------------
 
-DigitalSilver activates at a single announced height (`nDigitalSilverHeight`,
-set equal to the algo-swap height `nVerusSwapHeight` — one network upgrade, one
-fork). From that height the reward follows this fixed table:
+DigitalSilver activates at **block 7,300,000** (`nDigitalSilverHeight`). From
+that height the reward follows this fixed table:
 
 | Regime      | Reward / block | Window     | Blocks    | ≈ Annual inflation\* |
 |-------------|---------------:|------------|----------:|---------------------:|
-| Bootstrap   |       3.00 ARG | year 0–1   |   700,800 |               ~9.6%  |
-| Step 1      |       2.00 ARG | year 1–2   |   700,800 |               ~5.9%  |
-| Step 2      |       1.50 ARG | year 2–3   |   700,800 |               ~4.2%  |
-| Step 3      |       1.00 ARG | year 3–4   |   700,800 |               ~2.7%  |
+| Bootstrap   |       3.00 ARG | year 0–1   |   700,800 |               ~9.5%  |
+| Step 1      |       2.00 ARG | year 1–2   |   700,800 |               ~5.8%  |
+| Step 2      |       1.50 ARG | year 2–3   |   700,800 |               ~4.1%  |
+| Step 3      |       1.00 ARG | year 3–4   |   700,800 |               ~2.6%  |
 | Step 4      |       0.50 ARG | year 4–5   |   700,800 |               ~1.3%  |
-| **Floor**   |   **0.25 ARG** | year 5 →   | perpetual |        ~0.6% → 0     |
+| **Floor**   |   **0.25 ARG** | year 5 →   | perpetual |       ~0.63% → 0     |
+
+The floor begins 3,504,000 blocks after activation — five 700,800-block years —
+at block **10,804,000**.
 
 \* The reward values, the one-year bootstrap, and the four one-year steps are
-fixed in consensus. The percentages are approximate and simply track whatever
-the circulating supply is when the fork activates — the figures above assume
-activation near today's supply (~21.8M ARG).
+fixed in consensus; the percentages are not, and simply track the circulating
+supply. Each is that year's issuance divided by the supply at the start of the
+year. The base is a measured figure, not an estimate: the UTXO set held
+21,970,582 ARG at block 7,255,798, and the remaining blocks to activation each
+pay the flat 3 ARG, giving **22,103,185 ARG at block 7,300,000**. The
+45-second target gives 700,800 blocks per 365-day year.
 
 Two deliberate design choices:
 
@@ -69,10 +79,10 @@ Two deliberate design choices:
 Terminal supply and the number 47
 ----------------------------------
 
-Following the glide-path, the supply settles near **27.41M ARG** at the end of
-year five. After that the 0.25 ARG floor carries it upward very slowly — on the
-order of a century to approach the **47,000,000 ARG** ceiling
-(`MAX_MONEY`, a value-range bound rather than a hard cap).
+Following the glide-path, the supply settles near **27.71M ARG** at the end of
+year five. After that the 0.25 ARG floor carries it upward very slowly — about
+110 years to approach the **47,000,000 ARG** ceiling (`MAX_MONEY`, a
+value-range bound rather than a hard cap).
 
 That ceiling is not arbitrary. **argentum** is Latin for silver — the source of
 silver's chemical symbol, **Ag** — and silver's atomic number is **47**. A coin
@@ -85,17 +95,18 @@ How it works in consensus
 The schedule lives in `GetDigitalSilverSubsidy()` (`src/validation.cpp`), gated
 by `GetBlockSubsidy()`:
 
-- **Inert below the fork.** On mainnet `nDigitalSilverHeight` is the placeholder
-  `0x7FFFFFFF` until a height is announced, so the entire historical chain
-  replays under the original subsidy rules, byte-for-byte. The new schedule
-  cannot affect a single existing block.
+- **Inert below the fork.** Below `nDigitalSilverHeight` the entire historical
+  chain replays under the original subsidy rules, byte-for-byte. The new
+  schedule cannot affect a single existing block.
 - **Fixed regime lengths.** `nDsBootstrapBlocks = 700800` (the bootstrap year)
   and `nDsStepBlocks = 700800` (each step) come from consensus parameters;
   regtest scales them down so the boundary can be walked in a handful of blocks
   under test.
-- **v14 peers are unaffected until activation.** Like every staged change in
-  this release, DigitalSilver does nothing until its announced height — it never
-  activates silently.
+- **v14 nodes stay in consensus through the whole bootstrap regime.** It pays a
+  flat 3.0 ARG — exactly what they already pay — so there is no divergence for
+  700,800 blocks. They first fall out of consensus at the step-1 boundary
+  (block 8,000,800), when the reward drops to 2.0 ARG. Nothing else forks them
+  earlier: the algorithm swap that would have is parked.
 
 See also
 --------

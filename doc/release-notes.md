@@ -102,20 +102,34 @@ unaffected until then.
   default. It is gated so it can never take effect before SegWit, which it
   builds on, so with both bits signaled by default SegWit and Taproot activate
   together.
-- **Algorithm swap at the network upgrade** (ARG): at an announced height,
+- **Algorithm swap — PARKED until further notice** (ARG): the swap is designed
+  and its code is present, but it is **not scheduled**. `nVerusSwapHeight` holds
+  a placeholder on every network, so nothing activates: the six current
+  algorithms all stay valid, and the two upgrade algorithms are not mineable —
+  their algo-field values are reserved but not decoded. When it is scheduled,
   the network upgrade retires Lyra2RE2, Groestl, Argon2d and Yescrypt —
   algorithms that could not sustain year-round miner presence — and admits
   **VerusHash** and **Equihash (144,5)**, for an active set of four:
   SHA256D, Scrypt, VerusHash, Equihash. Per-algorithm difficulty carries
   over; retired algorithms are rejected from the swap height on. The chain
   data behind the four-algorithm decision: <https://plutus47.github.io/ARG-algo-upgrade/>.
-- **DigitalSilver economics** (ARG): at the same upgrade height, the block
+- **DigitalSilver economics** (ARG): at **block 7,300,000** — its own height,
+  independent of the parked algorithm swap — the block
   subsidy changes from the flat 3 ARG to a stepped schedule — a one-year
   bootstrap at 3.0 ARG, then yearly steps of 2.0, 1.5, 1.0 and 0.5 ARG,
-  settling to a perpetual 0.25 ARG floor. `MAX_MONEY` becomes 47,000,000 ARG
-  (a value-range bound, not a fixed supply cap) — the atomic number of silver,
-  the metal argentum is named for. Rationale and the full glide-path:
+  settling to a perpetual 0.25 ARG floor at block 10,804,000, five years after
+  activation. Annual inflation falls from ~9.6% today to ~0.63% at the floor,
+  and keeps falling as the supply grows beneath a fixed issuance. Because the
+  bootstrap regime pays the same flat 3 ARG that miners earn today, v14 nodes
+  remain in consensus for the whole bootstrap year and first diverge at the
+  step-1 boundary (block 8,000,800). Rationale and the full glide-path:
   `doc/argentum-digitalsilver.md`.
+  `MAX_MONEY` is 47,000,000 ARG — the atomic number of silver, the metal
+  argentum is named for. It is a value-range bound rather than a supply cap, and
+  unlike the schedule above it is **not** staged: it applies from this release,
+  unconditionally, at every height. It is also not the meaningful number — the
+  supply settles near 27.71M and the floor would take about 110 years to
+  approach 47M. The emission floor, not the ceiling, is what bounds inflation.
 - **64-byte transaction ban (BIP53)** (ARG): from a dedicated consensus-cleanup
   activation height (announced separately from the algo swap),
   transactions whose serialized size without witness data is exactly 64

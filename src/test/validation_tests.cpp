@@ -69,7 +69,8 @@ static void TestBlockSubsidyArgentum(const Consensus::Params& consensusParams)
 
 BOOST_AUTO_TEST_CASE(block_subsidy_test)
 {
-    // Both nets park nDigitalSilverHeight far in the future, so these heights exercise the legacy path.
+    // Every height exercised below is under each net's nDigitalSilverHeight (main 7,300,000; regtest
+    // parked), so this covers the legacy path only. The forward schedule is digitalsilver_subsidy_test.
     TestBlockSubsidyArgentum(CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus());    // pre-auxpow ramp + random window + flat tail
     TestBlockSubsidyArgentum(CreateChainParams(*m_node.args, ChainType::REGTEST)->GetConsensus()); // nStartAuxPow == 1: premine then flat
 }
@@ -114,22 +115,31 @@ BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
 
 BOOST_AUTO_TEST_CASE(subsidy_limit_test)
 {
-    // arg: with MAX_MONEY lowered to 47M, the bounded-supply sanity holds *because* the DigitalSilver
-    // fork caps emission. Mainnet's nDigitalSilverHeight is a far-future placeholder (flat-3 alone would
-    // cross 47M in ~12 yrs), so the real invariant is tested with a representative activation height.
-    Consensus::Params p = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
-    p.nDigitalSilverHeight = 8000000; // a representative post-tip fork height
+    // arg: MAX_MONEY is 47M unconditionally (consensus/amount.h) — it is NOT gated on any fork. Bounded
+    // supply holds *because* the DigitalSilver schedule caps emission: the legacy flat 3 ARG alone would
+    // cross 47M in roughly 12 years. Asserted against the SHIPPED mainnet height and, so the property is
+    // not accidentally tied to one value, against a later synthetic height as well.
+    const Consensus::Params main_params = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
 
-    CAmount nSum = 0;
-    // Sample across 30 million heights: legacy below the fork, then bootstrap + 5 steps + a long floor
-    // tail above it. The per-block ceiling is the 200,000 ARG premine; every sampled height is <= 5 ARG.
-    for (int nHeight = 0; nHeight < 30000000; nHeight += 1000) {
-        CAmount nSubsidy = GetBlockSubsidy(nHeight, p);
-        BOOST_CHECK(nSubsidy <= 200000 * COIN);
-        nSum += nSubsidy * 1000;
-        BOOST_CHECK(MoneyRange(nSum));
+    // The shipped mainnet activation height. Pinned deliberately: changing a scheduled consensus height
+    // must fail a test rather than pass silently.
+    BOOST_CHECK_EQUAL(main_params.nDigitalSilverHeight, 7300000);
+
+    for (const int H : {main_params.nDigitalSilverHeight, 8000000}) {
+        Consensus::Params p = main_params;
+        p.nDigitalSilverHeight = H;
+
+        CAmount nSum = 0;
+        // Sample across 30 million heights: legacy below the fork, then bootstrap + 5 steps + a long floor
+        // tail above it. The per-block ceiling is the 200,000 ARG premine; every sampled height is <= 5 ARG.
+        for (int nHeight = 0; nHeight < 30000000; nHeight += 1000) {
+            CAmount nSubsidy = GetBlockSubsidy(nHeight, p);
+            BOOST_CHECK(nSubsidy <= 200000 * COIN);
+            nSum += nSubsidy * 1000;
+            BOOST_CHECK(MoneyRange(nSum));
+        }
+        BOOST_CHECK(nSum < MAX_MONEY); // < 47M
     }
-    BOOST_CHECK(nSum < MAX_MONEY); // < 47M
 }
 
 BOOST_AUTO_TEST_CASE(signet_parse_tests)
