@@ -221,7 +221,7 @@ unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pb
     const int64_t nAdjustDown = fPostSwap ? params.nMaxAdjustDownV2 : params.nMaxAdjustDown;
 
     int64_t nTargetSpacingPerAlgo = params.nPowTargetSpacingV2 * nAlgos; // 270s (6 algos) / 180s (4 algos, post-swap)
-    int64_t nAveragingTargetTimespan = params.nAveragingInterval * nTargetSpacingPerAlgo; // 10 * 270 = 2700s
+    int64_t nAveragingTargetTimespan = params.nAveragingInterval * nTargetSpacingPerAlgo; // 2700s (6 algos) / 1800s (4 algos, post-swap)
     int64_t nMinActualTimespan = nAveragingTargetTimespan * (100 - nAdjustUp) / 100;
     int64_t nMaxActualTimespan = nAveragingTargetTimespan * (100 + nAdjustDown) / 100;
 
