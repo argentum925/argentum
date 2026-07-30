@@ -22,7 +22,8 @@ To run:
 
 #### locale/
 
-- Contains translations. They are periodically updated and an effort is made to support as many languages as possible. The process of contributing translations is described in [doc/translation_process.md](/doc/translation_process.md).
+- Contains translations. argentum has no translation platform set up yet, so translations are
+  contributed directly as pull requests -- see [Translations](/README.md#translations).
 
 #### res/
 
@@ -72,7 +73,8 @@ To run:
 
 See [CONTRIBUTING.md](/CONTRIBUTING.md) for general guidelines.
 
-**Note:** Do not change `local/digibyte_en.ts`. It is updated [automatically](/doc/translation_process.md#writing-code-with-translations).
+**Note:** Do not edit `locale/digibyte_en.ts` by hand. It is regenerated from the source strings by
+the `translate` make target (`src/Makefile.qt.include`), so hand edits are overwritten.
 
 ## Using Qt Creator as an IDE
 

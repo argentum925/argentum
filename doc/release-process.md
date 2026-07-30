@@ -1,4 +1,8 @@
-> ⚠️ **Not yet reviewed for argentum.** Only branding has been updated in this document; its argentum-specific details (versions, dependencies, paths, endpoints, etc.) have not yet been thoroughly reviewed for accuracy.
+> ⚠️ **Parts of this process are not yet available for argentum.** The steps below have been reviewed
+> and adjusted for argentum's actual infrastructure: there is no translation platform, binaries are
+> published as GitHub releases, and **code signing is not yet possible** (see
+> [Codesigning](#codesigning)). Version numbers and dependency details have not been re-verified
+> line by line.
 
 Release Process
 ====================
@@ -7,7 +11,6 @@ Release Process
 
 ### Before every release candidate
 
-* Update translations see [translation_process.md](translation_process.md#synchronising-translations).
 * Update release candidate version in `configure.ac` (`CLIENT_VERSION_RC`).
 * Update manpages (after rebuilding the binaries), see [gen-manpages.py](https://github.com/argentum925/argentum/blob/master/contrib/devtools/README.md#gen-manpagespy).
 * Update argentum.conf and commit, see [gen-argentum-conf.sh](https://github.com/argentum925/argentum/blob/master/contrib/devtools/README.md#gen-argentum-confsh).
@@ -53,29 +56,19 @@ Release Process
     - Check that the other variables still look reasonable.
   - Run the script. It works fine in CPython, but PyPy is much faster (seconds instead of minutes): `pypy3 contrib/devtools/headerssync-params.py`.
   - Paste the output defining `HEADER_COMMITMENT_PERIOD` and `REDOWNLOAD_BUFFER_SIZE` into the top of [`src/headerssync.cpp`](/src/headerssync.cpp).
-- Clear the release notes and move them to the wiki (see "Write the release notes" below).
-- Translations on Transifex:
-    - Pull translations from Transifex into the master branch.
-    - Create [a new resource](https://www.transifex.com/digibyte/digibyte/content/) named after the major version with the slug `qt-translation-<RRR>x`, where `RRR` is the major branch number padded with zeros. Use `src/qt/locale/digibyte_en.xlf` to create it.
-    - In the project workflow settings, ensure that [Translation Memory Fill-up](https://help.transifex.com/en/articles/6224817-setting-up-translation-memory-fill-up) is enabled and that [Translation Memory Context Matching](https://help.transifex.com/en/articles/6224753-translation-memory-with-context) is disabled.
-    - Update the Transifex slug in [`.tx/config`](/.tx/config) to the slug of the resource created in the first step. This identifies which resource the translations will be synchronized from.
-    - Make an announcement that translators can start translating for the new version. You can use one of the [previous announcements](https://www.transifex.com/digibyte/communication/) as a template.
-    - Change the auto-update URL for the resource to `master`, e.g. `https://raw.githubusercontent.com/digibyte/digibyte/master/src/qt/locale/digibyte_en.xlf`. (Do this only after the previous steps, to prevent an auto-update from interfering.)
+- Clear the release notes: `cp doc/release-notes-empty-template.md doc/release-notes.md`
 
 #### After branch-off (on the major release branch)
 
 - Update the versions.
-- Create the draft, named "*version* Release Notes Draft", as a [collaborative wiki](https://github.com/digibyte-core/digibyte-devwiki/wiki/_new).
 - Clear the release notes: `cp doc/release-notes-empty-template.md doc/release-notes.md`
 - Create a pinned meta-issue for testing the release candidate (see [this issue](https://github.com/bitcoin/bitcoin/issues/27621) for an example) and provide a link to it in the release announcements where useful.
-- Translations on Transifex
-    - Change the auto-update URL for the new major version's resource away from `master` and to the branch, e.g. `https://raw.githubusercontent.com/digibyte/digibyte/<branch>/src/qt/locale/digibyte_en.xlf`. Do not forget this or it will keep tracking the translations on master instead, drifting away from the specific major release.
-- Prune inputs from the qa-assets repo (See [pruning
-  inputs](https://github.com/digibyte-core/qa-assets#pruning-inputs)).
+- Prune inputs from the fuzzing seed corpus: **not set up yet** -- argentum has no
+  `argentum925/qa-assets`; see [fuzzing.md](fuzzing.md#fuzzing-corpora).
 
 #### Before final release
 
-- Merge the release notes from [the wiki](https://github.com/digibyte-core/digibyte-devwiki/wiki/) into the branch.
+- Finalise the release notes on the release branch.
 - Ensure the "Needs release note" label is removed from all relevant pull requests and issues.
 
 #### Tagging a release (candidate)
@@ -96,15 +89,13 @@ Install Guix using one of the installation methods detailed in
 Check out the source code in the following directory hierarchy.
 
     cd /path/to/your/toplevel/build
-    git clone https://github.com/digibyte-core/guix.sigs.git
-    git clone https://github.com/digibyte-core/digibyte-detached-sigs.git
+    git clone https://github.com/argentum925/guix.sigs.git
+    git clone https://github.com/argentum925/argentum-detached-sigs.git
     git clone https://github.com/argentum925/argentum.git
 
 ### Write the release notes
 
-Open a draft of the release notes for collaborative editing at https://github.com/digibyte-core/digibyte-devwiki/wiki.
-
-For the period during which the notes are being edited on the wiki, the version on the branch should be wiped and replaced with a link to the wiki which should be used for all announcements until `-final`.
+Edit the release notes directly on the release branch (`doc/release-notes.md`).
 
 Generate list of authors:
 
@@ -155,9 +146,16 @@ git commit -m "Add attestations by ${SIGNER} for ${VERSION} non-codesigned"
 popd
 ```
 
-Then open a Pull Request to the [guix.sigs repository](https://github.com/digibyte-core/guix.sigs).
+Then open a Pull Request to the [guix.sigs repository](https://github.com/argentum925/guix.sigs).
 
 ## Codesigning
+
+> ⚠️ **Not available yet.** argentum has no macOS or Windows code-signing certificates, and neither
+> `argentum925/guix.sigs` nor `argentum925/argentum-detached-sigs` exists. Releases are therefore
+> **unsigned**: the steps in this section, and the guix attestation flow they depend on, cannot be
+> performed until those certificates and repositories are in place. They are kept here because the
+> mechanics are correct and will be needed unchanged once they are.
+
 
 ### macOS codesigner only: Create detached macOS signatures (assuming [signapple](https://github.com/achow101/signapple/) is installed and up to date with master branch)
 
@@ -175,12 +173,12 @@ Then open a Pull Request to the [guix.sigs repository](https://github.com/digiby
 
 ### Windows and macOS codesigners only: test code signatures
 It is advised to test that the code signature attaches properly prior to tagging by performing the `guix-codesign` step.
-However if this is done, once the release has been tagged in the digibyte-detached-sigs repo, the `guix-codesign` step must be performed again in order for the guix attestation to be valid when compared against the attestations of non-codesigner builds.
+However if this is done, once the release has been tagged in the argentum-detached-sigs repo, the `guix-codesign` step must be performed again in order for the guix attestation to be valid when compared against the attestations of non-codesigner builds.
 
 ### Windows and macOS codesigners only: Commit the detached codesign payloads
 
 ```sh
-pushd ./digibyte-detached-sigs
+pushd ./argentum-detached-sigs
 # checkout the appropriate branch for this release series
 rm -rf ./*
 tar xf signature-osx.tar.gz
@@ -195,7 +193,7 @@ popd
 ### Non-codesigners: wait for Windows and macOS detached signatures
 
 - Once the Windows and macOS builds each have 3 matching signatures, they will be signed with their respective release keys.
-- Detached signatures will then be committed to the [digibyte-detached-sigs](https://github.com/digibyte-core/digibyte-detached-sigs) repository, which can be combined with the unsigned apps to create signed binaries.
+- Detached signatures will then be committed to the [argentum-detached-sigs](https://github.com/argentum925/argentum-detached-sigs) repository, which can be combined with the unsigned apps to create signed binaries.
 
 ### Create the codesigned build outputs
 
@@ -214,7 +212,7 @@ git commit -m "Add attestations by ${SIGNER} for ${VERSION} codesigned"
 popd
 ```
 
-Then open a Pull Request to the [guix.sigs repository](https://github.com/digibyte-core/guix.sigs).
+Then open a Pull Request to the [guix.sigs repository](https://github.com/argentum925/guix.sigs).
 
 ## After 3 or more people have guix-built and their results match
 
@@ -225,84 +223,48 @@ cat "$VERSION"/*/all.SHA256SUMS.asc > SHA256SUMS.asc
 ```
 
 
-- Upload to the digibytecore.org server (`/var/www/bin/digibyte-core-${VERSION}/`):
-    1. The contents of each `./digibyte/guix-build-${VERSION}/output/${HOST}/` directory, except for
-       `*-debug*` files.
+- Publish the binaries as a **GitHub release** at
+  <https://github.com/argentum925/argentum/releases/new>, attaching:
 
-       Guix will output all of the results into host subdirectories, but the SHA256SUMS
-       file does not include these subdirectories. In order for downloads via torrent
-       to verify without directory structure modification, all of the uploaded files
-       need to be in the same directory as the SHA256SUMS file.
+    1. The contents of each `./argentum/guix-build-${VERSION}/output/${HOST}/` directory, **except**
+       the `*-debug*` files.
 
-       The `*-debug*` files generated by the guix build contain debug symbols
-       for troubleshooting by developers. It is assumed that anyone that is
-       interested in debugging can run guix to generate the files for
-       themselves. To avoid end-user confusion about which file to pick, as well
-       as save storage space *do not upload these to the digibytecore.org server,
-       nor put them in the torrent*.
+       Guix writes its results into per-host subdirectories, but `SHA256SUMS` does not include those
+       subdirectories, so every attached file must sit at the same level as `SHA256SUMS` for
+       verification to work without editing paths.
 
-       ```sh
-       find guix-build-${VERSION}/output/ -maxdepth 2 -type f -not -name "SHA256SUMS.part" -and -not -name "*debug*" -exec scp {} user@digibytecore.org:/var/www/bin/digibyte-core-${VERSION} \;
-       ```
+       The `*-debug*` files hold debug symbols for developers. Anyone who needs them can run the guix
+       build to regenerate them. Leaving them out avoids end-user confusion about which file to pick
+       and keeps the release small.
 
-    2. The `SHA256SUMS` file
+    2. The `SHA256SUMS` file.
 
-    3. The `SHA256SUMS.asc` combined signature file you just created
+    3. The `SHA256SUMS.asc` combined signature file created above.
 
-- Create a torrent of the `/var/www/bin/digibyte-core-${VERSION}` directory such
-  that at the top level there is only one file: the `digibyte-core-${VERSION}`
-  directory containing everything else. Name the torrent
-  `digibyte-${VERSION}.torrent` (note that there is no `-core-` in this name).
-
-  Optionally help seed this torrent. To get the `magnet:` URI use:
-
-  ```sh
-  transmission-show -m <torrent file>
-  ```
-
-  Insert the magnet URI into the announcement sent to mailing lists. This permits
-  people without access to `digibytecore.org` to download the binary distribution.
-  Also put it into the `optional_magnetlink:` slot in the YAML file for
-  digibytecore.org.
-
-- Update other repositories and websites for new version
-
-  - digibytecore.org blog post
-
-  - digibytecore.org maintained versions update:
-    [table](https://github.com/digibyte-core/digibytecore.org/commits/master/_includes/posts/maintenance-table.md)
+- Update other repositories and websites for the new version
 
   - Delete post-EOL [release branches](https://github.com/argentum925/argentum/branches/all) and create a tag `v${branch_name}-final`.
 
   - Delete ["Needs backport" labels](https://github.com/argentum925/argentum/labels?q=backport) for non-existing branches.
 
-  - digibytecore.org RPC documentation update
+  - Update the packaging repositories
 
-      - See https://github.com/digibyte-core/digibytecore.org/blob/master/contrib/doc-gen/
+      - Flatpak: **not set up yet** -- argentum has no flathub application. When it exists it will be
+        pushed the way upstream projects do (e.g. `flathub/org.<domain>.<app>`).
 
-  - Update packaging repo
-
-      - Push the flatpak to flathub, e.g. https://github.com/flathub/org.digibytecore.digibyte-qt/pull/2
-
-      - Push the snap, see https://github.com/digibyte-core/packaging/blob/main/snap/local/build.md
+      - Snap: **not set up yet** -- argentum has no snap or packaging repository.
 
   - This repo
 
       - Archive the release notes for the new version to `doc/release-notes/` (branch `master` and branch of the release)
 
-      - Create a [new GitHub release](https://github.com/argentum925/argentum/releases/new) with a link to the archived release notes
-
 - Announce the release:
 
-  - digibyte-dev and digibyte-core-dev mailing list
+  - The GitHub release itself is the announcement channel for now: publish it at
+    <https://github.com/argentum925/argentum/releases> with the release notes, and open a pinned issue
+    if the release needs discussion. argentum has no mailing list, blog or social account set up.
 
-  - DigiByte Core announcements list https://digibytecore.org/en/list/announcements/join/
-
-  - DigiByte Core Twitter https://twitter.com/digibytecoreorg
-
-  - Celebrate
-
-### Additional information
+## Additional information
 
 #### <a name="how-to-calculate-assumed-blockchain-and-chain-state-size"></a>How to calculate `m_assumed_blockchain_size` and `m_assumed_chain_state_size`
 

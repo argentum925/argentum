@@ -164,7 +164,7 @@ subsequent comment to the PR.
 ### Translation changes
 
 Note that translations should not be submitted as pull requests. Please see
-[Translation Process](https://github.com/argentum925/argentum/blob/master/doc/translation_process.md)
+[Translations](https://github.com/argentum925/argentum#translations)
 for more information on helping with translations.
 
 ### Work in Progress Changes and Requests for Comments
