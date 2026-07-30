@@ -6,7 +6,7 @@
 #define DIGIBYTE_NETBASE_H
 
 #if defined(HAVE_CONFIG_H)
-#include <config/digibyte-config.h>
+#include <config/argentum-config.h>
 #endif
 
 #include <compat/compat.h>

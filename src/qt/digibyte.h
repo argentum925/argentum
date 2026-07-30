@@ -5,7 +5,7 @@
 #define DIGIBYTE_QT_DIGIBYTE_H
 
 #if defined(HAVE_CONFIG_H)
-#include <config/digibyte-config.h>
+#include <config/argentum-config.h>
 #endif
 
 #include <interfaces/node.h>

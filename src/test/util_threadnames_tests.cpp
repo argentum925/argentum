@@ -11,7 +11,7 @@
 #include <vector>
 
 #if defined(HAVE_CONFIG_H)
-#include <config/digibyte-config.h>
+#include <config/argentum-config.h>
 #endif
 
 #include <boost/test/unit_test.hpp>

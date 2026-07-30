@@ -9,7 +9,7 @@ define(_COPYRIGHT_HOLDERS,[The %s developers])
 define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[[argentum]])
 AC_INIT([argentum],m4_join([.], _CLIENT_VERSION_MAJOR, _CLIENT_VERSION_MINOR, _CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[https://github.com/argentum925/argentum/issues],[argentum],[https://argentum925.github.io])
 AC_CONFIG_SRCDIR([src/validation.cpp])
-AC_CONFIG_HEADERS([src/config/digibyte-config.h])
+AC_CONFIG_HEADERS([src/config/argentum-config.h])
 AC_CONFIG_AUX_DIR([build-aux])
 AC_CONFIG_MACRO_DIRS([build-aux/m4])
 
@@ -50,9 +50,9 @@ fi
 
 AC_CANONICAL_HOST
 
-AH_TOP([#ifndef DIGIBYTE_CONFIG_H])
-AH_TOP([#define DIGIBYTE_CONFIG_H])
-AH_BOTTOM([#endif //DIGIBYTE_CONFIG_H])
+AH_TOP([#ifndef ARGENTUM_CONFIG_H])
+AH_TOP([#define ARGENTUM_CONFIG_H])
+AH_BOTTOM([#endif //ARGENTUM_CONFIG_H])
 
 dnl Automake init set-up and checks
 AM_INIT_AUTOMAKE([1.13 no-define subdir-objects foreign])
@@ -914,7 +914,7 @@ AX_PTHREAD
 dnl Check if -latomic is required for <std::atomic>
 CHECK_ATOMIC
 
-dnl The following macro will add the necessary defines to digibyte-config.h, but
+dnl The following macro will add the necessary defines to argentum-config.h, but
 dnl they also need to be passed down to any subprojects. Pull the results out of
 dnl the cache and add them to CPPFLAGS.
 AC_SYS_LARGEFILE

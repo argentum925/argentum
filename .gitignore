@@ -39,8 +39,8 @@ config.log
 config.status
 configure
 libtool
-src/config/digibyte-config.h
-src/config/digibyte-config.h.in
+src/config/argentum-config.h
+src/config/argentum-config.h.in
 src/config/stamp-h1
 src/obj
 share/setup.nsi

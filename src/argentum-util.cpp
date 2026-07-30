@@ -2,7 +2,7 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 #if defined(HAVE_CONFIG_H)
-#include <config/digibyte-config.h>
+#include <config/argentum-config.h>
 #endif
 
 #include <arith_uint256.h>

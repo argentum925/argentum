@@ -4,7 +4,7 @@
 #include <util/check.h>
 
 #if defined(HAVE_CONFIG_H)
-#include <config/digibyte-config.h>
+#include <config/argentum-config.h>
 #endif
 
 #include <clientversion.h>

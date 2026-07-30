@@ -45,7 +45,7 @@ if [[ ${USE_MEMORY_SANITIZER} == "true" ]]; then
   # using the Linux getrandom syscall. Avoid using getrandom by undefining
   # HAVE_SYS_GETRANDOM. See https://github.com/google/sanitizers/issues/852 for
   # details.
-  DOCKER_EXEC 'grep -v HAVE_SYS_GETRANDOM src/config/digibyte-config.h > src/config/digibyte-config.h.tmp && mv src/config/digibyte-config.h.tmp src/config/digibyte-config.h'
+  DOCKER_EXEC 'grep -v HAVE_SYS_GETRANDOM src/config/argentum-config.h > src/config/argentum-config.h.tmp && mv src/config/argentum-config.h.tmp src/config/argentum-config.h'
 fi
 
 DOCKER_EXEC make $MAKEJOBS $GOAL || ( echo "Build failure. Verbose build follows." && DOCKER_EXEC make $GOAL V=1 ; false )
