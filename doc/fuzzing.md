@@ -82,30 +82,44 @@ $ FUZZ=address_deserialize_v2 src/test/fuzz/fuzz -runs=1 fuzz_seed_corpus/addres
 
 ## Fuzzing corpora
 
-The project's collection of seed corpora is found in the [`argentum925/qa-assets`](https://github.com/argentum925/qa-assets) repo.
+> **The seed-corpus repository [`argentum925/qa-assets`](https://github.com/argentum925/qa-assets)
+> is not set up yet.** Upstream projects keep one (Bitcoin Core's is
+> [`bitcoin-core/qa-assets`](https://github.com/bitcoin-core/qa-assets)) and CI replays every stored
+> input on every pull request. argentum does neither: the fuzz targets start from an empty corpus,
+> so libFuzzer has to discover structure on its own and reaches deep targets far more slowly.
+>
+> For the targets argentum shares unchanged with Bitcoin Core -- script, bech32, addrman, message
+> deserialization -- `bitcoin-core/qa-assets` is usable as a **read-only** seed source. The
+> argentum-specific targets (multi-algorithm proof of work, auxpow, the extended equihash header)
+> have no upstream corpus and always start cold.
 
-To fuzz `process_message` using the [`argentum925/qa-assets`](https://github.com/argentum925/qa-assets) seed corpus:
+Point the harness at any directory of inputs; with no corpus, pass a fresh empty directory and
+libFuzzer will populate it:
 
 ```sh
-$ git clone https://github.com/argentum925/qa-assets
-$ FUZZ=process_message src/test/fuzz/fuzz qa-assets/fuzz_seed_corpus/process_message/
-INFO: Seed: 1346407872
-INFO: Loaded 1 modules   (424174 inline 8-bit counters): 424174 [0x55d8a9004ab8, 0x55d8a906c3a6),
-INFO: Loaded 1 PC tables (424174 PCs): 424174 [0x55d8a906c3a8,0x55d8a96e5288),
-INFO:      991 files found in qa-assets/fuzz_seed_corpus/process_message/
-INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
-INFO: seed corpus: files: 991 min: 1b max: 1858b total: 288291b rss: 150Mb
-#993    INITED cov: 7063 ft: 8236 corp: 25/3821b exec/s: 0 rss: 181Mb
-…
+$ mkdir -p /tmp/corpus/process_message
+$ FUZZ=process_message src/test/fuzz/fuzz /tmp/corpus/process_message/
 ```
+
+To seed the shared-code targets from Bitcoin Core's corpus instead:
+
+```sh
+$ git clone https://github.com/bitcoin-core/qa-assets
+$ FUZZ=process_message src/test/fuzz/fuzz qa-assets/fuzz_seed_corpus/process_message/
+```
+
+Inputs that increase coverage are worth keeping. Until `argentum925/qa-assets` is set up there is
+nowhere central to put them, so preserve them locally and attach them to the issue or pull request
+that they matter to.
 
 ## Run without sanitizers for increased throughput
 
-Fuzzing on a harness compiled with `--with-sanitizers=address,fuzzer,undefined` is good for finding bugs. However, the very slow execution even under libFuzzer will limit the ability to find new coverage. A good approach is to perform occasional long runs without the additional bug-detectors (configure `--with-sanitizers=fuzzer`) and then merge new inputs into a corpus as described in the qa-assets repo (https://github.com/argentum925/qa-assets/blob/main/.github/PULL_REQUEST_TEMPLATE.md).  Patience is useful; even with improved throughput, libFuzzer may need days and 10s of millions of executions to reach deep/hard targets.
+Fuzzing on a harness compiled with `--with-sanitizers=address,fuzzer,undefined` is good for finding bugs. However, the very slow execution even under libFuzzer will limit the ability to find new coverage. A good approach is to perform occasional long runs without the additional bug-detectors (configure `--with-sanitizers=fuzzer`) and then merge new inputs into your local corpus with the fuzz runner's `-m` flag (see `test/fuzz/test_runner.py --help`).  Patience is useful; even with improved throughput, libFuzzer may need days and 10s of millions of executions to reach deep/hard targets.
 
 ## Reproduce a fuzzer crash reported by the CI
 
-- `cd` into the `qa-assets` directory and update it with `git pull qa-assets`
+- obtain the corpus the run used; argentum has no corpus repository, so this is whatever
+  directory the fuzzer was pointed at
 - locate the crash case described in the CI output, e.g. `Test unit written to
   ./crash-1bc91feec9fc00b107d97dc225a9f2cdaa078eb6`
 - make sure to compile with all sanitizers, if they are needed (fuzzing runs
@@ -113,13 +127,17 @@ Fuzzing on a harness compiled with `--with-sanitizers=address,fuzzer,undefined` 
   quickly from a crash case)
 - run the fuzzer with the case number appended to the seed corpus path:
   `FUZZ=process_message src/test/fuzz/fuzz
-  qa-assets/fuzz_seed_corpus/process_message/1bc91feec9fc00b107d97dc225a9f2cdaa078eb6`
+  <corpus>/process_message/1bc91feec9fc00b107d97dc225a9f2cdaa078eb6`
 
 ## Submit improved coverage
 
-If you find coverage increasing inputs when fuzzing you are highly encouraged to submit them for inclusion in the [`argentum925/qa-assets`](https://github.com/argentum925/qa-assets) repo.
+If you find coverage-increasing inputs while fuzzing, they are worth keeping and sharing. argentum has
+no corpus repository yet, so attach them to the pull request or issue they relate to rather than to a
+central corpus.
 
-Every single pull request submitted against the argentum repo is automatically tested against all inputs in the [`argentum925/qa-assets`](https://github.com/argentum925/qa-assets) repo. Contributing new coverage increasing inputs is an easy way to help make argentum more robust.
+Note that argentum pull requests are **not** currently replayed against a stored corpus -- that
+depends on `argentum925/qa-assets` existing, so a crash found once is not automatically guarded
+against returning. Adding a regression test for the specific input is the way to make a fix stick.
 
 ## macOS hints for libFuzzer
 
@@ -324,7 +342,7 @@ be decoded in the same way.
 Fuzzing with Eclipser will likely be much more effective if using an existing corpus:
 
 ```sh
-$ git clone https://github.com/argentum925/qa-assets
+$ git clone https://github.com/bitcoin-core/qa-assets
 $ FUZZ=bech32 dotnet Eclipser/build/Eclipser.dll fuzz -p src/test/fuzz/fuzz -t 36000 -i qa-assets/fuzz_seed_corpus/bech32 outputs --src stdin
 ```
 

@@ -54,28 +54,14 @@ index 65e31724bc..f61b471953 100644
 )
 
 if [ "$RUN_FUZZ_TESTS" = "true" ]; then
+  # arg: run against whatever corpus is present; do NOT fabricate seeds (see ci/test/04_install.sh).
   export DIR_FUZZ_IN=${DIR_QA_ASSETS}/fuzz_seed_corpus/
-  if [ ! -d "$DIR_FUZZ_IN" ]; then
-    echo "Creating fuzz test seed corpus..."
-    mkdir -p "${DIR_QA_ASSETS}/fuzz_seed_corpus/"
-    # Add basic seed files for fuzz testing
-    echo "fuzz_seed_1" > "${DIR_QA_ASSETS}/fuzz_seed_corpus/seed1"
-    echo "fuzz_seed_2" > "${DIR_QA_ASSETS}/fuzz_seed_corpus/seed2"
-    printf '\x00\x01\x02\x03' > "${DIR_QA_ASSETS}/fuzz_seed_corpus/binary_seed"
-    echo "Created fuzz seed corpus with $(ls -1 "${DIR_QA_ASSETS}/fuzz_seed_corpus/" | wc -l) seed files"
-  fi
+  mkdir -p "$DIR_FUZZ_IN" 2>/dev/null || true
 elif [ "$RUN_UNIT_TESTS" = "true" ] || [ "$RUN_UNIT_TESTS_SEQUENTIAL" = "true" ]; then
-  export DIR_UNIT_TEST_DATA=${DIR_QA_ASSETS}/unit_test_data/
-  if [ ! -d "$DIR_UNIT_TEST_DATA" ]; then
-    mkdir -p "$DIR_UNIT_TEST_DATA"
-    echo "Creating unit test data..."
-    cat > "${DIR_UNIT_TEST_DATA}/script_assets_test.json" << 'EOF'
-{
-  "sha256": [],
-  "base58": []
-}
-EOF
-    echo "Created unit test data files"
+  # arg: only point at unit_test_data if it really exists. script_assets_test skips cleanly when the
+  # file is absent, but FAILS on a malformed stub.
+  if [ -f "${DIR_QA_ASSETS}/unit_test_data/script_assets_test.json" ]; then
+    export DIR_UNIT_TEST_DATA=${DIR_QA_ASSETS}/unit_test_data/
   fi
 fi
 

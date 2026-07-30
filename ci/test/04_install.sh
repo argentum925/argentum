@@ -85,24 +85,12 @@ DOCKER_EXEC echo "Free disk space:"
 DOCKER_EXEC df -h
 
 if [ "$RUN_FUZZ_TESTS" = "true" ] || [ "$RUN_UNIT_TESTS" = "true" ] || [ "$RUN_UNIT_TESTS_SEQUENTIAL" = "true" ]; then
-  if [ ! -d ${DIR_QA_ASSETS} ]; then
-    echo "Creating test data directories..."
-    DOCKER_EXEC mkdir -p ${DIR_QA_ASSETS}/fuzz_seed_corpus/
-    DOCKER_EXEC mkdir -p ${DIR_QA_ASSETS}/unit_test_data/
-
-    # Create basic fuzz seed files
-    DOCKER_EXEC sh -c "echo 'fuzz_seed_1' > ${DIR_QA_ASSETS}/fuzz_seed_corpus/seed1"
-    DOCKER_EXEC sh -c "echo 'fuzz_seed_2' > ${DIR_QA_ASSETS}/fuzz_seed_corpus/seed2"
-    DOCKER_EXEC sh -c "echo -n '\x00\x01\x02\x03' > ${DIR_QA_ASSETS}/fuzz_seed_corpus/binary_seed"
-
-    # Create minimal script_assets_test.json for unit tests
-    DOCKER_EXEC sh -c "cat > ${DIR_QA_ASSETS}/unit_test_data/script_assets_test.json << 'EOF'
-{
-  \"sha256\": [],
-  \"base58\": []
-}
-EOF"
-  fi
+  # arg: no seed corpus is fabricated here. Three junk files ("fuzz_seed_1", 4 random bytes) make the
+  # fuzz job report success while testing essentially nothing, and the stub script_assets_test.json
+  # was WORSE than absent: script_tests.cpp asserts the JSON is a non-empty array, so an object with
+  # empty arrays FAILS the test, whereas a missing file makes it skip cleanly via BOOST_WARN.
+  # There is no argentum seed-corpus repository yet; targets run cold until one exists.
+  mkdir -p "${DIR_QA_ASSETS}/fuzz_seed_corpus/" 2>/dev/null || true
 
   export DIR_FUZZ_IN=${DIR_QA_ASSETS}/fuzz_seed_corpus/
   export DIR_UNIT_TEST_DATA=${DIR_QA_ASSETS}/unit_test_data/
