@@ -5843,12 +5843,21 @@ bool ChainstateManager::ActivateSnapshot(
     const bool chaintip_loaded = m_snapshot_chainstate->LoadChainTip();
     assert(chaintip_loaded);
 
-    // Transfer possession of the mempool to the snapshot chainstate.
-    // Mempool is empty at this point because we're still in IBD.
+    // Transfer possession of the mempool and the Dandelion stempool to the snapshot chainstate.
+    // Mempool is empty at this point because we're still in IBD. The stempool carries no such
+    // guarantee -- a stem transaction can arrive at any time, since the receive path has no
+    // initial-block-download gate -- so it is transferred without an emptiness assert. Asserting
+    // there would hand a remote peer an abort.
     Assert(m_active_chainstate->m_mempool->size() == 0);
     Assert(!m_snapshot_chainstate->m_mempool);
+    Assert(!m_snapshot_chainstate->m_stempool);
     m_snapshot_chainstate->m_mempool = m_active_chainstate->m_mempool;
     m_active_chainstate->m_mempool = nullptr;
+    // arg: handing over one pool and not the other leaves them on different chainstates, so every
+    // `if (m_stempool)` guard on the active chain silently does nothing, while the background
+    // chainstate applies its own chain's removals to the stempool instead.
+    m_snapshot_chainstate->m_stempool = m_active_chainstate->m_stempool;
+    m_active_chainstate->m_stempool = nullptr;
     m_active_chainstate = m_snapshot_chainstate.get();
     m_blockman.m_snapshot_height = this->GetSnapshotBaseHeight();
 
@@ -6358,8 +6367,12 @@ Chainstate& ChainstateManager::ActivateExistingSnapshot(uint256 base_blockhash)
     // Mempool is empty at this point because we're still in IBD.
     Assert(m_active_chainstate->m_mempool->size() == 0);
     Assert(!m_snapshot_chainstate->m_mempool);
+    Assert(!m_snapshot_chainstate->m_stempool);
     m_snapshot_chainstate->m_mempool = m_active_chainstate->m_mempool;
     m_active_chainstate->m_mempool = nullptr;
+    // arg: the stempool travels with the mempool -- see ActivateSnapshot.
+    m_snapshot_chainstate->m_stempool = m_active_chainstate->m_stempool;
+    m_active_chainstate->m_stempool = nullptr;
     m_active_chainstate = m_snapshot_chainstate.get();
     return *m_snapshot_chainstate;
 }

@@ -690,6 +690,20 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_snapshot_init, SnapshotTestSetup)
     auto all_chainstates = chainman.GetAll();
     BOOST_CHECK_EQUAL(all_chainstates.size(), 2);
 
+    // arg: activating a snapshot hands the mempool to the new active chainstate. The Dandelion
+    // stempool must travel with it. Split across two chainstates, every `if (m_stempool)` guard on
+    // the active chain silently does nothing, and the two pool locks get taken in opposite orders
+    // on the two chainstates.
+    Chainstate& snapshot_chainstate = chainman.ActiveChainstate();
+    BOOST_CHECK(snapshot_chainstate.GetMempool() != nullptr);
+    BOOST_CHECK(snapshot_chainstate.GetStempool() != nullptr);
+    for (Chainstate* cs : all_chainstates) {
+        if (cs == &snapshot_chainstate) continue;
+        // The chainstate that gave up the mempool must have given up the stempool too.
+        BOOST_CHECK(cs->GetMempool() == nullptr);
+        BOOST_CHECK(cs->GetStempool() == nullptr);
+    }
+
     // "Rewind" the background chainstate so that its tip is not at the
     // base block of the snapshot - this is so after simulating a node restart,
     // it will initialize instead of attempting to complete validation.
@@ -722,6 +736,19 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_snapshot_init, SnapshotTestSetup)
 
         BOOST_CHECK_EQUAL(chainman_restarted.ActiveTip()->GetBlockHash(), snapshot_tip_hash);
         BOOST_CHECK_EQUAL(chainman_restarted.ActiveHeight(), 210);
+
+        // arg: the pools must still be together after a restart re-activates the snapshot. This
+        // repeats the check made after the first activation because the restart takes the OTHER
+        // activation path; without it that path is unguarded, and the pools could be split there
+        // while every other assertion in this test still passed.
+        Chainstate& restarted_active = chainman_restarted.ActiveChainstate();
+        BOOST_CHECK(restarted_active.GetMempool() != nullptr);
+        BOOST_CHECK(restarted_active.GetStempool() != nullptr);
+        for (Chainstate* cs : chainman_restarted.GetAll()) {
+            if (cs == &restarted_active) continue;
+            BOOST_CHECK(cs->GetMempool() == nullptr);
+            BOOST_CHECK(cs->GetStempool() == nullptr);
+        }
     }
 
     BOOST_TEST_MESSAGE(
