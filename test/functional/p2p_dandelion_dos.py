@@ -39,7 +39,7 @@ probabilistic stem->fluff transition) and a fixed -dandelionembargo.
 import time
 from decimal import Decimal
 
-from test_framework.messages import CInv, COIN, msg_dandeliontx, msg_getdata
+from test_framework.messages import CInv, COIN, msg_dandeliontx, msg_getdata, msg_tx
 from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
@@ -123,6 +123,8 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_wire_acceptance(node0, node1)
         self.test_conflict_refused(node0)
         self.test_consensus_invalid_discouraged(node0)
+        self.test_consensus_invalid_child_of_mempool_parent_discouraged(node0)
+        self.test_valid_stem_child_of_mempool_parent_accepted(node0)
 
         # The relay-count cases need this test's mocks to be the ONLY stem
         # destinations, and node1 is a real peer that answers the discovery
@@ -219,6 +221,55 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
             peer.wait_for_disconnect()
 
         assert bad_txid not in node0.getrawmempool()
+
+    def test_consensus_invalid_child_of_mempool_parent_discouraged(self, node0):
+        self.log.info("A consensus-invalid stem child is discouraged whether its parent sits in the stempool or the mempool")
+        # The stem accept resolved inputs against the stempool alone, so the verdict on a
+        # consensus-invalid child depended on WHICH pool held its parent: a parent in the
+        # stempool resolved and the child was judged consensus-invalid (discouraged), while
+        # a parent in the mempool did not resolve and the same child came back
+        # missing-inputs (unpunished). Ban-or-not was therefore a one-bit read of stempool
+        # membership -- exactly what Dandelion hides. Both cases must now agree.
+        parent = self.wallet.create_self_transfer()
+        feeder = node0.add_p2p_connection(P2PInterface())
+        feeder.send_and_ping(msg_tx(parent["tx"]))
+        # Sent as an ordinary transaction, so it lands in the mempool and NOT the stempool.
+        assert parent["txid"] in node0.getrawmempool()
+
+        child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
+        # Spend more than the input holds: bad-txns-in-belowout, a consensus failure.
+        child["tx"].vout[0].nValue = int(parent["new_utxo"]["value"] * COIN) + COIN
+        child_txid = child["tx"].rehash()
+
+        peer = node0.add_p2p_connection(P2PInterface())
+        with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout", "Misbehaving"], timeout=10):
+            peer.send_message(msg_dandeliontx(child["tx"]))
+            peer.wait_for_disconnect()
+
+        assert child_txid not in node0.getrawmempool()
+
+    def test_valid_stem_child_of_mempool_parent_accepted(self, node0):
+        self.log.info("A valid stem child of a mempool parent is accepted, and does not abort the node")
+        # Resolving stem inputs against the mempool means an input can now come from a pool that
+        # is not the stempool. The consensus re-check reasoned the other way -- an input absent
+        # from the validating pool had to be in the UTXO set -- and asserted so. An unconfirmed
+        # mempool parent satisfies neither, so a VALID stem child (an invalid one is rejected
+        # before that check is reached) aborted the node. Unsolicited and remote-triggerable.
+        parent = self.wallet.create_self_transfer()
+        feeder = node0.add_p2p_connection(P2PInterface())
+        feeder.send_and_ping(msg_tx(parent["tx"]))
+        assert parent["txid"] in node0.getrawmempool()
+
+        child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
+        peer = node0.add_p2p_connection(P2PInterface())
+        peer.send_and_ping(msg_dandeliontx(child["tx"]))
+
+        # Reaching the stempool means the full script/consensus re-check ran, which is where
+        # the abort was.
+        self.wait_until(lambda: self.log_has(node0, "accepted {}".format(child["txid"])), timeout=30)
+        # And the node is still serving RPC rather than having died mid-validation.
+        assert_equal(node0.getblockcount(), node0.getblockcount())
+        node0.disconnect_p2ps()
 
     def test_repeat_receipt_relays_once(self, node0):
         self.log.info("A stem transaction received repeatedly is forwarded exactly once")

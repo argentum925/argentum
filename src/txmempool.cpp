@@ -1010,7 +1010,7 @@ bool CTxMemPool::HasNoInputsOf(const CTransaction &tx) const
     return true;
 }
 
-CCoinsViewMemPool::CCoinsViewMemPool(CCoinsView* baseIn, const CTxMemPool& mempoolIn) : CCoinsViewBacked(baseIn), mempool(mempoolIn) { }
+CCoinsViewMemPool::CCoinsViewMemPool(CCoinsView* baseIn, const CTxMemPool& mempoolIn, const CTxMemPool* secondary_poolIn) : CCoinsViewBacked(baseIn), mempool(mempoolIn), m_secondary_pool(secondary_poolIn) { }
 
 bool CCoinsViewMemPool::GetCoin(const COutPoint &outpoint, Coin &coin) const {
     // Check to see if the inputs are made available by another tx in the package.
@@ -1031,6 +1031,20 @@ bool CCoinsViewMemPool::GetCoin(const COutPoint &outpoint, Coin &coin) const {
             return true;
         } else {
             return false;
+        }
+    }
+    // arg: see m_secondary_pool. The caller must already hold this pool's cs -- the tree's order is
+    // mempool then stempool, and the stem path takes the mempool's before entering validation.
+    if (m_secondary_pool) {
+        CTransactionRef sptx = m_secondary_pool->get(outpoint.hash);
+        if (sptx) {
+            if (outpoint.n < sptx->vout.size()) {
+                coin = Coin(sptx->vout[outpoint.n], MEMPOOL_HEIGHT, false);
+                m_non_base_coins.emplace(outpoint);
+                return true;
+            } else {
+                return false;
+            }
         }
     }
     return base->GetCoin(outpoint, coin);

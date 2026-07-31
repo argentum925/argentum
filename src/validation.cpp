@@ -405,7 +405,8 @@ void Chainstate::MaybeUpdateMempoolForReorg(
 * */
 static bool CheckInputsFromMempoolAndCache(const CTransaction& tx, TxValidationState& state,
                 const CCoinsViewCache& view, const CTxMemPool& pool,
-                unsigned int flags, PrecomputedTransactionData& txdata, CCoinsViewCache& coins_tip)
+                unsigned int flags, PrecomputedTransactionData& txdata, CCoinsViewCache& coins_tip,
+                const CTxMemPool* secondary_pool = nullptr)
                 EXCLUSIVE_LOCKS_REQUIRED(cs_main, pool.cs)
 {
     AssertLockHeld(cs_main);
@@ -424,7 +425,12 @@ static bool CheckInputsFromMempoolAndCache(const CTransaction& tx, TxValidationS
         // it is available in our current ChainstateActive UTXO set,
         // or it's a UTXO provided by a transaction in our mempool.
         // Ensure the scriptPubKeys in Coins from CoinsView are correct.
-        const CTransactionRef& txFrom = pool.get(txin.prevout.hash);
+        CTransactionRef txFrom = pool.get(txin.prevout.hash);
+        // arg: the Dandelion stem path resolves inputs from the main mempool as well as the
+        // stempool (CCoinsViewMemPool::m_secondary_pool), so an input absent from `pool` is NOT
+        // necessarily in the UTXO set. Consult the second pool before concluding that it must be,
+        // or a stem transaction spending a mempool parent aborts here on the assert below.
+        if (!txFrom && secondary_pool) txFrom = secondary_pool->get(txin.prevout.hash);
         if (txFrom) {
             assert(txFrom->GetHash() == txin.prevout.hash);
             assert(txFrom->vout.size() > txin.prevout.n);
@@ -445,10 +451,16 @@ namespace {
 class MemPoolAccept
 {
 public:
-    explicit MemPoolAccept(CTxMemPool& mempool, Chainstate& active_chainstate) :
+    /**
+     * arg: `secondary_pool` is consulted for inputs after `mempool` -- see
+     * CCoinsViewMemPool::m_secondary_pool. Only the Dandelion stem path passes one; it is nullptr
+     * for the main mempool path, which is therefore unchanged.
+     */
+    explicit MemPoolAccept(CTxMemPool& mempool, Chainstate& active_chainstate, const CTxMemPool* secondary_pool = nullptr) :
         m_pool(mempool),
         m_view(&m_dummy),
-        m_viewmempool(&active_chainstate.CoinsTip(), m_pool),
+        m_viewmempool(&active_chainstate.CoinsTip(), m_pool, secondary_pool),
+        m_secondary_pool(secondary_pool),
         m_active_chainstate(active_chainstate)
     {
     }
@@ -668,6 +680,9 @@ private:
     CTxMemPool& m_pool;
     CCoinsViewCache m_view;
     CCoinsViewMemPool m_viewmempool;
+    /** arg: see CCoinsViewMemPool::m_secondary_pool. Held so the checks that reason about where an
+     *  input came from can consult the same pair of pools the coins view did. */
+    const CTxMemPool* m_secondary_pool{nullptr};
     CCoinsView m_dummy;
 
     Chainstate& m_active_chainstate;
@@ -964,7 +979,8 @@ bool MemPoolAccept::ConsensusScriptChecks(const ATMPArgs& args, Workspace& ws)
     // transactions into the mempool can be exploited as a DoS attack.
     unsigned int currentBlockScriptVerifyFlags{GetBlockScriptFlags(*m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman)};
     if (!CheckInputsFromMempoolAndCache(tx, state, m_view, m_pool, currentBlockScriptVerifyFlags,
-                                        ws.m_precomputed_txdata, m_active_chainstate.CoinsTip())) {
+                                        ws.m_precomputed_txdata, m_active_chainstate.CoinsTip(),
+                                        m_secondary_pool)) {
         LogPrintf("BUG! PLEASE REPORT THIS! CheckInputScripts failed against latest-block but not STANDARD flags %s, %s\n", hash.ToString(), state.ToString());
         return Assume(false);
     }
@@ -1565,7 +1581,18 @@ MempoolAcceptResult AcceptToMemoryPoolForStempool(Chainstate& active_chainstate,
     // Now proceed with normal stempool validation
     std::vector<COutPoint> coins_to_uncache;
     auto args = MemPoolAccept::ATMPArgs::SingleAccept(chainparams, GetTime(), bypass_limits, coins_to_uncache, test_accept);
-    MempoolAcceptResult result = MemPoolAccept(stempool, active_chainstate).AcceptSingleTransaction(tx, args);
+    // arg: validate against the main mempool as well as the stempool. Resolving inputs from the
+    // stempool alone made the verdict depend on which pool held the parent: a stem child of a
+    // stempool parent was judged on its merits, while the same child of a mempool parent came back
+    // missing-inputs. A peer could read that difference back as stempool membership -- the one
+    // thing the stem phase hides.
+    //
+    // mempool.cs is taken HERE, before AcceptSingleTransaction takes the stempool's. The tree's
+    // order is mempool then stempool (ConnectTip, MaybeUpdateMempoolForReorg both assert it that
+    // way); resolving the inputs under the stempool's lock instead would invert the pair against
+    // those paths. It is recursive, so the nested lookup re-enters it safely.
+    LOCK(mempool.cs);
+    MempoolAcceptResult result = MemPoolAccept(stempool, active_chainstate, &mempool).AcceptSingleTransaction(tx, args);
     if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
         // arg: the stempool is constructed with a size limit like the main mempool, but
         // nothing enforced it. Trim after each accept so the configured limit is real.

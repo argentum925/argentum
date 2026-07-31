@@ -838,9 +838,17 @@ class CCoinsViewMemPool : public CCoinsViewBacked
     mutable std::unordered_set<COutPoint, SaltedOutpointHasher> m_non_base_coins;
 protected:
     const CTxMemPool& mempool;
+    /**
+     * arg: optional second pool consulted after `mempool` and before the base view. The Dandelion
+     * stem path validates against the stempool, but a stem transaction may spend a parent that is
+     * only in the main mempool; without this the input does not resolve and the transaction is
+     * judged missing-inputs instead of on its merits. nullptr for every other caller, which leaves
+     * the main mempool path unchanged.
+     */
+    const CTxMemPool* m_secondary_pool;
 
 public:
-    CCoinsViewMemPool(CCoinsView* baseIn, const CTxMemPool& mempoolIn);
+    CCoinsViewMemPool(CCoinsView* baseIn, const CTxMemPool& mempoolIn, const CTxMemPool* secondary_poolIn = nullptr);
     /** GetCoin, returning whether it exists and is not spent. Also updates m_non_base_coins if the
      * coin is not fetched from base. */
     bool GetCoin(const COutPoint &outpoint, Coin &coin) const override;
