@@ -36,10 +36,11 @@ Cases 4-6 pin exact message counts, so they run with -dandelionfluff=0 (no
 probabilistic stem->fluff transition) and a fixed -dandelionembargo.
 """
 
+import copy
 import time
 from decimal import Decimal
 
-from test_framework.messages import CInv, COIN, msg_dandeliontx, msg_getdata, msg_tx
+from test_framework.messages import CInv, COIN, MSG_TX, msg_dandeliontx, msg_getdata, msg_inv, msg_tx
 from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
@@ -125,6 +126,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_consensus_invalid_discouraged(node0)
         self.test_consensus_invalid_child_of_mempool_parent_discouraged(node0)
         self.test_valid_stem_child_of_mempool_parent_accepted(node0)
+        self.test_witness_stripped_rejection_is_not_cached(node0)
 
         # The relay-count cases need this test's mocks to be the ONLY stem
         # destinations, and node1 is a real peer that answers the discovery
@@ -269,6 +271,45 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.wait_until(lambda: self.log_has(node0, "accepted {}".format(child["txid"])), timeout=30)
         # And the node is still serving RPC rather than having died mid-validation.
         assert_equal(node0.getblockcount(), node0.getblockcount())
+        node0.disconnect_p2ps()
+
+    def test_witness_stripped_rejection_is_not_cached(self, node0):
+        self.log.info("A witness-stripped stem transaction does not blacklist the intact transaction")
+        # A transaction with no witness has no distinct witness hash -- GetWitnessHash() returns
+        # the txid verbatim. So caching the rejection of a STRIPPED copy under its witness hash
+        # files the INTACT transaction's txid in the reject filter, and the node then treats every
+        # txid-form announcement of the real transaction as already-have until the next block
+        # clears it. The two sibling reject sites exclude TX_WITNESS_STRIPPED for exactly this
+        # reason (net_processing.cpp:3446, :4798); the stem path did not.
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        assert tx["tx"].wit.vtxinwit, "MiniWallet tx must carry a witness for this case to mean anything"
+
+        stripped = copy.deepcopy(tx["tx"])
+        stripped.wit.vtxinwit = []
+        # With the witness gone the two identifiers collapse onto one another.
+        assert_equal(stripped.rehash(), tx["tx"].rehash())
+
+        # The poisoned entry is read by TXID, so the observer must be a txid-relay peer. A
+        # wtxid-relay peer announces with MSG_WTX and never exercises the poisoned lookup --
+        # with one, this case passes (and fails) for reasons that have nothing to do with the
+        # reject filter.
+        announcer = node0.add_p2p_connection(P2PInterface(wtxidrelay=False))
+
+        # CONTROL: an untouched transaction must be requested through this exact path. Without
+        # this the case can go red for a broken oracle rather than for the defect.
+        control = self.wallet.create_self_transfer(fee=FEE)
+        announcer.send_message(msg_inv([CInv(MSG_TX, int(control["txid"], 16))]))
+        # net_processing.cpp:1555 adds TXID_RELAY_DELAY to txid announcements while any
+        # wtxid-relay peer is connected, so allow headroom.
+        announcer.wait_for_getdata([int(control["txid"], 16)], timeout=30)
+
+        attacker = node0.add_p2p_connection(P2PInterface())
+        attacker.send_and_ping(msg_dandeliontx(stripped))
+        assert tx["txid"] not in node0.getrawmempool()
+
+        # THE ASSERTION: the intact transaction must still be wanted when announced by txid.
+        announcer.send_message(msg_inv([CInv(MSG_TX, int(tx["txid"], 16))]))
+        announcer.wait_for_getdata([int(tx["txid"], 16)], timeout=30)
         node0.disconnect_p2ps()
 
     def test_repeat_receipt_relays_once(self, node0):

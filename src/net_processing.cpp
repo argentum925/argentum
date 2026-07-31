@@ -5480,8 +5480,13 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     RelayDandelionTransaction(tx, &pfrom);
                 } else {
                     const TxValidationState& state = result.m_state;
-                    // A missing input may arrive later, so that rejection is not cached.
-                    if (state.GetResult() != TxValidationResult::TX_MISSING_INPUTS) {
+                    // A missing input may arrive later, so that rejection is not cached. Nor is a
+                    // witness-stripped one: with the witness gone the witness hash IS the intact
+                    // transaction's txid, so filing it would blacklist the real transaction for
+                    // every peer that asks by txid, until the next block clears the filter. The
+                    // two sibling reject sites exclude it for the same reason.
+                    if (state.GetResult() != TxValidationResult::TX_MISSING_INPUTS
+                        && state.GetResult() != TxValidationResult::TX_WITNESS_STRIPPED) {
                         m_recent_rejects.insert(tx.GetWitnessHash());
                     }
                     LogPrint(BCLog::MEMPOOLREJ, "%s from peer=%d was not accepted: %s\n", tx.GetHash().ToString(),
