@@ -1642,4 +1642,41 @@ BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
     }
 }
 
+//! arg: inventory type numbers are WIRE values -- a peer decodes them by number, so changing one
+//! silently changes what this node says on the network. BIP 339 assigns MSG_WTX = 5, but DGB shifted
+//! it to 6 to make room for MSG_DANDELION_TX = 5, which meant every dandelion announcement went out
+//! as what a BIP-339 implementation reads as a witness-transaction announcement. Restoring MSG_WTX
+//! exposed a second problem: nothing asserted these numbers anywhere, so a hardcoded 5 in
+//! p2p_dandelion.py silently became MSG_WTX and left that test's embargo assertions vacuous while
+//! still reporting success. Pin the values so any future renumbering fails here first.
+BOOST_AUTO_TEST_CASE(inv_type_wire_values)
+{
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_TX), 1U);
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_BLOCK), 2U);
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_FILTERED_BLOCK), 3U);
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_CMPCT_BLOCK), 4U);
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_WTX), 5U);           // BIP 339 assigns this value
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_DANDELION_TX), 6U);  // no BIP assigns one; must sit ABOVE the assigned range
+
+    // No two base inventory types may share a value. A duplicate makes one of them unreachable --
+    // precisely what MSG_DANDELION_TX == MSG_WTX == 5 produced.
+    const uint32_t base[] = {MSG_TX, MSG_BLOCK, MSG_FILTERED_BLOCK, MSG_CMPCT_BLOCK, MSG_WTX, MSG_DANDELION_TX};
+    const size_t n_base = sizeof(base) / sizeof(base[0]);
+    for (size_t i = 0; i < n_base; ++i) {
+        for (size_t j = i + 1; j < n_base; ++j) {
+            BOOST_CHECK_MESSAGE(base[i] != base[j],
+                                strprintf("duplicate inventory type value %d", base[i]));
+        }
+    }
+
+    // The witness flag is a high bit; no base value may reach it, or the derived witness variants
+    // would alias a base type.
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_WITNESS_FLAG), 1U << 30);
+    for (size_t i = 0; i < n_base; ++i) {
+        BOOST_CHECK(base[i] < static_cast<uint32_t>(MSG_WITNESS_FLAG));
+    }
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_WITNESS_TX), MSG_TX | MSG_WITNESS_FLAG);
+    BOOST_CHECK_EQUAL(static_cast<uint32_t>(MSG_DANDELION_WITNESS_TX), MSG_DANDELION_TX | MSG_WITNESS_FLAG);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

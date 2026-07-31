@@ -34,9 +34,14 @@ from test_framework.messages import (
     tx_from_hex,
     msg_getdata,
     CInv,
+    MSG_DANDELION,
 )
+from test_framework.util import assert_equal
 
-import time                                                                                                         # sleep
+import time
+
+# arg: must match -dandelionembargo below.
+EMBARGO_SECONDS = 20
 
 class TestP2PConn(P2PInterface):
     def __init__(self):
@@ -44,7 +49,12 @@ class TestP2PConn(P2PInterface):
 
     def send_dandeliontx_getdata(self, dandeliontx_hash):
         msg = msg_getdata()
-        msg.inv.append(CInv(5, dandeliontx_hash)) # 5: "DandelionTx"
+        # arg: MUST be the dandelion inv type, not a literal. This was hardcoded 5, which
+        # became MSG_WTX when MSG_WTX was restored to the value BIP 339 assigns -- the getdata
+        # then asked for a witness tx, the node looked in the mempool instead of the stempool,
+        # and tests 1-2 ("must NOT reveal the tx during embargo") passed without exercising
+        # dandelion at all.
+        msg.inv.append(CInv(MSG_DANDELION, dandeliontx_hash))
         self.send_message(msg)
 
 class DandelionTest(DigiByteTestFramework):
@@ -53,7 +63,17 @@ class DandelionTest(DigiByteTestFramework):
         self.num_nodes = 3
         self.extra_args = []
         for i in range(self.num_nodes):
-            self.extra_args.append(["-dandelion=1"]) # ,"-debug=dandelion","-printtoconsole=1"
+            # arg: -dandelionembargo pins the embargo so the waits below are deterministic. With the
+            # randomised BIP156 timer (10s + Poisson(mean 20s)) the original test raced its own
+            # sleeps and carried a 5-attempt retry loop to hide it. -dandelionfluff=0 stops any hop
+            # in the 0->1->2->0 cycle from fluffing the transaction early and relaying it back to
+            # node0 as an ordinary transaction before node0's own embargo lifts; each node still
+            # fluffs its stempool copy unconditionally at embargo expiry. -debug=dandelion makes the
+            # stem-send and fluff log lines the storm regression guard counts.
+            self.extra_args.append(["-dandelion=1",
+                                    "-dandelionembargo={}".format(EMBARGO_SECONDS),
+                                    "-dandelionfluff=0",
+                                    "-debug=dandelion"])
     
     def add_options(self, parser):
         self.add_wallet_options(parser)
@@ -92,64 +112,71 @@ class DandelionTest(DigiByteTestFramework):
         # Generate funds for node0
         self.generate(node0, COINBASE_MATURITY_2 + 1)
 
-        # Tests 1,2,3
-        # There is a low probability that one of these tests will fail even if
-        # the implementation is correct. Thus, these tests are repeated upon
-        # failure. A true bug will result in repeated failures.
+        # arg: a transaction can only be embargoed if a stem destination already exists.
+        # BroadcastTransaction falls back to an immediate regular broadcast when there is none
+        # ("DANDELION FALLBACK"), which would fluff the transaction at once and make tests 1-2 fail
+        # for a reason that has nothing to do with the embargo. The destination is only set when a
+        # peer answers the discovery probe, so wait for that to have happened.
+        self.log.info('Waiting for node0 to establish a Dandelion stem destination...')
+        def has_stem_destination():
+            with open(node0.debug_log_path, encoding='utf-8', errors='replace') as dl:
+                return 'as local Dandelion destination' in dl.read()
+        self.wait_until(has_stem_destination, timeout=90)
+
+        # arg: the DANDELIONTX handler relays a stem transaction only on first acceptance, and a
+        # transaction already in this node's stempool (its own origination, or the copy that
+        # travels 0->1->2->0 back to node0) is skipped without re-relaying. The cycle therefore
+        # does not re-roll the fluff die on node0, so node0's copy stays embargoed for the full
+        # -dandelionembargo below and the waits are deterministic. test_relay_is_bounded() at the
+        # end pins that the storm is gone.
         self.log.info('Starting tests...')
-        test_1_passed = False
-        test_2_passed = False
-        test_3_passed = False
-        tries_left = 5
-        while(not (test_1_passed and test_2_passed and test_3_passed) and tries_left > 0):
-            tries_left -= 1
-            # Test 1: Resistance to active probing
-            test_node0.message_count['notfound'] = 0
-            node0_txid = node0.sendtoaddress(node2.getnewaddress(), 1.0)
-            node0_tx = tx_from_hex(node0.gettransaction(node0_txid)['hex'])
-            test_node0.send_dandeliontx_getdata(node0_tx.calc_sha256(True))
-            time.sleep(1)
 
-            try:
-                assert(test_node0.message_count['notfound']==1)
-                if not test_1_passed:
-                    test_1_passed = True
-                    self.log.info('Success: resistance to active probing')
-            except AssertionError:
-                if not test_1_passed and tries_left == 0:
-                    self.log.info('Failed: resistance to active probing')
+        # Test 1: resistance to active probing -- an embargoed transaction must not be served.
+        test_node0.message_count['notfound'] = 0
+        node0_txid = node0.sendtoaddress(node2.getnewaddress(), 1.0)
+        node0_tx = tx_from_hex(node0.gettransaction(node0_txid)['hex'])
+        test_node0.send_dandeliontx_getdata(node0_tx.calc_sha256(True))
+        test_node0.sync_with_ping()
+        assert_equal(test_node0.message_count['notfound'], 1)
+        self.log.info('Success: resistance to active probing')
 
-            # Test 2: Loop behavior
-            test_node0.message_count['notfound'] = 0
-            time.sleep(3)
-            test_node0.send_dandeliontx_getdata(node0_tx.calc_sha256(True))
-            time.sleep(1)
+        # Test 2: loop behaviour -- still embargoed a few seconds later.
+        test_node0.message_count['notfound'] = 0
+        time.sleep(5)
+        test_node0.send_dandeliontx_getdata(node0_tx.calc_sha256(True))
+        test_node0.sync_with_ping()
+        assert_equal(test_node0.message_count['notfound'], 1)
+        self.log.info('Success: loop behavior')
 
-            try:
-                assert(test_node0.message_count['notfound']==1)
-                if not test_2_passed:
-                    test_2_passed = True
-                    self.log.info('Success: loop behavior')
-            except AssertionError:
-                if not test_2_passed and tries_left == 0:
-                    self.log.info('Failed: loop behavior')
+        # Test 3: resistance to black holes -- once the embargo lifts the transaction must not be
+        # lost. It fluffs into node0's mempool (observed below; the node checks every second) and
+        # from there propagates as an ordinary transaction, so the probe learns it through normal
+        # relay like any peer -- node0 announces it and the probe fetches it. This is the
+        # black-hole-resistance property: the stemmed tx becomes publicly available after the
+        # embargo. (A Dandelion getdata from this same non-destination probe still yields notfound,
+        # since serving it over the stem would leak the origin -- that channel is tested in 1-2.)
+        test_node0.message_count['tx'] = 0
+        self.wait_until(lambda: node0_txid in node0.getrawmempool(), timeout=EMBARGO_SECONDS + 30)
+        self.wait_until(lambda: test_node0.message_count['tx'] >= 1, timeout=30)
+        self.log.info('Success: resistance to black holes')
 
-            # Test 3: Resistance to black holes
-            test_node0.message_count['tx'] = 0
-            time.sleep(44)
-            test_node0.send_dandeliontx_getdata(node0_tx.calc_sha256(True))
-            time.sleep(1)
-            try:
-                assert(test_node0.message_count['tx']==1)
-                if not test_3_passed:
-                    test_3_passed = True
-                    self.log.info('Success: resistance to black holes')
-            except AssertionError:
-                if not test_3_passed and tries_left == 0:
-                    self.log.info('Failed: resistance to black holes')
+        self.test_relay_is_bounded(node0, node0_txid)
 
-        all_tests_passed = test_1_passed and test_2_passed and test_3_passed
-        assert(all_tests_passed)
+    def test_relay_is_bounded(self, node0, txid):
+        # Regression guard for the relay storm: in this 0->1->2->0 cycle one transaction once
+        # produced 43,561 RelayDandelionTransaction calls and 3,928 fluff decisions on node0.
+        # With relay-once, node0 originates (it does not relay its own transaction) and skips the
+        # copy that returns around the cycle because it is already in its stempool, so it makes a
+        # single-digit number of stem sends and fluff rolls, not thousands.
+        with open(node0.debug_log_path, encoding='utf-8', errors='replace') as dl:
+            log = dl.read()
+        short = txid[:16]
+        stem_sends = log.count('Queued dandelion stem transaction {}'.format(short))
+        fluff_rolls = log.count('Dandelion fluff: {}'.format(short))
+        self.log.info('node0 stem sends={}, fluff rolls={} for {} (was 43,561 / 3,928)'.format(
+            stem_sends, fluff_rolls, short))
+        assert stem_sends < 10, 'relay storm: {} stem sends'.format(stem_sends)
+        assert fluff_rolls < 10, 'relay storm: {} fluff rolls'.format(fluff_rolls)
 
 if __name__ == '__main__':
     DandelionTest().main()

@@ -16,25 +16,99 @@ already has. This exercises the receive path in both directions:
    instead of being validated again.
 3. REJECTION (consensus) -- a consensus-invalid stem transaction is refused and
    the sending peer is discouraged.
+
+The stem relay itself must not amplify. A stem transaction travelling a cycle
+arrives at a node it already passed through, and re-relaying on every arrival
+turns the cycle into a self-sustaining storm that also re-rolls the fluff
+probability until the embargo governs nothing. Delivery does not depend on
+re-relaying: every hop that accepts a stem transaction sets its own embargo and
+fluffs at expiry if the stem dies. So:
+
+4. RELAY-ONCE (wire) -- the same stem transaction received repeatedly is
+   forwarded to the stem destination exactly once.
+5. PUSH-ONCE (origination) -- a locally submitted transaction is handed to the
+   stem destination exactly once, not once per embargo-scheduler tick, and still
+   fluffs when its embargo expires.
+6. RE-ROUTE (failover) -- if the stem destination disconnects while the
+   transaction is embargoed, it is re-routed to a remaining destination.
+
+Cases 4-6 pin exact message counts, so they run with -dandelionfluff=0 (no
+probabilistic stem->fluff transition) and a fixed -dandelionembargo.
 """
 
+import time
 from decimal import Decimal
 
-from test_framework.messages import COIN, msg_dandeliontx
-from test_framework.p2p import P2PInterface
+from test_framework.messages import CInv, COIN, msg_dandeliontx, msg_getdata
+from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
 
 FEE = Decimal("0.00070000")
 
+# protocol.h: MSG_DANDELION_TX
+MSG_DANDELION_TX = 6
+# protocol.h: MSG_WITNESS_FLAG (1 << 30); wtxid-relay peers see the witness variant.
+MSG_WITNESS_FLAG = 1 << 30
+# net.h: DANDELION_DISCOVERYHASH is all bits set.
+DANDELION_DISCOVERYHASH = 2**256 - 1
+# Must match -dandelionembargo below; case 5 waits out a full embargo.
+EMBARGO_SECONDS = 25
+
+
+class CountingDandelionPeer(P2PInterface):
+    """A Dandelion-capable peer that counts every stem transaction pushed to it.
+
+    The node forwards a stem transaction by pushing the full DANDELIONTX and also
+    announcing it with an inv. A real peer already holds the pushed transaction in its
+    stempool, so it never requests it back; the base P2PInterface would auto-getdata
+    the announcement and be served a redundant second copy. Modelling the real peer --
+    dropping the dandelion announcement instead of re-requesting it -- makes the count
+    the number of UNSOLICITED stem forwards, which is what the relay-once fix bounds.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.dandelion_txs = {}
+
+    def request_dandelion_discovery(self):
+        msg = msg_getdata()
+        msg.inv.append(CInv(MSG_DANDELION_TX, DANDELION_DISCOVERYHASH))
+        self.send_message(msg)
+
+    def on_inv(self, message):
+        # Base P2PInterface auto-getdata's every announcement. Drop the dandelion ones so
+        # the mock does not re-request a stem transaction it was already pushed; request
+        # anything else exactly as the base class would.
+        want = msg_getdata()
+        for i in message.inv:
+            if i.type != 0 and (i.type & ~MSG_WITNESS_FLAG) != MSG_DANDELION_TX:
+                want.inv.append(i)
+        if want.inv:
+            self.send_message(want)
+
+    def on_dandeliontx(self, message):
+        # on_message dispatches with p2p_lock already held; taking it here deadlocks
+        # the network thread.
+        txid = message.tx.rehash()
+        self.dandelion_txs[txid] = self.dandelion_txs.get(txid, 0) + 1
+
+    def dandelion_count(self, txid):
+        with p2p_lock:
+            return self.dandelion_txs.get(txid, 0)
+
 
 class P2PDandelionDoSTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 2
         # Dandelion is on by default; the stem path is how transactions really arrive.
+        # The fixed embargo and disabled fluff dice make the relay-count cases exact
+        # instead of probabilistic; the rejection cases are indifferent to both.
         self.extra_args = [[
             "-dandelion=1",
+            "-dandelionembargo={}".format(EMBARGO_SECONDS),
+            "-dandelionfluff=0",
             "-debug=mempool",
             "-debug=mempoolrej",
             "-debug=dandelion",
@@ -50,9 +124,31 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_conflict_refused(node0)
         self.test_consensus_invalid_discouraged(node0)
 
+        # The relay-count cases need this test's mocks to be the ONLY stem
+        # destinations, and node1 is a real peer that answers the discovery
+        # probe and takes a destination slot. Detach it first.
+        self.disconnect_nodes(0, 1)
+        self.wait_until(lambda: not self.stemming(node0), timeout=20)
+
+        self.test_repeat_receipt_relays_once(node0)
+        self.test_origination_pushes_once(node0)
+        self.test_reroute_after_destination_disconnect(node0)
+        self.test_relayed_tx_is_not_rerouted_to_a_second_edge(node0)
+
     def log_has(self, node, needle):
         with open(node.debug_log_path, encoding="utf-8", errors="replace") as dl:
             return needle in dl.read()
+
+    def stemming(self, node):
+        return node.getnetworkinfo()["dandelion"]["stemming"]
+
+    def add_stem_destination(self, node, p2p_idx):
+        """Attach an outbound Dandelion-capable mock and wait until it can be stemmed to."""
+        dest = node.add_outbound_p2p_connection(CountingDandelionPeer(), p2p_idx=p2p_idx)
+        dest.request_dandelion_discovery()
+        dest.sync_with_ping()
+        self.wait_until(lambda: self.stemming(node), timeout=20)
+        return dest
 
     def test_wire_acceptance(self, node0, node1):
         self.log.info("A valid stem transaction is fluffed and relayed to the second node")
@@ -123,6 +219,133 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
             peer.wait_for_disconnect()
 
         assert bad_txid not in node0.getrawmempool()
+
+    def test_repeat_receipt_relays_once(self, node0):
+        self.log.info("A stem transaction received repeatedly is forwarded exactly once")
+        dest = self.add_stem_destination(node0, p2p_idx=0)
+        spy = node0.add_p2p_connection(P2PInterface())
+
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        # A cycle delivers the same stem transaction over and over; model that
+        # with repeated sends from one inbound peer.
+        for _ in range(10):
+            spy.send_and_ping(msg_dandeliontx(tx["tx"]))
+
+        # One handoff must arrive; the timeout bounds only the wait for it.
+        self.wait_until(lambda: dest.dandelion_count(tx["txid"]) >= 1, timeout=10)
+        # Proving the ABSENCE of re-relay needs a fixed observation window
+        # covering several embargo-scheduler ticks (1s each).
+        time.sleep(4)
+        dest.sync_with_ping()
+        assert_equal(dest.dandelion_count(tx["txid"]), 1)
+        # Repeats are what a cycle produces; the sender must not be punished.
+        assert spy.is_connected
+
+        node0.disconnect_p2ps()
+        self.wait_until(lambda: not self.stemming(node0), timeout=20)
+        # The transaction is still embargoed; expiry fluffs it. Clean up for
+        # the next case.
+        self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+        self.generate(self.wallet, 1, sync_fun=self.no_op)
+        assert_equal(node0.getrawmempool(), [])
+
+    def test_origination_pushes_once(self, node0):
+        self.log.info("A locally submitted transaction is handed to the stem destination once, not once per tick")
+        dest = self.add_stem_destination(node0, p2p_idx=1)
+
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(tx["hex"])
+
+        self.wait_until(lambda: dest.dandelion_count(tx["txid"]) >= 1, timeout=10)
+        # Several scheduler ticks; without the routed-marker each one re-sends.
+        time.sleep(5)
+        dest.sync_with_ping()
+        assert_equal(dest.dandelion_count(tx["txid"]), 1)
+
+        # The routed-marker must not strand the transaction: the embargo still
+        # fluffs it into the mempool.
+        self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+
+        node0.disconnect_p2ps()
+        self.wait_until(lambda: not self.stemming(node0), timeout=20)
+        self.generate(self.wallet, 1, sync_fun=self.no_op)
+        assert_equal(node0.getrawmempool(), [])
+
+    def test_reroute_after_destination_disconnect(self, node0):
+        self.log.info("An embargoed transaction is re-routed when its stem destination disconnects")
+        dest_a = self.add_stem_destination(node0, p2p_idx=2)
+        dest_b = self.add_stem_destination(node0, p2p_idx=3)
+
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(tx["hex"])
+
+        # Exactly one destination is handed the stem transaction.
+        self.wait_until(lambda: dest_a.dandelion_count(tx["txid"]) + dest_b.dandelion_count(tx["txid"]) >= 1, timeout=10)
+        time.sleep(2)
+        assert_equal(dest_a.dandelion_count(tx["txid"]) + dest_b.dandelion_count(tx["txid"]), 1)
+
+        holder, other = (dest_a, dest_b) if dest_a.dandelion_count(tx["txid"]) else (dest_b, dest_a)
+        holder.peer_disconnect()
+
+        # The destination change clears the routed-marker, and the embargo
+        # scheduler re-routes to the remaining destination.
+        self.wait_until(lambda: other.dandelion_count(tx["txid"]) >= 1, timeout=15)
+        time.sleep(3)
+        assert_equal(other.dandelion_count(tx["txid"]), 1)
+
+        self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+
+
+    def test_relayed_tx_is_not_rerouted_to_a_second_edge(self, node0):
+        self.log.info("A relayed stem transaction is never emitted on a second stem edge")
+        # BIP 156: "All Dandelion transactions that arrive via a given inbound connection MUST be
+        # transmitted to the same Dandelion destination." A RELAYED transaction therefore belongs
+        # to its inbound connection's edge and to no other. Losing that destination must not put
+        # the transaction on a second edge -- two edges is the multi-observation data point the
+        # stem phase exists to deny an adversary. Delivery is covered instead by the per-hop
+        # embargo failsafe: every hop that accepted it fluffs at its own expiry.
+        #
+        # An ORIGINATED transaction is a different case: it never arrived on an inbound
+        # connection, so the rule above does not reach it, and re-routing it stays correct --
+        # that is test_reroute_after_destination_disconnect, which must keep passing.
+        # Reaching the re-route requires disconnecting localDandelionDestination specifically:
+        # CloseDandelionConnections only clears the routed-markers under
+        # `if (localDandelionDestination == pnode)`, and that clear is GLOBAL -- it re-arms every
+        # embargoed transaction, relayed ones included. Disconnecting the relayed transaction's
+        # own edge does nothing, so a test that does only that passes vacuously.
+        # Start from no destinations: DANDELION_MAX_DESTINATIONS is 2, and the previous case
+        # leaves a live one, so fresh mocks would not get a slot and the stem would go to a peer
+        # this case does not observe.
+        node0.disconnect_p2ps()
+        self.wait_until(lambda: not self.stemming(node0), timeout=20)
+        dest_a = self.add_stem_destination(node0, p2p_idx=4)
+        dest_b = self.add_stem_destination(node0, p2p_idx=5)
+
+        # A RELAYED transaction: routed by its inbound edge, via getDandelionDestination(peer).
+        peer = node0.add_p2p_connection(P2PInterface())
+        relayed = self.wallet.create_self_transfer(fee=FEE)
+        peer.send_and_ping(msg_dandeliontx(relayed["tx"]))
+        self.wait_until(lambda: dest_a.dandelion_count(relayed["txid"]) + dest_b.dandelion_count(relayed["txid"]) >= 1, timeout=10)
+
+        # An ORIGINATED transaction: pushed to localDandelionDestination, which identifies it.
+        local = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(local["hex"])
+        self.wait_until(lambda: dest_a.dandelion_count(local["txid"]) + dest_b.dandelion_count(local["txid"]) >= 1, timeout=10)
+        time.sleep(2)
+
+        local_dest, other = (dest_a, dest_b) if dest_a.dandelion_count(local["txid"]) else (dest_b, dest_a)
+        before = other.dandelion_count(relayed["txid"])
+
+        # Losing our origination destination triggers the global clear.
+        local_dest.peer_disconnect()
+        time.sleep(8)
+
+        # The relayed transaction must NOT gain a second edge as collateral of that clear.
+        assert_equal(other.dandelion_count(relayed["txid"]), before)
+
+        # ...and it is still delivered, by fluffing at embargo expiry.
+        self.wait_until(lambda: relayed["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+        node0.disconnect_p2ps()
 
 
 if __name__ == '__main__':

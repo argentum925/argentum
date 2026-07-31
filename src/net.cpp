@@ -2897,7 +2897,6 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
     pnode->grantOutbound = std::move(grant_outbound);
 
     m_msgproc->InitializeNode(*pnode, nLocalServices);
-    bool should_send_dandelion_discovery = false;
     {
         LOCK(m_nodes_mutex);
         m_nodes.push_back(pnode);
@@ -2916,8 +2915,10 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
         if (pnode->IsManualOrFullOutboundConn()) ++m_network_conn_counts[pnode->addr.GetNetwork()];
     }
     
-    // v8.22.2 compatibility: Discovery mechanism disabled
-    // v8.22.2 nodes assume all peers support Dandelion without discovery
+    // arg: nothing about Dandelion discovery is decided here. The probe is scheduled in
+    // net_processing (on VERSION when the peer relays transactions, and again after VERACK) and
+    // sent from SendMessages; the peer is treated as NOT Dandelion-capable until it answers.
+    // BIP156 sanctions identifying support "through a probe message" but does not specify its form.
 }
 
 Mutex NetEventsInterface::g_msgproc_mutex;

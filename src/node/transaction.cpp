@@ -173,8 +173,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
     if (relay) {
         if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
             auto current_time = GetTime<std::chrono::milliseconds>();
-            std::chrono::microseconds nEmbargo = DANDELION_EMBARGO_MINIMUM + PoissonNextSend(current_time, DANDELION_EMBARGO_AVG_ADD);
+            std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
             node.connman->insertDandelionEmbargo(txid, nEmbargo);
+            // Ours, not relayed: it may be re-routed if the destinations change. See
+            // CConnman::m_dandelion_originated.
+            WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_originated.insert(txid));
             auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
             LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", txid.ToString(), embargo_timeout);
             CInv embargoTx(MSG_DANDELION_TX, txid);
@@ -209,6 +212,8 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                 // This ensures it actually propagates during the stem phase
                 LogPrintf("BroadcastTransaction: DANDELION SUCCESS - Transaction %s queued for stem routing\n", txid.ToString());
                 node.peerman->PushDandelionTransaction(txid);
+                // Mark as handed to the stem path so the embargo scheduler does not send it again.
+                WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_stem_routed.insert(txid));
             }
             
             return TransactionError::OK;
@@ -218,8 +223,10 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         // For Dandelion, we need to set up the embargo and routing even when relay=false
         // This happens during wallet startup when resubmitting transactions
         auto current_time = GetTime<std::chrono::milliseconds>();
-        std::chrono::microseconds nEmbargo = DANDELION_EMBARGO_MINIMUM + PoissonNextSend(current_time, DANDELION_EMBARGO_AVG_ADD);
+        std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
         node.connman->insertDandelionEmbargo(txid, nEmbargo);
+        // Ours, not relayed -- see above.
+        WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_originated.insert(txid));
         auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
         LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds (relay=false)\n", txid.ToString(), embargo_timeout);
         CInv embargoTx(MSG_DANDELION_TX, txid);
@@ -233,6 +240,8 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         } else {
             LogPrintf("BroadcastTransaction: DANDELION QUEUED - Transaction %s scheduled for stem routing (relay=false)\n", txid.ToString());
             node.peerman->PushDandelionTransaction(txid);
+            // Mark as handed to the stem path so the embargo scheduler does not send it again.
+            WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_stem_routed.insert(txid));
         }
     }
 

@@ -667,6 +667,8 @@ void SetupServerArgs(ArgsManager& argsman)
     argsman.AddArg("-server", "Accept command line and JSON-RPC commands", ArgsManager::ALLOW_ANY, OptionsCategory::RPC);
 
     argsman.AddArg("-dandelion", strprintf("Enable Dandelion Transaction Relay Protocol (default: %d)", DEFAULT_DANDELION), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+    argsman.AddArg("-dandelionembargo=<n>", "Use a fixed Dandelion embargo of <n> seconds instead of the randomised BIP156 timer. Testing only: a predictable embargo lets an observer infer the transaction origin Dandelion exists to hide.", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-dandelionfluff=<n>", strprintf("Use a fixed Dandelion fluff probability of <n> percent (0-100) at each stem hop instead of the default (%u). Testing only: 0 disables the probabilistic stem-to-fluff transition and 100 forces it, either of which changes how transactions spread.", DANDELION_FLUFF), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
 
 #if HAVE_DECL_FORK
     argsman.AddArg("-daemon", strprintf("Run in the background as a daemon and accept commands (default: %d)", DEFAULT_DAEMON), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);

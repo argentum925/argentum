@@ -40,6 +40,7 @@
 #include <memory>
 #include <optional>
 #include <queue>
+#include <set>
 #include <thread>
 #include <unordered_set>
 #include <vector>
@@ -125,6 +126,13 @@ static constexpr auto DANDELION_SHUFFLE_INTERVAL = 10min;
 static constexpr auto DANDELION_EMBARGO_MINIMUM = 10s;
 /** The average additional embargo time beyond the minimum (seconds) */
 static constexpr auto DANDELION_EMBARGO_AVG_ADD = 20s;
+
+/** arg: absolute deadline at which a transaction entering the stem stops being embargoed.
+ *  Randomised per BIP156 so the fluff moment cannot be predicted from the outside.
+ *  `-dandelionembargo=<seconds>` replaces the randomised draw with a fixed duration; it exists ONLY
+ *  so functional tests can wait on the embargo deterministically -- the random timer otherwise makes
+ *  them race, which is how p2p_dandelion.py came to pass intermittently. Debug-only. */
+std::chrono::microseconds DandelionEmbargoDeadline(std::chrono::microseconds now);
 
 typedef int64_t NodeId;
 
@@ -1680,6 +1688,25 @@ public:
     // Dandelion++ functions
     mutable Mutex m_dandelion_embargo_mutex;
     std::map<uint256, std::chrono::microseconds> mDandelionEmbargo GUARDED_BY(m_dandelion_embargo_mutex);
+    /** Embargoed transactions already handed to the current stem path. An entry suppresses every
+     *  further stem send of that transaction -- the per-second embargo scheduler, a repeated
+     *  DANDELIONTX receipt from a routing cycle, and the origination push all check it -- so one
+     *  transaction is stemmed once, not once per arrival or per tick. Entries die with their
+     *  embargo entry, and the whole set is cleared when the stem destinations change
+     *  (disconnect or reshuffle) so a pending transaction is re-routed rather than stranded.
+     *  Lock order: m_dandelion_embargo_mutex is taken AFTER cs_main or m_nodes_mutex (the
+     *  DANDELIONTX handler and the destination bookkeeping do) and BEFORE the transaction-pool
+     *  locks (the embargo scheduler queries the pools under it); cs_main and m_nodes_mutex must
+     *  never be acquired while holding it. */
+    std::set<uint256> m_dandelion_stem_routed GUARDED_BY(m_dandelion_embargo_mutex);
+    /** Transactions this node originated, as opposed to relayed on behalf of an inbound peer.
+     *  BIP 156: "All Dandelion transactions that arrive via a given inbound connection MUST be
+     *  transmitted to the same Dandelion destination." A relayed transaction therefore belongs to
+     *  its inbound connection's edge and to no other, and must not be re-routed when the routes
+     *  change -- two edges for one transaction is exactly the observation the stem phase denies.
+     *  A transaction we originated never arrived on an inbound connection, so that rule does not
+     *  reach it and it may be re-routed. Lives as long as its embargo entry. */
+    std::set<uint256> m_dandelion_originated GUARDED_BY(m_dandelion_embargo_mutex);
     bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo);
     bool isDandelionInbound(const CNode* const pnode) const;
     bool isLocalDandelionDestinationSet() const;

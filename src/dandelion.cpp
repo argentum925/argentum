@@ -159,6 +159,9 @@ bool CConnman::isTxDandelionEmbargoed(const uint256& hash) const
 bool CConnman::removeDandelionEmbargo(const uint256& hash)
 {
     LOCK(m_dandelion_embargo_mutex);
+    // A routed-marker lives only as long as its embargo entry; so does the originated-marker.
+    m_dandelion_stem_routed.erase(hash);
+    m_dandelion_originated.erase(hash);
     bool removed = false;
     for (auto iter = mDandelionEmbargo.begin(); iter != mDandelionEmbargo.end(); )
     {
@@ -285,7 +288,19 @@ void CConnman::CloseDandelionConnections(const CNode* const pnode)
     if (localDandelionDestination == pnode) {
         CNode* oldDestination = localDandelionDestination;
         localDandelionDestination = newPto;
-        
+
+        // The disconnected peer may hold stem transactions that now go nowhere. Clearing the
+        // routed-markers lets the embargo scheduler hand every still-embargoed transaction to
+        // the replacement destination instead of waiting out the embargo.
+        {
+            LOCK(m_dandelion_embargo_mutex);
+            if (!m_dandelion_stem_routed.empty()) {
+                LogPrint(BCLog::DANDELION, "CloseDandelionConnections: clearing %d stem-routed entries for re-routing\n",
+                         m_dandelion_stem_routed.size());
+                m_dandelion_stem_routed.clear();
+            }
+        }
+
         // Log the change
         if (oldDestination && !newPto) {
             LogPrintf("CloseDandelionConnections: Lost local Dandelion destination (peer=%d), no replacement available\n", 
@@ -340,6 +355,12 @@ void CConnman::DandelionShuffle()
         // Set localDandelionDestination to nulltpr and perform bookkeeping
         if (localDandelionDestination != nullptr) {
             localDandelionDestination = nullptr;
+        }
+        // Every route is being rebuilt, so the routed-markers refer to destinations that no
+        // longer apply; clear them so still-embargoed transactions are re-routed.
+        {
+            LOCK(m_dandelion_embargo_mutex);
+            m_dandelion_stem_routed.clear();
         }
         // Clear vDandelionDestination
         //  (bookkeeping already done while iterating through mDandelionRoutes)
@@ -398,6 +419,17 @@ std::vector<CNode*> CConnman::getAllDandelionDestinations() const
 {
     LOCK(m_nodes_mutex);
     return vDandelionDestination;
+}
+
+std::chrono::microseconds DandelionEmbargoDeadline(std::chrono::microseconds now)
+{
+    // arg: a fixed embargo is test-only. Guarded so a stray value on a real network cannot shorten
+    // the embargo: anything <= 0 falls through to the randomised BIP156 timer.
+    const int64_t fixed_seconds = gArgs.GetIntArg("-dandelionembargo", 0);
+    if (fixed_seconds > 0) {
+        return now + std::chrono::seconds{fixed_seconds};
+    }
+    return DANDELION_EMBARGO_MINIMUM + PoissonNextSend(now, DANDELION_EMBARGO_AVG_ADD);
 }
 
 void CConnman::AddDandelionDestination(CNode* pnode)
