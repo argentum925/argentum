@@ -307,6 +307,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_stempool_limit.py',
     'p2p_dandelion_fallback.py',
     'p2p_dandelion_relay_dedup.py',
+    'p2p_dandelion_stempool_cleanup.py',
     'p2p_dandelion_inbound_serve.py',
     'rpc_getblockreward.py',
     'rpc_net.py',

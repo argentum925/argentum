@@ -3085,6 +3085,7 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
 {
     AssertLockHeld(cs_main);
     if (m_mempool) AssertLockHeld(m_mempool->cs);
+    if (m_stempool) AssertLockHeld(m_stempool->cs);
 
     assert(pindexNew->pprev == m_chain.Tip());
     // Read block from disk.
@@ -3147,6 +3148,16 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
     if (m_mempool) {
         m_mempool->removeForBlock(blockConnecting.vtx, pindexNew->nHeight);
         disconnectpool.removeForBlock(blockConnecting.vtx);
+    }
+    // arg: confirmed transactions leave the Dandelion stempool the same way they leave the mempool.
+    // Without this they linger as phantom ancestors: their descendants' ancestor counts keep
+    // climbing until a new stem transaction trips the ancestor limit and is rejected
+    // ("too-long-mempool-chain"), so the stem path silently stops accepting. removeForBlock removes
+    // only the transactions actually in the block, so a stem child still under its own embargo is
+    // left to be mined in its own turn; the BLOCK reason fires no removal signal, which is correct
+    // here -- a wallet learns of the confirmation from BlockConnected, not from a stempool eviction.
+    if (m_stempool) {
+        m_stempool->removeForBlock(blockConnecting.vtx, pindexNew->nHeight);
     }
     // Update m_chain & related variables.
     m_chain.SetTip(*pindexNew);

@@ -1,0 +1,168 @@
+// Copyright (c) 2026 The argentum developers
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+//
+// arg: a Dandelion stem transaction is held in the stempool until it is confirmed in a block, and
+// then leaves the stempool the same way a transaction leaves the mempool -- through removeForBlock
+// on block connection. These cases pin that contract:
+//
+//   * a stem transaction that gets mined is removed from the stempool;
+//   * a stem transaction that has not been mined stays in the stempool, even after other blocks
+//     connect -- it is not evicted early;
+//   * mining a stem parent removes only the parent, because removeForBlock removes exactly the
+//     transactions in the block; a stem child still under its own embargo stays and is mined in
+//     turn.
+//
+// Removal on block connection uses the BLOCK reason, which fires no TransactionRemovedFromMempool
+// signal -- correct here, because a wallet learns of the confirmation from BlockConnected, not from
+// a stempool eviction.
+
+#include <consensus/amount.h>
+#include <key.h>
+#include <primitives/transaction.h>
+#include <script/standard.h>
+#include <sync.h>
+#include <test/util/setup_common.h>
+#include <test/util/txmempool.h>
+#include <txmempool.h>
+#include <uint256.h>
+#include <validation.h>
+#include <validationinterface.h>
+
+#include <boost/test/unit_test.hpp>
+
+#include <vector>
+
+namespace {
+/** Records TransactionRemovedFromMempool so a case can assert a stem transaction left silently
+ *  (via the BLOCK reason, which fires no signal) rather than through a policy removal. */
+struct RemovalTracker final : public CValidationInterface {
+    void TransactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRemovalReason reason, uint64_t /*mempool_sequence*/) override
+    {
+        LOCK(m_mutex);
+        m_removals.emplace_back(tx->GetHash(), reason);
+    }
+
+    int Count(const uint256& txid)
+    {
+        LOCK(m_mutex);
+        int count{0};
+        for (const auto& [hash, reason] : m_removals) {
+            if (hash == txid) ++count;
+        }
+        return count;
+    }
+
+    Mutex m_mutex;
+    std::vector<std::pair<uint256, MemPoolRemovalReason>> m_removals GUARDED_BY(m_mutex);
+};
+
+CMutableTransaction StemSpend(TestChain100Setup& t, const CTransactionRef& input, int input_vout,
+                              int input_height, const CKey& signing_key, const CKey& dest_key,
+                              CAmount out_amount)
+{
+    return t.CreateValidMempoolTransaction(
+        /*input_transaction=*/input, /*input_vout=*/input_vout, /*input_height=*/input_height,
+        /*input_signing_key=*/signing_key,
+        /*output_destination=*/GetScriptForDestination(PKHash(dest_key.GetPubKey())),
+        /*output_amount=*/out_amount, /*submit=*/false);
+}
+
+void AddToStempool(CTxMemPool& stempool, const CTransactionRef& tx)
+{
+    TestMemPoolEntryHelper entry;
+    LOCK2(cs_main, stempool.cs);
+    stempool.addUnchecked(entry.FromTx(tx));
+}
+} // namespace
+
+BOOST_FIXTURE_TEST_SUITE(dandelion_tests, TestChain100Setup)
+
+// A stem transaction confirmed in a block is removed from the stempool, silently (BLOCK reason).
+BOOST_AUTO_TEST_CASE(mined_stem_tx_leaves_the_stempool)
+{
+    CTxMemPool& stempool = *m_node.stempool;
+
+    CKey key;
+    key.MakeNewKey(true);
+    // m_coinbase_txns[0] is the regtest block-1 premine (200000 COIN); leave a 1 COIN fee.
+    const CMutableTransaction mtx = StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN));
+    const CTransactionRef tx = MakeTransactionRef(mtx);
+    const uint256 txid = tx->GetHash();
+
+    AddToStempool(stempool, tx);
+    BOOST_REQUIRE(stempool.exists(txid));
+
+    auto tracker = std::make_shared<RemovalTracker>();
+    RegisterSharedValidationInterface(tracker);
+
+    CreateAndProcessBlock({mtx}, GetScriptForDestination(PKHash(key.GetPubKey())));
+    SyncWithValidationInterfaceQueue();
+
+    BOOST_CHECK(!stempool.exists(txid));
+    // BLOCK removals fire no signal; the wallet learns of the confirmation from BlockConnected.
+    BOOST_CHECK_EQUAL(tracker->Count(txid), 0);
+
+    UnregisterSharedValidationInterface(tracker);
+    SyncWithValidationInterfaceQueue();
+}
+
+// A stem transaction that is NOT in the connected block stays in the stempool -- it is not evicted
+// early, matching how the mempool keeps an unconfirmed transaction.
+BOOST_AUTO_TEST_CASE(unmined_stem_tx_stays_in_the_stempool)
+{
+    CTxMemPool& stempool = *m_node.stempool;
+
+    CKey key;
+    key.MakeNewKey(true);
+    const CTransactionRef tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+    const uint256 txid = tx->GetHash();
+
+    AddToStempool(stempool, tx);
+    BOOST_REQUIRE(stempool.exists(txid));
+
+    // Connect a block that does NOT contain the stem transaction.
+    CreateAndProcessBlock({}, GetScriptForDestination(PKHash(key.GetPubKey())));
+
+    BOOST_CHECK(stempool.exists(txid));
+}
+
+// Mining a stem parent removes only the parent; a stem child still under its own embargo stays in
+// the stempool and is mined in turn. removeForBlock removes exactly the block's transactions, so it
+// can never strand an unconfirmed child.
+BOOST_AUTO_TEST_CASE(mining_a_stem_parent_keeps_the_unmined_child)
+{
+    CTxMemPool& stempool = *m_node.stempool;
+
+    CKey parent_key;
+    parent_key.MakeNewKey(true);
+    CKey child_key;
+    child_key.MakeNewKey(true);
+
+    const CMutableTransaction parent_mtx = StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, parent_key, CAmount(199999 * COIN));
+    const CTransactionRef parent = MakeTransactionRef(parent_mtx);
+    const CMutableTransaction child_mtx = StemSpend(*this, parent, 0, 101, parent_key, child_key, CAmount(199998 * COIN));
+    const CTransactionRef child = MakeTransactionRef(child_mtx);
+    const uint256 parent_txid = parent->GetHash();
+    const uint256 child_txid = child->GetHash();
+
+    // Both are valid stem transactions; the stempool-aware coins view resolves the child's input
+    // from the stempool copy of the parent.
+    AddToStempool(stempool, parent);
+    AddToStempool(stempool, child);
+    BOOST_REQUIRE(stempool.exists(parent_txid));
+    BOOST_REQUIRE(stempool.exists(child_txid));
+
+    // Mine a block with the parent only.
+    CreateAndProcessBlock({parent_mtx}, GetScriptForDestination(PKHash(parent_key.GetPubKey())));
+
+    BOOST_CHECK(!stempool.exists(parent_txid));
+    // The child is still an unconfirmed stem transaction.
+    BOOST_CHECK(stempool.exists(child_txid));
+
+    // Mine the child in the next block; now it too leaves the stempool.
+    CreateAndProcessBlock({child_mtx}, GetScriptForDestination(PKHash(child_key.GetPubKey())));
+    BOOST_CHECK(!stempool.exists(child_txid));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
