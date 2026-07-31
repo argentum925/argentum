@@ -98,10 +98,14 @@ by `GetBlockSubsidy()`:
 - **Inert below the fork.** Below `nDigitalSilverHeight` the entire historical
   chain replays under the original subsidy rules, byte-for-byte. The new
   schedule cannot affect a single existing block.
-- **Fixed regime lengths.** `nDsBootstrapBlocks = 700800` (the bootstrap year)
-  and `nDsStepBlocks = 700800` (each step) come from consensus parameters;
-  regtest scales them down so the boundary can be walked in a handful of blocks
-  under test.
+- **Fixed regime lengths.** On mainnet `nDsBootstrapBlocks = 700800` (the
+  bootstrap year) and `nDsStepBlocks = 700800` (each step). Both come from
+  consensus parameters, and the test networks scale them down so the curve can
+  actually be reached: testnet uses 1,920 blocks — one testnet day at the 45s
+  target, the same unit `nMinerConfirmationWindow` uses there — putting the
+  floor at block 10,600, under six days in; regtest uses 4 and 2 so the whole
+  boundary walk fits in a handful of blocks under test. The subsidy amounts
+  never vary by network, only the regime lengths.
 - **v14 nodes stay in consensus through the whole bootstrap regime.** It pays a
   flat 3.0 ARG — exactly what they already pay — so there is no divergence for
   700,800 blocks. They first fall out of consensus at the step-1 boundary

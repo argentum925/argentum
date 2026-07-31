@@ -487,8 +487,13 @@ public:
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled
         consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; independent of the parked nVerusSwapHeight)
         consensus.nConsensusCleanupHeight = 1000; // arg: BIP54 consensus cleanup (fresh testnet -- exercises the 64-byte ban + per-tx sigop cap)
-        consensus.nDsBootstrapBlocks = 700800;
-        consensus.nDsStepBlocks = 700800;
+        // arg: one testnet day per regime (86,400 / 45 = 1,920), the unit nMinerConfirmationWindow uses
+        // here, where mainnet takes a year. Testnet exists to exercise the whole curve before mainnet
+        // reaches it; at mainnet's 700,800 the first step boundary sits a year of wall-clock out and the
+        // floor about five, so no step-down and no floor block could ever be mined on testnet. Bootstrap
+        // plus the four steps now complete at block 10,600 -- under six days.
+        consensus.nDsBootstrapBlocks = 1920;
+        consensus.nDsStepBlocks = 1920;
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;

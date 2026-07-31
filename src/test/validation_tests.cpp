@@ -113,6 +113,49 @@ BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
     BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot, p, anyPrev), 2 * COIN);
 }
 
+// arg: the SHIPPED testnet schedule, asserted on the real parameters rather than synthetic ones.
+// Testnet exists to exercise the whole curve before mainnet reaches it, so its regime lengths are
+// scaled to testnet's day unit (1,920 blocks = 86,400 / 45), the same unit nMinerConfirmationWindow
+// uses -- one testnet day per phase where mainnet takes one year. Carrying mainnet's 700,800-block
+// regimes here put the first step boundary a year of wall-clock away and the floor about five years
+// away, so no step-down and no floor block could ever be mined on testnet.
+BOOST_AUTO_TEST_CASE(digitalsilver_testnet_schedule_test)
+{
+    const Consensus::Params tn = CreateChainParams(*m_node.args, ChainType::TESTNET)->GetConsensus();
+
+    // Pinned deliberately: changing a shipped testnet schedule value must fail a test, not pass silently.
+    BOOST_CHECK_EQUAL(tn.nDigitalSilverHeight, 1000);
+    BOOST_CHECK_EQUAL(tn.nDsBootstrapBlocks, 1920);
+    BOOST_CHECK_EQUAL(tn.nDsStepBlocks, 1920);
+
+    const int H = tn.nDigitalSilverHeight;
+    const int boot = tn.nDsBootstrapBlocks;
+    const int step = tn.nDsStepBlocks;
+
+    // Bootstrap pays a flat 3.0 for its whole length.
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(H, tn), 3 * COIN);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot - 1, tn), 3 * COIN);
+
+    // The same four steps as mainnet -- only the regime length differs, never the amounts.
+    const CAmount expect[4] = {2 * COIN, 150000000, 100000000, 50000000}; // 2.0/1.5/1.0/0.5
+    for (int s = 0; s < 4; ++s) {
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot + s * step, tn), expect[s]);
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot + s * step + step - 1, tn), expect[s]);
+    }
+
+    // Perpetual floor, and it must be REACHABLE: the property the mainnet-sized regimes broke.
+    const int floorStart = H + boot + 4 * step;
+    BOOST_CHECK_EQUAL(floorStart, 10600);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart, tn), 25000000);
+    BOOST_CHECK_EQUAL(GetBlockSubsidy(floorStart + 1000000, tn), 25000000);
+
+    // A testnet day is 1,920 blocks at 45s; the entire curve must be minable inside a week.
+    constexpr int TESTNET_BLOCKS_PER_DAY = 86400 / 45;
+    BOOST_CHECK_EQUAL(boot, TESTNET_BLOCKS_PER_DAY);
+    BOOST_CHECK_EQUAL(step, TESTNET_BLOCKS_PER_DAY);
+    BOOST_CHECK(floorStart <= H + 7 * TESTNET_BLOCKS_PER_DAY);
+}
+
 BOOST_AUTO_TEST_CASE(subsidy_limit_test)
 {
     // arg: MAX_MONEY is 47M unconditionally (consensus/amount.h) — it is NOT gated on any fork. Bounded
