@@ -309,6 +309,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_relay_dedup.py',
     'p2p_dandelion_stempool_cleanup.py',
     'p2p_dandelion_inbound_serve.py',
+    'p2p_dandelion_reorg_lockpoint.py',
     'rpc_getblockreward.py',
     'rpc_net.py',
     'wallet_keypool.py --legacy-wallet',

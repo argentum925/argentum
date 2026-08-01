@@ -341,9 +341,15 @@ void Chainstate::MaybeUpdateMempoolForReorg(
     // Also updates valid entries' cached LockPoints if needed.
     // If false, the tx is still valid and its lockpoints are updated.
     // If true, the tx would be invalid in the next block; remove this entry and all of its descendants.
-    const auto filter_final_and_mature = [this](CTxMemPool::txiter it)
-        EXCLUSIVE_LOCKS_REQUIRED(m_mempool->cs, ::cs_main) {
-        AssertLockHeld(m_mempool->cs);
+    // arg: `pool` is the pool being walked -- this filter runs over the mempool and then over the
+    // stempool, and `it` belongs to whichever one is calling. Every lookup and write-back below
+    // must therefore go through `pool`, not through a fixed pool: the two share an iterator type,
+    // so handing one pool's iterator to the other compiles cleanly and corrupts it at run time.
+    // `secondary_pool` is consulted only for reading, so a stem transaction whose parent sits in
+    // the main mempool can still have its lockpoints recomputed instead of being dropped.
+    const auto filter_final_and_mature = [this](CTxMemPool& pool, const CTxMemPool* secondary_pool, CTxMemPool::txiter it)
+        EXCLUSIVE_LOCKS_REQUIRED(pool.cs, ::cs_main) {
+        AssertLockHeld(pool.cs);
         AssertLockHeld(::cs_main);
         const CTransaction& tx = it->GetTx();
 
@@ -358,11 +364,11 @@ void Chainstate::MaybeUpdateMempoolForReorg(
                 return true;
             }
         } else {
-            const CCoinsViewMemPool view_mempool{&CoinsTip(), *m_mempool};
+            const CCoinsViewMemPool view_mempool{&CoinsTip(), pool, secondary_pool};
             const std::optional<LockPoints> new_lock_points{CalculateLockPointsAtTip(m_chain.Tip(), view_mempool, tx)};
             if (new_lock_points.has_value() && CheckSequenceLocksAtTip(m_chain.Tip(), *new_lock_points)) {
-                // Now update the mempool entry lockpoints as well.
-                m_mempool->mapTx.modify(it, [&new_lock_points](CTxMemPoolEntry& e) { e.UpdateLockPoints(*new_lock_points); });
+                // Now update the pool entry lockpoints as well.
+                pool.mapTx.modify(it, [&new_lock_points](CTxMemPoolEntry& e) { e.UpdateLockPoints(*new_lock_points); });
             } else {
                 return true;
             }
@@ -371,8 +377,9 @@ void Chainstate::MaybeUpdateMempoolForReorg(
         // If the transaction spends any coinbase outputs, it must be mature.
         if (it->GetSpendsCoinbase()) {
             for (const CTxIn& txin : tx.vin) {
-                auto it2 = m_mempool->mapTx.find(txin.prevout.hash);
-                if (it2 != m_mempool->mapTx.end())
+                if (pool.mapTx.find(txin.prevout.hash) != pool.mapTx.end())
+                    continue;
+                if (secondary_pool && secondary_pool->mapTx.find(txin.prevout.hash) != secondary_pool->mapTx.end())
                     continue;
                 const Coin& coin{CoinsTip().AccessCoin(txin.prevout)};
                 // Check if coin is spent - if so, the transaction is invalid
@@ -391,8 +398,14 @@ void Chainstate::MaybeUpdateMempoolForReorg(
     };
 
     // We also need to remove any now-immature transactions
-    m_mempool->removeForReorg(m_chain, filter_final_and_mature);
-    if (m_stempool) m_stempool->removeForReorg(m_chain, filter_final_and_mature);
+    m_mempool->removeForReorg(m_chain, [&](CTxMemPool::txiter it)
+        EXCLUSIVE_LOCKS_REQUIRED(m_mempool->cs, ::cs_main) {
+        return filter_final_and_mature(*m_mempool, nullptr, it);
+    });
+    if (m_stempool) m_stempool->removeForReorg(m_chain, [&](CTxMemPool::txiter it)
+        EXCLUSIVE_LOCKS_REQUIRED(m_stempool->cs, ::cs_main) {
+        return filter_final_and_mature(*m_stempool, m_mempool, it);
+    });
     // Re-limit mempool size, in case we added any transactions
     LimitMempoolSize(*m_mempool, this->CoinsTip());
     if (m_stempool) LimitMempoolSize(*m_stempool, this->CoinsTip());
