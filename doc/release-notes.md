@@ -178,9 +178,16 @@ Peer-to-peer network
 Wallet
 ------
 
-- **Descriptor wallets** (BTC): watch-only and spending wallets described
-  by output descriptors; the modern default. Legacy v14 wallets are
-  converted with `migratewallet`.
+- **Descriptor wallets, backed by SQLite** (BTC): watch-only and spending
+  wallets described by output descriptors. This is the new default and
+  replaces the v14 arrangement, where every wallet was a Berkeley DB
+  `wallet.dat`: `createwallet` now produces a descriptor/SQLite wallet, and
+  the GUI creates that kind only. Creating a *legacy* BDB wallet is
+  deprecated and possible only over RPC with `-deprecatedrpc=create_bdb`.
+  **Existing legacy wallets remain supported** — the default build ships both
+  backends, so it opens a v14 `wallet.dat` and converts it with
+  `migratewallet`. Berkeley DB 5.1.29 is required only for that; new SQLite
+  wallets do not use it. See `doc/managing-wallets.md`.
 - **Partially Signed Transactions (PSBT, BIP174)** (BTC): standard
   multi-party and offline signing workflows.
 - **Hardware wallet support** (BTC): external-signer integration (HWI).

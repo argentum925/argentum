@@ -45,6 +45,9 @@ BerkeleyDB is only required to support legacy wallets.
 argentum's legacy wallets need **Berkeley DB 5.1.29** (not the Bitcoin/DigiByte 4.8). You cannot use
 the BerkeleyDB library from ports; build it yourself [using depends](/depends), which compiles 5.1.29.
 
+New wallets are descriptor wallets backed by **SQLite** and need no Berkeley DB at all, so skip this
+entirely unless you have an existing legacy `wallet.dat` to open or migrate.
+
 ```bash
 gmake -C depends NO_BOOST=1 NO_LIBEVENT=1 NO_QT=1 NO_SQLITE=1 NO_NATPMP=1 NO_UPNP=1 NO_ZMQ=1 NO_USDT=1
 ...

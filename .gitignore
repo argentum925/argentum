@@ -52,11 +52,11 @@ src/qt/forms/ui_*.h
 
 src/qt/test/moc*.cpp
 
-src/qt/digibyte-qt.config
-src/qt/digibyte-qt.creator
-src/qt/digibyte-qt.creator.user
-src/qt/digibyte-qt.files
-src/qt/digibyte-qt.includes
+src/qt/argentum-qt.config
+src/qt/argentum-qt.creator
+src/qt/argentum-qt.creator.user
+src/qt/argentum-qt.files
+src/qt/argentum-qt.includes
 
 .deps
 .dirstamp
@@ -94,8 +94,8 @@ src/qt/digibyte-qt.includes
 *.qm
 Makefile
 !depends/Makefile
-src/qt/digibyte-qt
-DigiByte-Qt.app
+src/qt/argentum-qt
+argentum-qt.app
 background.tiff*
 
 # Qt Creator
@@ -106,7 +106,7 @@ Makefile.am.user
 
 # Unit-tests
 Makefile.test
-digibyte-qt_test
+argentum-qt_test
 
 # Resources cpp
 qrc_*.cpp
@@ -122,7 +122,7 @@ releases
 *.gcno
 *.gcda
 /*.info
-test_digibyte.coverage/
+test_argentum.coverage/
 total.coverage/
 fuzz.coverage/
 coverage_percent.txt
@@ -160,6 +160,6 @@ dist/
 
 /ci/scratch/
 .vscode/settings.json
-DigiByte-Core.dmg
+argentum.dmg
 .wslconfig
 APPLICATION_BUGS.md

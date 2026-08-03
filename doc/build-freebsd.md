@@ -44,6 +44,9 @@ argentum's legacy wallets are **Berkeley DB 5.1.29** files (not the Bitcoin/Digi
 BerkeleyDB from ports cannot open them. Build 5.1.29 yourself [using depends](/depends), which
 compiles it for you; a build that finds 5.1.29 enables BDB with **no `--with-incompatible-bdb`**.
 
+New wallets are descriptor wallets backed by **SQLite** and need no Berkeley DB at all, so skip this
+entirely unless you have an existing legacy `wallet.dat` to open or migrate.
+
 ```
 gmake -C depends NO_BOOST=1 NO_LIBEVENT=1 NO_QT=1 NO_SQLITE=1 NO_NATPMP=1 NO_UPNP=1 NO_ZMQ=1 NO_USDT=1
 ```

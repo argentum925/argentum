@@ -78,6 +78,7 @@ Build using:
     sudo bash -c "echo 0 > /proc/sys/fs/binfmt_misc/status" # Disable WSL support for Win32 applications.
     cd depends
     make HOST=x86_64-w64-mingw32   # also builds Berkeley DB 5.1.29, so legacy wallet.dat support is automatic
+                                   # (new wallets are descriptor wallets backed by SQLite and need no BDB)
     cd ..
     ./autogen.sh
     CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site ./configure --prefix=/

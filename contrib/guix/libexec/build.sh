@@ -215,7 +215,11 @@ mkdir -p "$OUTDIR"
 ###########################
 
 # CONFIGFLAGS
-CONFIGFLAGS="--enable-reduce-exports --disable-bench --disable-gui-tests --disable-fuzz-binary"
+# --with-bdb is explicit rather than relying on configure's auto-detection: legacy argentum wallets
+# are Berkeley DB 5.1.29 and a release binary that cannot open them is not shippable. Note the flag
+# alone is not a guarantee -- build-aux/m4/argentum_find_bdb51.m4 only warns, never errors -- so the
+# USE_BDB assertion after configure below is what actually enforces it.
+CONFIGFLAGS="--enable-reduce-exports --disable-bench --disable-gui-tests --disable-fuzz-binary --with-bdb"
 
 # CFLAGS
 HOST_CFLAGS="-O2 -g"
@@ -264,12 +268,25 @@ mkdir -p "$DISTSRC"
 
     sed -i.old 's/-lstdc++ //g' config.status libtool
 
-    # Build DigiByte Core
+    # Every legacy argentum wallet.dat is a Berkeley DB 5.1.29 file, so a release binary
+    # that cannot open one is not shippable. Nothing above asks for BDB explicitly: it is
+    # enabled because depends builds bdb (NO_BDB is empty) and configure's --with-bdb
+    # defaults to auto. That is silent if it ever stops holding -- a depends sync that
+    # dropped bdb.mk would produce binaries with no legacy-wallet support and no error.
+    # Assert it instead.
+    if ! grep -q "^#define USE_BDB 1" src/config/argentum-config.h; then
+        echo "ERROR: BDB support is not enabled -- this build cannot open legacy wallets." >&2
+        echo "       Expected USE_BDB in src/config/argentum-config.h. Check that depends" >&2
+        echo "       built bdb 5.1.29 and that NO_BDB is unset." >&2
+        exit 1
+    fi
+
+    # Build argentum
     make --jobs="$JOBS" ${V:+V=1}
 
     # Check that symbol/security checks tools are sane.
     # make test-security-check ${V:+V=1}
-    echo "Skipping test-security-check for DigiByte GUIX build"
+    echo "Skipping test-security-check for the argentum Guix build"
     # Perform basic security checks on a series of executables.
     make -C src --jobs=1 check-security ${V:+V=1}
     # Check that executables only contain allowed version symbols.
@@ -280,16 +297,16 @@ mkdir -p "$DISTSRC"
     # Make the os-specific installers
     case "$HOST" in
         *mingw*)
-            make deploy ${V:+V=1} DIGIBYTE_WIN_INSTALLER="${OUTDIR}/${DISTNAME}-win64-setup-unsigned.exe"
+            make deploy ${V:+V=1} ARGENTUM_WIN_INSTALLER="${OUTDIR}/${DISTNAME}-win64-setup-unsigned.exe"
             ;;
     esac
 
-    # Setup the directory where our DigiByte Core build for HOST will be
+    # Setup the directory where our argentum build for HOST will be
     # installed. This directory will also later serve as the input for our
     # binary tarballs.
     INSTALLPATH="${PWD}/installed/${DISTNAME}"
     mkdir -p "${INSTALLPATH}"
-    # Install built DigiByte Core to $INSTALLPATH
+    # Install built argentum to $INSTALLPATH
     # Note: Do NOT strip Darwin binaries as it corrupts them
     make install DESTDIR="${INSTALLPATH}" ${V:+V=1}
 

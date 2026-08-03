@@ -4,12 +4,11 @@ dnl Distributed under the MIT software license, see the accompanying
 dnl file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 dnl arg: argentum's legacy wallet backend is Berkeley DB 5.1.29 (the version the original
-dnl argentum wallet.dat files were written with), NOT the Bitcoin/DigiByte 4.8.30 default.
-dnl This macro (name kept for upstream-merge parity) therefore treats 5.1 as the *native*
-dnl expected version: a default build with depends' 5.1.29 enables BDB with no
-dnl --with-incompatible-bdb needed. A 4.8 (or any non-5.1) BDB is flagged as incompatible
-dnl because it cannot open argentum's 5.1.29 wallets.
-AC_DEFUN([DIGIBYTE_FIND_BDB48],[
+dnl argentum wallet.dat files were written with), NOT the Bitcoin 4.8.30 default. This macro
+dnl therefore treats 5.1 as the *native* expected version: a default build with depends'
+dnl 5.1.29 enables BDB with no --with-incompatible-bdb needed. A 4.8 (or any non-5.1) BDB is
+dnl flagged as incompatible because it cannot open argentum's 5.1.29 wallets.
+AC_DEFUN([ARGENTUM_FIND_BDB51],[
   AC_ARG_VAR([BDB_CFLAGS], [C compiler flags for BerkeleyDB, bypasses autodetection])
   AC_ARG_VAR([BDB_LIBS], [Linker flags for BerkeleyDB, bypasses autodetection])
 

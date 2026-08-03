@@ -13,6 +13,27 @@ make # use "-j N" for N parallel jobs
 make install # optional
 ```
 
+That default builds the developer targets too — the unit tests, the GUI tests, the
+benchmark runner and the fuzz binary are all **on** unless you turn them off. If you
+only want a node and a wallet, skip the three you will never run:
+
+```bash
+./autogen.sh
+./configure --disable-bench --disable-gui-tests --disable-fuzz-binary
+make # use "-j N" for N parallel jobs
+```
+
+This is the configuration the release builds use
+([`contrib/guix/libexec/build.sh`](/contrib/guix/libexec/build.sh)). `--enable-tests`
+is deliberately left on so you can run `make check` against the binary you just
+built; add `--disable-tests` as well if you do not want that.
+
+Note that **this is not a debug build either way** — `--enable-debug` is off by
+default, so there are no assertions and no `-O0`. The default `CXXFLAGS` of `-g -O2`
+is optimized code carrying a symbol table, which is what makes the binaries large;
+`strip` removes it, or see [Memory Requirements](#memory-requirements) to build
+without it.
+
 > ## ⚠️ ARGENTUM — opening a legacy `wallet.dat`
 >
 > Every original argentum wallet is a **Berkeley DB 5.1.29** file. The default build ships **both**
@@ -35,8 +56,10 @@ make install # optional
 > Only pass **`--with-incompatible-bdb`** if you deliberately build against a BDB **other than
 > 5.1.29** (e.g. the distro's 5.3) — such a build's legacy wallets are **not** compatible with
 > argentum's 5.1.29 wallets. A correct setup prints `with bdb = yes` in the `configure` summary.
-> New wallets are descriptor/SQLite by default and need no Berkeley DB; BDB will be dropped in a
-> future release once users have migrated.
+> New wallets are descriptor wallets backed by **SQLite** and need no Berkeley DB at all —
+> `createwallet` defaults to that, and the GUI creates only that kind. Creating a *legacy* BDB
+> wallet is deprecated and possible only over RPC with `-deprecatedrpc=create_bdb`. BDB itself will
+> be dropped in a future release once users have migrated.
 
 See below for instructions on how to [install the dependencies on popular Linux
 distributions](#linux-distribution-specific-instructions), or the
@@ -203,7 +226,17 @@ descriptor wallets backed by SQLite and require no Berkeley DB (see
 > it. 5.1.29 is argentum's native version, so **no `--with-incompatible-bdb`** — that flag is only
 > for deliberately using a different, incompatible BDB.
 
-If you are not using `depends`, build libdb 5.1.29 from source and configure argentum against it:
+If you are not using `depends`, the easiest route is the bundled script, which downloads 5.1.29,
+verifies its SHA-256, applies the modern-compiler fix and installs it into `<base-dir>/db5`:
+
+```bash
+./contrib/install_db5.sh "$(pwd)"
+```
+
+It prints the exact `./configure` line to use when it finishes. Extra arguments are forwarded to
+Berkeley DB's own `configure` (for example `CC=clang CXX=clang++`).
+
+To do the same by hand instead, and configure argentum against the result:
 ```bash
 # 1) Berkeley DB 5.1.29 (the version the original argentum used), static + C++.
 export BDB_PREFIX="$HOME/bdb5"          # absolute path of your choice

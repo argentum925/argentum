@@ -31,11 +31,12 @@ if [ -n "$ANDROID_TOOLS_URL" ]; then
   DOCKER_EXEC "yes | ${ANDROID_HOME}/cmdline-tools/tools/bin/sdkmanager --install \"build-tools;${ANDROID_BUILD_TOOLS_VERSION}\" \"platform-tools\" \"platforms;android-${ANDROID_API_LEVEL}\" \"ndk;${ANDROID_NDK_VERSION}\""
 fi
 
-if [[ ${USE_MEMORY_SANITIZER} == "true" ]]; then
-  # Use BDB compiled using install_db4.sh script to work around linking issue when using BDB
-  # from depends. See https://github.com/digibyte/digibyte/pull/18288#discussion_r433189350 for
-  # details.
-  DOCKER_EXEC "contrib/install_db4.sh \$(pwd) --enable-umrw CC=clang CXX=clang++ CFLAGS='${MSAN_FLAGS}' CXXFLAGS='${MSAN_AND_LIBCXX_FLAGS}'"
+if [[ ${BUILD_BDB_5129} == "true" ]]; then
+  # argentum's legacy wallets are Berkeley DB 5.1.29 files. Distributions ship 5.3 or later, which
+  # cannot open them, so a CI job that tests the legacy wallet must build the native version --
+  # otherwise its coverage is against a BDB no user has. Installs into $BASE_ROOT_DIR/db5; the
+  # matching BDB_CFLAGS/BDB_LIBS are passed in each job's DIGIBYTE_CONFIG.
+  DOCKER_EXEC "contrib/install_db5.sh \$(pwd) ${BDB_CONFIGURE_EXTRA}"
 fi
 
 if [ -n "$XCODE_VERSION" ] && [ -f "$OSX_SDK_PATH" ]; then

@@ -71,3 +71,10 @@ export CI_BASE_PACKAGES=${CI_BASE_PACKAGES:-build-essential libtool autotools-de
 export GOAL=${GOAL:-install}
 export DIR_QA_ASSETS=${DIR_QA_ASSETS:-${BASE_SCRATCH_DIR}/qa-assets}
 export CI_RETRY_EXE=${CI_RETRY_EXE:-"retry --"}
+# arg: build Berkeley DB 5.1.29 from source for jobs that exercise the legacy wallet. Distribution
+# packages are 5.3 or later and cannot open argentum's wallets, so a job testing against those is
+# testing a BDB no user has. Jobs that want it set BUILD_BDB_5129=true and pass the matching
+# BDB_CFLAGS/BDB_LIBS in their DIGIBYTE_CONFIG; BDB_CONFIGURE_EXTRA forwards extra flags to BDB's
+# own configure (the sanitizer jobs need their compiler and flags).
+export BUILD_BDB_5129=${BUILD_BDB_5129:-false}
+export BDB_CONFIGURE_EXTRA=${BDB_CONFIGURE_EXTRA:-}

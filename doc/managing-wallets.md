@@ -15,6 +15,23 @@ The following command, for example, creates a descriptor wallet. More informatio
 $ argentum-cli createwallet "wallet-01"
 ```
 
+> ## ⚠️ ARGENTUM — new wallets are SQLite; legacy Berkeley DB wallets still work
+>
+> The v14 (4.14.x) client wrote every wallet as a **Berkeley DB 5.1.29** `wallet.dat`. v5 switches
+> the default: a **new** wallet is a **descriptor wallet backed by SQLite**.
+>
+> - **`createwallet`** creates a descriptor/SQLite wallet — its `descriptors` argument defaults to
+>   `true`.
+> - **The GUI creates descriptor/SQLite wallets only.** There is no option to do otherwise.
+> - **Creating a new *legacy* BDB wallet is deprecated** and possible only over RPC, with
+>   `-deprecatedrpc=create_bdb`. Support for creating and opening legacy wallets will be removed in
+>   a future release.
+>
+> **Your existing wallet is not affected.** The default build ships **both** backends, so it opens a
+> legacy argentum `wallet.dat` as-is and can convert it with
+> [`migratewallet`](#migrating-legacy-wallets-to-descriptor-wallets). Berkeley DB is needed *only*
+> for that; a new SQLite wallet does not use it at all.
+
 By default, wallets are created in the `wallets` folder of the data directory, which varies by operating system, as shown below. The user can change the default by using the `-datadir` or `-walletdir` initialization parameters.
 
 | Operating System | Default wallet directory                                    |

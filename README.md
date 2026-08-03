@@ -60,8 +60,10 @@ legacy 4.14.x client. Highlights:
 
 - **Modern node**: headers-first sync with strict anti-DoS, compact block relay,
   encrypted v2 (BIP324) P2P transport, Tor v3 / I2P / CJDNS support.
-- **Modern wallet**: descriptor wallets, PSBT, hardware-wallet signing, HD keys,
-  and a verified migration path for legacy v14 wallets (`migratewallet`).
+- **Modern wallet**: new wallets are descriptor wallets backed by SQLite —
+  replacing v14's Berkeley DB `wallet.dat` — plus PSBT, hardware-wallet
+  signing and HD keys. Existing legacy wallets still open, and convert with
+  `migratewallet`; that path is verified against real v14 wallets.
 - **Privacy relay**: Dandelion++ transaction forwarding, on by default.
 - **First-seen mempool**: replace-by-fee (RBF) removed from the code entirely.
 - **Proof-of-work checked at every height**, including full validation of the

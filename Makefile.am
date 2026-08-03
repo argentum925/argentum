@@ -53,7 +53,7 @@ DIGIBYTE_UTIL_BIN=$(top_builddir)/src/$(DIGIBYTE_UTIL_NAME)$(EXEEXT)
 DIGIBYTE_WALLET_BIN=$(top_builddir)/src/$(DIGIBYTE_WALLET_TOOL_NAME)$(EXEEXT)
 DIGIBYTE_NODE_BIN=$(top_builddir)/src/$(DIGIBYTE_MP_NODE_NAME)$(EXEEXT)
 DIGIBYTE_GUI_BIN=$(top_builddir)/src/$(DIGIBYTE_MP_GUI_NAME)$(EXEEXT)
-DIGIBYTE_WIN_INSTALLER=$(PACKAGE)-$(PACKAGE_VERSION)-win64-setup$(EXEEXT)
+ARGENTUM_WIN_INSTALLER=$(PACKAGE)-$(PACKAGE_VERSION)-win64-setup$(EXEEXT)
 
 empty :=
 space := $(empty) $(empty)
@@ -104,7 +104,7 @@ dist-hook:
 	-$(GIT) archive --format=tar HEAD -- src/clientversion.cpp | $(AMTAR) -C $(top_distdir) -xf -
 
 if TARGET_WINDOWS
-$(DIGIBYTE_WIN_INSTALLER): all-recursive
+$(ARGENTUM_WIN_INSTALLER): all-recursive
 	$(MKDIR_P) $(top_builddir)/release
 	STRIPPROG="$(STRIP)" $(INSTALL_STRIP_PROGRAM) $(DIGIBYTED_BIN) $(top_builddir)/release
 	STRIPPROG="$(STRIP)" $(INSTALL_STRIP_PROGRAM) $(DIGIBYTE_QT_BIN) $(top_builddir)/release
@@ -117,7 +117,7 @@ $(DIGIBYTE_WIN_INSTALLER): all-recursive
 	  echo error: could not build $@
 	@echo built $@
 
-deploy: $(DIGIBYTE_WIN_INSTALLER)
+deploy: $(ARGENTUM_WIN_INSTALLER)
 endif
 
 if TARGET_DARWIN
@@ -367,7 +367,7 @@ EXTRA_DIST += \
     test/util/data/txcreatesignv2.hex \
     test/util/rpcauth-test.py
 
-CLEANFILES = $(OSX_ZIP) $(OSX_DMG) $(DIGIBYTE_WIN_INSTALLER)
+CLEANFILES = $(OSX_ZIP) $(OSX_DMG) $(ARGENTUM_WIN_INSTALLER)
 
 DISTCHECK_CONFIGURE_FLAGS = --enable-man
 
