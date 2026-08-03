@@ -1699,18 +1699,19 @@ public:
      *  locks (the embargo scheduler queries the pools under it); cs_main and m_nodes_mutex must
      *  never be acquired while holding it. */
     std::set<uint256> m_dandelion_stem_routed GUARDED_BY(m_dandelion_embargo_mutex);
-    /** Transactions this node originated, as opposed to relayed on behalf of an inbound peer.
-     *  BIP 156: "All Dandelion transactions that arrive via a given inbound connection MUST be
-     *  transmitted to the same Dandelion destination." A relayed transaction therefore belongs to
-     *  its inbound connection's edge and to no other, and must not be re-routed when the routes
-     *  change -- two edges for one transaction is exactly the observation the stem phase denies.
-     *  A transaction we originated never arrived on an inbound connection, so that rule does not
-     *  reach it. Lives as long as its embargo entry.
+    /** Transactions this node originated, as opposed to relayed on behalf of an inbound peer,
+     *  each kept with the transaction itself. Lives as long as its embargo entry.
      *
-     *  Nothing may branch on membership here at a point a peer can observe. Treating our own
-     *  transactions differently -- routing them somewhere a relayed one would not go, for one --
-     *  marks them as ours, which is the origin the stem phase exists to hide. */
-    std::set<uint256> m_dandelion_originated GUARDED_BY(m_dandelion_embargo_mutex);
+     *  The stempool shares the mempool's size limit and can evict a stem entry before its embargo
+     *  ends; without a copy the expiry pass has nothing left to fluff, so a transaction accepted
+     *  from this node's own user would be dropped in silence after the RPC had already returned
+     *  success, and BIP 156 requires it to fluff when the timer expires. Only transactions we
+     *  originated are held, so the memory this costs is not something a peer can drive.
+     *
+     *  Nothing else may branch on membership here. Treating our own transactions differently at
+     *  any point a peer can observe -- routing them somewhere a relayed transaction would not
+     *  go, for one -- marks them as ours, which is the origin the stem phase exists to hide. */
+    std::map<uint256, CTransactionRef> m_dandelion_originated GUARDED_BY(m_dandelion_embargo_mutex);
     bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo);
     bool isDandelionInbound(const CNode* const pnode) const;
     bool isLocalDandelionDestinationSet() const;

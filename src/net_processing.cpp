@@ -1668,6 +1668,19 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
             } else if (iter->second < current_time) {
                 LogPrintf("CheckDandelionEmbargoes: dandeliontx %s embargo expired\n", iter->first.ToString());
                 CTransactionRef ptx = m_stempool.get(iter->first);
+                if (!ptx) {
+                    // arg: BIP 156 requires the transaction to fluff once its timer expires, and
+                    // the stempool can evict a stem entry before then -- it shares the mempool's
+                    // size limit and stem-only entries are the ones eviction may take. For a
+                    // transaction this node originated the retained copy is all that is left, so
+                    // fluff from it instead of losing what the RPC already accepted.
+                    auto originated = m_connman.m_dandelion_originated.find(iter->first);
+                    if (originated != m_connman.m_dandelion_originated.end()) {
+                        ptx = originated->second;
+                        LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s was evicted from the stempool; fluffing the retained copy\n",
+                                 iter->first.ToString());
+                    }
+                }
                 if (ptx) {
                     to_fluff.push_back(std::move(ptx));
                 } else {

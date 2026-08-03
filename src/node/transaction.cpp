@@ -175,9 +175,9 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             auto current_time = GetTime<std::chrono::milliseconds>();
             std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
             node.connman->insertDandelionEmbargo(txid, nEmbargo);
-            // Ours, not relayed: it may be re-routed if the destinations change. See
-            // CConnman::m_dandelion_originated.
-            WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_originated.insert(txid));
+            // Ours, not relayed: kept with the transaction so the embargo pass can still
+            // fluff it if the stempool evicted the entry. See CConnman::m_dandelion_originated.
+            WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_originated.insert_or_assign(txid, tx));
             auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
             LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", txid.ToString(), embargo_timeout);
             CInv embargoTx(MSG_DANDELION_TX, txid);
@@ -200,6 +200,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                     // never acquired it, so the fallback aborted the node on an assertion build.
                     const MempoolAcceptResult result = WITH_LOCK(::cs_main, return node.chainman->ProcessTransaction(tx, /*test_accept=*/ false));
                     if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
+                        // arg: the embargo entry and the retained copy were recorded before this
+                        // attempt. Left behind they outlive the failure, and the expiry pass would
+                        // fluff and relay a transaction whose submission was just reported as
+                        // failed, so drop them with it.
+                        node.connman->removeDandelionEmbargo(txid);
                         return HandleATMPError(result.m_state, err_string);
                     }
                     // Add to unbroadcast for regular relay
@@ -226,7 +231,7 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
         node.connman->insertDandelionEmbargo(txid, nEmbargo);
         // Ours, not relayed -- see above.
-        WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_originated.insert(txid));
+        WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_originated.insert_or_assign(txid, tx));
         auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
         LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds (relay=false)\n", txid.ToString(), embargo_timeout);
         CInv embargoTx(MSG_DANDELION_TX, txid);
