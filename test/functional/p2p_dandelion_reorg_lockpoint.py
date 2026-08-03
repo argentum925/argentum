@@ -148,7 +148,11 @@ class P2PDandelionReorgLockPointTest(DigiByteTestFramework):
             "the parent was not resurrected into the mempool, so the child's "
             "lockpoints were never recomputable and this test proves nothing")
         embargoed, stempool, mempool = self.next_embargo_tick(node0, offset)
-        assert_equal(stempool, 1)
+        # The stempool holds everything the mempool holds -- here the resurrected
+        # parent -- plus the transactions that are only ever stemmed. The child
+        # is the single stem-only entry, so the pools differ by exactly one. If
+        # the child had been dropped the two would be equal.
+        assert_equal(stempool, mempool + 1)
         assert child["txid"] not in node0.getrawmempool()
         self.log.info("Reorg survived with the stem child intact: "
                       "embargoed=%d stempool=%d mempool=%d", embargoed, stempool, mempool)
@@ -216,8 +220,9 @@ class P2PDandelionReorgLockPointTest(DigiByteTestFramework):
         embargoed, stempool, mempool = self.next_embargo_tick(node0, offset)
         self.log.info("Stem transaction kept across the reorg: "
                       "embargoed=%d stempool=%d mempool=%d", embargoed, stempool, mempool)
-        # Both stem transactions -- this case's and the previous one's -- survive.
-        assert_equal(stempool, 2)
+        # Two stem-only entries survive on top of whatever the mempool holds:
+        # this case's transaction and the one parked by the case above.
+        assert_equal(stempool, mempool + 2)
 
 
 if __name__ == "__main__":

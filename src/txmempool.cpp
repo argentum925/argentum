@@ -414,6 +414,7 @@ CTxMemPool::CTxMemPool(const Options& opts)
       m_max_datacarrier_bytes{opts.max_datacarrier_bytes},
       m_require_standard{opts.require_standard},
       m_is_stempool{opts.is_stempool},
+      m_protect_pool{opts.protect_pool},
       m_limits{opts.limits}
 {
 }
@@ -1089,10 +1090,16 @@ void CTxMemPool::RemoveStaged(setEntries &stage, bool updateDescendants, MemPool
 int CTxMemPool::Expire(std::chrono::seconds time)
 {
     AssertLockHeld(cs);
+    if (m_protect_pool) AssertLockHeld(m_protect_pool->cs);
     indexed_transaction_set::index<entry_time>::type::iterator it = mapTx.get<entry_time>().begin();
     setEntries toremove;
     while (it != mapTx.get<entry_time>().end() && it->GetTime() < time) {
-        toremove.insert(mapTx.project<0>(it));
+        // An old transaction the protected pool still holds stays; see TrimToSize. Its own aged
+        // descendants are visited by this walk in their own right, so nothing unprotected hides
+        // behind it.
+        if (!(m_protect_pool && m_protect_pool->exists(it->GetTx().GetHash()))) {
+            toremove.insert(mapTx.project<0>(it));
+        }
         it++;
     }
     setEntries stage;
@@ -1165,11 +1172,23 @@ void CTxMemPool::trackPackageRemoved(const CFeeRate& rate) {
 
 void CTxMemPool::TrimToSize(size_t sizelimit, std::vector<COutPoint>* pvNoSpendsRemaining) {
     AssertLockHeld(cs);
+    if (m_protect_pool) AssertLockHeld(m_protect_pool->cs);
 
     unsigned nTxnRemoved = 0;
     CFeeRate maxFeeRateRemoved(0);
     while (!mapTx.empty() && DynamicMemoryUsage() > sizelimit) {
         indexed_transaction_set::index<descendant_score>::type::iterator it = mapTx.get<descendant_score>().begin();
+        // A transaction the protected pool still holds is not evicted: this pool must keep
+        // everything that pool has, so only the entries it alone carries make room. Its
+        // descendants here are also entries it alone carries -- the protected pool cannot have
+        // accepted a child of a transaction it does not hold -- so skipping the package root
+        // skips nothing the protected pool lacks. When everything left is protected, the pool
+        // is no larger than the protected pool plus bookkeeping, so stopping is bounded.
+        if (m_protect_pool) {
+            const auto end{mapTx.get<descendant_score>().end()};
+            while (it != end && m_protect_pool->exists(it->GetTx().GetHash())) ++it;
+            if (it == end) break;
+        }
 
         // We set the new mempool min fee to the feerate of the removed set, plus the
         // "minimum reasonable fee rate" (ie some value under which we consider txn

@@ -127,6 +127,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_consensus_invalid_child_of_mempool_parent_discouraged(node0)
         self.test_valid_stem_child_of_mempool_parent_accepted(node0)
         self.test_witness_stripped_rejection_is_not_cached(node0)
+        self.test_embargo_is_not_bypassable_by_plain_tx_getdata(node0)
 
         # The relay-count cases need this test's mocks to be the ONLY stem
         # destinations, and node1 is a real peer that answers the discovery
@@ -310,6 +311,61 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         # THE ASSERTION: the intact transaction must still be wanted when announced by txid.
         announcer.send_message(msg_inv([CInv(MSG_TX, int(tx["txid"], 16))]))
         announcer.wait_for_getdata([int(tx["txid"], 16)], timeout=30)
+        node0.disconnect_p2ps()
+
+    def test_embargo_is_not_bypassable_by_plain_tx_getdata(self, node0):
+        self.log.info("An embargoed stem transaction is not served over a plain TX getdata")
+        # BIP 156 gives exactly one serve rule: "Receive GETDATA for Dandelion TX: If the peer is
+        # not inbound and the Dandelion transaction has been advertised to this peer, then reply
+        # with the Dandelion transaction." ProcessGetData has a SECOND stempool serve on the plain
+        # MSG_TX path, inherited verbatim from the 2018 reference, whose conditions are
+        # !fSupportsDandelion && !isDandelionInbound && setDandelionInventoryKnown.count(hash)
+        # -- and which, unlike the dandelion branch, performs NO embargo check.
+        #
+        # The known-set half is indeed peer-controllable: the INV handler inserts into
+        # setDandelionInventoryKnown before testing who the peer is, so a peer seeds its own entry
+        # simply by announcing the hash (measured: known=1). What closes the branch is the peer
+        # test, and for an inbound peer it is not close-run -- net.cpp adds EVERY inbound
+        # connection to vDandelionInbound while dandelion is enabled, so isDandelionInbound() is
+        # true for any of them and the stempool is never consulted on this path.
+        #
+        # So the property holds for the reason the branch exists, not by accident of the embargo,
+        # and this case pins it: if that peer test is ever relaxed, an embargoed transaction
+        # becomes readable by the peer that asks for it, which is the association the stem phase
+        # exists to hide. Watched fail: with the peer test removed, the assertion below fires.
+        stem = self.wallet.create_self_transfer(fee=FEE)
+        sender = node0.add_p2p_connection(P2PInterface())
+        sender.send_and_ping(msg_dandeliontx(stem["tx"]))
+        self.wait_until(lambda: self.log_has(node0, "accepted {}".format(stem["txid"])), timeout=30)
+        assert stem["txid"] not in node0.getrawmempool(), "must still be embargoed, not yet fluffed"
+
+        # A peer that never answers the discovery probe: not fSupportsDandelion, not in
+        # vDandelionInbound. It asks by txid, so it must not negotiate wtxid relay -- the node
+        # would otherwise announce with MSG_WTX and the control below would never be requested
+        # through the path under test.
+        prober = node0.add_p2p_connection(P2PInterface(wtxidrelay=False))
+
+        # CONTROL: this peer's plain-TX getdata path must be answered for a transaction the node
+        # is willing to serve. Without it, "nothing was served" is not evidence -- a node that
+        # ignored the request entirely would pass just as well. A mempool transaction is only
+        # served to a peer it was announced to, so wait for the announcement first.
+        control = self.wallet.create_self_transfer(fee=FEE)
+        feeder = node0.add_p2p_connection(P2PInterface())
+        feeder.send_and_ping(msg_tx(control["tx"]))
+        assert control["txid"] in node0.getrawmempool()
+        prober.wait_for_inv([CInv(MSG_TX, int(control["txid"], 16))], timeout=30)
+        prober.send_and_ping(msg_getdata([CInv(MSG_TX, int(control["txid"], 16))]))
+        prober.wait_for_tx(control["txid"], timeout=30)
+
+        # Seed its own known-set entry by announcing the hash as a dandelion inv.
+        prober.send_and_ping(msg_inv([CInv(MSG_DANDELION_TX, int(stem["txid"], 16))]))
+        # Then ask for it as an ordinary transaction, over the path just proven to work.
+        prober.send_and_ping(msg_getdata([CInv(MSG_TX, int(stem["txid"], 16))]))
+
+        with p2p_lock:
+            served = prober.last_message.get("tx")
+        assert served is None or served.tx.rehash() != stem["txid"], \
+            "EMBARGO BYPASS: an embargoed stem transaction was served over a plain TX getdata"
         node0.disconnect_p2ps()
 
     def test_repeat_receipt_relays_once(self, node0):

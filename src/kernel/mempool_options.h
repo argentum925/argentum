@@ -15,6 +15,7 @@
 #include <optional>
 
 class CBlockPolicyEstimator;
+class CTxMemPool;
 
 /** Default for -maxmempool, maximum megabytes of mempool memory usage */
 static constexpr unsigned int DEFAULT_MAX_MEMPOOL_SIZE_MB{300};
@@ -54,6 +55,14 @@ struct MemPoolOptions {
     std::optional<unsigned> max_datacarrier_bytes{DEFAULT_ACCEPT_DATACARRIER ? std::optional{MAX_OP_RETURN_RELAY} : std::nullopt};
     bool permit_bare_multisig{DEFAULT_PERMIT_BAREMULTISIG};
     bool require_standard{true};
+    /**
+     * Entries also held by this pool are never evicted or expired from the pool being
+     * constructed. The stempool sets this to the mempool so that trimming under memory
+     * pressure cannot cost it a transaction ordinary relay still depends on; every other
+     * pool leaves it null. Consulting it requires the protecting pool's lock to already
+     * be held, which TrimToSize and Expire assert.
+     */
+    const CTxMemPool* protect_pool{nullptr};
     bool is_stempool{false};
     MemPoolLimits limits{};
 };

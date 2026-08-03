@@ -51,6 +51,25 @@ DigiByte implements Dandelion++ (the enhanced version) with these key difference
 - **Discovery mechanism** using special inventory messages
 - **Stempool** as a separate transaction pool for stem phase
 
+### The stempool is a superset of the mempool
+
+BIP 156's memory-pool rule is implemented in full: a Dandelion transaction enters only the
+stempool; an ordinary transaction enters the mempool **and** the stempool. The stempool
+therefore always holds everything the mempool holds, plus the transactions still being
+stemmed. Three consequences:
+
+- **A stem transaction resolves an unconfirmed parent from its own pool** in the common
+  case. Input resolution additionally consults the mempool (the secondary-pool view), so
+  the verdict on a stem transaction never depends on which pool holds its parent — the
+  two mechanisms cover each other's windows.
+- **Eviction cannot break the superset.** Both pools carry the same size limit, so the
+  stempool reaches it first; under memory pressure it evicts and expires only entries the
+  mempool does not hold. A transaction ordinary relay still depends on survives in the
+  stempool by construction.
+- **The pool consistency check covers the stempool.** `-checkmempool` governs both pools,
+  and the stempool is checked at the same sites as the mempool. A future change that lets
+  the pools diverge fails the check loudly rather than degrading stem relay silently.
+
 ## File Structure and Dependencies
 
 ### Core Implementation Files

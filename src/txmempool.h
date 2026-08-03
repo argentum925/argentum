@@ -323,6 +323,9 @@ protected:
 
     bool m_load_tried GUARDED_BY(cs){false};
     const bool m_is_stempool;
+    //! Entries also held by this pool survive TrimToSize and Expire here. Set to the mempool on
+    //! the stempool, which must stay a superset of it; null on every other pool.
+    const CTxMemPool* const m_protect_pool;
 
     CFeeRate GetMinFee(size_t sizelimit) const;
 

@@ -1637,10 +1637,17 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         // Initialize DigiByte stempool for Dandelion++ privacy protocol
         CTxMemPool::Options stempool_opts{
             .estimator = nullptr,
-            .check_ratio = 0,
+            // arg: -checkmempool governs both pools. The stempool holds everything the mempool
+            // holds, so the same consistency check applies to it and a fault here is otherwise
+            // invisible.
+            .check_ratio = mempool_opts.check_ratio,
             .max_size_bytes = mempool_opts.max_size_bytes,  // Use same size limit as mempool
             .min_relay_feerate = mempool_opts.min_relay_feerate,  // Use same relay fee as mempool
             .max_datacarrier_bytes = mempool_opts.max_datacarrier_bytes,  // Use same datacarrier settings as mempool
+            // arg: the stempool must stay a superset of the mempool, and both pools carry the
+            // same size limit, so under pressure the stempool would otherwise shed transactions
+            // the mempool still holds. Protecting them confines eviction to the stem-only set.
+            .protect_pool = node.mempool.get(),
             .is_stempool = true,
         };
         node.stempool = std::make_unique<CTxMemPool>(stempool_opts);

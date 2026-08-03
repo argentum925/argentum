@@ -1459,6 +1459,41 @@ PackageMempoolAcceptResult MemPoolAccept::AcceptPackage(const Package& package, 
 
 } // anon namespace
 
+/**
+ * arg: a typical transaction belongs in both pools. A Dandelion transaction goes only to the
+ * stempool, but ordinary traffic goes to the mempool and to the stempool, so the stempool stays a
+ * superset of the mempool. That is what lets a stem transaction resolve a parent it shares with
+ * ordinary traffic from its own pool rather than reaching across, and what keeps the stempool
+ * consistent enough to be checked.
+ *
+ * The entry is rebuilt here rather than copied across. A pool entry carries parent and child links
+ * into the pool holding it, so copying one over would leave the stempool pointing at mempool
+ * entries; rebuilding from the transaction's own values lets addUnchecked wire it against the
+ * stempool's own graph.
+ */
+static void AddAcceptedTxToStempool(Chainstate& active_chainstate, const CTransactionRef& tx)
+    EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
+{
+    CTxMemPool* stempool{active_chainstate.GetStempool()};
+    CTxMemPool* mempool{active_chainstate.GetMempool()};
+    if (!stempool || !mempool) return;
+
+    LOCK2(mempool->cs, stempool->cs);
+    const auto it{mempool->mapTx.find(tx->GetHash())};
+    if (it == mempool->mapTx.end()) return;
+    // Already held, whether from an earlier accept or because it arrived on the stem path first.
+    if (stempool->exists(tx->GetHash())) return;
+
+    // A stem transaction spending the same output has lost: this one is on its way into a block,
+    // and a pool records only one spender per outpoint.
+    stempool->removeConflicts(*tx);
+    stempool->addUnchecked(CTxMemPoolEntry{it->GetSharedTx(), it->GetFee(), it->GetTime().count(),
+                                           it->GetHeight(), it->GetSequence(), it->GetSpendsCoinbase(),
+                                           it->GetSigOpCost(), it->GetLockPoints()},
+                           /*validFeeEstimate=*/false);
+    stempool->TrimToSize(stempool->m_max_size_bytes);
+}
+
 MempoolAcceptResult AcceptToMemoryPool(Chainstate& active_chainstate, const CTransactionRef& tx,
                                        int64_t accept_time, bool bypass_limits, bool test_accept)
     EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
@@ -1483,6 +1518,8 @@ MempoolAcceptResult AcceptToMemoryPool(Chainstate& active_chainstate, const CTra
                 tx->GetHash().data(),
                 result.m_state.GetRejectReason().c_str()
         );
+    } else if (!test_accept) {
+        AddAcceptedTxToStempool(active_chainstate, tx);
     }
     // After we've (potentially) uncached entries, ensure our coins cache is still within its size limits
     BlockValidationState state_dummy;
@@ -1512,6 +1549,8 @@ MempoolAcceptResult AcceptToMemoryPool(Chainstate& active_chainstate, CTxMemPool
                 tx->GetHash().data(),
                 result.m_state.GetRejectReason().c_str()
         );
+    } else if (!test_accept && &pool == active_chainstate.GetMempool()) {
+        AddAcceptedTxToStempool(active_chainstate, tx);
     }
     // After we've (potentially) uncached entries, ensure our coins cache is still within its size limits
     BlockValidationState state_dummy;
@@ -3387,6 +3426,9 @@ bool Chainstate::ActivateBestChainStep(BlockValidationState& state, CBlockIndex*
         MaybeUpdateMempoolForReorg(disconnectpool, true);
     }
     if (m_mempool) m_mempool->check(this->CoinsTip(), this->m_chain.Height() + 1);
+    // arg: the stempool holds every mempool transaction as well as the stem ones, so each entry's
+    // inputs resolve within it and the same consistency check applies.
+    if (m_stempool) m_stempool->check(this->CoinsTip(), this->m_chain.Height() + 1);
 
     CheckForkWarningConditions();
 
@@ -4781,6 +4823,11 @@ MempoolAcceptResult ChainstateManager::ProcessTransaction(const CTransactionRef&
     }
     auto result = AcceptToMemoryPool(active_chainstate, tx, GetTime(), /*bypass_limits=*/ false, test_accept);
     active_chainstate.GetMempool()->check(active_chainstate.CoinsTip(), active_chainstate.m_chain.Height() + 1);
+    // arg: the transaction just entered the stempool as well, so check that pool here too rather
+    // than leaving a fault there to wait for the next block.
+    if (CTxMemPool* stempool{active_chainstate.GetStempool()}) {
+        stempool->check(active_chainstate.CoinsTip(), active_chainstate.m_chain.Height() + 1);
+    }
     return result;
 }
 
