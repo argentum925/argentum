@@ -309,6 +309,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_relay_dedup.py',
     'p2p_dandelion_stempool_cleanup.py',
     'p2p_dandelion_inbound_serve.py',
+    'p2p_dandelion_embargo_serve.py',
     'p2p_dandelion_reorg_lockpoint.py',
     'p2p_dandelion_mempool_flow.py',
     'p2p_dandelion_stempool_evict_parent.py',

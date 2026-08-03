@@ -2776,7 +2776,13 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
         if (!peer.fSupportsDandelion.load() && !m_connman.isDandelionInbound(&pfrom) && tx_relay->setDandelionInventoryKnown.count(inv.hash)) {
             // For regular TX messages from stempool, create GenTxid based on witness flag
             auto txinfo = m_stempool.info(inv.IsMsgWtx() ? GenTxid::Wtxid(inv.hash) : GenTxid::Txid(inv.hash));
-            if (txinfo.tx) {
+            // arg: the embargo covers the transaction, not the message type it is asked for, and a
+            // peer puts a hash in its own advertised set just by sending a Dandelion inv. Test the
+            // resolved txid, which mDandelionEmbargo is keyed by, so a wtxid-relay peer gets the
+            // same answer. Do not also require FindTxForGetData to have found it: this serve is
+            // what a peer that has not identified as Dandelion-capable fetches with, and the
+            // transaction need not have been announced to that peer.
+            if (txinfo.tx && !m_connman.isTxDandelionEmbargoed(txinfo.tx->GetHash())) {
                 tx = txinfo.tx;
                 push = true;
             }

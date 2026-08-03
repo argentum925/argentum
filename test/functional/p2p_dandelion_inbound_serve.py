@@ -7,12 +7,14 @@
 A stem transaction may be handed to a peer this node chose to connect to, never to
 one that dialled in. The serve path checked only whether the transaction had been
 advertised to the requester, and any peer -- inbound included -- puts a hash in its
-own advertised set just by sending an inv for it. So an inbound peer could send an
-inv followed by a getdata and be served a stem transaction it was never entitled to.
+own advertised set just by sending a Dandelion inv for it. So an inbound peer could
+send an inv followed by a getdata and be served a stem transaction it was never
+entitled to.
 
-The embargo hides most of this: while a transaction is embargoed the request is
-answered with notfound regardless. The gap is a stempool transaction whose embargo
-has already ended, which is the state this test builds.
+The embargo covers the rest of this: while a transaction is embargoed the request is
+answered with notfound, on this path and on the plain one alike. The gap is a
+stempool transaction whose embargo has already ended, which is the state this test
+builds.
 
 1. REJECT -- an inbound peer that advertises a stem transaction to us and then asks
    for it is answered notfound, not with the transaction.
