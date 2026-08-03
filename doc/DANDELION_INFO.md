@@ -70,6 +70,48 @@ stemmed. Three consequences:
   and the stempool is checked at the same sites as the mempool. A future change that lets
   the pools diverge fails the check loudly rather than degrading stem relay silently.
 
+### One stem edge per relayed transaction
+
+BIP 156 requires that "all Dandelion transactions that arrive via a given inbound
+connection MUST be transmitted to the same Dandelion destination". Two consequences are
+worth stating, because the second is a deliberate behavioural choice:
+
+- **A relayed transaction is stemmed once**, on the destination its inbound connection was
+  assigned, and is never re-routed. When the stem destinations change — a reshuffle, or the
+  local destination disconnecting — the routed-markers are cleared so pending transactions
+  can be re-routed; that re-route applies **only to transactions this node originated**
+  (`m_dandelion_originated`). Re-routing a relayed transaction would push it to
+  `localDandelionDestination`, which is the origination edge rather than the one its
+  inbound connection was assigned, putting one transaction on two stem edges.
+- **A transaction this node originated is not covered by that rule** — it never arrived on
+  an inbound connection — so it may be re-routed, and is.
+
+Delivery of a relayed transaction therefore does not depend on the re-route. If its stem
+path dies, the embargo fail-safe carries it: every hop that accepted the transaction holds
+its own embargo and fluffs at expiry. A relayed transaction that found no destination at
+first receipt is likewise not pushed out later; it fluffs when its embargo expires.
+
+### What the stem path does and does not put in the reject filter
+
+A stem transaction arrives unsolicited and is fully validated, so a rejection is cached to stop a
+peer forcing the same work repeatedly. Two rejection kinds are deliberately **not** cached, and the
+reasons differ:
+
+- **`TX_MISSING_INPUTS`** — the parent may simply not have arrived yet. Caching would refuse a
+  transaction that becomes valid moments later.
+- **`TX_WITNESS_STRIPPED`** — subtler, and the reason is a hash collision by construction.
+  `ComputeWitnessHash()` returns the txid verbatim when a transaction carries no witness, so for a
+  witness-**stripped** copy the witness hash **is the intact transaction's txid**. Filing that
+  rejection would blacklist the genuine transaction: every peer that announces it by txid would be
+  answered "already have it" until the next block clears the filter. The two sibling reject sites on
+  the ordinary transaction path (`net_processing.cpp:3446`, `:4798`) carry the same exclusion, with
+  the upstream reasoning about malleation and unupgraded peers.
+
+The filter is keyed by whichever hash the lookup supplies, so this only bites peers that ask by
+**txid** — a wtxid-relay peer announcing with `MSG_WTX` never consults the poisoned entry. That
+asymmetry matters when writing tests for this area: a default test peer negotiates wtxid relay and
+will not exercise the path at all.
+
 ## File Structure and Dependencies
 
 ### Core Implementation Files
@@ -181,6 +223,8 @@ CNode* localDandelionDestination = nullptr;  // Our own stem destination
 
 // Embargo Management
 std::map<uint256, std::chrono::microseconds> mDandelionEmbargo;
+std::set<uint256> m_dandelion_stem_routed;  // Already handed to the current stem path
+std::set<uint256> m_dandelion_originated;   // Ours, not relayed -- may be re-routed
 
 // Thread Management
 std::thread threadDandelionShuffle;
