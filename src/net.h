@@ -1705,7 +1705,11 @@ public:
      *  its inbound connection's edge and to no other, and must not be re-routed when the routes
      *  change -- two edges for one transaction is exactly the observation the stem phase denies.
      *  A transaction we originated never arrived on an inbound connection, so that rule does not
-     *  reach it and it may be re-routed. Lives as long as its embargo entry. */
+     *  reach it. Lives as long as its embargo entry.
+     *
+     *  Nothing may branch on membership here at a point a peer can observe. Treating our own
+     *  transactions differently -- routing them somewhere a relayed one would not go, for one --
+     *  marks them as ours, which is the origin the stem phase exists to hide. */
     std::set<uint256> m_dandelion_originated GUARDED_BY(m_dandelion_embargo_mutex);
     bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo);
     bool isDandelionInbound(const CNode* const pnode) const;

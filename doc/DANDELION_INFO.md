@@ -76,15 +76,15 @@ BIP 156 requires that "all Dandelion transactions that arrive via a given inboun
 connection MUST be transmitted to the same Dandelion destination". Two consequences are
 worth stating, because the second is a deliberate behavioural choice:
 
-- **A relayed transaction is stemmed once**, on the destination its inbound connection was
-  assigned, and is never re-routed. When the stem destinations change — a reshuffle, or the
-  local destination disconnecting — the routed-markers are cleared so pending transactions
-  can be re-routed; that re-route applies **only to transactions this node originated**
-  (`m_dandelion_originated`). Re-routing a relayed transaction would push it to
-  `localDandelionDestination`, which is the origination edge rather than the one its
-  inbound connection was assigned, putting one transaction on two stem edges.
-- **A transaction this node originated is not covered by that rule** — it never arrived on
-  an inbound connection — so it may be re-routed, and is.
+- **A transaction is stemmed once**, when it arrives, and is never re-routed afterwards. A
+  relayed transaction goes to the destination its inbound connection was assigned; moving it
+  later would push it to `localDandelionDestination`, the origination edge rather than its
+  own, putting one transaction on two stem edges.
+- **A transaction this node originated is not re-routed either**, and for a second reason: it
+  is the only kind that could be, since a relayed one is pinned to its inbound edge. Moving
+  only our own would tell whoever holds the surviving destination which transactions are
+  ours — the origin the stem phase exists to hide. When the destinations change the
+  routed-markers are cleared as stale state; nothing re-sends the transactions they named.
 
 Delivery of a relayed transaction therefore does not depend on the re-route. If its stem
 path dies, the embargo fail-safe carries it: every hop that accepted the transaction holds
@@ -224,7 +224,9 @@ CNode* localDandelionDestination = nullptr;  // Our own stem destination
 // Embargo Management
 std::map<uint256, std::chrono::microseconds> mDandelionEmbargo;
 std::set<uint256> m_dandelion_stem_routed;  // Already handed to the current stem path
-std::set<uint256> m_dandelion_originated;   // Ours, not relayed -- may be re-routed
+// Ours, not relayed -- kept with the transaction so the embargo pass can still
+// fluff it if the stempool evicted the entry.
+std::map<uint256, CTransactionRef> m_dandelion_originated;
 
 // Thread Management
 std::thread threadDandelionShuffle;

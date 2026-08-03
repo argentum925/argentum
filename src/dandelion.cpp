@@ -289,13 +289,14 @@ void CConnman::CloseDandelionConnections(const CNode* const pnode)
         CNode* oldDestination = localDandelionDestination;
         localDandelionDestination = newPto;
 
-        // The disconnected peer may hold stem transactions that now go nowhere. Clearing the
-        // routed-markers lets the embargo scheduler hand every still-embargoed transaction to
-        // the replacement destination instead of waiting out the embargo.
+        // The markers refer to a destination that is gone. Nothing re-sends those transactions --
+        // they wait out their embargoes and fluff -- so this only drops state that no longer
+        // describes anything. Do not add a re-route here: a relayed transaction belongs to its
+        // inbound connection's edge, so only our own could move, which would mark it as ours.
         {
             LOCK(m_dandelion_embargo_mutex);
             if (!m_dandelion_stem_routed.empty()) {
-                LogPrint(BCLog::DANDELION, "CloseDandelionConnections: clearing %d stem-routed entries for re-routing\n",
+                LogPrint(BCLog::DANDELION, "CloseDandelionConnections: clearing %d stale stem-routed entries\n",
                          m_dandelion_stem_routed.size());
                 m_dandelion_stem_routed.clear();
             }
@@ -357,7 +358,7 @@ void CConnman::DandelionShuffle()
             localDandelionDestination = nullptr;
         }
         // Every route is being rebuilt, so the routed-markers refer to destinations that no
-        // longer apply; clear them so still-embargoed transactions are re-routed.
+        // longer apply; clear the stale state. Nothing re-sends the transactions they named.
         {
             LOCK(m_dandelion_embargo_mutex);
             m_dandelion_stem_routed.clear();

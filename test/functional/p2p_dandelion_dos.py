@@ -29,8 +29,10 @@ fluffs at expiry if the stem dies. So:
 5. PUSH-ONCE (origination) -- a locally submitted transaction is handed to the
    stem destination exactly once, not once per embargo-scheduler tick, and still
    fluffs when its embargo expires.
-6. RE-ROUTE (failover) -- if the stem destination disconnects while the
-   transaction is embargoed, it is re-routed to a remaining destination.
+6. NO RE-ROUTE -- if the stem destination disconnects while the transaction is
+   embargoed, it is not handed to a remaining destination. Only a transaction
+   this node originated could be re-routed, so doing it would mark the surviving
+   edge's arrivals as ours; the transaction fluffs at expiry instead.
 
 Cases 4-6 pin exact message counts, so they run with -dandelionfluff=0 (no
 probabilistic stem->fluff transition) and a fixed -dandelionembargo.
@@ -137,7 +139,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
 
         self.test_repeat_receipt_relays_once(node0)
         self.test_origination_pushes_once(node0)
-        self.test_reroute_after_destination_disconnect(node0)
+        self.test_no_reroute_after_destination_disconnect(node0)
         self.test_relayed_tx_is_not_rerouted_to_a_second_edge(node0)
 
     def log_has(self, node, needle):
@@ -419,8 +421,14 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.generate(self.wallet, 1, sync_fun=self.no_op)
         assert_equal(node0.getrawmempool(), [])
 
-    def test_reroute_after_destination_disconnect(self, node0):
-        self.log.info("An embargoed transaction is re-routed when its stem destination disconnects")
+    def test_no_reroute_after_destination_disconnect(self, node0):
+        self.log.info("An embargoed transaction is not re-routed when its stem destination disconnects")
+        # A transaction is handed to the stem path once and never re-routed. Re-routing could
+        # only ever move a transaction this node originated -- a relayed one belongs to its
+        # inbound connection's edge and no other -- so a peer holding a destination slot could
+        # disconnect and read our originations off the surviving edge: exactly the origin the
+        # stem phase hides. Delivery is covered by the embargo failsafe BIP 156 defines, which
+        # the last assertion checks: the transaction fluffs when its timer expires.
         dest_a = self.add_stem_destination(node0, p2p_idx=2)
         dest_b = self.add_stem_destination(node0, p2p_idx=3)
 
@@ -435,12 +443,13 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         holder, other = (dest_a, dest_b) if dest_a.dandelion_count(tx["txid"]) else (dest_b, dest_a)
         holder.peer_disconnect()
 
-        # The destination change clears the routed-marker, and the embargo
-        # scheduler re-routes to the remaining destination.
-        self.wait_until(lambda: other.dandelion_count(tx["txid"]) >= 1, timeout=15)
-        time.sleep(3)
-        assert_equal(other.dandelion_count(tx["txid"]), 1)
+        # The destination change clears the routed-marker, and nothing re-sends the
+        # transaction: the surviving destination never sees it. Several scheduler ticks pass
+        # here, so a re-route would have happened by the time this is read.
+        time.sleep(8)
+        assert_equal(other.dandelion_count(tx["txid"]), 0)
 
+        # It still gets out, by the route the spec provides.
         self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
 
 
@@ -453,10 +462,10 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         # stem phase exists to deny an adversary. Delivery is covered instead by the per-hop
         # embargo failsafe: every hop that accepted it fluffs at its own expiry.
         #
-        # An ORIGINATED transaction is a different case: it never arrived on an inbound
-        # connection, so the rule above does not reach it, and re-routing it stays correct --
-        # that is test_reroute_after_destination_disconnect, which must keep passing.
-        # Reaching the re-route requires disconnecting localDandelionDestination specifically:
+        # An ORIGINATED transaction is not re-routed either, and for a second reason: it is the
+        # only kind that could be, so moving it would tell whoever holds the surviving slot
+        # which transactions are ours -- see test_no_reroute_after_destination_disconnect.
+        # The clear below still runs, so the state this case depends on is reached the same way:
         # CloseDandelionConnections only clears the routed-markers under
         # `if (localDandelionDestination == pnode)`, and that clear is GLOBAL -- it re-arms every
         # embargoed transaction, relayed ones included. Disconnecting the relayed transaction's

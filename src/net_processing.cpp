@@ -1648,9 +1648,7 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
     // transactions have expired and which still need a stem send, and acts afterwards with the
     // mutex released. Expired entries are erased while deciding, so a transaction is fluffed at
     // most once even though the map is unlocked in between.
-    const bool hasDandelionDestinations = m_connman.usingDandelion();
     std::vector<CTransactionRef> to_fluff;
-    std::vector<uint256> to_route;
     {
         LOCK(m_connman.m_dandelion_embargo_mutex);
         auto current_time = GetTime<std::chrono::milliseconds>();
@@ -1679,35 +1677,20 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 m_connman.m_dandelion_originated.erase(iter->first);
                 iter = m_connman.mDandelionEmbargo.erase(iter);
             } else {
-                // arg: one stem send per transaction, not one per tick. Only a transaction
-                // that has not been handed to the current stem path -- none existed when it
-                // arrived, or the destinations changed and the clear emptied the set -- is
-                // (re-)routed.
-                // arg: only a transaction WE originated may be re-routed. BIP 156 requires every
-                // transaction that arrived on a given inbound connection to go to that
-                // connection's destination and no other, and the origin peer is not recorded
-                // here -- so re-routing a relayed transaction would emit it on a second stem
-                // edge. Its delivery is covered by the per-hop embargo failsafe instead: every
-                // hop that accepted it fluffs at its own expiry.
-                if (hasDandelionDestinations && m_connman.m_dandelion_stem_routed.count(iter->first) == 0
-                    && m_connman.m_dandelion_originated.count(iter->first) != 0 && m_stempool.exists(iter->first)) {
-                    to_route.push_back(iter->first);
-                }
+                // arg: this pass never re-routes. A transaction is handed to the stem path when
+                // it arrives, and losing the destination afterwards is not a reason to send it
+                // again here. Losing the destination is not a reason to emit it
+                // on a second edge: only a transaction this node originated could be re-routed
+                // -- a relayed one belongs to its inbound connection's edge and no other -- so
+                // re-routing would mark the surviving edge's arrivals as ours, which is the
+                // origin the stem phase exists to hide. Delivery is covered by the embargo
+                // failsafe BIP 156 defines: the transaction fluffs when its timer expires.
 
                 // Log remaining time
                 auto remaining = std::chrono::duration_cast<std::chrono::seconds>(iter->second - current_time).count();
                 LogPrint(BCLog::DANDELION, "Transaction %s embargo expires in %d seconds\n", iter->first.ToString(), remaining);
                 iter++;
             }
-        }
-    }
-
-    for (const uint256& txid : to_route) {
-        CInv inv(MSG_DANDELION_TX, txid);
-        if (m_connman.localDandelionDestinationPushInventory(inv)) {
-            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: handed %s to the stem destination\n", txid.ToString());
-            PushDandelionTransaction(txid);
-            WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_stem_routed.insert(txid));
         }
     }
 
