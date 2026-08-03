@@ -844,6 +844,14 @@ private:
      * Memory used: 1.3 MB
      */
     CRollingBloomFilter m_recent_rejects GUARDED_BY(::cs_main){120'000, 0.000'001};
+    /**
+     * arg: rejections produced against the stempool are filed here instead, because they are not
+     * verdicts about the transaction. The stempool carries its own rolling minimum fee and its own
+     * conflicts, so it refuses transactions the mempool would accept; filing those in the shared
+     * filter above would refuse them from every peer on ordinary relay until the next block. The
+     * stem path reads both filters, so a transaction rejected either way is still not revalidated.
+     */
+    CRollingBloomFilter m_recent_rejects_stem GUARDED_BY(::cs_main){120'000, 0.000'001};
     uint256 hashRecentRejectsChainTip GUARDED_BY(cs_main);
 
     /*
@@ -2417,6 +2425,7 @@ bool PeerManagerImpl::AlreadyHaveTx(const GenTxid& gtxid)
         // txs a second chance.
         hashRecentRejectsChainTip = m_chainman.ActiveChain().Tip()->GetBlockHash();
         m_recent_rejects.reset();
+        m_recent_rejects_stem.reset();
     }
 
     const uint256& hash = gtxid.GetHash();
@@ -5461,7 +5470,8 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 // arg: a transaction we have already rejected must not be revalidated every
                 // time a peer resends it; stem transactions are unsolicited and validation
                 // runs script checks.
-                if (m_recent_rejects.contains(tx.GetWitnessHash())) {
+                if (m_recent_rejects.contains(tx.GetWitnessHash())
+                    || m_recent_rejects_stem.contains(tx.GetWitnessHash())) {
                     LogPrint(BCLog::MEMPOOLREJ, "dandeliontx %s from peer=%d already rejected; not revalidating\n",
                              tx.GetHash().ToString(), pfrom.GetId());
                     return;
@@ -5493,7 +5503,7 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     // two sibling reject sites exclude it for the same reason.
                     if (state.GetResult() != TxValidationResult::TX_MISSING_INPUTS
                         && state.GetResult() != TxValidationResult::TX_WITNESS_STRIPPED) {
-                        m_recent_rejects.insert(tx.GetWitnessHash());
+                        m_recent_rejects_stem.insert(tx.GetWitnessHash());
                     }
                     LogPrint(BCLog::MEMPOOLREJ, "%s from peer=%d was not accepted: %s\n", tx.GetHash().ToString(),
                              pfrom.GetId(), state.ToString());
