@@ -313,6 +313,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_stem_reject_scope.py',
     'p2p_dandelion_originated_eviction.py',
     'p2p_dandelion_stem_mempool_parent.py',
+    'rpc_submitpackage_dandelion.py',
     'p2p_dandelion_disconnect_no_requeue.py',
     'p2p_dandelion_reorg_lockpoint.py',
     'p2p_dandelion_mempool_flow.py',

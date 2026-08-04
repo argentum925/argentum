@@ -69,6 +69,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             // The mempool transaction may have the same or different witness (and
             // wtxid) as this transaction. Use the mempool's wtxid for reannouncement.
             wtxid = mempool_tx->GetWitnessHash();
+            // arg: it is already public. Do not put it through the embargo/stem path
+            // below -- reannounce it. Leaving this unset made the Dandelion fallback
+            // re-submit it and report txn-already-in-mempool, so submitpackage (which
+            // accepts to the mempool first) failed on a default-config node.
+            already_in_mempool = true;
         } else if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && node.stempool && node.stempool->exists(GenTxid::Txid(txid))) {
             // Transaction is already in stempool for Dandelion routing
             LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s already in stempool, will proceed with relay\n", txid.ToString());
@@ -171,7 +176,9 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
     }
 
     if (relay) {
-        if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
+        // arg: skip the embargo/stem path for a transaction already in the mempool -- it
+        // is public, so it is reannounced (RelayTransaction below) rather than re-embargoed.
+        if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && !already_in_mempool) {
             auto current_time = GetTime<std::chrono::milliseconds>();
             std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
             node.connman->insertDandelionEmbargo(txid, nEmbargo);

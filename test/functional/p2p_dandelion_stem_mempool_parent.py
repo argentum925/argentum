@@ -25,7 +25,6 @@ re-check that follows loses the coin it was about to verify.
 import re
 from decimal import Decimal
 
-from test_framework.authproxy import JSONRPCException
 from test_framework.messages import msg_dandeliontx
 from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
@@ -83,15 +82,7 @@ class DandelionStemMempoolParentTest(DigiByteTestFramework):
         self.log.info("Case 1: submitpackage puts a parent in the mempool only")
         parent = self.wallet.create_self_transfer_multi(num_outputs=2)
         child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxos"][0])
-        try:
-            node.submitpackage([parent["hex"], child["hex"]])
-        except JSONRPCException as e:
-            # The package is accepted and then re-broadcast one transaction at a time; with
-            # Dandelion enabled that second step reports the transactions it just added as
-            # already present. The submission itself succeeded, which the assertion below
-            # checks, so tolerate exactly that error and nothing else.
-            if "txn-already-in-mempool" not in str(e):
-                raise
+        node.submitpackage([parent["hex"], child["hex"]])
         assert parent["txid"] in node.getrawmempool(), "the package parent must be in the mempool"
         offset = self.log_size()
         # Two in the mempool, and the stempool still holds only the parked transaction.
