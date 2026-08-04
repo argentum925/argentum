@@ -1520,13 +1520,15 @@ class msg_dandeliontx:
     __slots__ = ("tx",)
     msgtype = b"dandeliontx"
 
-    def __init__(self, tx=CTransaction()):
-        self.tx = tx
+    def __init__(self, tx=None):
+        self.tx = tx if tx is not None else CTransaction()
 
     def deserialize(self, f):
         self.tx.deserialize(f)
 
     def serialize(self):
+        # DANDELIONTX carries the full transaction including its witness (the node
+        # sends *ptx with default serialization); serialize with witness to match.
         return self.tx.serialize_with_witness()
 
     def __repr__(self):
@@ -2118,25 +2120,6 @@ class msg_sendtxrcncl:
     def __repr__(self):
         return "msg_sendtxrcncl(version=%lu, salt=%lu)" %\
             (self.version, self.salt)
-
-class msg_dandeliontx:
-    __slots__ = ("tx",)
-    msgtype = b"dandeliontx"
-
-    def __init__(self, tx=None):
-        if tx is None:
-            self.tx = CTransaction()
-        else:
-            self.tx = tx
-
-    def deserialize(self, f):
-        self.tx.deserialize(f)
-
-    def serialize(self):
-        return self.tx.serialize()
-
-    def __repr__(self):
-        return "msg_dandeliontx(tx=%s)" % (repr(self.tx))
 
 class TestFrameworkScript(unittest.TestCase):
     def test_addrv2_encode_decode(self):
