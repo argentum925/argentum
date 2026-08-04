@@ -2,22 +2,23 @@
 # Copyright (c) 2026 The argentum developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test that a stem transaction can spend a parent held only by the mempool.
+"""Test that a stem transaction can spend a parent introduced by submitpackage.
 
-Stem validation resolves inputs against the stempool and, failing that, against the
-mempool. Ordinary traffic reaches both pools, so most parents are in both and the second
-lookup never runs -- but a package submitted with submitpackage goes to the mempool alone,
-and a stem child of such a parent is a live, remotely-reachable case. Without the second
-lookup that child has no resolvable parent: it is refused as an orphan, and the consensus
-re-check that follows loses the coin it was about to verify.
+Package acceptance now feeds the stempool as BIP 156 requires of any typical transaction, so
+a submitpackage parent lands in both pools and a stem child of it resolves its input from the
+stempool directly. This pins that path: the package parent must be reachable to stem children,
+whichever pool supplies it.
 
-1. MEMPOOL-ONLY PARENT -- a submitpackage parent is in the mempool and not in the stempool.
-   The stempool has no RPC, so its size is read from the line the embargo scheduler logs; a
+Before package acceptance fed the stempool, the parent was in the mempool alone and only the
+secondary-pool lookup could resolve it -- this test asserted that mempool-only state, which is
+why its counts changed when the state stopped being reachable.
+
+1. BOTH POOLS -- a submitpackage parent and child are in the mempool AND the stempool. The
+   stempool has no RPC, so its size is read from the line the embargo scheduler logs; a
    transaction is parked under a long embargo to keep that heartbeat running, and is counted
    in the expected totals.
-2. ACCEPTED -- a stem transaction spending that parent's unspent output is accepted, which
-   only the mempool lookup can explain: the parent is unconfirmed, so the UTXO set cannot
-   supply it.
+2. ACCEPTED -- a stem transaction spending that parent's unspent output is accepted. The
+   parent is unconfirmed, so the UTXO set cannot supply it; it is resolved from a pool.
 3. CONTROL -- a stem transaction whose parent is in neither pool is refused. Without this,
    case 2 would not show that acceptance depends on the parent being findable at all.
 """
@@ -79,20 +80,20 @@ class DandelionStemMempoolParentTest(DigiByteTestFramework):
         offset = self.log_size()
         self.wait_for_pools(offset, stempool=1, mempool=0)
 
-        self.log.info("Case 1: submitpackage puts a parent in the mempool only")
+        self.log.info("Case 1: a submitpackage parent and child reach BOTH pools")
         parent = self.wallet.create_self_transfer_multi(num_outputs=2)
         child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxos"][0])
         node.submitpackage([parent["hex"], child["hex"]])
         assert parent["txid"] in node.getrawmempool(), "the package parent must be in the mempool"
         offset = self.log_size()
-        # Two in the mempool, and the stempool still holds only the parked transaction.
-        self.wait_for_pools(offset, stempool=1, mempool=2)
+        # Parked stem transaction + the package parent and child, which now enter both pools.
+        self.wait_for_pools(offset, stempool=3, mempool=2)
 
-        self.log.info("Case 2: a stem child of that mempool-only parent is accepted")
+        self.log.info("Case 2: a stem child spending that parent is accepted")
         stem_child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxos"][1])
         peer.send_and_ping(msg_dandeliontx(stem_child["tx"]))
         offset = self.log_size()
-        self.wait_for_pools(offset, stempool=2, mempool=2)
+        self.wait_for_pools(offset, stempool=4, mempool=2)
 
         self.log.info("Case 3 (control): a stem transaction with no parent anywhere is refused")
         orphan_parent = self.wallet.create_self_transfer_multi(num_outputs=2)  # never submitted
@@ -100,7 +101,7 @@ class DandelionStemMempoolParentTest(DigiByteTestFramework):
         peer.send_and_ping(msg_dandeliontx(orphan["tx"]))
         offset = self.log_size()
         # The stempool count must stay where case 2 left it.
-        self.wait_for_pools(offset, stempool=2, mempool=2)
+        self.wait_for_pools(offset, stempool=4, mempool=2)
         assert orphan["txid"] not in node.getrawmempool()
 
 

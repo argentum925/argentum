@@ -126,6 +126,12 @@ static constexpr auto DANDELION_SHUFFLE_INTERVAL = 10min;
 static constexpr auto DANDELION_EMBARGO_MINIMUM = 10s;
 /** The average additional embargo time beyond the minimum (seconds) */
 static constexpr auto DANDELION_EMBARGO_AVG_ADD = 20s;
+/** arg: ceiling on the copies kept of still-embargoed transactions (CConnman::m_dandelion_retained).
+ *  A copy is what lets an embargoed transaction still fluff after the stempool has lost it, which
+ *  BIP 156 requires; relayed transactions are retained too, so a peer can drive this and it needs a
+ *  bound. Small against the stempool's own limit -- an embargo lasts tens of seconds, so this holds
+ *  far more than a healthy node ever has in flight, and past it retention simply stops. */
+static constexpr size_t DANDELION_RETAINED_MAX_BYTES = 10 * 1024 * 1024;
 
 /** arg: absolute deadline at which a transaction entering the stem stops being embargoed.
  *  Randomised per BIP156 so the fluff moment cannot be predicted from the outside.
@@ -1695,16 +1701,25 @@ public:
     /** Transactions this node originated, as opposed to relayed on behalf of an inbound peer,
      *  each kept with the transaction itself. Lives as long as its embargo entry.
      *
-     *  The stempool shares the mempool's size limit and can evict a stem entry before its embargo
-     *  ends; without a copy the expiry pass has nothing left to fluff, so a transaction accepted
-     *  from this node's own user would be dropped in silence after the RPC had already returned
-     *  success, and BIP 156 requires it to fluff when the timer expires. Only transactions we
-     *  originated are held, so the memory this costs is not something a peer can drive.
+     *  BIP 156: "If the timer expires before the Dandelion transaction is observed as a typical
+     *  Bitcoin transaction, then the node MUST fluff the Dandelion transaction." The stempool can
+     *  lose an entry before that happens -- eviction under its size limit, expiry, a conflicting
+     *  transaction, and both reorg removal paths all reach a still-embargoed transaction -- and
+     *  the expiry pass then has nothing to fluff. A retained copy satisfies the requirement
+     *  whichever of those took it, which is why the copy is held here rather than each removal
+     *  site being guarded.
      *
-     *  Nothing else may branch on membership here. Treating our own transactions differently at
-     *  any point a peer can observe -- routing them somewhere a relayed transaction would not
-     *  go, for one -- marks them as ours, which is the origin the stem phase exists to hide. */
-    std::map<uint256, CTransactionRef> m_dandelion_originated GUARDED_BY(m_dandelion_embargo_mutex);
+     *  EVERY embargoed transaction is held, not only the ones this node originated: the rule is
+     *  the same for both, and keeping only ours would put the origin distinction into node state
+     *  where a later change could expose it. `m_dandelion_retained_bytes` caps the total so that
+     *  relayed copies, which a peer can drive, cannot grow without bound; past the cap nothing
+     *  further is retained and the pre-existing behaviour resumes. */
+    std::map<uint256, CTransactionRef> m_dandelion_retained GUARDED_BY(m_dandelion_embargo_mutex);
+    size_t m_dandelion_retained_bytes GUARDED_BY(m_dandelion_embargo_mutex){0};
+    /** Retain a copy of an embargoed transaction if the cap allows. Idempotent. */
+    void retainDandelionTx(const uint256& hash, const CTransactionRef& tx);
+    /** Drop the retained copy and its bytes. Safe for a hash that was never retained. */
+    void releaseDandelionTx(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(m_dandelion_embargo_mutex);
     bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo);
     bool isDandelionInbound(const CNode* const pnode) const;
     bool isLocalDandelionDestinationSet() const;

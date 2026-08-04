@@ -1690,6 +1690,19 @@ PackageMempoolAcceptResult ProcessNewPackage(Chainstate& active_chainstate, CTxM
         }
     }();
 
+    // arg: BIP 156 -- "When a typical Bitcoin transaction arrives, the transaction MUST be added to
+    // the mempool and MUST be added to the stempool." Package acceptance is the third way into the
+    // mempool, alongside the two AcceptToMemoryPool overloads that reorg resurrection and the
+    // mempool.dat reload both reach; it fed the mempool alone, so a package transaction was absent
+    // from the stempool and a stem transaction spending it could only be resolved by the
+    // secondary-pool lookup. AddAcceptedTxToStempool is a no-op for anything the mempool does not
+    // hold, so the whole package can be offered to it.
+    if (!test_accept && &pool == active_chainstate.GetMempool()) {
+        for (const auto& tx : package) {
+            AddAcceptedTxToStempool(active_chainstate, tx);
+        }
+    }
+
     // Uncache coins pertaining to transactions that were not submitted to the mempool.
     if (test_accept || result.m_state.IsInvalid()) {
         for (const COutPoint& hashTx : coins_to_uncache) {

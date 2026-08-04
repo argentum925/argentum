@@ -100,7 +100,7 @@ class DandelionOriginatedEvictionTest(DigiByteTestFramework):
         # Assert on the retained-copy path specifically. Without this the test passes whenever
         # the stempool still holds the victim at expiry -- which is what happens if the filler
         # loop runs long on a loaded machine -- and it would then never exercise the fix again.
-        with self.nodes[0].assert_debug_log(["was evicted from the stempool; fluffing the retained copy"],
+        with self.nodes[0].assert_debug_log(["is no longer in the stempool; fluffing the retained copy"],
                                             timeout=6 * EMBARGO_SECONDS):
             self.wait_until(lambda: victim["txid"] in node.getrawmempool(), timeout=6 * EMBARGO_SECONDS)
 

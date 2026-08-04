@@ -156,11 +156,39 @@ bool CConnman::isTxDandelionEmbargoed(const uint256& hash) const
 }
 
 
+void CConnman::retainDandelionTx(const uint256& hash, const CTransactionRef& tx)
+{
+    if (!tx) return;
+    LOCK(m_dandelion_embargo_mutex);
+    if (m_dandelion_retained.count(hash)) return;
+    // arg: the byte count and the map are only consistent if every insert and erase goes through
+    // this pair of helpers -- open-coding them at the call sites is how the total drifts.
+    const size_t bytes = tx->GetTotalSize();
+    if (m_dandelion_retained_bytes + bytes > DANDELION_RETAINED_MAX_BYTES) {
+        LogPrint(BCLog::DANDELION, "Dandelion retention full (%u bytes); not retaining %s\n",
+                 m_dandelion_retained_bytes, hash.ToString());
+        return;
+    }
+    m_dandelion_retained.emplace(hash, tx);
+    m_dandelion_retained_bytes += bytes;
+}
+
+void CConnman::releaseDandelionTx(const uint256& hash)
+{
+    AssertLockHeld(m_dandelion_embargo_mutex);
+    auto it = m_dandelion_retained.find(hash);
+    if (it == m_dandelion_retained.end()) return;
+    const size_t bytes = it->second->GetTotalSize();
+    assert(m_dandelion_retained_bytes >= bytes);
+    m_dandelion_retained_bytes -= bytes;
+    m_dandelion_retained.erase(it);
+}
+
 bool CConnman::removeDandelionEmbargo(const uint256& hash)
 {
     LOCK(m_dandelion_embargo_mutex);
-    // An originated-marker lives only as long as its embargo entry.
-    m_dandelion_originated.erase(hash);
+    // A retained copy lives only as long as its embargo entry.
+    releaseDandelionTx(hash);
     bool removed = false;
     for (auto iter = mDandelionEmbargo.begin(); iter != mDandelionEmbargo.end(); )
     {

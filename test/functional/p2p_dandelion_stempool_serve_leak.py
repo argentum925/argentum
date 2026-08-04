@@ -18,9 +18,11 @@ it stays in the stempool: held, unembargoed, and never accepted into the mempool
 
 1. STATE REACHED -- the child is in the stempool, absent from the mempool, no longer
    embargoed. Asserted, because every later assertion is vacuous without it.
-2. NOT SERVED -- an outbound peer that has not identified as Dandelion-capable, and that
-   seeds its own advertised set with a Dandelion inv, is refused when it asks for the
-   child over a plain transaction getdata.
+2. NOT SERVED, EITHER WAY -- an outbound peer that announces the child to the node and
+   then asks for it back is refused over a plain transaction getdata AND over a Dandelion
+   getdata. The Dandelion serve rule authorises a reply only when the transaction "has
+   been advertised to this peer"; a hash the peer announced to US is not that, and
+   recording both in one set let a peer authorise its own fetch.
 3. CONTROL -- the same peer, asking the same way, IS served an ordinary mempool
    transaction. Without this, case 2 also passes against a broken getdata path.
 """
@@ -43,10 +45,14 @@ class Asker(P2PInterface):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.txs = {}
+        self.dandelion_txs = {}
 
     def on_tx(self, message):
         # on_message already holds p2p_lock; taking it here deadlocks the net thread.
         self.txs[message.tx.rehash()] = self.txs.get(message.tx.rehash(), 0) + 1
+
+    def on_dandeliontx(self, message):
+        self.dandelion_txs[message.tx.rehash()] = self.dandelion_txs.get(message.tx.rehash(), 0) + 1
 
     def on_inv(self, message):
         # Do not auto-request; the requests here are the thing under test.
@@ -65,6 +71,10 @@ class Asker(P2PInterface):
     def count(self, txid):
         with p2p_lock:
             return self.txs.get(txid, 0)
+
+    def dandelion_count(self, txid):
+        with p2p_lock:
+            return self.dandelion_txs.get(txid, 0)
 
 
 class DandelionStempoolServeLeakTest(DigiByteTestFramework):
@@ -109,15 +119,21 @@ class DandelionStempoolServeLeakTest(DigiByteTestFramework):
         assert "AcceptToStemPool" in log and child["txid"] in log, \
             "the child never reached the stempool -- nothing is being withheld"
 
-        self.log.info("Case 2: a plain transaction getdata for it is refused")
+        self.log.info("Case 2: refused over BOTH message types")
         asker = node.add_outbound_p2p_connection(Asker(wtxidrelay=False), p2p_idx=0)
         asker.sync_with_ping()
-        # Seed its own advertised set, which is all the removed serve required of a peer.
+        # Announce it to the node. That records only that this peer HAS it; it must not be
+        # mistaken for the node having advertised it, which is what authorises a serve.
         asker.advertise(int(child["txid"], 16), MSG_DANDELION_TX)
         asker.sync_with_ping()
+        # (a) the plain transaction path, which must not consult the stempool at all
         asker.request(int(child["txid"], 16), MSG_TX)
         asker.sync_with_ping()
         assert_equal(asker.count(child["txid"]), 0)
+        # (b) the Dandelion path, whose serve rule requires that WE advertised it
+        asker.request(int(child["txid"], 16), MSG_DANDELION_TX)
+        asker.sync_with_ping()
+        assert_equal(asker.dandelion_count(child["txid"]), 0)
 
         self.log.info("Case 3 (control): the same peer IS served an ordinary mempool transaction")
         ordinary = self.wallet.create_self_transfer()
