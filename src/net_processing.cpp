@@ -1850,32 +1850,19 @@ void PeerManagerImpl::FinalizeNode(const CNode& node)
         m_wtxid_relay_peers -= peer->m_wtxid_relay;
         assert(m_wtxid_relay_peers >= 0);
         
-        // Dandelion: Handle any pending Dandelion transactions
+        // arg: stem inventory still queued for this peer goes with it. Handing it to the local
+        // destination instead would put a relayed transaction on a second stem edge, and only a
+        // transaction we originated could move that way, which marks it as ours -- the same
+        // reason the embargo pass does not re-route. Each one fluffs when its embargo expires.
+        // Reaching for the destination here also took m_nodes_mutex, and a second peer's
+        // inventory mutex, while holding this peer's: an inverted order that a disconnect at the
+        // wrong moment turns into a deadlock.
         auto tx_relay = peer->GetTxRelay();
         if (tx_relay) {
             LOCK(tx_relay->m_tx_inventory_mutex);
             if (!tx_relay->vInventoryDandelionTxToSend.empty()) {
-                LogPrintf("FinalizeNode: Peer %d disconnecting with %d pending Dandelion transactions\n", 
+                LogPrint(BCLog::DANDELION, "FinalizeNode: peer %d left with %d stem transactions still queued; they fluff at their embargoes\n",
                          nodeid, tx_relay->vInventoryDandelionTxToSend.size());
-                
-                // Get the current local Dandelion destination
-                CNode* newDestination = m_connman.getLocalDandelionDestination();
-                if (newDestination && newDestination != &node) {
-                    // Re-queue the pending transactions to the new destination
-                    for (const uint256& txhash : tx_relay->vInventoryDandelionTxToSend) {
-                        CInv inv(MSG_DANDELION_TX, txhash);
-                        if (PushDandelionInventory(newDestination, inv)) {
-                            LogPrintf("FinalizeNode: Re-queued Dandelion transaction %s to peer %d\n", 
-                                     txhash.ToString(), newDestination->GetId());
-                        } else {
-                            LogPrintf("FinalizeNode: Failed to re-queue Dandelion transaction %s\n", 
-                                     txhash.ToString());
-                        }
-                    }
-                } else {
-                    LogPrintf("FinalizeNode: No alternative Dandelion destination available for re-queuing\n");
-                    // The transactions will remain embargoed and will be broadcast when embargo expires
-                }
             }
         }
     }
