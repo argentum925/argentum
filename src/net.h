@@ -1686,19 +1686,12 @@ private:
 
 public:
     // Dandelion++ functions
+    /** Lock order: m_dandelion_embargo_mutex is taken AFTER cs_main (the DANDELIONTX handler
+     *  holds it while recording a new embargo) and BEFORE the transaction-pool locks (the
+     *  embargo scheduler queries the pools under it); cs_main and m_nodes_mutex must never be
+     *  acquired while holding it. */
     mutable Mutex m_dandelion_embargo_mutex;
     std::map<uint256, std::chrono::microseconds> mDandelionEmbargo GUARDED_BY(m_dandelion_embargo_mutex);
-    /** Embargoed transactions already handed to the current stem path. An entry suppresses every
-     *  further stem send of that transaction -- the per-second embargo scheduler, a repeated
-     *  DANDELIONTX receipt from a routing cycle, and the origination push all check it -- so one
-     *  transaction is stemmed once, not once per arrival or per tick. Entries die with their
-     *  embargo entry, and the whole set is cleared when the stem destinations change
-     *  (disconnect or reshuffle) so a pending transaction is re-routed rather than stranded.
-     *  Lock order: m_dandelion_embargo_mutex is taken AFTER cs_main or m_nodes_mutex (the
-     *  DANDELIONTX handler and the destination bookkeeping do) and BEFORE the transaction-pool
-     *  locks (the embargo scheduler queries the pools under it); cs_main and m_nodes_mutex must
-     *  never be acquired while holding it. */
-    std::set<uint256> m_dandelion_stem_routed GUARDED_BY(m_dandelion_embargo_mutex);
     /** Transactions this node originated, as opposed to relayed on behalf of an inbound peer,
      *  each kept with the transaction itself. Lives as long as its embargo entry.
      *
@@ -1721,7 +1714,6 @@ public:
     bool setLocalDandelionDestination();
     bool usingDandelion() const;
     CNode* getDandelionDestination(CNode* pfrom);
-    CNode* getLocalDandelionDestination() const;
     void AddDandelionDestination(CNode* pnode);
     std::vector<CNode*> getAllDandelionDestinations() const;
 

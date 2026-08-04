@@ -1629,7 +1629,6 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
         // a direct PushMessage here would bypass that gate and, for peers that did answer,
         // send a second copy of every stem transaction.
         if (PushDandelionInventory(destination, inv)) {
-            WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_stem_routed.insert(inv.hash));
             LogPrint(BCLog::DANDELION, "Queued dandelion stem transaction %s for peer=%d\n",
                      tx.GetHash().ToString(), destination->GetId());
         }
@@ -1638,16 +1637,13 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
 
 void PeerManagerImpl::CheckDandelionEmbargoes()
 {
-    // arg: neither the fluff nor the stem send below may run while m_dandelion_embargo_mutex is
-    // held. The DANDELIONTX handler takes cs_main and then the embargo mutex (to record a new
-    // embargo), and the destination bookkeeping takes m_nodes_mutex and then the embargo mutex
-    // (to clear m_dandelion_stem_routed on a destination change); taking the embargo mutex first
-    // here and then calling into cs_main (AcceptToMemoryPool) or m_nodes_mutex
-    // (localDandelionDestinationPushInventory) would be an inverted order on the same mutexes
-    // across threads -- a deadlock. So this pass only decides, under the embargo mutex, which
-    // transactions have expired and which still need a stem send, and acts afterwards with the
-    // mutex released. Expired entries are erased while deciding, so a transaction is fluffed at
-    // most once even though the map is unlocked in between.
+    // arg: the fluff below must not run while m_dandelion_embargo_mutex is held. The DANDELIONTX
+    // handler takes cs_main and then the embargo mutex (to record a new embargo); taking the
+    // embargo mutex first here and then calling into cs_main (AcceptToMemoryPool) would be an
+    // inverted order on the same mutexes across threads -- a deadlock. So this pass only decides,
+    // under the embargo mutex, which transactions have expired, and fluffs them afterwards with
+    // the mutex released. Expired entries are erased while deciding, so a transaction is fluffed
+    // at most once even though the map is unlocked in between.
     std::vector<CTransactionRef> to_fluff;
     {
         LOCK(m_connman.m_dandelion_embargo_mutex);
@@ -1662,7 +1658,6 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
         for (auto iter = m_connman.mDandelionEmbargo.begin(); iter != m_connman.mDandelionEmbargo.end();) {
             if (m_mempool.exists(iter->first)) {
                 LogPrint(BCLog::DANDELION, "Embargoed dandeliontx %s found in mempool; removing from embargo map\n", iter->first.ToString());
-                m_connman.m_dandelion_stem_routed.erase(iter->first);
                 m_connman.m_dandelion_originated.erase(iter->first);
                 iter = m_connman.mDandelionEmbargo.erase(iter);
             } else if (iter->second < current_time) {
@@ -1686,7 +1681,6 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 } else {
                     LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Transaction %s not found in stempool!\n", iter->first.ToString());
                 }
-                m_connman.m_dandelion_stem_routed.erase(iter->first);
                 m_connman.m_dandelion_originated.erase(iter->first);
                 iter = m_connman.mDandelionEmbargo.erase(iter);
             } else {

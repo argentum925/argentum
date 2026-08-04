@@ -1,15 +1,25 @@
 <!--
-ARGENTUM NOTE: Dandelion++ is a KEPT, ENABLED feature in argentum — and a
-NEW feature for argentum, since v14 (4.14.5) never had it. It was inherited
-byte-for-byte from DigiByte (src/dandelion.cpp is identical to DGB),
-remains ON by default (DEFAULT_DANDELION = true in net.h; runtime override -dandelion), and
-is RELAY-ONLY / NON-consensus (it lives in CConnman, not validation) — so it has no effect
-on block/tx validity, the ledger, or the byte-exact IBD. The DigiByte-historical reference
-below is the authoritative design; argentum's implementation matches it unchanged. Decision:
-keep enabled. Functional tests exercising tx propagation must pass -dandelion=0.
+ARGENTUM NOTE: Dandelion++ is a KEPT, ENABLED feature in
+argentum — and a NEW feature for argentum, since v14 (4.14.5) never had it. It was inherited
+from DigiByte, remains ON by default (DEFAULT_DANDELION = true in
+net.h; runtime override -dandelion), and is RELAY-ONLY / NON-consensus (it lives in CConnman,
+not validation) — so it has no effect on block/tx validity, the ledger, or the byte-exact IBD.
+
+The implementation is NO LONGER identical to DigiByte's. Argentum has hardened it
+substantially: lock-order corrections, one relay and one send per stem transaction, the
+stempool kept as a checked superset of the mempool with eviction protection, reorg handling
+bound to the pool it walks, stem inputs resolved against both pools, the embargo enforced on
+every serve path, a stem-scoped reject filter, originated transactions retained across
+eviction, and every re-route removed. BIP 156 is the normative spec
+(https://github.com/bitcoin/bips/blob/master/bip-0156.mediawiki); the argentum-specific
+sections below and the commit history document each deliberate divergence. The DigiByte
+v8.22.2 reference that makes up the rest of this document describes the INHERITED design as
+it was — where it disagrees with the argentum sections or with the code, it is historical,
+not authoritative. Decision: keep enabled. Functional tests exercising plain tx propagation
+must pass -dandelion=0.
 -->
 
-# DigiByte v8.22.2 Dandelion++ Implementation - Complete Reference Guide
+# DigiByte v8.22.2 Dandelion++ Implementation - Historical Reference Guide
 
 ## Overview
 
@@ -83,13 +93,13 @@ worth stating, because the second is a deliberate behavioural choice:
 - **A transaction this node originated is not re-routed either**, and for a second reason: it
   is the only kind that could be, since a relayed one is pinned to its inbound edge. Moving
   only our own would tell whoever holds the surviving destination which transactions are
-  ours — the origin the stem phase exists to hide. When the destinations change the
-  routed-markers are cleared as stale state; nothing re-sends the transactions they named.
+  ours — the origin the stem phase exists to hide. When the destinations change, nothing is
+  re-sent; each transaction fluffs at its own embargo.
 
-Delivery of a relayed transaction therefore does not depend on the re-route. If its stem
-path dies, the embargo fail-safe carries it: every hop that accepted the transaction holds
-its own embargo and fluffs at expiry. A relayed transaction that found no destination at
-first receipt is likewise not pushed out later; it fluffs when its embargo expires.
+Delivery therefore never depends on a second send. If a stem path dies, the embargo
+fail-safe carries it: every hop that accepted the transaction holds its own embargo and
+fluffs at expiry. A relayed transaction that found no destination at first receipt is
+likewise not pushed out later; it fluffs when its embargo expires.
 
 ### What the stem path does and does not put in the reject filter
 
@@ -223,7 +233,6 @@ CNode* localDandelionDestination = nullptr;  // Our own stem destination
 
 // Embargo Management
 std::map<uint256, std::chrono::microseconds> mDandelionEmbargo;
-std::set<uint256> m_dandelion_stem_routed;  // Already handed to the current stem path
 // Ours, not relayed -- kept with the transaction so the embargo pass can still
 // fluff it if the stempool evicted the entry.
 std::map<uint256, CTransactionRef> m_dandelion_originated;

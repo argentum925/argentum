@@ -171,10 +171,19 @@ class DandelionTest(DigiByteTestFramework):
         with open(node0.debug_log_path, encoding='utf-8', errors='replace') as dl:
             log = dl.read()
         short = txid[:16]
-        stem_sends = log.count('Queued dandelion stem transaction {}'.format(short))
+        # The counted line is the queue event in PushDandelionInventory, which every stem
+        # handoff passes through: the origination push logs it exactly once, and each relay
+        # re-send of the storm logged it again. The relay-path line ("Queued dandelion stem
+        # transaction") is NOT counted -- node0 originates this transaction and, with
+        # relay-once, never takes the relay path for it, so that count is zero when healthy.
+        stem_sends = log.count('Queued Dandelion transaction {}'.format(short))
         fluff_rolls = log.count('Dandelion fluff: {}'.format(short))
         self.log.info('node0 stem sends={}, fluff rolls={} for {} (was 43,561 / 3,928)'.format(
             stem_sends, fluff_rolls, short))
+        # Anchor the oracle: node0 originates the transaction with a destination attached, so
+        # its handoff logs the counted line exactly once. If that line is ever reworded, this
+        # fails here instead of the storm bounds passing on a count of zero.
+        assert stem_sends >= 1, 'no stem sends counted -- the log line this guard reads has changed'
         assert stem_sends < 10, 'relay storm: {} stem sends'.format(stem_sends)
         assert fluff_rolls < 10, 'relay storm: {} fluff rolls'.format(fluff_rolls)
 

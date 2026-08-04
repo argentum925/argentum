@@ -217,8 +217,6 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                 // This ensures it actually propagates during the stem phase
                 LogPrintf("BroadcastTransaction: DANDELION SUCCESS - Transaction %s queued for stem routing\n", txid.ToString());
                 node.peerman->PushDandelionTransaction(txid);
-                // Mark as handed to the stem path so the embargo scheduler does not send it again.
-                WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_stem_routed.insert(txid));
             }
             
             return TransactionError::OK;
@@ -245,8 +243,6 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         } else {
             LogPrintf("BroadcastTransaction: DANDELION QUEUED - Transaction %s scheduled for stem routing (relay=false)\n", txid.ToString());
             node.peerman->PushDandelionTransaction(txid);
-            // Mark as handed to the stem path so the embargo scheduler does not send it again.
-            WITH_LOCK(node.connman->m_dandelion_embargo_mutex, node.connman->m_dandelion_stem_routed.insert(txid));
         }
     }
 

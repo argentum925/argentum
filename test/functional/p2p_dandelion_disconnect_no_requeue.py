@@ -104,7 +104,6 @@ class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
             leaving.wait_for_disconnect()
 
         # Several scheduler ticks: a re-queue would have been sent by now.
-        self.wait_until(lambda: True, timeout=1)
         import time
         time.sleep(8)
 

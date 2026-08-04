@@ -407,12 +407,13 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         node0.sendrawtransaction(tx["hex"])
 
         self.wait_until(lambda: dest.dandelion_count(tx["txid"]) >= 1, timeout=10)
-        # Several scheduler ticks; without the routed-marker each one re-sends.
+        # Several scheduler ticks; a scheduler that re-sent stem transactions
+        # would have done so by now.
         time.sleep(5)
         dest.sync_with_ping()
         assert_equal(dest.dandelion_count(tx["txid"]), 1)
 
-        # The routed-marker must not strand the transaction: the embargo still
+        # The single handoff must not strand the transaction: the embargo still
         # fluffs it into the mempool.
         self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
 
@@ -443,9 +444,9 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         holder, other = (dest_a, dest_b) if dest_a.dandelion_count(tx["txid"]) else (dest_b, dest_a)
         holder.peer_disconnect()
 
-        # The destination change clears the routed-marker, and nothing re-sends the
-        # transaction: the surviving destination never sees it. Several scheduler ticks pass
-        # here, so a re-route would have happened by the time this is read.
+        # Nothing re-sends the transaction after a destination change: the surviving
+        # destination never sees it. Several scheduler ticks pass here, so a re-route
+        # would have happened by the time this is read.
         time.sleep(8)
         assert_equal(other.dandelion_count(tx["txid"]), 0)
 
@@ -465,11 +466,11 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         # An ORIGINATED transaction is not re-routed either, and for a second reason: it is the
         # only kind that could be, so moving it would tell whoever holds the surviving slot
         # which transactions are ours -- see test_no_reroute_after_destination_disconnect.
-        # The clear below still runs, so the state this case depends on is reached the same way:
-        # CloseDandelionConnections only clears the routed-markers under
-        # `if (localDandelionDestination == pnode)`, and that clear is GLOBAL -- it re-arms every
-        # embargoed transaction, relayed ones included. Disconnecting the relayed transaction's
-        # own edge does nothing, so a test that does only that passes vacuously.
+        # The re-route this suite pins as absent went to localDandelionDestination, under
+        # `if (localDandelionDestination == pnode)` -- so it is the ORIGINATION destination
+        # whose loss must be exercised, with every embargoed transaction still pending,
+        # relayed ones included. Disconnecting the relayed transaction's own edge never
+        # took that branch, so a test that does only that passes vacuously.
         # Start from no destinations: DANDELION_MAX_DESTINATIONS is 2, and the previous case
         # leaves a live one, so fresh mocks would not get a slot and the stem would go to a peer
         # this case does not observe.

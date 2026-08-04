@@ -159,8 +159,7 @@ bool CConnman::isTxDandelionEmbargoed(const uint256& hash) const
 bool CConnman::removeDandelionEmbargo(const uint256& hash)
 {
     LOCK(m_dandelion_embargo_mutex);
-    // A routed-marker lives only as long as its embargo entry; so does the originated-marker.
-    m_dandelion_stem_routed.erase(hash);
+    // An originated-marker lives only as long as its embargo entry.
     m_dandelion_originated.erase(hash);
     bool removed = false;
     for (auto iter = mDandelionEmbargo.begin(); iter != mDandelionEmbargo.end(); )
@@ -289,18 +288,10 @@ void CConnman::CloseDandelionConnections(const CNode* const pnode)
         CNode* oldDestination = localDandelionDestination;
         localDandelionDestination = newPto;
 
-        // The markers refer to a destination that is gone. Nothing re-sends those transactions --
-        // they wait out their embargoes and fluff -- so this only drops state that no longer
-        // describes anything. Do not add a re-route here: a relayed transaction belongs to its
-        // inbound connection's edge, so only our own could move, which would mark it as ours.
-        {
-            LOCK(m_dandelion_embargo_mutex);
-            if (!m_dandelion_stem_routed.empty()) {
-                LogPrint(BCLog::DANDELION, "CloseDandelionConnections: clearing %d stale stem-routed entries\n",
-                         m_dandelion_stem_routed.size());
-                m_dandelion_stem_routed.clear();
-            }
-        }
+        // Stem transactions queued for the departing peer are not re-sent -- they wait out
+        // their embargoes and fluff. Do not add a re-route here: a relayed transaction belongs
+        // to its inbound connection's edge, so only our own could move, which would mark it
+        // as ours.
 
         // Log the change
         if (oldDestination && !newPto) {
@@ -357,12 +348,6 @@ void CConnman::DandelionShuffle()
         if (localDandelionDestination != nullptr) {
             localDandelionDestination = nullptr;
         }
-        // Every route is being rebuilt, so the routed-markers refer to destinations that no
-        // longer apply; clear the stale state. Nothing re-sends the transactions they named.
-        {
-            LOCK(m_dandelion_embargo_mutex);
-            m_dandelion_stem_routed.clear();
-        }
         // Clear vDandelionDestination
         //  (bookkeeping already done while iterating through mDandelionRoutes)
         vDandelionDestination.clear();
@@ -408,12 +393,6 @@ bool CConnman::usingDandelion() const
 {
     LOCK(m_nodes_mutex);
     return vDandelionDestination.size() > 0;
-}
-
-CNode* CConnman::getLocalDandelionDestination() const
-{
-    LOCK(m_nodes_mutex);
-    return localDandelionDestination;
 }
 
 std::vector<CNode*> CConnman::getAllDandelionDestinations() const
