@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 The argentum developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+"""A transaction held only by the stempool is never served over a plain transaction getdata.
+
+BIP 156 states one serve rule -- "Receive GETDATA for Dandelion TX: If the peer is not
+inbound and the Dandelion transaction has been advertised to this peer, then reply with
+the Dandelion transaction" -- and the reference implementation answers a plain getdata
+from the relay path alone. Answering one from the stempool hands out a transaction this
+node holds but never accepted into its mempool.
+
+The state that exposes it is reachable without an attacker. A stem parent and a stem
+child both expire in the same pass; the pass fluffs them in embargo-map order, so when
+the child is ordered first its fluff runs while the parent is still absent from the
+mempool. The child fails on missing inputs, its embargo entry is erased regardless, and
+it stays in the stempool: held, unembargoed, and never accepted into the mempool.
+
+1. STATE REACHED -- the child is in the stempool, absent from the mempool, no longer
+   embargoed. Asserted, because every later assertion is vacuous without it.
+2. NOT SERVED -- an outbound peer that has not identified as Dandelion-capable, and that
+   seeds its own advertised set with a Dandelion inv, is refused when it asks for the
+   child over a plain transaction getdata.
+3. CONTROL -- the same peer, asking the same way, IS served an ordinary mempool
+   transaction. Without this, case 2 also passes against a broken getdata path.
+"""
+
+from test_framework.messages import CInv, msg_getdata, msg_inv, msg_dandeliontx, msg_tx
+from test_framework.p2p import P2PInterface, p2p_lock
+from test_framework.test_framework import DigiByteTestFramework
+from test_framework.util import assert_equal
+from test_framework.wallet import MiniWallet
+
+# protocol.h: MSG_TX, MSG_DANDELION_TX
+MSG_TX = 1
+MSG_DANDELION_TX = 6
+EMBARGO_SECONDS = 12
+
+
+class Asker(P2PInterface):
+    """Outbound, never answers the discovery probe: the peer the removed serve was for."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.txs = {}
+
+    def on_tx(self, message):
+        # on_message already holds p2p_lock; taking it here deadlocks the net thread.
+        self.txs[message.tx.rehash()] = self.txs.get(message.tx.rehash(), 0) + 1
+
+    def on_inv(self, message):
+        # Do not auto-request; the requests here are the thing under test.
+        pass
+
+    def advertise(self, hash_int, kind):
+        msg = msg_inv()
+        msg.inv.append(CInv(kind, hash_int))
+        self.send_message(msg)
+
+    def request(self, hash_int, kind):
+        msg = msg_getdata()
+        msg.inv.append(CInv(kind, hash_int))
+        self.send_message(msg)
+
+    def count(self, txid):
+        with p2p_lock:
+            return self.txs.get(txid, 0)
+
+
+class DandelionStempoolServeLeakTest(DigiByteTestFramework):
+    def set_test_params(self):
+        self.num_nodes = 1
+        self.extra_args = [[
+            "-dandelion=1",
+            "-dandelionembargo={}".format(EMBARGO_SECONDS),
+            "-dandelionfluff=0",
+            "-debug=dandelion",
+            "-debug=mempool",
+        ]]
+
+    def run_test(self):
+        node = self.nodes[0]
+        self.wallet = MiniWallet(node)
+        self.generate(self.wallet, 200)
+        feeder = node.add_p2p_connection(P2PInterface())
+
+        # mDandelionEmbargo is keyed by txid, so the pass fluffs in txid order. Pick a pair
+        # whose child sorts first, so the child's fluff is attempted while the parent is
+        # still absent from the mempool.
+        for _ in range(40):
+            parent = self.wallet.create_self_transfer(utxo_to_spend=self.wallet.get_utxo())
+            child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
+            if bytes.fromhex(child["txid"])[::-1] < bytes.fromhex(parent["txid"])[::-1]:
+                break
+        else:
+            raise AssertionError("could not build a child that sorts before its parent")
+
+        self.log.info("Feed the pair in on the stem path; both are embargoed")
+        feeder.send_and_ping(msg_dandeliontx(parent["tx"]))
+        feeder.send_and_ping(msg_dandeliontx(child["tx"]))
+        assert child["txid"] not in node.getrawmempool()
+
+        self.log.info("Case 1: after expiry the child is stempool-only and unembargoed")
+        self.wait_until(lambda: parent["txid"] in node.getrawmempool(), timeout=6 * EMBARGO_SECONDS)
+        assert child["txid"] not in node.getrawmempool(), \
+            "the child fluffed -- the state under test was not reached and cases 2-3 prove nothing"
+        with open(node.debug_log_path, encoding="utf-8", errors="replace") as dl:
+            log = dl.read()
+        assert "AcceptToStemPool" in log and child["txid"] in log, \
+            "the child never reached the stempool -- nothing is being withheld"
+
+        self.log.info("Case 2: a plain transaction getdata for it is refused")
+        asker = node.add_outbound_p2p_connection(Asker(wtxidrelay=False), p2p_idx=0)
+        asker.sync_with_ping()
+        # Seed its own advertised set, which is all the removed serve required of a peer.
+        asker.advertise(int(child["txid"], 16), MSG_DANDELION_TX)
+        asker.sync_with_ping()
+        asker.request(int(child["txid"], 16), MSG_TX)
+        asker.sync_with_ping()
+        assert_equal(asker.count(child["txid"]), 0)
+
+        self.log.info("Case 3 (control): the same peer IS served an ordinary mempool transaction")
+        ordinary = self.wallet.create_self_transfer()
+        feeder.send_and_ping(msg_tx(ordinary["tx"]))
+        assert ordinary["txid"] in node.getrawmempool()
+
+        # Permitted once the transaction predates this peer's last inventory round, which the
+        # node advances on its own timer; ask until then rather than racing it.
+        def fetched():
+            asker.request(int(ordinary["txid"], 16), MSG_TX)
+            asker.sync_with_ping()
+            return asker.count(ordinary["txid"]) >= 1
+
+        self.wait_until(fetched, timeout=60)
+
+
+if __name__ == '__main__':
+    DandelionStempoolServeLeakTest().main()

@@ -2755,27 +2755,19 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
             continue;
         }
 
+        // arg: a plain transaction getdata is answered from the relay path alone, never from the
+        // stempool. BIP 156 states one serve rule -- a Dandelion getdata, handled above -- and
+        // serving a stem transaction here instead contradicts the compatibility rule that a node
+        // with no Dandelion peers decays to ordinary relay by letting the embargo expire. Nothing
+        // becomes unreachable: the stempool is a superset of the mempool, so everything this could
+        // have reached is served by the line below once it is announced to the requesting peer.
         CTransactionRef tx = FindTxForGetData(*tx_relay, ToGenTxid(inv));
         bool push = false;
-        
-        // Check if we should serve from stempool for non-Dandelion peers
-        if (!peer.fSupportsDandelion.load() && !m_connman.isDandelionInbound(&pfrom) && tx_relay->setDandelionInventoryKnown.count(inv.hash)) {
-            // For regular TX messages from stempool, create GenTxid based on witness flag
-            auto txinfo = m_stempool.info(inv.IsMsgWtx() ? GenTxid::Wtxid(inv.hash) : GenTxid::Txid(inv.hash));
-            // arg: the embargo covers the transaction, not the message type it is asked for, and a
-            // peer puts a hash in its own advertised set just by sending a Dandelion inv. Test the
-            // resolved txid, which mDandelionEmbargo is keyed by, so a wtxid-relay peer gets the
-            // same answer. Do not also require FindTxForGetData to have found it: this serve is
-            // what a peer that has not identified as Dandelion-capable fetches with, and the
-            // transaction need not have been announced to that peer.
-            if (txinfo.tx && !m_connman.isTxDandelionEmbargoed(txinfo.tx->GetHash())) {
-                tx = txinfo.tx;
-                push = true;
-            }
-        } else if (tx) {
+
+        if (tx) {
             push = true;
         }
-        
+
         if (push) {
             // WTX and WITNESS_TX imply we serialize with witness
             int nSendFlags = (inv.IsMsgTx() ? SERIALIZE_TRANSACTION_NO_WITNESS : 0);

@@ -2,27 +2,31 @@
 # Copyright (c) 2026 The argentum developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test that the embargo covers a stem transaction however it is asked for.
+"""Test that a stem transaction is never served over a plain transaction getdata.
 
-A stem transaction may be served from the stempool to a peer this node dialled, so that
-a peer which does not speak Dandelion can still fetch what it was offered. That serve
-answers an ordinary getdata, and the embargo has to apply to it exactly as it applies to
-a getdata for a Dandelion transaction: while a transaction is embargoed, the fact that
-this node holds it is the thing being hidden. A peer needs no privileged position to
-ask -- sending a Dandelion inv is enough to put the hash in its own advertised set, and
-simply never answering the discovery probe keeps it outside the Dandelion serve path.
+BIP 156 states exactly one serve rule -- "Receive GETDATA for Dandelion TX: If the peer
+is not inbound and the Dandelion transaction has been advertised to this peer, then reply
+with the Dandelion transaction" -- and the reference implementation answers a plain
+getdata from the relay path alone, never from the stempool. Serving a stem transaction on
+the plain path would also contradict the compatibility rule, under which a node with no
+Dandelion peers decays to ordinary relay by letting the embargo expire rather than by
+handing the transaction over.
 
-1. REFUSED -- an embargoed stem transaction is answered notfound when asked for with a
-   plain getdata, the same answer the Dandelion path gives.
-2. SERVED -- once the embargo has lifted the same peer asking the same way IS served.
-   The rule is about the embargo, not a blanket refusal of the plain path.
-
-The control for case 1 is case 1 itself: the peer asks over both message types at the
-same moment, and both must be refused. If the Dandelion path were to serve it, the
-embargo would not have been in force and the test would prove nothing.
+1. REFUSED WHILE EMBARGOED -- an embargoed stem transaction is answered notfound over
+   BOTH message types. This is the only window in which a stem transaction is held by the
+   stempool and not the mempool, so it is the window the removed serve could act in. The
+   Dandelion path refusing is what proves the embargo was in force at all, so the
+   plain-path refusal is not vacuous.
+2. STILL REACHABLE ONCE PUBLIC -- after the embargo lifts the transaction is an ordinary
+   mempool transaction, announced and served by the ordinary relay path. Removing the
+   stempool serve therefore costs nothing: everything it could have reached is reachable
+   here. The announcement is waited for rather than assumed, because a plain getdata is
+   permitted by mempool sequence ("in the mempool prior to the last INV for this peer"),
+   not by the Dandelion advertised set -- asking before that point is a race, and asserting
+   either answer at that moment would be asserting a race.
 """
 
-from test_framework.messages import CInv, msg_getdata, msg_inv, msg_dandeliontx
+from test_framework.messages import CInv, msg_getdata, msg_inv, msg_dandeliontx, msg_tx
 from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
@@ -41,8 +45,8 @@ EMBARGO_SECONDS = 10
 class SilentPeer(P2PInterface):
     """A peer that never answers the discovery probe, so it is not Dandelion-capable."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
         self.txs = {}
         self.dandelion_txs = {}
         self.notfound_hashes = []
@@ -85,6 +89,11 @@ class SilentPeer(P2PInterface):
         with p2p_lock:
             return txid_int in self.notfound_hashes
 
+    def announced(self, txid_int):
+        with p2p_lock:
+            inv = self.last_message.get("inv")
+            return bool(inv) and any(i.hash == txid_int for i in inv.inv)
+
 
 class DandelionPeer(SilentPeer):
     def request_dandelion_discovery(self):
@@ -120,9 +129,9 @@ class DandelionEmbargoServeTest(DigiByteTestFramework):
         self.wait_until(self.stemming, timeout=20)
 
         # Dialled by us, so not an inbound peer, and it never answers the probe: this is
-        # the peer the stempool serve is meant for.
+        # the peer the removed stempool serve was written for.
         self.log.info("Attach a second outbound peer that does not speak Dandelion")
-        asker = node.add_outbound_p2p_connection(SilentPeer(), p2p_idx=1)
+        asker = node.add_outbound_p2p_connection(SilentPeer(wtxidrelay=False), p2p_idx=1)
         asker.sync_with_ping()
 
         self.log.info("Feed in a stem transaction; it is embargoed and stemmed onward")
@@ -147,13 +156,19 @@ class DandelionEmbargoServeTest(DigiByteTestFramework):
         assert asker.got_notfound(txid_int), "an embargoed request is answered notfound"
         assert txid not in node.getrawmempool(), "the embargo must not have lifted mid-case"
 
-        self.log.info("Case 2: once the embargo lifts, the same request IS served")
+        self.log.info("Case 2: once public it is served by the ordinary relay path")
         self.wait_until(lambda: txid in node.getrawmempool(), timeout=4 * EMBARGO_SECONDS)
-        asker.advertise(txid_int, MSG_TX)
-        asker.sync_with_ping()
-        asker.request(txid_int, MSG_TX)
-        asker.sync_with_ping()
-        assert_equal(asker.tx_count(txid), 1)
+
+        # A plain getdata is permitted once the transaction predates this peer's last INV
+        # round, which the node advances on its own inventory timer. Ask until it is
+        # permitted rather than guessing when that happens: asserting either answer at a
+        # single moment would be asserting a race, not a behaviour.
+        def fetched():
+            asker.request(txid_int, MSG_TX)
+            asker.sync_with_ping()
+            return asker.tx_count(txid) >= 1
+
+        self.wait_until(fetched, timeout=60)
 
 
 if __name__ == '__main__':

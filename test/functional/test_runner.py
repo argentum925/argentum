@@ -310,6 +310,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_stempool_cleanup.py',
     'p2p_dandelion_inbound_serve.py',
     'p2p_dandelion_embargo_serve.py',
+    'p2p_dandelion_stempool_serve_leak.py',
     'p2p_dandelion_stem_reject_scope.py',
     'p2p_dandelion_originated_eviction.py',
     'p2p_dandelion_stem_mempool_parent.py',
