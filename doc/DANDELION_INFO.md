@@ -611,6 +611,20 @@ fluff-at-expiry guarantee hold up to that bound rather than absolutely. This is 
 divergence with no basis in either authority — it is an engineering bound, and it is stated
 here so it is not mistaken for something the specification asks for.
 
+**8. The stempool does not announce.**
+*Reference:* raises `TransactionAddedToMempool` for every transaction it accepts, its stempool
+included.
+*Here:* that signal is raised only from the mempool.
+*Why:* every subscriber of it — the wallet layer, and ZMQ where it is compiled in — would otherwise
+be told about a transaction while it is still embargoed and has been handed to one destination and
+to nobody else. For a transaction this node originated, that notification *is* the origination
+signal, delivered at the moment of origination, which is the one thing the stem phase exists to
+hide. BIP 156 says nothing about notifications, so this rests on the purpose of the mechanism rather
+than on its text; it does strengthen the specification's own statement that information does not
+flow out of the stempool except when a transaction fluffs. Delivery is not lost: the transaction is
+announced when its embargo expires and it enters the mempool, which is the point at which it
+becomes public.
+
 ## Critical Implementation Notes
 
 ### 1. Locking

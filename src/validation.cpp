@@ -1106,7 +1106,10 @@ bool MemPoolAccept::SubmitPackage(const ATMPArgs& args, std::vector<Workspace>& 
         results.emplace(ws.m_ptx->GetWitnessHash(),
                         MempoolAcceptResult::Success(ws.m_vsize,
                                          ws.m_base_fees, effective_feerate, effective_feerate_wtxids));
-        GetMainSignals().TransactionAddedToMempool(ws.m_ptx, m_pool.GetAndIncrementSequence());
+        // arg: the stempool does not announce -- see AcceptSingleTransaction.
+        if (!m_pool.isStempool()) {
+            GetMainSignals().TransactionAddedToMempool(ws.m_ptx, m_pool.GetAndIncrementSequence());
+        }
     }
     return all_submitted;
 }
@@ -1136,7 +1139,14 @@ MempoolAcceptResult MemPoolAccept::AcceptSingleTransaction(const CTransactionRef
 
     if (!Finalize(args, ws)) return MempoolAcceptResult::Failure(ws.m_state);
 
-    GetMainSignals().TransactionAddedToMempool(ptx, m_pool.GetAndIncrementSequence());
+    // arg: the stempool does not announce. A transaction on the stem path is embargoed and has been
+    // handed to one destination and to nobody else, so telling the wallet and the ZMQ subscribers
+    // about it names the originator at the moment of origination -- the one thing the stem phase
+    // exists to hide. Delivery is not lost: when the embargo expires the transaction is accepted
+    // into the mempool, which announces it there, at the point it becomes public.
+    if (!m_pool.isStempool()) {
+        GetMainSignals().TransactionAddedToMempool(ptx, m_pool.GetAndIncrementSequence());
+    }
 
     return MempoolAcceptResult::Success(ws.m_vsize, ws.m_base_fees,
                                         effective_feerate, single_wtxid);
