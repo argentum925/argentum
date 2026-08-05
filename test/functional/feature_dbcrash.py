@@ -65,7 +65,10 @@ class ChainstateWriteCrashTest(DigiByteTestFramework):
 
         # Node3 is a normal node with default args, except will mine full blocks
         # and txs with "dust" outputs
-        self.node3_args = ["-blockmaxweight=4000000", "-dustrelayfee=0"]
+        # arg: -dandelion=0 because this node's transactions have to reach the mempool promptly to
+        # produce the chainstate churn the test measures. With Dandelion on -- the default -- a
+        # locally submitted transaction goes to the stempool and waits out its embargo instead.
+        self.node3_args = ["-blockmaxweight=4000000", "-dustrelayfee=0", "-dandelion=0"]
         self.extra_args = [self.node0_args, self.node1_args, self.node2_args, self.node3_args]
 
     def setup_network(self):
@@ -184,14 +187,23 @@ class ChainstateWriteCrashTest(DigiByteTestFramework):
             assert_equal(nodei_utxo_hash, node3_utxo_hash)
 
     def generate_small_transactions(self, node, count, utxo_list):
-        FEE = 1000  # TODO: replace this with node relay fee based calculation
+        # arg: the min-relay fee is size-proportional and argentum's floor is ~200x Bitcoin's, so a
+        # flat fee is refused outright. Derive it from the node's own feerate — queried, not
+        # hardcoded, so it tracks the floor if it changes. Each transaction below spends 2 inputs to
+        # 3 outputs and measures 240 vB; SMALL_TX_VSIZE carries headroom above that.
+        SMALL_TX_VSIZE = 300
+        MIN_OUTPUT = 1000     # each of the three outputs must be worth funding
+        relay_feerate = int(round(node.getmempoolinfo()["minrelaytxfee"] * COIN))   # sat/kvB
+        FEE = -(-relay_feerate * SMALL_TX_VSIZE // 1000)                           # ceil to satoshis
         num_transactions = 0
         random.shuffle(utxo_list)
         while len(utxo_list) >= 2 and num_transactions < count:
             utxos_to_spend = [utxo_list.pop() for _ in range(2)]
             input_amount = int(sum([utxo['value'] for utxo in utxos_to_spend]) * COIN)
-            if input_amount < FEE:
-                # Sanity check -- if we chose inputs that are too small, skip
+            if input_amount < FEE + 3 * MIN_OUTPUT:
+                # Sanity check -- if we chose inputs that are too small, skip. arg: the inputs must
+                # fund the outputs as well as the fee. A size-proportional fee is large enough that
+                # an input barely above it leaves nothing to divide between the three outputs.
                 continue
 
             self.wallet.send_self_transfer_multi(
