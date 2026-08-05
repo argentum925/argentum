@@ -1635,21 +1635,21 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         node.mempool = std::make_unique<CTxMemPool>(mempool_opts);
         
         // Initialize DigiByte stempool for Dandelion++ privacy protocol
-        CTxMemPool::Options stempool_opts{
-            .estimator = nullptr,
-            // arg: -checkmempool governs both pools. The stempool holds everything the mempool
-            // holds, so the same consistency check applies to it and a fault here is otherwise
-            // invisible.
-            .check_ratio = mempool_opts.check_ratio,
-            .max_size_bytes = mempool_opts.max_size_bytes,  // Use same size limit as mempool
-            .min_relay_feerate = mempool_opts.min_relay_feerate,  // Use same relay fee as mempool
-            .max_datacarrier_bytes = mempool_opts.max_datacarrier_bytes,  // Use same datacarrier settings as mempool
-            // arg: the stempool must stay a superset of the mempool, and both pools carry the
-            // same size limit, so under pressure the stempool would otherwise shed transactions
-            // the mempool still holds. Protecting them confines eviction to the stem-only set.
-            .protect_pool = node.mempool.get(),
-            .is_stempool = true,
-        };
+        // arg: copy the mempool's options rather than naming fields one by one. While Dandelion is
+        // on, the stempool is the only validator a locally submitted transaction meets, and
+        // everything it accepts is bound for the mempool — so it must apply the policy the operator
+        // configured, dust and incremental feerates, expiry, bare multisig and the
+        // ancestor/descendant limits included. Anything left on a struct default here is a setting
+        // the operator chose and the node ignores. -checkmempool governs both pools for the same
+        // reason: the stempool holds everything the mempool holds, so the same consistency check
+        // applies and a fault is otherwise invisible.
+        CTxMemPool::Options stempool_opts{mempool_opts};
+        stempool_opts.estimator = nullptr;
+        // arg: the stempool must stay a superset of the mempool, and both pools carry the
+        // same size limit, so under pressure the stempool would otherwise shed transactions
+        // the mempool still holds. Protecting them confines eviction to the stem-only set.
+        stempool_opts.protect_pool = node.mempool.get();
+        stempool_opts.is_stempool = true;
         node.stempool = std::make_unique<CTxMemPool>(stempool_opts);
 
         node.chainman = std::make_unique<ChainstateManager>(node.kernel->interrupt, chainman_opts, blockman_opts);
