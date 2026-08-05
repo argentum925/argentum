@@ -266,14 +266,16 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         assert parent["txid"] in node0.getrawmempool()
 
         child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
+        tip_before = node0.getbestblockhash()
         peer = node0.add_p2p_connection(P2PInterface())
         peer.send_and_ping(msg_dandeliontx(child["tx"]))
 
         # Reaching the stempool means the full script/consensus re-check ran, which is where
         # the abort was.
         self.wait_until(lambda: self.log_has(node0, "accepted {}".format(child["txid"])), timeout=30)
-        # And the node is still serving RPC rather than having died mid-validation.
-        assert_equal(node0.getblockcount(), node0.getblockcount())
+        # And the node is still serving RPC rather than having died mid-validation: a node that
+        # aborted cannot answer at all, and one that survived is still on the tip it started on.
+        assert_equal(node0.getbestblockhash(), tip_before)
         node0.disconnect_p2ps()
 
     def test_witness_stripped_rejection_is_not_cached(self, node0):
