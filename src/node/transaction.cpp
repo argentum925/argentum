@@ -100,16 +100,16 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                 // Only submit if not already in stempool
                 if (!node.stempool->exists(GenTxid::Txid(txid))) {
                     // Submit to stempool for Dandelion routing
-                    LogPrintf("BroadcastTransaction: Dandelion enabled, submitting transaction %s to stempool\n", txid.ToString());
+                    LogPrint(BCLog::DANDELION, "BroadcastTransaction: Dandelion enabled, submitting transaction %s to stempool\n", txid.ToString());
                     const MempoolAcceptResult result = AcceptToMemoryPoolForStempool(node.chainman->ActiveChainstate(), *node.stempool, *node.mempool, tx, /*bypass_limits=*/false);
                     if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
-                    LogPrintf("BroadcastTransaction: Failed to accept transaction %s to stempool: %s\n", 
+                    LogPrint(BCLog::DANDELION, "BroadcastTransaction: Failed to accept transaction %s to stempool: %s\n", 
                              txid.ToString(), result.m_state.ToString());
                     
                     // If it failed due to missing inputs, it might be because the inputs are in mempool
                     // In this case, fall back to regular broadcast
                     if (result.m_state.GetResult() == TxValidationResult::TX_MISSING_INPUTS) {
-                        LogPrintf("BroadcastTransaction: Transaction %s has inputs in mempool, falling back to regular broadcast\n", 
+                        LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s has inputs in mempool, falling back to regular broadcast\n", 
                                  txid.ToString());
                         // Fall back to regular mempool submission
                         const MempoolAcceptResult mempool_result = node.chainman->ProcessTransaction(tx, /*test_accept=*/ false);
@@ -125,13 +125,13 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                         return HandleATMPError(result.m_state, err_string);
                     }
                 } else {
-                    LogPrintf("BroadcastTransaction: Successfully accepted transaction %s to stempool (poolsz %u txn, %u kB)\n",
+                    LogPrint(BCLog::DANDELION, "BroadcastTransaction: Successfully accepted transaction %s to stempool (poolsz %u txn, %u kB)\n",
                              txid.ToString(), node.stempool->size(), node.stempool->DynamicMemoryUsage() / 1000);
                     // Verify the transaction is actually in the stempool
                     if (node.stempool->exists(txid)) {
-                        LogPrintf("BroadcastTransaction: Verified transaction %s is in stempool\n", txid.ToString());
+                        LogPrint(BCLog::DANDELION, "BroadcastTransaction: Verified transaction %s is in stempool\n", txid.ToString());
                     } else {
-                        LogPrintf("BroadcastTransaction: ERROR - Transaction %s not found in stempool after acceptance!\n", txid.ToString());
+                        LogPrint(BCLog::DANDELION, "BroadcastTransaction: ERROR - Transaction %s not found in stempool after acceptance!\n", txid.ToString());
                     }
                     // Don't notify wallet here - stempool transactions should remain separate until fluffed
                     }
@@ -192,11 +192,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             bool pushed = node.connman->localDandelionDestinationPushInventory(embargoTx);
             if (!pushed) {
                 // No Dandelion destination available - fallback to regular broadcast
-                LogPrintf("BroadcastTransaction: DANDELION FALLBACK - No viable Dandelion destinations for transaction %s\n", txid.ToString());
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION FALLBACK - No viable Dandelion destinations for transaction %s\n", txid.ToString());
                 
                 // Only move from stempool to mempool if we haven't already done so
                 if (!already_in_mempool) {
-                    LogPrintf("BroadcastTransaction: Moving transaction %s from stempool to mempool for regular broadcast\n", txid.ToString());
+                    LogPrint(BCLog::DANDELION, "BroadcastTransaction: Moving transaction %s from stempool to mempool for regular broadcast\n", txid.ToString());
                     // Remove from stempool and add to mempool for regular broadcast.
                     // arg: removeRecursive asserts the pool's own cs is held; every other call site
                     // takes it (validation.cpp reorg handling holds it via the caller). Without it
@@ -218,11 +218,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                     node.mempool->AddUnbroadcastTx(txid);
                 }
                 node.peerman->RelayTransaction(txid, wtxid);
-                LogPrintf("BroadcastTransaction: Transaction %s relayed via regular broadcast\n", txid.ToString());
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s relayed via regular broadcast\n", txid.ToString());
             } else {
                 // Push the transaction immediately to the Dandelion destination
                 // This ensures it actually propagates during the stem phase
-                LogPrintf("BroadcastTransaction: DANDELION SUCCESS - Transaction %s queued for stem routing\n", txid.ToString());
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION SUCCESS - Transaction %s queued for stem routing\n", txid.ToString());
                 node.peerman->PushDandelionTransaction(txid);
             }
             
@@ -244,11 +244,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         bool pushed = node.connman->localDandelionDestinationPushInventory(embargoTx);
         if (!pushed) {
             // No Dandelion destination available for wallet rebroadcast
-            LogPrintf("BroadcastTransaction: DANDELION DEFERRED - No viable destinations for %s (relay=false)\n", txid.ToString());
-            LogPrintf("BroadcastTransaction: Transaction %s remains in stempool awaiting Dandelion peers\n", txid.ToString());
+            LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION DEFERRED - No viable destinations for %s (relay=false)\n", txid.ToString());
+            LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s remains in stempool awaiting Dandelion peers\n", txid.ToString());
             // Transaction stays in stempool and will be handled when Dandelion peers become available
         } else {
-            LogPrintf("BroadcastTransaction: DANDELION QUEUED - Transaction %s scheduled for stem routing (relay=false)\n", txid.ToString());
+            LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION QUEUED - Transaction %s scheduled for stem routing (relay=false)\n", txid.ToString());
             node.peerman->PushDandelionTransaction(txid);
         }
     }

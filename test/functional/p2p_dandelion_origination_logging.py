@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 The argentum developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+"""Test that the log does not name the transactions this node originated.
+
+Dandelion hides which node a transaction came from. A log line that names an originated
+transaction defeats that for anyone who can read the log -- an operator's support bundle, a shared
+host, a backup -- and the origination path is the one place the distinction is unambiguous, because
+only transactions this node created reach it.
+
+The lines are therefore emitted under the dandelion logging category rather than unconditionally.
+The control is the second phase: with that category enabled the same line must appear, so the first
+phase is proof of a suppressed line rather than of a test looking for the wrong string.
+"""
+from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
+from test_framework.p2p import P2PInterface
+from test_framework.test_framework import DigiByteTestFramework
+from test_framework.wallet import MiniWallet
+
+EMBARGO_SECONDS = 60
+# net.h: DANDELION_DISCOVERYHASH is all bits set.
+DANDELION_DISCOVERYHASH = 2**256 - 1
+
+BASE_ARGS = [
+    "-dandelion=1",
+    "-dandelionfluff=0",
+    "-dandelionembargo={}".format(EMBARGO_SECONDS),
+]
+
+
+class DandelionPeer(P2PInterface):
+    def request_dandelion_discovery(self):
+        msg = msg_getdata()
+        msg.inv.append(CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH))
+        self.send_message(msg)
+
+    def on_inv(self, message):
+        pass
+
+
+class DandelionOriginationLoggingTest(DigiByteTestFramework):
+    def set_test_params(self):
+        self.num_nodes = 1
+        self.setup_clean_chain = True
+        # -nodebug overrides the -debug the test framework injects, so the node logs what a real
+        # node logs by default. Without it this test cannot observe default behaviour at all.
+        self.extra_args = [BASE_ARGS + ["-nodebug"]]
+
+    def attach_stem_destination(self, node):
+        dest = node.add_outbound_p2p_connection(DandelionPeer(), p2p_idx=0)
+        dest.request_dandelion_discovery()
+        dest.sync_with_ping()
+        self.wait_until(lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
+
+    def originate(self, node):
+        txid = node.sendrawtransaction(self.wallet.create_self_transfer()["hex"], 0)
+        assert txid not in node.getrawmempool(), "transaction was not stemmed"
+        return txid
+
+    def log_contains(self, node, needle):
+        with open(node.debug_log_path, encoding='utf-8', errors='replace') as f:
+            return needle in f.read()
+
+    def run_test(self):
+        node = self.nodes[0]
+        self.wallet = MiniWallet(node)
+        self.generate(self.wallet, 200)
+        self.attach_stem_destination(node)
+
+        self.log.info("At default logging the log must not name the originated transaction")
+        quiet_txid = self.originate(node)
+        assert not self.log_contains(node, quiet_txid), \
+            "debug.log names an originated transaction at default logging"
+
+        self.log.info("Control: with the dandelion category enabled the same line must appear, so "
+                      "the check above is a suppressed line and not a missing one")
+        self.restart_node(0, extra_args=BASE_ARGS + ["-debug=dandelion"])
+        self.wallet.rescan_utxos()
+        self.attach_stem_destination(node)
+        loud_txid = self.originate(node)
+        self.wait_until(lambda: self.log_contains(node, loud_txid), timeout=20)
+
+
+if __name__ == '__main__':
+    DandelionOriginationLoggingTest().main()

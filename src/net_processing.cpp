@@ -1792,11 +1792,11 @@ bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
 
 void PeerManagerImpl::PushDandelionTransaction(const uint256& txid)
 {
-    LogPrintf("PushDandelionTransaction called for tx %s\n", txid.ToString());
+    LogPrint(BCLog::DANDELION, "PushDandelionTransaction called for tx %s\n", txid.ToString());
     
     // This function is now just a placeholder - the actual sending happens in SendMessages
     // when processing vInventoryDandelionTxToSend
-    LogPrintf("PushDandelionTransaction: transaction %s queued for Dandelion relay\n", txid.ToString());
+    LogPrint(BCLog::DANDELION, "PushDandelionTransaction: transaction %s queued for Dandelion relay\n", txid.ToString());
 }
 
 void PeerManagerImpl::InitializeNode(CNode& node, ServiceFlags our_services)
