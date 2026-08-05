@@ -320,6 +320,7 @@ BASE_SCRIPTS = [
     'rpc_dandelion_stempool_policy.py',
     'wallet_dandelion_stem_notification.py',
     'p2p_dandelion_origination_logging.py',
+    'p2p_dandelion_reorg_evict_overflow.py',
     'p2p_dandelion_disconnect_no_requeue.py',
     'p2p_dandelion_reorg_lockpoint.py',
     'p2p_dandelion_mempool_flow.py',

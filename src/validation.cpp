@@ -3076,6 +3076,9 @@ bool Chainstate::DisconnectTip(BlockValidationState& state, DisconnectedBlockTra
 {
     AssertLockHeld(cs_main);
     if (m_mempool) AssertLockHeld(m_mempool->cs);
+    // arg: this function removes from the stempool too, so state the requirement its callers
+    // already satisfy rather than leaving it to be rediscovered.
+    if (m_stempool) AssertLockHeld(m_stempool->cs);
 
     CBlockIndex *pindexDelete = m_chain.Tip();
     assert(pindexDelete);
@@ -3120,6 +3123,12 @@ bool Chainstate::DisconnectTip(BlockValidationState& state, DisconnectedBlockTra
         // exceeding memory limits, remove them and their descendants from the mempool.
         for (auto&& evicted_tx : disconnectpool->AddTransactionsFromBlock(block.vtx)) {
             m_mempool->removeRecursive(*evicted_tx, MemPoolRemovalReason::REORG);
+            // arg: and from the stempool, which holds everything the mempool holds. An evicted
+            // transaction is dropped rather than re-added, so its descendants are orphaned in both
+            // pools; leaving them in the stempool leaves entries whose parent is in neither the
+            // stempool nor the UTXO set, which is the state the pool's own consistency check
+            // asserts against.
+            if (m_stempool) m_stempool->removeRecursive(*evicted_tx, MemPoolRemovalReason::REORG);
         }
     }
 
