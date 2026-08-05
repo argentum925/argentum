@@ -14,5 +14,8 @@ The layout mirrors the original paths, under this root:
 - `historical/doc/v8.26_AI/` — test-fix prompt template
 - `historical/doc/merge/` — the DigiByte-to-Bitcoin-v26 merge spec and prompt
 - `historical/doc/btc-upstream-merge.md` — guide for merging Bitcoin upstream into DigiByte
+- `historical/doc/DANDELION_INFO.md` — DigiByte's v8.22.2 Dandelion++ guide, describing the
+  implementation argentum was re-ported from. argentum's own has diverged; `doc/DANDELION_INFO.md`
+  documents what this tree runs
 - `historical/reports/` — DigiByte multi-algo / fee / Dandelion / feature analysis and RPC-audit reports
 - `historical/test/DIGISWARM_AI/` — DigiByte's DIGISWARM test-fix prompts and progress trackers

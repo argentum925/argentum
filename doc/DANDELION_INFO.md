@@ -1,29 +1,48 @@
-<!--
-ARGENTUM NOTE: Dandelion++ is a KEPT, ENABLED feature in
-argentum — and a NEW feature for argentum, since v14 (4.14.5) never had it. It was inherited
-from DigiByte, remains ON by default (DEFAULT_DANDELION = true in
-net.h; runtime override -dandelion), and is RELAY-ONLY / NON-consensus (it lives in CConnman,
-not validation) — so it has no effect on block/tx validity, the ledger, or the byte-exact IBD.
-
-The implementation is NO LONGER identical to DigiByte's. Argentum has hardened it
-substantially: lock-order corrections, one relay and one send per stem transaction, the
-stempool kept as a checked superset of the mempool with eviction protection, reorg handling
-bound to the pool it walks, stem inputs resolved against both pools, the embargo enforced on
-every serve path, a stem-scoped reject filter, originated transactions retained across
-eviction, and every re-route removed. BIP 156 is the normative spec
-(https://github.com/bitcoin/bips/blob/master/bip-0156.mediawiki); the argentum-specific
-sections below and the commit history document each deliberate divergence. The DigiByte
-v8.22.2 reference that makes up the rest of this document describes the INHERITED design as
-it was — where it disagrees with the argentum sections or with the code, it is historical,
-not authoritative. Decision: keep enabled. Functional tests exercising plain tx propagation
-must pass -dandelion=0.
--->
-
-# DigiByte v8.22.2 Dandelion++ Implementation - Historical Reference Guide
+# argentum Dandelion Implementation - Reference Guide
 
 ## Overview
 
-DigiByte v8.22.2 implements Dandelion++, an enhanced privacy protocol for transaction propagation based on BIP-156. This document provides a comprehensive analysis of every aspect of the Dandelion++ implementation in DigiByte's codebase, serving as the definitive reference for porting to v8.26.
+argentum implements BIP 156 Dandelion. A transaction begins in a **stem** phase, forwarded
+along a single path of peers, and ends in a **fluff** phase, broadcast by ordinary diffusion.
+The stem phase is what separates a transaction from the node that created it: an observer sees
+it emerge from a relay hop, not from its origin.
+
+It is **relay-only and non-consensus** — nothing here affects block or transaction validity,
+the UTXO set, or initial block download — and it is **on by default**
+(`DEFAULT_DANDELION = true`, `net.h`).
+
+**`-dandelion=0` disables it**, and that matters in two directions. Operationally it is the
+kill switch: a node runs ordinary diffusion relay, unchanged, with no effect on consensus or
+on the chain it follows. For testing it is a requirement, not a convenience — with Dandelion
+on, a locally submitted transaction goes to the stempool and does not reach the mempool until
+its embargo expires, so **any functional test that asserts on ordinary transaction propagation
+must pass `-dandelion=0`** or it will race a randomised timer. Most of the functional suite
+does exactly that; the tests in this area are the ones that deliberately leave it on.
+
+### The two authorities
+
+**BIP 156 — *Dandelion - Privacy Enhancing Routing*** — is the specification, by Denby,
+Miller, Fanti, Bakshi, Bojja Venkatakrishnan and Viswanath, the authors of the Dandelion and
+Dandelion++ papers. Its status is **Closed**: it was never merged into Bitcoin Core, so there
+is no upstream implementation to track and no upstream fixes arriving. Anything argentum gets
+wrong here, argentum keeps. **The BIP text is normative.**
+
+**The reference implementation** is the fork the BIP names, at
+`github.com/dandelion-org/bitcoin`, on two branches — `dandelion-feature-commits` (the work
+as fifteen commits) and `dandelion` (the same work squashed into one). It is a **2018 fork of
+Bitcoin Core**, and that date is the important part: it predates wtxid relay (BIP 339),
+package relay, and most of the relay-layer machinery this tree inherited from a modern Core
+base. Several of its choices are right for its era and wrong for ours — it serializes a stem
+transaction without its witness, for instance, because in 2018 there was no wtxid to relay by.
+
+**Where the two disagree, the specification wins.** The reference is an implementation of BIP
+156, not a second definition of it, and it contains at least one place where it does not
+implement the text it ships with (§14.1). Read both before changing anything here; a decision
+made from this tree's source alone is a decision made without an oracle.
+
+The inherited DigiByte guide that preceded this file is at
+`historical/doc/DANDELION_INFO.md` — a third thing again: a description of the implementation
+argentum was ported *from*, kept for provenance, not an authority.
 
 ## Table of Contents
 
@@ -36,234 +55,117 @@ DigiByte v8.22.2 implements Dandelion++, an enhanced privacy protocol for transa
 7. [Stempool Implementation](#stempool-implementation)
 8. [Embargo System](#embargo-system)
 9. [Route Management](#route-management)
-10. [Logging and Debugging](#logging-and-debugging)
-11. [Configuration and Constants](#configuration-and-constants)
-12. [Testing](#testing)
-13. [Integration Points](#integration-points)
-14. [Critical Implementation Notes](#critical-implementation-notes)
+10. [The Serve Rule](#the-serve-rule)
+11. [Logging and Debugging](#logging-and-debugging)
+12. [Configuration and Constants](#configuration-and-constants)
+13. [Testing](#testing)
+14. [Divergences from the Reference Implementation](#divergences-from-the-reference-implementation)
+15. [Critical Implementation Notes](#critical-implementation-notes)
 
 ## Protocol Summary
 
-### What is Dandelion++?
+### Phases
 
-Dandelion++ is a privacy-enhancing transaction routing mechanism that protects users from network-level deanonymization attacks. It operates in two distinct phases:
+1. **Stem phase**: the transaction is forwarded to one destination, chosen per inbound edge.
+2. **Fluff phase**: the transaction enters the mempool and spreads by ordinary diffusion.
 
-1. **Stem Phase**: Transactions are forwarded along a linear path through randomly selected peers
-2. **Fluff Phase**: Transactions are broadcast using traditional flooding propagation
+A biased coin decides at each hop. Losing the flip converts the Dandelion transaction into a
+typical one; winning it forwards the transaction to that edge's destination.
 
-The protocol provides near-optimal anonymity guarantees by breaking the symmetry of transaction propagation patterns.
+### Relationship to BIP 156
 
-### Key Differences from BIP-156
-
-DigiByte implements Dandelion++ (the enhanced version) with these key differences:
-- **Two destinations** instead of one for improved reliability
-- **Embargo system** for additional timing obfuscation
-- **Discovery mechanism** using special inventory messages
-- **Stempool** as a separate transaction pool for stem phase
-
-### The stempool is a superset of the mempool
-
-BIP 156's memory-pool rule is implemented in full: a Dandelion transaction enters only the
-stempool; an ordinary transaction enters the mempool **and** the stempool. The stempool
-therefore always holds everything the mempool holds, plus the transactions still being
-stemmed. Three consequences:
-
-- **A stem transaction resolves an unconfirmed parent from its own pool** in the common
-  case. Input resolution additionally consults the mempool (the secondary-pool view), so
-  the verdict on a stem transaction never depends on which pool holds its parent — the
-  two mechanisms cover each other's windows.
-- **Eviction cannot break the superset.** Both pools carry the same size limit, so the
-  stempool reaches it first; under memory pressure it evicts and expires only entries the
-  mempool does not hold. A transaction ordinary relay still depends on survives in the
-  stempool by construction.
-- **The pool consistency check covers the stempool.** `-checkmempool` governs both pools,
-  and the stempool is checked at the same sites as the mempool. A future change that lets
-  the pools diverge fails the check loudly rather than degrading stem relay silently.
-
-### One stem edge per relayed transaction
-
-BIP 156 requires that "all Dandelion transactions that arrive via a given inbound
-connection MUST be transmitted to the same Dandelion destination". Two consequences are
-worth stating, because the second is a deliberate behavioural choice:
-
-- **A transaction is stemmed once**, when it arrives, and is never re-routed afterwards. A
-  relayed transaction goes to the destination its inbound connection was assigned; moving it
-  later would push it to `localDandelionDestination`, the origination edge rather than its
-  own, putting one transaction on two stem edges.
-- **A transaction this node originated is not re-routed either**, and for a second reason: it
-  is the only kind that could be, since a relayed one is pinned to its inbound edge. Moving
-  only our own would tell whoever holds the surviving destination which transactions are
-  ours — the origin the stem phase exists to hide. When the destinations change, nothing is
-  re-sent; each transaction fluffs at its own embargo.
-
-Delivery therefore never depends on a second send. If a stem path dies, the embargo
-fail-safe carries it: every hop that accepted the transaction holds its own embargo and
-fluffs at expiry. A relayed transaction that found no destination at first receipt is
-likewise not pushed out later; it fluffs when its embargo expires.
-
-### What the stem path does and does not put in the reject filter
-
-A stem transaction arrives unsolicited and is fully validated, so a rejection is cached to stop a
-peer forcing the same work repeatedly. Two rejection kinds are deliberately **not** cached, and the
-reasons differ:
-
-- **`TX_MISSING_INPUTS`** — the parent may simply not have arrived yet. Caching would refuse a
-  transaction that becomes valid moments later.
-- **`TX_WITNESS_STRIPPED`** — subtler, and the reason is a hash collision by construction.
-  `ComputeWitnessHash()` returns the txid verbatim when a transaction carries no witness, so for a
-  witness-**stripped** copy the witness hash **is the intact transaction's txid**. Filing that
-  rejection would blacklist the genuine transaction: every peer that announces it by txid would be
-  answered "already have it" until the next block clears the filter. The two sibling reject sites on
-  the ordinary transaction path (`net_processing.cpp:3446`, `:4798`) carry the same exclusion, with
-  the upstream reasoning about malleation and unupgraded peers.
-
-The filter is keyed by whichever hash the lookup supplies, so this only bites peers that ask by
-**txid** — a wtxid-relay peer announcing with `MSG_WTX` never consults the poisoned entry. That
-asymmetry matters when writing tests for this area: a default test peer negotiates wtxid relay and
-will not exercise the path at all.
+Implemented as specified: per-inbound-edge routing, two destinations per epoch, routes rebuilt
+at random intervals, a randomised embargo with a fluff fail-safe, the stempool as a superset
+of the mempool, and a single serve rule. Deliberate departures from the *reference
+implementation* — not from the spec — are listed in §14.
 
 ## File Structure and Dependencies
 
 ### Core Implementation Files
 
-#### 1. `/src/dandelion.cpp` (327 lines)
-The main Dandelion++ implementation file containing:
-- Connection management functions
-- Route selection and shuffling algorithms
-- Embargo management
-- Thread management for periodic shuffling
-- Debug string generation
+#### 1. `/src/dandelion.cpp`
+Routing and destination selection, route shuffling, the embargo map, and retained copies of
+embargoed transactions.
 
-#### 2. `/src/dandelion.h` (IMPLICIT - methods declared in net.h)
-All Dandelion methods are declared within the CConnman class in net.h
+#### 2. `/src/net.h`
+`CConnman` Dandelion members, all constants, `DANDELION_DISCOVERYHASH`, and the lock-order
+contract for `m_dandelion_embargo_mutex`.
 
 #### 3. `/src/protocol.h` & `/src/protocol.cpp`
-Network protocol definitions:
 ```cpp
-// Message type for stem phase transactions
-extern const char *DANDELIONTX;
-
-// Inventory types
 MSG_DANDELION_TX = 6
 MSG_DANDELION_WITNESS_TX = MSG_DANDELION_TX | MSG_WITNESS_FLAG
-
-// In protocol.cpp
-const char *DANDELIONTX = "dandeliontx";
+const char* DANDELIONTX = "dandeliontx";
 ```
+BIP 156 assigns no number to the inventory type; `6` is the reference's choice, kept.
 
-#### 4. `/src/net.h` & `/src/net.cpp`
-Network layer integration with Dandelion data structures and methods:
-- Peer vectors and routing maps
-- Configuration constants
-- PoissonNextSend function
-- Connection handling
+#### 4. `/src/net_processing.cpp`
+The `DANDELIONTX` handler, relay and fluff, the embargo pass, both serve paths, and the
+per-peer inventory sets.
 
-#### 5. `/src/net_processing.h` & `/src/net_processing.cpp`
-Message processing and transaction relay:
-- ProcessMessage handling for DANDELIONTX
-- RelayDandelionTransaction implementation
-- CheckDandelionEmbargoes periodic check
-- Fluff probability constant
+#### 5. `/src/node/transaction.cpp`
+Local submission: embargo, stem push, and the fallback taken when no destination exists.
 
-#### 6. `/src/node/transaction.cpp`
-Transaction broadcasting interface:
-- Wallet transaction submission to stempool
-- Embargo creation for local transactions
-- Dandelion routing for wallet transactions
+#### 6. `/src/validation.cpp`
+Stempool acceptance, the superset feed, reorg handling, and removal on block connect.
 
 #### 7. `/src/txmempool.h` & `/src/txmempool.cpp`
-Memory pool with stempool support:
-- m_is_stempool flag
-- isStempool() method
-- Constructor modification for stempool creation
+The stempool as a second `CTxMemPool`, `protect_pool`, and the secondary-pool coins view.
 
-#### 8. `/src/validation.h` & `/src/validation.cpp`
-Transaction validation with stempool:
-- Stempool parameter in CChainState
-- AcceptToMemoryPool handling for stempool
-- Reorg handling for both pools
-
-### Supporting Files
-
-#### Wallet Integration
-- `/src/wallet/wallet.h` - DEFAULT_DISABLE_DANDELION constant
-- `/src/wallet/init.cpp` - Command-line option "-disabledandelion"
-- `/src/dummywallet.cpp` - Stub implementation
-
-#### Initialization & Logging
-- `/src/init.cpp` - Stempool creation and thread startup
-- `/src/logging.h` & `/src/logging.cpp` - BCLog::DANDELION category
-
-#### Build System
-- `/src/Makefile.am` - Includes dandelion.cpp in build
+#### 8. `/src/init.cpp`
+Stempool construction and the `-dandelion*` options.
 
 ## Core Implementation Details
 
 ### Key Constants and Configuration
 
-```cpp
-// Network Constants (net.h)
-static const bool DEFAULT_DANDELION = true;                    
-static const int DANDELION_MAX_DESTINATIONS = 2;               
-static constexpr auto DANDELION_SHUFFLE_INTERVAL = 10min;      
-static constexpr auto DANDELION_EMBARGO_MINIMUM = 10s;         
-static constexpr auto DANDELION_EMBARGO_AVG_ADD = 20s;         
-static const uint256 DANDELION_DISCOVERYHASH = uint256S("0xfff...fff");
+| Constant | Value | Where |
+|---|---|---|
+| `DEFAULT_DANDELION` | `true` | `net.h` |
+| `DANDELION_MAX_DESTINATIONS` | `2` | `net.h` |
+| `DANDELION_SHUFFLE_INTERVAL` | `10min` | `net.h` |
+| `DANDELION_EMBARGO_MINIMUM` | `10s` | `net.h` |
+| `DANDELION_EMBARGO_AVG_ADD` | `20s` | `net.h` |
+| `DANDELION_FLUFF` | `10` (percent) | `net_processing.h` |
+| `DANDELION_RETAINED_MAX_BYTES` | `10 * 1024 * 1024` | `net.h` |
 
-// Processing Constants (net_processing.h)
-static const unsigned int DANDELION_FLUFF = 10;  // 10% fluff probability
-
-// Wallet Constants (wallet.h)
-static const bool DEFAULT_DISABLE_DANDELION = false;
-```
+The first six match the 2018 reference unit for unit. The last has no analogue there.
 
 ## Data Structures and Classes
 
 ### CConnman Dandelion Members (net.h)
 
 ```cpp
-// Peer Management Vectors
-std::vector<CNode*> vDandelionInbound;      // Can send us stem txs
-std::vector<CNode*> vDandelionOutbound;     // We can send stem txs to
-std::vector<CNode*> vDandelionDestination;  // Selected routing destinations
+// Routing
+std::vector<CNode*> vDandelionInbound;
+std::vector<CNode*> vDandelionOutbound;
+std::vector<CNode*> vDandelionDestination;
+std::map<CNode*, CNode*> mDandelionRoutes;      // inbound -> destination
+CNode* localDandelionDestination = nullptr;      // our own origination edge
 
-// Routing Infrastructure  
-std::map<CNode*, CNode*> mDandelionRoutes;  // Inbound->outbound mapping
-CNode* localDandelionDestination = nullptr;  // Our own stem destination
-
-// Embargo Management
+// Embargo, all guarded by m_dandelion_embargo_mutex
 std::map<uint256, std::chrono::microseconds> mDandelionEmbargo;
-// Ours, not relayed -- kept with the transaction so the embargo pass can still
-// fluff it if the stempool evicted the entry.
-std::map<uint256, CTransactionRef> m_dandelion_originated;
-
-// Thread Management
-std::thread threadDandelionShuffle;
+std::map<uint256, CTransactionRef> m_dandelion_retained;   // copies, for fluff at expiry
+size_t m_dandelion_retained_bytes;                          // capped by DANDELION_RETAINED_MAX_BYTES
 ```
 
-### CTxMemPool Stempool Support (txmempool.h)
+### Peer::TxRelay Dandelion Members (net_processing.cpp)
 
 ```cpp
-class CTxMemPool {
-private:
-    const bool m_is_stempool;
-    
-public:
-    explicit CTxMemPool(CBlockPolicyEstimator* estimator = nullptr, 
-                       int check_ratio = 0, 
-                       bool isStempool = false);
-    bool isStempool() const { return m_is_stempool; }
-};
+// Both guarded by m_tx_inventory_mutex
+std::set<uint256> setDandelionInventoryKnown;     // what WE advertised to this peer
+std::set<uint256> setDandelionInventoryReceived;  // what this peer announced to US
+std::vector<uint256> vInventoryDandelionTxToSend;
 ```
 
-### NodeContext Stempool (node/context.h)
+**The two sets are distinct on purpose.** Only the first authorises a serve — see §10.
 
-```cpp
-struct NodeContext {
-    std::unique_ptr<CTxMemPool> mempool;
-    std::unique_ptr<CTxMemPool> stempool;  // Separate pool for stem txs
-};
-```
+### Stempool (node/context.h, txmempool.h)
+
+A second `CTxMemPool` owned by `NodeContext`, handed to the active chainstate alongside the
+mempool, including across snapshot activation: transferring one and not the other would leave
+each pool on a different chainstate. Constructed with the mempool's size limit and
+`protect_pool` pointing at the mempool, so it never evicts an entry the mempool holds.
 
 ## Key Functions and Methods
 
@@ -273,40 +175,41 @@ struct NodeContext {
 ```cpp
 bool CConnman::isDandelionInbound(const CNode* const pnode) const
 ```
-Checks if a peer is in the Dandelion inbound vector.
+Whether a peer is an inbound Dandelion connection. Every inbound connection is one while the
+feature is enabled.
 
 #### setLocalDandelionDestination
 ```cpp
 bool CConnman::setLocalDandelionDestination()
 ```
-Sets the local node's Dandelion destination for outbound stem transactions.
+Sets this node's own origination edge if unset.
 
 #### getDandelionDestination
 ```cpp
 CNode* CConnman::getDandelionDestination(CNode* pfrom)
 ```
-Gets or creates a Dandelion route for an inbound peer.
+Returns the destination assigned to an inbound peer, creating the route on first use. The
+same inbound peer always gets the same answer — BIP 156's per-inbound-edge requirement.
 
 #### localDandelionDestinationPushInventory
 ```cpp
 bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
 ```
-Pushes inventory to the local Dandelion destination.
+Queues inventory for our origination edge, trying alternates if the primary cannot take it.
+Returns false only when no destination exists, which triggers the fallback in §6.1.
 
 #### SelectFromDandelionDestinations
 ```cpp
 CNode* CConnman::SelectFromDandelionDestinations() const
 ```
-Selects a destination with the fewest routes (load balancing).
+Selects a destination carrying the fewest routes, uniformly among ties.
 
 #### CloseDandelionConnections
 ```cpp
 void CConnman::CloseDandelionConnections(const CNode* const pnode)
 ```
-Comprehensive cleanup when a Dandelion peer disconnects:
-- Removes from all vectors
-- Updates routes
-- Selects replacement if needed
+Removes a departing peer from the inbound, outbound and destination sets and replaces the
+local destination if it was the one that left. Nothing queued for it is re-sent.
 
 ### Embargo Management (dandelion.cpp)
 
@@ -314,19 +217,29 @@ Comprehensive cleanup when a Dandelion peer disconnects:
 ```cpp
 bool CConnman::insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo)
 ```
-Creates an embargo entry for a transaction.
+Records an embargo deadline for a txid.
 
 #### isTxDandelionEmbargoed
 ```cpp
 bool CConnman::isTxDandelionEmbargoed(const uint256& hash) const
 ```
-Checks if a transaction is currently embargoed.
+Whether an embargo is recorded and unexpired. Keyed by **txid**, so callers holding a wtxid
+must resolve the transaction first.
+
+#### retainDandelionTx / releaseDandelionTx
+```cpp
+void CConnman::retainDandelionTx(const uint256& hash, const CTransactionRef& tx);
+void CConnman::releaseDandelionTx(const uint256& hash);
+```
+Keep and drop a copy of an embargoed transaction, maintaining the byte total. Retention stops
+at `DANDELION_RETAINED_MAX_BYTES`. Every insert and erase goes through this pair — open-coding
+either at a call site is how the total drifts.
 
 #### removeDandelionEmbargo
 ```cpp
 bool CConnman::removeDandelionEmbargo(const uint256& hash)
 ```
-Removes an embargo entry.
+Drops the embargo entry and its retained copy together.
 
 ### Route Shuffling (dandelion.cpp)
 
@@ -334,20 +247,13 @@ Removes an embargo entry.
 ```cpp
 void CConnman::DandelionShuffle()
 ```
-Complete route reshuffling algorithm:
-1. Clears all existing routes
-2. Clears destinations
-3. Randomly selects new destinations (max 2)
-4. Regenerates all inbound routes
+Clears every route and destination and rebuilds them.
 
 #### ThreadDandelionShuffle
 ```cpp
 void CConnman::ThreadDandelionShuffle()
 ```
-Thread function that:
-1. Waits for IBD completion
-2. Shuffles routes every ~10 minutes (randomized)
-3. Uses PoissonNextSend for timing
+Drives the above on a Poisson timer with mean `DANDELION_SHUFFLE_INTERVAL`.
 
 ### Transaction Processing (net_processing.cpp)
 
@@ -355,476 +261,385 @@ Thread function that:
 ```cpp
 void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom)
 ```
-Core relay logic:
-```cpp
-FastRandomContext rng;
-bool willFluff = rng.randrange(100) < DANDELION_FLUFF;  // 10% chance
-
-if (willFluff) {
-    // Move from stempool to mempool
-    CTransactionRef ptx = m_stempool.get(tx.GetHash());
-    AcceptToMemoryPool(chainstate, m_mempool, ptx, false);
-    RelayTransaction(tx.GetHash(), tx.GetWitnessHash());
-} else {
-    // Continue stem phase
-    CNode* destination = m_connman.getDandelionDestination(pfrom);
-    if (destination) {
-        CInv inv(MSG_DANDELION_TX, tx.GetHash());
-        destination->PushOtherInventory(inv);
-    }
-}
-```
+Flips the fluff coin. On fluff, accepts to the mempool and relays normally. Otherwise queues
+the transaction for the inbound peer's destination. The queue drained by `SendMessages` is the
+**only** send path; a direct push here would bypass the capability gate.
 
 #### CheckDandelionEmbargoes
 ```cpp
 void PeerManagerImpl::CheckDandelionEmbargoes()
 ```
-Periodic check that:
-1. Removes expired embargoes
-2. Moves embargoed transactions to mempool if found there
-3. Handles cleanup for missing transactions
+Runs each second. Decides **under** the embargo mutex which transactions have expired, then
+fluffs them **with the mutex released** — taking `cs_main` while holding it would invert the
+order the `DANDELIONTX` handler uses. Never re-routes.
 
-### Utility Functions
-
-#### PoissonNextSend (net.cpp)
+#### PushDandelionInventory
 ```cpp
-std::chrono::microseconds PoissonNextSend(std::chrono::microseconds now, 
-                                         std::chrono::seconds average_interval)
+bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
 ```
-Generates exponentially distributed random delays for:
-- Embargo timeouts
-- Route shuffling intervals
-- Enhanced privacy through timing obfuscation
-
-#### GetDandelionRoutingDataDebugString (dandelion.cpp)
-```cpp
-std::string CConnman::GetDandelionRoutingDataDebugString() const
-```
-Generates detailed debug output showing:
-- All Dandelion vectors
-- Current routes
-- Local destination
+Queues a stem transaction for one peer, skipping anything that peer already holds by either
+set. Returns **true** for an already-delivered transaction: callers read false as "this
+destination is unusable" and would fall back to relaying in the open.
 
 ## Message Flow and Processing
 
 ### 1. Local Transaction Broadcast (node/transaction.cpp)
 
+A transaction already in the mempool is public: it is reannounced, not embargoed. Otherwise:
+
 ```cpp
-if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
-    // Submit to stempool
-    AcceptToMemoryPool(chainstate, *node.stempool, tx, false, false);
-    
-    // Create embargo
-    auto current_time = GetTime<std::chrono::milliseconds>();
-    std::chrono::microseconds nEmbargo = DANDELION_EMBARGO_MINIMUM + 
-        PoissonNextSend(current_time, DANDELION_EMBARGO_AVG_ADD);
-    node.connman->insertDandelionEmbargo(txid, nEmbargo);
-    
-    // Send via Dandelion
-    CInv embargoTx(MSG_DANDELION_TX, txid);
-    node.connman->localDandelionDestinationPushInventory(embargoTx);
+// stempool only -- never the mempool, per BIP 156
+AcceptToMemoryPoolForStempool(chainstate, *node.stempool, *node.mempool, tx, false);
+
+std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
+node.connman->insertDandelionEmbargo(txid, nEmbargo);
+node.connman->retainDandelionTx(txid, tx);       // so expiry can still fluff it
+
+CInv embargoTx(MSG_DANDELION_TX, txid);
+if (!node.connman->localDandelionDestinationPushInventory(embargoTx)) {
+    // No destination: move it to the mempool and relay normally.
+    // Both locks are required here -- removeRecursive asserts the pool's cs,
+    // ProcessTransaction asserts cs_main.
 }
 ```
 
 ### 2. Receiving DANDELIONTX Messages (net_processing.cpp)
 
 ```cpp
-if (msg_type == NetMsgType::DANDELIONTX) {
-    CTransactionRef ptx;
-    vRecv >> ptx;
-    const CTransaction& tx = *ptx;
-    CInv inv(MSG_DANDELION_TX, tx.GetHash());
-    
-    if (m_connman.isDandelionInbound(&pfrom)) {
-        if (!m_stempool.exists(inv.hash)) {
-            MempoolAcceptResult result = AcceptToMemoryPool(
-                m_chainman.ActiveChainstate(), m_stempool, ptx, false);
-                
-            if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
-                // Create embargo
-                auto current_time = GetTime<std::chrono::milliseconds>();
-                std::chrono::microseconds nEmbargo = DANDELION_EMBARGO_MINIMUM + 
-                    PoissonNextSend(current_time, DANDELION_EMBARGO_AVG_ADD);
-                m_connman.insertDandelionEmbargo(tx.GetHash(), nEmbargo);
-                
-                // Relay onward
-                RelayDandelionTransaction(tx, &pfrom);
-            }
+if (m_connman.isDandelionInbound(&pfrom)) {          // stem txs come FROM inbound peers
+    if (m_mempool.exists(inv.hash)) return;          // already fluffed; nothing to stem
+    if (!m_stempool.exists(inv.hash)) {
+        if (m_recent_rejects.contains(wtxid) ||
+            m_recent_rejects_stem.contains(wtxid)) return;   // do not revalidate
+        result = AcceptToMemoryPoolForStempool(...);
+        if (VALID) {
+            insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now));
+            retainDandelionTx(txid, ptx);
+            RelayDandelionTransaction(tx, &pfrom);   // relay-once: first acceptance only
+        } else {
+            // TX_MISSING_INPUTS and TX_WITNESS_STRIPPED are never cached
+            m_recent_rejects_stem.insert(wtxid);     // stem-private, not the shared filter
+            MaybePunishNodeForTx(pfrom.GetId(), state);
         }
     }
 }
 ```
 
-### 3. Connection Establishment
+A repeat arrival is answered with silence. Re-relaying every arrival makes a routing cycle
+self-sustaining: each lap re-rolls the fluff probability, so the transaction fluffs almost
+immediately and the embargo governs nothing.
 
-#### Inbound Connection (net.cpp)
-```cpp
-// When accepting inbound connection
-vDandelionInbound.push_back(pnode);
-CNode* pto = SelectFromDandelionDestinations();
-if (pto) {
-    mDandelionRoutes.insert(std::make_pair(pnode, pto));
-}
-```
+### 3. Connection Establishment and Discovery
 
-#### Outbound Connection (net.cpp)
-```cpp
-// When making outbound connection
-vDandelionOutbound.push_back(pnode);
-if (vDandelionDestination.size() < DANDELION_MAX_DESTINATIONS) {
-    vDandelionDestination.push_back(pnode);
-}
-// Send discovery message
-CInv dummyInv(MSG_DANDELION_TX, DANDELION_DISCOVERYHASH);
-pnode->PushInventory(dummyInv);
-```
+A peer is **not** Dandelion-capable until it proves otherwise. This node sends a `getdata` for
+`DANDELION_DISCOVERYHASH` (all bits set); a peer that echoes it back is marked
+`fSupportsDandelion`. BIP 156 sanctions identifying support "through a probe message" without
+specifying its form.
 
-### 4. GETDATA Handling with Embargo
+A peer that has not answered is told **nothing** at stem time. Announcing to it would forfeit
+the embargo and mark this node as the source at that instant. This is also how a node with no
+Dandelion peers decays to ordinary relay: everything it originates waits out its embargo and
+fluffs.
+
+### 4. GETDATA Handling
 
 ```cpp
-// In ProcessGetData (net_processing.cpp)
-if (inv.IsDandelionMsg() && pfrom.m_tx_relay->setDandelionInventoryKnown.count(inv.hash)) {
-    // Check embargo first
-    if (m_connman.isTxDandelionEmbargoed(inv.hash)) {
-        vNotFound.push_back(inv);
-        continue;
-    }
-    
-    // If not embargoed, send if we have it
-    if (txinfo.tx) {
-        m_connman.PushMessage(&pfrom, msgMaker.Make(nSendFlags, 
-            NetMsgType::DANDELIONTX, *txinfo.tx));
+if (inv.IsDandelionMsg()) {
+    // Embargo first, resolved to the TXID that mDandelionEmbargo is keyed by,
+    // so a wtxid-relay peer gets the same answer.
+    if (m_connman.isTxDandelionEmbargoed(embargo_key)) { vNotFound.push_back(inv); continue; }
+
+    if (txinfo.tx && !m_connman.isDandelionInbound(&pfrom)
+                  && tx_relay->setDandelionInventoryKnown.count(inv.hash) != 0) {
+        PushMessage(&pfrom, msgMaker.Make(nSendFlags, NetMsgType::DANDELIONTX, *txinfo.tx));
     } else {
         vNotFound.push_back(inv);
     }
+    continue;
 }
+
+// A plain transaction getdata is answered from the relay path alone -- never the stempool.
+CTransactionRef tx = FindTxForGetData(*tx_relay, ToGenTxid(inv));
 ```
 
 ## Stempool Implementation
 
-### Initialization (init.cpp)
+### The stempool is a superset of the mempool
 
-```cpp
-// Create separate stempool instance
-node.stempool = std::make_unique<CTxMemPool>(nullptr, 0, true);
+A Dandelion transaction enters only the stempool; an ordinary one enters the mempool **and**
+the stempool. Three consequences:
 
-// Initialize chainstate with both pools
-chainman.InitializeChainstate(Assert(node.mempool.get()), 
-                             Assert(node.stempool.get()));
-```
+- **Every path into the mempool feeds the stempool.** There are five: both
+  `AcceptToMemoryPool` overloads, reorg resurrection and the `mempool.dat` reload (which reach
+  the first of those), and package acceptance.
+- **Eviction cannot break the superset.** Both pools carry the same size limit, so the
+  stempool reaches it first; `protect_pool` confines eviction and expiry to entries the
+  mempool does not hold.
+- **The consistency check covers both.** `-checkmempool` governs the stempool too, so a change
+  that lets the pools diverge fails loudly rather than degrading stem relay in silence.
 
-### CChainState Integration (validation.cpp)
+Input resolution additionally consults the mempool. That covered the package case before
+package acceptance fed the stempool; it is now redundancy rather than the primary mechanism.
 
-```cpp
-CChainState::CChainState(CTxMemPool* mempool, CTxMemPool* stempool, 
-                         BlockManager& blockman, 
-                         std::optional<uint256> from_snapshot_blockhash)
-    : m_mempool(mempool),
-      m_stempool(stempool),
-      m_params(::Params()),
-      m_blockman(blockman),
-      m_from_snapshot_blockhash(from_snapshot_blockhash) {}
-```
+### Removal
 
-### Reorg Handling (validation.cpp)
-
-Both pools are updated during reorgs:
-```cpp
-// Remove from both pools
-m_mempool->removeRecursive(**it, MemPoolRemovalReason::REORG);
-m_stempool->removeRecursive(**it, MemPoolRemovalReason::REORG);
-
-// Update both pools
-m_mempool->UpdateTransactionsFromBlock(vHashUpdate);
-m_stempool->UpdateTransactionsFromBlock(vHashUpdate);
-
-// Remove immature from both
-m_mempool->removeForReorg(*this, STANDARD_LOCKTIME_VERIFY_FLAGS);
-m_stempool->removeForReorg(*this, STANDARD_LOCKTIME_VERIFY_FLAGS);
-
-// Limit both pool sizes
-LimitMempoolSize(*m_mempool, ...);
-LimitMempoolSize(*m_stempool, ...);
-```
-
-### Important Stempool Behavior
-
-1. **No GetMainSignals notification** for stempool additions:
-```cpp
-if (!this->m_pool.isStempool()) {
-    GetMainSignals().TransactionAddedToMempool(ptx, m_pool.GetAndIncrementSequence());
-}
-```
-
-2. **Separate validation** from regular mempool
-3. **Same size limits** as regular mempool
-4. **Moves to mempool** during fluff phase
+Confirmed transactions leave the stempool with the mempool on block connect. Left behind they
+become phantom ancestors: descendants' ancestor counts climb until a new stem transaction
+trips the limit and the stem path silently stops accepting. Reorg handling walks both pools,
+with the filter bound to the pool being walked — the two share an iterator type, so handing
+one pool's iterator to the other compiles cleanly and corrupts at run time.
 
 ## Embargo System
 
 ### Purpose
-Embargoes prevent timing analysis attacks by:
-1. Delaying responses to GETDATA requests
-2. Using randomized delays (10-30 seconds)
-3. Responding with NOTFOUND during embargo period
 
-### Embargo Lifecycle
+Along a stem path, a node that goes offline would strand the transaction. Every node that
+forwards one starts a timer; if the transaction has not been seen as an ordinary transaction
+by the time it expires, the node fluffs it.
 
-1. **Creation** (when receiving/creating stem tx):
-```cpp
-auto current_time = GetTime<std::chrono::milliseconds>();
-std::chrono::microseconds nEmbargo = DANDELION_EMBARGO_MINIMUM + 
-    PoissonNextSend(current_time, DANDELION_EMBARGO_AVG_ADD);
-m_connman.insertDandelionEmbargo(tx.GetHash(), nEmbargo);
-```
+### Lifecycle
 
-2. **Checking** (in isTxDandelionEmbargoed):
-```cpp
-auto now = GetTime<std::chrono::microseconds>();
-if (now < it->second) {
-    return true;  // Still embargoed
-}
-return false;  // Embargo expired
-```
+1. **Set** on acceptance to the stempool — `DANDELION_EMBARGO_MINIMUM` plus a Poisson draw of
+   mean `DANDELION_EMBARGO_AVG_ADD`. Randomised so the fluff moment cannot be predicted.
+2. **Cancelled** when the transaction appears in the mempool.
+3. **Expired** → the transaction is accepted to the mempool and relayed normally.
 
-3. **Periodic Cleanup** (CheckDandelionEmbargoes):
-- Called periodically in message processing
-- Removes expired embargoes
-- Handles transactions that moved to mempool
+### The fail-safe
+
+The stempool can lose a still-embargoed entry before expiry: eviction under its size limit,
+expiry, a conflicting transaction, and both reorg removal paths all reach one. The expiry pass
+would then have nothing to fluff and the transaction would be dropped in silence. A **retained
+copy** closes this whichever removal took it — which is why the copy is held centrally rather
+than each removal site being guarded.
+
+Copies are kept for relayed transactions as well as originated ones: keeping only our own
+would put the origin distinction into node state, where a later change could expose it.
+Because a peer can therefore drive this memory, retention is capped
+(`DANDELION_RETAINED_MAX_BYTES`); past the cap nothing further is retained, so the
+fluff-at-expiry guarantee holds up to that bound rather than absolutely.
 
 ## Route Management
 
-### Route Selection Algorithm (SelectFromDandelionDestinations)
+### Selection
 
-1. Count connections per destination
-2. Find destinations with minimum connections
-3. Randomly select from candidates
-4. Ensures load balancing across destinations
+Destinations are chosen from **outbound peers only**, at most `DANDELION_MAX_DESTINATIONS`.
+An inbound peer is a source to route *from*, never a destination. Among candidates, the one
+carrying the fewest routes is chosen, uniformly among ties.
 
-### Route Shuffling Process
+### Shuffling
 
-1. **Triggered every ~10 minutes** (randomized via PoissonNextSend)
-2. **Complete reset**:
-   - All routes cleared
-   - Destinations re-selected
-   - New routes generated
-3. **Logging** of before/after state
+Routes and destinations are cleared and rebuilt on a Poisson timer with mean
+`DANDELION_SHUFFLE_INTERVAL`, satisfying BIP 156's requirement that routes be reconstructed at
+random intervals.
 
-### Disconnection Handling (CloseDandelionConnections)
+### One stem edge per relayed transaction
 
-Comprehensive cleanup when peer disconnects:
-1. Remove from vDandelionInbound
-2. Remove from vDandelionOutbound  
-3. Remove from vDandelionDestination
-4. If was destination, select replacement
-5. Update all routes using this peer
-6. Replace localDandelionDestination if needed
+BIP 156: "all Dandelion transactions that arrive via a given inbound connection MUST be
+transmitted to the same Dandelion destination." Therefore:
+
+- **A transaction is stemmed once**, when it arrives, and is never re-routed. Moving it later
+  would push it to `localDandelionDestination` — the origination edge rather than its own —
+  putting one transaction on two stem edges.
+- **A transaction this node originated is not re-routed either**, for a second reason: it is
+  the only kind that could be, so moving only our own would tell whoever holds the surviving
+  destination which transactions are ours. This is why a departing peer's queued stem
+  inventory goes with it rather than being handed to another peer.
+
+Delivery never depends on a second send: every hop that accepted the transaction holds its own
+embargo and fluffs at expiry.
+
+## The Serve Rule
+
+BIP 156 states exactly one rule:
+
+> Receive GETDATA for Dandelion TX: If the peer is not inbound and the Dandelion transaction
+> has been advertised to this peer, then reply with the Dandelion transaction.
+
+Both conditions are enforced, and the second is narrower than it looks:
+
+- **Not inbound.** Stem transactions travel only to peers this node chose to connect to.
+- **Advertised to this peer** means *this node advertised it*. `setDandelionInventoryKnown`
+  records only what we sent; `setDandelionInventoryReceived` records what a peer announced and
+  answers the INV rule's "has not been received from this peer". Recording both in one set
+  lets a peer authorise its own fetch — announce a transaction, then ask for it back. Either
+  set means the peer holds it, so inventory de-duplication consults both; only the first
+  authorises a serve.
+- **The embargo is checked first**, resolved to the txid.
+
+**A plain transaction getdata is never answered from the stempool.** The specification defines
+no such path, and serving a stem transaction there contradicts the compatibility rule, under
+which a node with no Dandelion peers decays to ordinary relay by letting the embargo expire
+rather than by handing the transaction over. Nothing becomes unreachable: the stempool holds
+everything the mempool holds.
+
+### What the stem path does and does not put in the reject filter
+
+A stem transaction arrives unsolicited and is fully validated, so a rejection is cached to
+stop a peer forcing the same work repeatedly. **Stempool rejections go to a stem-private
+filter**, not the one gating ordinary relay: the stempool carries its own rolling minimum fee
+and its own conflicts, so it refuses transactions the mempool would accept, and filing those
+in the shared filter would refuse them from every peer until the next block. The stem path
+reads both, so nothing is revalidated either way.
+
+Two kinds are never cached at all:
+
+- **`TX_MISSING_INPUTS`** — the parent may not have arrived yet.
+- **`TX_WITNESS_STRIPPED`** — `ComputeWitnessHash()` returns the txid verbatim when a
+  transaction carries no witness, so for a witness-**stripped** copy the witness hash **is the
+  intact transaction's txid**. Filing it would blacklist the genuine transaction for every
+  peer asking by txid until the next block. The two sibling reject sites on the ordinary path
+  carry the same exclusion.
+
+The filter is keyed by whichever hash the lookup supplies, so this only bites peers asking by
+**txid**; a wtxid-relay peer announcing with `MSG_WTX` never consults the poisoned entry. A
+default test peer negotiates wtxid relay and will not exercise the path at all.
 
 ## Logging and Debugging
 
-### Logging Category
-- **Category**: BCLog::DANDELION
-- **Enable**: `-debug=dandelion`
+Everything here logs under `-debug=dandelion` (`BCLog::DANDELION`). The embargo pass emits a
+per-second line carrying both pool sizes while any embargo is live:
 
-### Key Log Messages
-
-1. **Route Changes**:
-```cpp
-LogPrint(BCLog::DANDELION, "Set local Dandelion destination:\n%s", 
-         GetDandelionRoutingDataDebugString());
+```
+CheckDandelionEmbargoes: Checking N embargoed transactions (stempool=N, mempool=N)
 ```
 
-2. **Transaction Flow**:
-```cpp
-LogPrint(BCLog::DANDELION, "Dandelion fluff: %s\n", tx.GetHash().ToString());
-LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", 
-         txid.ToString(), embargo_timeout);
-```
-
-3. **Shuffle Events**:
-```cpp
-LogPrint(BCLog::DANDELION, "Before Dandelion shuffle:\n%s", 
-         GetDandelionRoutingDataDebugString());
-LogPrint(BCLog::DANDELION, "After Dandelion shuffle:\n%s", 
-         GetDandelionRoutingDataDebugString());
-```
-
-### Debug String Format
-```
-vDandelionInbound: 1 2 3
-vDandelionOutbound: 4 5 6
-vDandelionDestination: 4 5
-mDandelionRoutes: (1,4) (2,5) (3,4)
-localDandelionDestination: 4
-```
+This is the only external view of the stempool — it has no RPC — and several functional tests
+read their oracle from it. Rewording it breaks them; they assert on it deliberately.
 
 ## Configuration and Constants
 
 ### Command Line Options
 
-1. **`-dandelion=<0|1>`** (default: 1)
-   - Enables/disables Dandelion++ protocol
-   - Checked in node/transaction.cpp for wallet transactions
+| Option | Default | Notes |
+|---|---|---|
+| `-dandelion=<0\|1>` | `1` | Runtime switch. Relay-only; disabling it changes nothing about validity. |
+| `-dandelionembargo=<n>` | — | **Debug only.** Fixed embargo in seconds instead of the randomised timer. A predictable embargo lets an observer infer transaction origin. Values ≤ 0 fall through to the randomised draw. |
+| `-dandelionfluff=<n>` | — | **Debug only.** Fixed per-hop fluff probability in percent; `0` keeps the stem going, `100` fluffs immediately. Out-of-range values fall back to the default. |
 
-2. **`-disabledandelion`** (wallet option)
-   - Disables Dandelion support for wallet
-   - Added in wallet/init.cpp
-
-3. **`-debug=dandelion`**
-   - Enables detailed Dandelion logging
+Both debug options exist so functional tests can pin behaviour that is otherwise
+probabilistic. They are registered `DEBUG_ONLY` and their help text says so.
 
 ### Network Protocol
 
-1. **Message Types**:
-   - `dandeliontx` - Stem phase transaction message
+| | Value |
+|---|---|
+| Message | `dandeliontx` |
+| Inventory type | `MSG_DANDELION_TX = 6` |
+| Witness variant | `MSG_DANDELION_WITNESS_TX` |
+| Discovery hash | `DANDELION_DISCOVERYHASH`, all bits set |
 
-2. **Inventory Types**:
-   - `MSG_DANDELION_TX = 6`
-   - `MSG_DANDELION_WITNESS_TX = MSG_DANDELION_TX | MSG_WITNESS_FLAG`
-
-3. **Discovery Hash**:
-   - `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff`
-   - Used to detect Dandelion capability
+A stem transaction travels as its own message type, so a peer that does not implement
+Dandelion ignores an unknown command — no disconnect, no misbehaviour score. The stem send
+transmits the transaction itself rather than announcing it, and records **both** hash forms as
+known to that peer: queue entries are txids, but a wtxid-relay peer refers to the transaction
+by wtxid, and recording one form leaves the other unguarded.
 
 ## Testing
 
-### Functional Test: p2p_dandelion.py
+`test/functional/p2p_dandelion*.py` and `rpc_submitpackage_dandelion.py`, plus the
+`dandelion_tests` unit suite. Each test states its controls in its docstring. The properties
+they pin:
 
-Tests three key properties:
+- a stem transaction is embargoed, stemmed onward, and fluffs at expiry
+- it is served to no peer it was not advertised to, over either message type, and never from
+  the stempool on the plain path
+- an inbound peer is refused; the outbound destination is served
+- a transaction is relayed once per hop and handed to one destination
+- the stempool stays a superset under memory pressure, across reorgs, and after package
+  acceptance
+- an embargoed transaction still fluffs after the stempool has lost it, relayed or originated
+- a stempool-only rejection does not blacklist a transaction for ordinary relay
+- a node with no stem destination still reaches the mempool and mines normally
 
-1. **Resistance to Active Probing**:
-   - Transaction sent via stem
-   - Immediate GETDATA returns NOTFOUND
-   - Validates embargo system
+## Divergences from the Reference Implementation
 
-2. **Loop Behavior**:
-   - Tests behavior after ~5 seconds
-   - Should still return NOTFOUND
+Every departure below is deliberate. They are recorded because the reference is otherwise the
+guide, and because a future reader comparing the two needs to know which differences are
+decisions and which would be bugs. Each gives the reason, not just the difference.
 
-3. **Resistance to Black Holes**:
-   - After ~45 seconds
-   - Transaction should be available
-   - Tests embargo expiration
+**1. The advertised-set is split in two.**
+*Reference:* one `setDandelionInventoryKnown`, written both when we advertise to a peer and
+when a peer announces to us, and read by the serve gate as "advertised to this peer".
+*Here:* two sets — what we sent, and what they announced.
+*Why:* the BIP authorises a serve when "the Dandelion transaction has been advertised to this
+peer", meaning by us. Conflating the directions lets a peer satisfy that condition itself —
+announce a transaction, then ask for it back — and read any stempool transaction it can name.
+This is the one place the reference does not implement its own specification text.
 
-### Test Setup
-```python
-# Three node ring: 0 --> 1 --> 2 --> 0
-self.extra_args = [["-dandelion=1"] for i in range(3)]
-```
+**2. The embargo is checked on the Dandelion serve.**
+*Reference:* no embargo check on that path.
+*Why:* without it, a peer that has been advertised a stem transaction can fetch it *during*
+the embargo — precisely the window the embargo exists to protect. The check resolves the
+requested hash to a txid first, because the embargo map is keyed by txid and a wtxid-relay
+peer would otherwise miss it entirely.
 
-### Unit Test Coverage
+**3. The expiry pass tolerates a missing stempool entry.**
+*Reference:* takes the result of its stempool lookup and dereferences it unconditionally.
+*Why:* the stempool can lose a still-embargoed entry, so that pointer can be null — the
+reference would crash. BIP 156 also requires the transaction to fluff when its timer expires,
+which cannot happen if the only copy is gone; hence the retained copy.
 
-Found in:
-- `/src/test/denialofservice_tests.cpp` - DoS protection
-- `/src/test/validation_*_tests.cpp` - Validation with stempool
-- `/src/wallet/test/wallet_tests.cpp` - Wallet integration
+**4. Relay-once, against relay-on-every-arrival.**
+*Reference:* relays whenever a stem transaction arrives, including a repeat.
+*Why:* in any cyclic topology the transaction returns to a node it already passed through, and
+re-relaying makes the cycle self-sustaining — each lap re-rolls the fluff probability, so the
+transaction fluffs almost immediately and the embargo governs nothing, while the peers in the
+cycle relay one transaction thousands of times. Delivery is unaffected: every hop that
+accepted it holds its own embargo and fluffs at expiry, which is the fail-safe the BIP defines.
 
-## Integration Points
+**5. A rejection cache on the stem path.**
+*Reference:* caches none, and explicitly keeps Dandelion transactions out of `AlreadyHave`.
+*Why:* a stem transaction is unsolicited and fully validated, script checks included, so a
+peer can force that work repeatedly by resending. The cache is **stem-private**: the stempool
+carries its own rolling minimum fee and its own conflicts and so refuses transactions the
+mempool would accept, and filing those verdicts in the shared filter would refuse them from
+every peer until the next block — censoring an ordinary payment with no attacker involved.
 
-### 1. PeerManager Creation (init.cpp)
-```cpp
-node.peerman = PeerManager::make(chainparams, *node.connman, *node.addrman, 
-                                node.banman.get(), *node.scheduler, chainman, 
-                                *node.mempool, *node.stempool, ignores_incoming_txs);
-```
+**6. The stem send transmits the transaction.**
+*Reference:* queues an inventory announcement and serves the transaction when the peer asks.
+*Why:* inherited from the base this tree was ported from, and kept because the round trip buys
+nothing here — the destination always wants it. It has a consequence worth knowing: nothing
+must *also* announce it, because the receiving side treats a Dandelion inv as new whenever the
+hash is absent from its own set and never consults its stempool, so it answers an announcement
+with a `getdata` for a transaction it has already been given.
 
-### 2. Transaction Submission (node/transaction.cpp)
-- Checks `-dandelion` flag
-- Routes to stempool vs mempool
-- Creates embargo for stem transactions
-
-### 3. Network Message Processing
-- Special handling for DANDELIONTX messages
-- Embargo checks in GETDATA processing
-- Periodic embargo cleanup
-
-### 4. Connection Lifecycle
-- Dandelion setup on connection
-- Route generation
-- Cleanup on disconnection
-
-### 5. Thread Management
-- ThreadDandelionShuffle started after networking
-- Waits for IBD completion
-- Runs until shutdown
+**7. A byte cap on retained copies.**
+*Reference:* retains nothing, so it needs no bound.
+*Why:* copies of embargoed transactions are kept for relayed transactions as well as our own,
+which means a peer can drive that memory. The cap bounds it, at the cost of making the
+fluff-at-expiry guarantee hold up to that bound rather than absolutely. This is the one
+divergence with no basis in either authority — it is an engineering bound, and it is stated
+here so it is not mistaken for something the specification asks for.
 
 ## Critical Implementation Notes
 
-### 1. Thread Safety
-- All Dandelion vectors protected by cs_vNodes
-- Embargo map accessed under connman lock
-- Route modifications synchronized
+### 1. Locking
 
-### 2. Memory Management
-- Stempool has same size limits as mempool
-- Transactions exist in either stempool OR mempool, never both
-- Proper cleanup on disconnection
+`m_dandelion_embargo_mutex` is taken **after** `cs_main` and **before** the transaction-pool
+locks. `cs_main` and `m_nodes_mutex` must never be acquired while holding it — hence the
+embargo pass decides under the mutex and acts with it released, and values depending on
+connection state are resolved before the inventory lock is taken. The pool order is mempool
+then stempool, which the reorg and connect paths both assert.
 
-### 3. Privacy Considerations
-- PoissonNextSend prevents timing correlation
-- Per-inbound-edge routing prevents fingerprinting
-- Limited destinations reduce graph analysis
+### 2. Memory
+
+The stempool carries the mempool's size limit and is trimmed on every accept. Retained copies
+of embargoed transactions are bounded separately by `DANDELION_RETAINED_MAX_BYTES`.
+
+### 3. Privacy
+
+Nothing may branch on whether a transaction is ours at a point a peer can observe. Treating
+our own differently — routing them somewhere a relayed one would not go, retaining only ours —
+marks them as ours, which is the origin the stem phase exists to hide.
 
 ### 4. Compatibility
-- Non-Dandelion nodes handled gracefully
-- Discovery mechanism for capability detection
-- Fallback to regular broadcast if no stem peers
+
+A node whose peers do not speak Dandelion decays to ordinary relay through the embargo
+expiring, not by announcing stem transactions to them.
 
 ### 5. Attack Resistance
-- 10% fluff probability ensures propagation
-- Embargo timeouts prevent indefinite delays
-- Route shuffling limits learning attacks
-- Missing routes trigger immediate fluff
 
-### 6. Important Behavioral Details
-
-1. **Stem transactions are never signed as witness** in inventory
-2. **Embargoes use microsecond precision** for timing
-3. **Route selection uses load balancing** not pure random
-4. **Stempool transactions don't trigger wallet notifications**
-5. **CheckDandelionEmbargoes called twice** in ProcessMessage
-
-### 7. Key Differences from Bitcoin
-
-1. **Two destinations** instead of one
-2. **Embargo system** not in original BIP-156
-3. **Stempool** as separate data structure
-4. **Discovery mechanism** for capability detection
-5. **Load-balanced** route selection
-
-## Porting Checklist for v8.26
-
-When porting to v8.26, ensure:
-
-- [ ] All 27 files with Dandelion code are updated
-- [ ] Stempool initialization in init.cpp
-- [ ] PeerManager constructor accepts stempool
-- [ ] CChainState constructor accepts stempool
-- [ ] Network message handlers for DANDELIONTX
-- [ ] Protocol constants (MSG_DANDELION_TX = 6)
-- [ ] Thread management in CConnman
-- [ ] Wallet integration for stem transactions
-- [ ] Embargo system fully implemented
-- [ ] Route shuffling thread started
-- [ ] Logging category added
-- [ ] Command line options working
-- [ ] Test coverage ported
-- [ ] All constants match v8.22.2 values
-- [ ] Debug string generation working
-- [ ] Reorg handling for both pools
-- [ ] Connection lifecycle management
-- [ ] Load balancing in route selection
-- [ ] Discovery hash mechanism
-- [ ] Proper thread shutdown handling
-
-## Summary
-
-DigiByte's Dandelion++ implementation in v8.22.2 is a sophisticated privacy enhancement that:
-- Routes transactions through random linear paths before broadcasting
-- Uses a separate stempool for stem phase transactions  
-- Implements embargoes to prevent timing analysis
-- Periodically reshuffles routes to prevent learning attacks
-- Maintains compatibility with non-Dandelion nodes
-- Provides comprehensive logging for debugging
-
-The implementation spans 27 files with careful integration throughout the codebase, requiring attention to thread safety, memory management, and network protocol details when porting to v8.26.
+Stem transactions are unsolicited and fully validated, so the handler carries the DoS
+protections the ordinary path has: a rejection cache, misbehaviour scoring for
+consensus-invalid transactions, and relay-once to prevent a routing cycle amplifying one
+transaction indefinitely.
