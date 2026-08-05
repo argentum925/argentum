@@ -14,6 +14,7 @@ from test_framework.blocktools import (
     WITNESS_SCALE_FACTOR,
 )
 from test_framework.messages import (
+    COIN,
     COutPoint,
     CTransaction,
     CTxIn,
@@ -647,6 +648,7 @@ SIG_ADD_ZERO = {"failure": {"sign": zero_appender(default_sign)}}
 
 DUST_LIMIT = 182000    # arg: P2PKH dust threshold at ARG dustRelayFee 1000000 sat/kvB (182 vB * 1000000 / 1000); the max over legacy/p2sh/bech32 outputs
 MIN_FEE = 728000       # arg: = 4 * DUST_LIMIT, the floor that keeps `fee - 4*DUST_LIMIT >= MIN_FEE` satisfiable at the randrange floor fee = 2*MIN_FEE
+MAX_TAPROOT_TX_VSIZE = 30000   # arg: upper bound on this test's largest STANDARD tapscript spend (observed ~25.2 kvB); only used to size the min-relay fee floor. If a build ever exceeds it, the node's own min-relay check rejects it (-26) loudly rather than silently underpaying.
 
 # === Actual test cases ===
 
@@ -1353,11 +1355,22 @@ class TaprootTest(DigiByteTestFramework):
             host_spks.append(spk)
             host_pubkeys.append(bytes.fromhex(info['pubkey']))
 
-        # arg: ARG regtest pays only 3 COIN/block, so mine enough blocks to mature the coinbases that
-        # fund the spenders — each spender UTXO must cover MIN_FEE + 5*DUST_LIMIT at ARG's fee floors.
-        # Height-guarded: later spender batches start far higher and reuse circulated coin.
-        while node.getblockcount() < 200 and node.getbalance() < 200:
-            self.generate(node, 25)
+        # arg: argentum's min-relay fee is size-proportional and its floor is ~200x Bitcoin's (a
+        # provisional launch-protective value), so a large tapscript spend can need a fee a flat
+        # amount does not cover. Derive the fee floor from the node's ACTUAL min-relay feerate —
+        # queried, not hardcoded, so this tracks the floor if it changes — applied to the largest
+        # standard transaction this test builds. Under-paying that floor is the bug this closes.
+        relay_feerate = int(round(node.getmempoolinfo()["minrelaytxfee"] * COIN))   # sat/kvB
+        max_relay_fee = -(-relay_feerate * MAX_TAPROOT_TX_VSIZE // 1000)            # ceil to satoshis
+        fee_floor = max_relay_fee + 4 * DUST_LIMIT      # margin: the output/leftover logic below can shave up to 3*DUST_LIMIT off the fee
+        utxo_floor = fee_floor + 5 * DUST_LIMIT         # each spender UTXO must also seat up to 4 dust outputs
+
+        # arg: mine until the wallet can fund every spender UTXO at utxo_floor, plus a margin for the
+        # per-UTXO jitter, the change output, funding-tx fees and host outputs. (This replaces a fixed
+        # 200-coin target that predated the size-proportional floor and left funding short of it.)
+        funding_need = len(spenders) * (utxo_floor + DUST_LIMIT) + 5 * COIN
+        while node.getbalance() * COIN < funding_need:
+            self.generate(node, 100)
 
         self.init_blockinfo(node)
 
@@ -1389,13 +1402,14 @@ class TaprootTest(DigiByteTestFramework):
                 txid = int(unspent["txid"], 16)
                 fund_tx.vin.append(CTxIn(COutPoint(txid, int(unspent["vout"])), CScript()))
             # Add outputs
-            cur_progress = done / len(spenders)
-            next_progress = (done + count_this_tx) / len(spenders)
-            change_goal = (1.0 - 0.6 * next_progress) / (1.0 - 0.6 * cur_progress) * balance
-            self.log.debug("Create %i UTXOs in a transaction spending %i inputs worth %.8f (sending ~%.8f to change)" % (count_this_tx, len(unspents), balance * 0.00000001, change_goal * 0.00000001))
+            self.log.debug("Create %i UTXOs in a transaction spending %i inputs worth %.8f" % (count_this_tx, len(unspents), balance * 0.00000001))
             for i in range(count_this_tx):
-                avg = (balance - change_goal) / (count_this_tx - i)
-                amount = int(random.randrange(int(avg*0.85 + 0.5), int(avg*1.15 + 0.5)) + 0.5)
+                remaining = count_this_tx - i
+                # arg: give each spender UTXO at least utxo_floor (so it can pay the size-proportional
+                # min-relay fee) plus light jitter, never taking so much that the remaining UTXOs and
+                # the change output can no longer be funded.
+                cap = balance - (remaining - 1) * utxo_floor - 1000000
+                amount = min(utxo_floor + int(random.randrange(0, DUST_LIMIT + 1)), cap)
                 balance -= amount
                 fund_tx.vout.append(CTxOut(amount, spenders[done + i].script))
             # Add change (DigiByte uses higher fees than Bitcoin)
@@ -1461,7 +1475,7 @@ class TaprootTest(DigiByteTestFramework):
 
             # Decide fee, and add CTxIns to tx.
             amount = sum(utxo.output.nValue for utxo in input_utxos)
-            fee = min(random.randrange(MIN_FEE * 2, MIN_FEE * 4), amount - DUST_LIMIT)  # arg: fee in [2*MIN_FEE, 4*MIN_FEE), capped at the spendable amount
+            fee = min(max(random.randrange(MIN_FEE * 2, MIN_FEE * 4), fee_floor), amount - DUST_LIMIT)  # arg: floor the fee at fee_floor so a large tapscript spend clears the size-proportional min-relay fee
             in_value = amount - fee
             tx.vin = [CTxIn(outpoint=utxo.outpoint, nSequence=random.randint(min_sequence, 0xffffffff)) for utxo in input_utxos]
             tx.wit.vtxinwit = [CTxInWitness() for _ in range(len(input_utxos))]
