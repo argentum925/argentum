@@ -21,6 +21,8 @@
 
 #include <consensus/amount.h>
 #include <key.h>
+#include <net.h>
+#include <net_processing.h>
 #include <primitives/transaction.h>
 #include <script/standard.h>
 #include <sync.h>
@@ -218,6 +220,63 @@ BOOST_AUTO_TEST_CASE(stempool_policy_removal_is_silent)
     BOOST_CHECK_EQUAL(tracker->Count(public_txid), 1);
     // The stempool does not.
     BOOST_CHECK_EQUAL(tracker->Count(stem_txid), 0);
+
+    UnregisterSharedValidationInterface(tracker);
+    SyncWithValidationInterfaceQueue();
+}
+
+// A stem transaction whose embargo expires but whose mempool acceptance FAILS is dropped from the
+// stempool. Its embargo entry is consumed, so it can never fluff again; keeping it would only let
+// it answer dandelion getdata and admit stem children that can never be accepted themselves. The
+// drop is silent, like every stempool removal. The valid twin is the control: its fluff succeeds,
+// it enters the mempool, and it STAYS in the stempool -- the superset is preserved.
+BOOST_AUTO_TEST_CASE(rejected_fluff_is_dropped_from_the_stempool)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    // The control: a valid stem transaction.
+    CKey key;
+    key.MakeNewKey(true);
+    const CTransactionRef good_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+
+    // The subject: spends an output that does not exist, so mempool acceptance must fail.
+    CMutableTransaction bad_mtx;
+    bad_mtx.vin.resize(1);
+    bad_mtx.vin[0].prevout = COutPoint(uint256S("0x01"), 0);
+    bad_mtx.vin[0].scriptSig = CScript() << OP_TRUE;
+    bad_mtx.vout.resize(1);
+    bad_mtx.vout[0].nValue = 1 * COIN;
+    bad_mtx.vout[0].scriptPubKey = CScript() << OP_TRUE;
+    const CTransactionRef bad_tx = MakeTransactionRef(bad_mtx);
+
+    AddToStempool(stempool, good_tx);
+    AddToStempool(stempool, bad_tx);
+    {
+        LOCK(connman.m_dandelion_embargo_mutex);
+        connman.mDandelionEmbargo[good_tx->GetHash()] = std::chrono::microseconds{1};
+        connman.mDandelionEmbargo[bad_tx->GetHash()] = std::chrono::microseconds{1};
+    }
+
+    auto tracker = std::make_shared<RemovalTracker>();
+    RegisterSharedValidationInterface(tracker);
+
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    // Control: the valid transaction fluffed into the mempool and remains a stempool member.
+    BOOST_CHECK(mempool.exists(good_tx->GetHash()));
+    BOOST_CHECK(stempool.exists(good_tx->GetHash()));
+    // The rejected transaction is dropped from the stempool, silently.
+    BOOST_CHECK(!mempool.exists(bad_tx->GetHash()));
+    BOOST_CHECK(!stempool.exists(bad_tx->GetHash()));
+    BOOST_CHECK_EQUAL(tracker->Count(bad_tx->GetHash()), 0);
+    // Both embargo entries were consumed.
+    {
+        LOCK(connman.m_dandelion_embargo_mutex);
+        BOOST_CHECK(connman.mDandelionEmbargo.empty());
+    }
 
     UnregisterSharedValidationInterface(tracker);
     SyncWithValidationInterfaceQueue();

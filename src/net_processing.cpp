@@ -1719,8 +1719,16 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                                      txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
             RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
         } else {
-            LogPrintf("CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s\n",
+            // arg: the embargo entry is consumed, so this transaction can never fluff again.
+            // Keeping it would only let it answer dandelion getdata and admit stem children that
+            // can never be accepted themselves -- drop it. The removal is silent like every
+            // stempool removal; a wallet meets the failure through its own rebroadcast path. The
+            // log line sits under the dandelion category because a rejected transaction never
+            // became public, so naming it at default level would print what the stem phase spent
+            // its whole life hiding.
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s; dropping it from the stempool\n",
                      txid.ToString(), result.m_state.ToString());
+            WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
         }
     }
 }
