@@ -41,6 +41,27 @@ struct ConnmanTestMsg : public CConnman {
         m_nodes.clear();
     }
 
+    // arg: the dandelion routing state is private and is normally filled by the connection
+    // manager as peers connect. A fuzz target has no real peers, so these place a test node on
+    // the inbound or outbound side directly and run one shuffle -- the only way to reach the
+    // routing logic from a harness.
+    void AddDandelionOutboundTest(CNode* pnode)
+    {
+        LOCK(m_nodes_mutex);
+        vDandelionOutbound.push_back(pnode);
+    }
+
+    void AddDandelionInboundTest(CNode* pnode)
+    {
+        LOCK(m_nodes_mutex);
+        vDandelionInbound.push_back(pnode);
+    }
+
+    void DandelionShuffleTest()
+    {
+        DandelionShuffle();
+    }
+
     void Handshake(CNode& node,
                    bool successfully_connected,
                    ServiceFlags remote_services,

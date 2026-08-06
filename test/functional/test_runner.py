@@ -303,6 +303,7 @@ BASE_SCRIPTS = [
     'p2p_addrfetch.py',
     # DigiByte-specific tests
     'p2p_dandelion.py',
+    'p2p_dandelion_stem_conn_type.py',
     'p2p_dandelion_stem_destination.py',
     'p2p_dandelion_dos.py',
     'p2p_dandelion_stempool_limit.py',

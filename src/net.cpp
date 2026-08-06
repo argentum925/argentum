@@ -2902,10 +2902,17 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
         m_nodes.push_back(pnode);
         
         // Dandelion: new outbound connection
-        if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
+        // arg: only a connection that relays transactions can carry a stem transaction. A
+        // block-relay-only connection is given no transaction-relay state at all -- carrying no
+        // transactions is the point of it -- and a feeler disconnects as soon as it has tested
+        // reachability. Either one in this pool is a candidate for a destination slot, of which
+        // there are two, held for a whole shuffle epoch; a node whose slots are all filled by
+        // peers that cannot be pushed to falls back to broadcasting its own transactions in the
+        // clear, which discards the embargo and names it as the source.
+        if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && pnode->IsManualOrFullOutboundConn()) {
             vDandelionOutbound.push_back(pnode);
             LogPrint(BCLog::DANDELION, "Added outbound Dandelion connection: peer=%d\n", pnode->GetId());
-            
+
             // Don't add to destinations immediately - wait for discovery
             // Discovery will complete when peer requests DANDELION_DISCOVERYHASH
         }
