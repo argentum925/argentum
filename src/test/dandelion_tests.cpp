@@ -11,7 +11,9 @@
 //     connect -- it is not evicted early;
 //   * mining a stem parent removes only the parent, because removeForBlock removes exactly the
 //     transactions in the block; a stem child still under its own embargo stays and is mined in
-//     turn.
+//     turn;
+//   * a policy removal from the stempool (eviction, expiry, a reorg mirror) fires no
+//     TransactionRemovedFromMempool signal, while the same removal from the mempool does.
 //
 // Removal on block connection uses the BLOCK reason, which fires no TransactionRemovedFromMempool
 // signal -- correct here, because a wallet learns of the confirmation from BlockConnected, not from
@@ -163,6 +165,61 @@ BOOST_AUTO_TEST_CASE(mining_a_stem_parent_keeps_the_unmined_child)
     // Mine the child in the next block; now it too leaves the stempool.
     CreateAndProcessBlock({child_mtx}, GetScriptForDestination(PKHash(child_key.GetPubKey())));
     BOOST_CHECK(!stempool.exists(child_txid));
+}
+
+// A policy removal from the stempool must not announce. Unlike a BLOCK removal, reasons such as
+// REORG, EXPIRY and SIZELIMIT fire TransactionRemovedFromMempool, and an embargoed transaction's
+// removal would name it to the wallet and ZMQ subscribers while the stem phase is still hiding its
+// origin. The mempool arm of the same removal is the control: it proves the tracker observes the
+// signal when it does fire.
+BOOST_AUTO_TEST_CASE(stempool_policy_removal_is_silent)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+
+    CKey stem_key;
+    stem_key.MakeNewKey(true);
+    CKey public_key;
+    public_key.MakeNewKey(true);
+    const CTransactionRef stem_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, stem_key, CAmount(199999 * COIN)));
+    // The control spends a different coinbase; addUnchecked does not validate, so its immaturity
+    // does not matter here.
+    const CTransactionRef public_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[1], 0, 1, coinbaseKey, public_key, CAmount(199999 * COIN)));
+    const uint256 stem_txid = stem_tx->GetHash();
+    const uint256 public_txid = public_tx->GetHash();
+
+    AddToStempool(stempool, stem_tx);
+    {
+        TestMemPoolEntryHelper entry;
+        LOCK2(cs_main, mempool.cs);
+        mempool.addUnchecked(entry.FromTx(public_tx));
+    }
+    BOOST_REQUIRE(stempool.exists(stem_txid));
+    BOOST_REQUIRE(mempool.exists(public_txid));
+
+    auto tracker = std::make_shared<RemovalTracker>();
+    RegisterSharedValidationInterface(tracker);
+
+    // The same removal the reorg mirror performs, on each pool.
+    {
+        LOCK2(cs_main, stempool.cs);
+        stempool.removeRecursive(*stem_tx, MemPoolRemovalReason::REORG);
+    }
+    {
+        LOCK2(cs_main, mempool.cs);
+        mempool.removeRecursive(*public_tx, MemPoolRemovalReason::REORG);
+    }
+    SyncWithValidationInterfaceQueue();
+
+    BOOST_CHECK(!stempool.exists(stem_txid));
+    BOOST_CHECK(!mempool.exists(public_txid));
+    // Control: the mempool announces its policy removal.
+    BOOST_CHECK_EQUAL(tracker->Count(public_txid), 1);
+    // The stempool does not.
+    BOOST_CHECK_EQUAL(tracker->Count(stem_txid), 0);
+
+    UnregisterSharedValidationInterface(tracker);
+    SyncWithValidationInterfaceQueue();
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -165,7 +165,14 @@ ChainTestingSetup::ChainTestingSetup(const ChainType chainType, const std::vecto
 
     m_node.fee_estimator = std::make_unique<CBlockPolicyEstimator>(FeeestPath(*m_node.args), DEFAULT_ACCEPT_STALE_FEE_ESTIMATES);
     m_node.mempool = std::make_unique<CTxMemPool>(MemPoolOptionsForTest(m_node));
-    m_node.stempool = std::make_unique<CTxMemPool>(MemPoolOptionsForTest(m_node));
+    // arg: mirror the stempool the node builds in init: no estimator, the mempool's entries
+    // protected from eviction, and the stempool flag set -- a fixture stempool without the flag
+    // exercises none of the stempool-specific behaviour the tests exist to pin.
+    CTxMemPool::Options stempool_opts{MemPoolOptionsForTest(m_node)};
+    stempool_opts.estimator = nullptr;
+    stempool_opts.protect_pool = m_node.mempool.get();
+    stempool_opts.is_stempool = true;
+    m_node.stempool = std::make_unique<CTxMemPool>(stempool_opts);
 
     m_cache_sizes = CalculateCacheSizes(m_args);
 

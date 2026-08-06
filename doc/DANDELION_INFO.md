@@ -613,8 +613,11 @@ here so it is not mistaken for something the specification asks for.
 
 **8. The stempool does not announce.**
 *Reference:* raises `TransactionAddedToMempool` for every transaction it accepts, its stempool
-included.
-*Here:* that signal is raised only from the mempool.
+included. Removals are the other way around: its removal signal was per-pool and only the mempool's
+was ever connected to the notification interface, so stempool removals were silent by construction.
+*Here:* both signals are raised only from the mempool. On acceptance that is a divergence from the
+reference; on removal it preserves the reference's behaviour, which the single process-wide removal
+signal used today would otherwise have lost.
 *Why:* every subscriber of it — the wallet layer, and ZMQ where it is compiled in — would otherwise
 be told about a transaction while it is still embargoed and has been handed to one destination and
 to nobody else. For a transaction this node originated, that notification *is* the origination
@@ -623,7 +626,9 @@ hide. BIP 156 says nothing about notifications, so this rests on the purpose of 
 than on its text; it does strengthen the specification's own statement that information does not
 flow out of the stempool except when a transaction fluffs. Delivery is not lost: the transaction is
 announced when its embargo expires and it enters the mempool, which is the point at which it
-becomes public.
+becomes public. The removal side matters for a second reason as well: each pool numbers its own
+events, so stempool removals would interleave a foreign sequence into the stream ZMQ consumers use
+to mirror the mempool, desynchronising them even where no privacy is at stake.
 
 ## Critical Implementation Notes
 

@@ -504,7 +504,15 @@ void CTxMemPool::removeUnchecked(txiter it, MemPoolRemovalReason reason)
         // for any reason except being included in a block. Clients interested
         // in transactions included in blocks can subscribe to the BlockConnected
         // notification.
-        GetMainSignals().TransactionRemovedFromMempool(it->GetSharedTx(), reason, mempool_sequence);
+        //
+        // arg: the stempool does not announce removals, for the same reason it does not announce
+        // acceptances (see MemPoolAccept::AcceptSingleTransaction): the transaction may still be
+        // embargoed, and naming it to the wallet and the ZMQ subscribers reveals what the stem
+        // phase exists to hide. The removal events would also interleave a second pool's sequence
+        // numbers into the stream ZMQ consumers use to mirror the mempool.
+        if (!isStempool()) {
+            GetMainSignals().TransactionRemovedFromMempool(it->GetSharedTx(), reason, mempool_sequence);
+        }
     }
     TRACE5(mempool, removed,
         it->GetTx().GetHash().data(),
