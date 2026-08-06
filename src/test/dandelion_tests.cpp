@@ -40,12 +40,13 @@ namespace {
  *  (via the BLOCK reason, which fires no signal) rather than through a policy removal. */
 struct RemovalTracker final : public CValidationInterface {
     void TransactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRemovalReason reason, uint64_t /*mempool_sequence*/) override
+        EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
     {
         LOCK(m_mutex);
         m_removals.emplace_back(tx->GetHash(), reason);
     }
 
-    int Count(const uint256& txid)
+    int Count(const uint256& txid) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
     {
         LOCK(m_mutex);
         int count{0};

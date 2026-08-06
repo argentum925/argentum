@@ -2751,16 +2751,21 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
             // in is a source to route from, never a destination to serve. The embargo already refuses
             // the request while it is running, so this closes the window after the embargo lifts but
             // before the transaction is mined. The sibling plain-TX serve below always had the check.
-            if (txinfo.tx && !m_connman.isDandelionInbound(&pfrom) && tx_relay->setDandelionInventoryKnown.count(inv.hash) != 0) {
-                LogPrintf("ProcessGetData: Sending Dandelion transaction %s to peer=%d (witness=%s)\n", 
+            // arg: setDandelionInventoryKnown is guarded by m_tx_inventory_mutex. Today every
+            // writer happens to share this reader's thread, so the unlocked read was not an
+            // observable race -- but that held by thread-schedule coincidence, not by design,
+            // and the scheduler-side paths already touch the set under the lock. Take it.
+            const bool advertised{WITH_LOCK(tx_relay->m_tx_inventory_mutex, return tx_relay->setDandelionInventoryKnown.count(inv.hash) != 0)};
+            if (txinfo.tx && !m_connman.isDandelionInbound(&pfrom) && advertised) {
+                LogPrintf("ProcessGetData: Sending Dandelion transaction %s to peer=%d (witness=%s)\n",
                          inv.hash.ToString(), pfrom.GetId(), (inv.type & MSG_WITNESS_FLAG) ? "true" : "false");
                 m_connman.PushMessage(&pfrom, msgMaker.Make(nSendFlags, NetMsgType::DANDELIONTX, *txinfo.tx));
             } else {
                 // If we do not have it, or it's not known, respond with NOTFOUND
-                LogPrintf("ProcessGetData: Dandelion transaction %s not found for peer=%d (have_tx=%s, is_known=%s)\n", 
-                         inv.hash.ToString(), pfrom.GetId(), 
+                LogPrintf("ProcessGetData: Dandelion transaction %s not found for peer=%d (have_tx=%s, is_known=%s)\n",
+                         inv.hash.ToString(), pfrom.GetId(),
                          txinfo.tx ? "true" : "false",
-                         tx_relay->setDandelionInventoryKnown.count(inv.hash) ? "true" : "false");
+                         advertised ? "true" : "false");
                 vNotFound.push_back(inv);
             }
             continue;
@@ -6374,12 +6379,16 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                 }
 
                 // Add Dandelion transactions
+                // arg: m_tx_inventory_mutex is already held -- the LOCK at the top of this
+                // tx_relay block covers everything through the trickle send. Re-locking here was
+                // a no-op at runtime (the mutex is recursive) but made the thread-safety analyser
+                // model the mutex as RELEASED at this block's end, silencing it for every access
+                // after -- one redundant lock suppressed the analysis of the whole function tail.
                 {
-                    LOCK(tx_relay->m_tx_inventory_mutex);
                     if (!tx_relay->vInventoryDandelionTxToSend.empty()) {
                         LogPrint(BCLog::DANDELION, "SendMessages: Processing %d Dandelion transactions for peer=%d (relay_txs=%s)\n",
                                  tx_relay->vInventoryDandelionTxToSend.size(), pto->GetId(),
-                                 tx_relay->m_relay_txs ? "true" : "false");
+                                 WITH_LOCK(tx_relay->m_bloom_filter_mutex, return tx_relay->m_relay_txs) ? "true" : "false");
                     }
                     for (const uint256& hash : tx_relay->vInventoryDandelionTxToSend) {
                         if (!peer->fSupportsDandelion.load() && hash != DANDELION_DISCOVERYHASH) {
@@ -6506,8 +6515,8 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                 }
                 
                 // Send non-tx/non-block inventory items (e.g., Dandelion discovery)
+                // arg: same as above -- the enclosing lock still covers this block.
                 {
-                    LOCK(tx_relay->m_tx_inventory_mutex);
                     while (!tx_relay->setInventoryTxToSendOther.empty()) {
                         // Get inv from other set to send
                         auto it = tx_relay->setInventoryTxToSendOther.begin();
