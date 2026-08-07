@@ -36,6 +36,9 @@ class SignetMinerTest(DigiByteTestFramework):
         self.extra_args = [[f'-signetchallenge={challenge.hex()}']]
 
     def skip_test_if_missing_module(self):
+        # NEVER RUNS HERE: same reason as feature_signet.py -- argentum has no signet network.
+        # The single assertion (getblockcount() == 1) is unreachable. Left REGISTERED as a stub.
+        # Re-arm: define a signet chain, then this exercises contrib/signet/miner.
         self.skip_if_no_cli()
         self.skip_if_no_wallet()
         # DigiByte doesn't support signet network

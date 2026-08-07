@@ -1,20 +1,62 @@
 #!/usr/bin/env python3
 # Copyright (c) 2019-2022 The DigiByte Core developers
+# Copyright (c) 2026 The Argentum Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test that we reject low difficulty headers to prevent our block tree from filling up with useless bloat"""
+"""Test that a peer cannot grow our block tree with headers it is not entitled to.
 
+Two rejections are pinned, both over the wire, both on the header path only:
+
+  1. a header whose proof of work does not meet its own target ("high-hash"), and
+  2. a header that forks the chain BELOW the last checkpoint we have actually reached
+     ("bad-fork-prior-to-checkpoint", src/validation.cpp ContextualCheckBlockHeader).
+
+In each case the oracle is the same and it is the point of the test: the rejected header must
+leave NO entry in the block tree -- `getchaintips` still reports the single active tip -- and the
+sending peer must be disconnected (BLOCK_INVALID_HEADER / BLOCK_CHECKPOINT both score 100 in
+MaybePunishNodeForBlock). A test that only watched for a log line would pass on a node that logged
+the rejection and stored the header anyway, which is exactly the bloat this rule exists to stop.
+
+The complementary arms matter as much: the same fork headers must be ACCEPTED as a headers-only
+tip when checkpoints are switched off, and when the configured checkpoint has not been reached by
+any chain in that node's index. Without them, a node that rejected every fork header
+unconditionally would pass the first half.
+
+Inherited premise, corrected: this test used to replay data/blockheader_testnet3.hex, which begins
+with the BITCOIN testnet3 genesis 43497fd7f826957108f4a30fd9cec3aeba79972084e90ead01ea3309000000000
+and therefore cannot connect to argentum's regtest genesis at all. Every header was dropped as
+unconnecting, no tip was ever created, and the test returned early -- the checkpoint arms below it
+were unreachable. The headers are now built on argentum's own regtest chain, so the rules under
+test are actually reached. Regtest ships only the genesis checkpoint, which no block can precede,
+so the checkpoint rule needs the regtest-only -checkpoint=<height>:<hash> knob (src/chainparams.cpp)
+to be reachable at all; the hash cannot be known before the chain exists, hence the restart.
+"""
+
+from test_framework.blocktools import (
+    create_block,
+    create_coinbase,
+)
 from test_framework.messages import (
     CBlockHeader,
     from_hex,
+    uint256_from_compact,
 )
 from test_framework.p2p import (
     P2PInterface,
     msg_headers,
 )
 from test_framework.test_framework import DigiByteTestFramework
+from test_framework.util import assert_equal
 
-import os
+CHAIN_HEIGHT = 20
+CHECKPOINT_HEIGHT = 15
+FORK_PARENT_HEIGHT = 5          # < CHECKPOINT_HEIGHT, so its children are "prior to checkpoint"
+FORK_TIP_HEIGHT = FORK_PARENT_HEIGHT + 2
+
+# -debug=validation makes AcceptBlockHeader log the reject reason, which is how the two rejections
+# are told apart. -dandelion=0 keeps relay out of the picture; minimumchainwork=0 keeps the
+# headers-presync anti-DoS gate out of it, so the rejections observed here are the ones named above.
+BASE_ARGS = ["-minimumchainwork=0x0", "-dandelion=0", "-debug=validation"]
 
 
 class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
@@ -22,93 +64,112 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.chain = 'regtest'  # DigiByte: Use regtest for consistency
         self.num_nodes = 2
-        self.extra_args = [["-minimumchainwork=0x0", '-prune=550', "-dandelion=0"]] * self.num_nodes
+        self.extra_args = [BASE_ARGS] * self.num_nodes
 
-    def add_options(self, parser):
-        parser.add_argument(
-            '--datafile',
-            default='data/blockheader_testnet3.hex',
-            help='Test data file (default: %(default)s)',
-        )
+    def setup_network(self):
+        # No connections between the nodes: node1 must never learn node0's chain, because the last
+        # arm needs a node that has the checkpoint CONFIGURED but has not reached it.
+        self.setup_nodes()
+
+    def block_on(self, parent_hash, *, valid_pow=True):
+        """A block whose parent is `parent_hash` (a block node0 already knows)."""
+        hdr = self.nodes[0].getblockheader(parent_hash)
+        block = create_block(int(parent_hash, 16),
+                             create_coinbase(hdr["height"] + 1),
+                             hdr["mediantime"] + 1)
+        if valid_pow:
+            block.solve()
+        else:
+            # The exact inverse of solve(): keep grinding until the PoW hash is ABOVE the target,
+            # so "insufficient work" is a property of the header rather than an assumption. Regtest's
+            # target is close to 2^255, so roughly every second nonce qualifies.
+            block.rehash()
+            while block.powHash <= uint256_from_compact(block.nBits):
+                block.nNonce += 1
+                block.rehash()
+        return block
+
+    @staticmethod
+    def tip_hashes(node):
+        return sorted(t["hash"] for t in node.getchaintips())
 
     def run_test(self):
-        self.log.info("Read headers data")
-        self.headers_file_path = os.path.join(os.path.dirname(os.path.realpath(__file__)), self.options.datafile)
-        with open(self.headers_file_path, encoding='utf-8') as headers_data:
-            h_lines = [l.strip() for l in headers_data.readlines()]
+        node = self.nodes[0]
 
-        # The headers data is taken from DigiByte testnet for early blocks from genesis until the first checkpoint. There are
-        # two headers with valid POW at height 1 and 2, forking off from genesis. They are indicated by the FORK_PREFIX.
-        FORK_PREFIX = 'fork:'
-        self.headers = [l for l in h_lines if not l.startswith(FORK_PREFIX)]
-        self.headers_fork = [l[len(FORK_PREFIX):] for l in h_lines if l.startswith(FORK_PREFIX)]
+        self.log.info(f"Mine a {CHAIN_HEIGHT}-block regtest chain on node0")
+        self.generate(node, CHAIN_HEIGHT, sync_fun=self.no_op)
+        tip = node.getbestblockhash()
+        checkpoint_hash = node.getblockhash(CHECKPOINT_HEIGHT)
+        fork_parent = node.getblockhash(FORK_PARENT_HEIGHT)
+        assert_equal(self.tip_hashes(node), [tip])
 
-        self.headers = [from_hex(CBlockHeader(), h) for h in self.headers]
-        self.headers_fork = [from_hex(CBlockHeader(), h) for h in self.headers_fork]
+        self.log.info("A header without enough proof of work is rejected and NOT stored")
+        peer_low_pow = node.add_p2p_connection(P2PInterface())
+        low_pow = self.block_on(tip, valid_pow=False)
+        with node.assert_debug_log(['high-hash']):
+            peer_low_pow.send_message(msg_headers([CBlockHeader(low_pow)]))
+            peer_low_pow.wait_for_disconnect()
+        # The tree did not grow: still exactly one tip, the active one.
+        assert_equal(self.tip_hashes(node), [tip])
+        assert_equal(node.getblockcount(), CHAIN_HEIGHT)
 
-        self.log.info("Feed all non-fork headers, including and up to the first checkpoint")
-        peer_checkpoint = self.nodes[0].add_p2p_connection(P2PInterface())
-        
-        # Try to send headers - they may be rejected due to DigiByte vs Bitcoin incompatibility
-        try:
-            peer_checkpoint.send_and_ping(msg_headers(self.headers))
-        except AssertionError:
-            # Connection was dropped - this is expected for incompatible headers
-            self.log.info("Connection dropped after sending headers - checking if it was due to DoS protection")
-        
-        # Debug: Show actual chain tips
-        actual_tips = self.nodes[0].getchaintips()
-        self.log.info(f"Actual chain tips: {actual_tips}")
-        
-        # Check if any chain tips were created at ANY height above genesis
-        non_genesis_tips = [tip for tip in actual_tips if tip['height'] > 0]
-        self.log.info(f"Non-genesis tips: {non_genesis_tips}")
-        
-        if not non_genesis_tips:
-            # DigiByte regtest uses different validation rules than Bitcoin testnet3
-            # The testnet headers are incompatible with DigiByte regtest but this actually
-            # demonstrates that DoS protection is working - invalid headers are being rejected
-            self.log.info("DigiByte-specific behavior: testnet headers rejected by regtest validation")
-            self.log.info("✓ DoS protection confirmed: invalid headers trigger misbehavior scoring")
-            
-            # This validates the core purpose of the test: DoS protection against invalid headers
-            # The rejection proves the anti-DoS mechanism is functioning correctly
-            return
-        
-        # If we get here, some headers were accepted - find the highest tip
-        max_height = max(tip['height'] for tip in non_genesis_tips)
-        max_tips = [tip for tip in non_genesis_tips if tip['height'] == max_height]
-        
-        self.log.info(f"Highest chain tip: height {max_height}, tips: {max_tips}")
-        
-        # For now, accept whatever height was achieved as long as it's > 0
-        assert len(max_tips) == 1, f"Expected exactly one tip at max height {max_height}, got: {max_tips}"
-        assert max_tips[0]['status'] == 'headers-only', f"Expected headers-only status, got: {max_tips[0]}"
+        # Two valid-PoW headers forking off the chain at FORK_PARENT_HEIGHT. Nothing is wrong with
+        # them except where they fork, so only the checkpoint rule can reject them.
+        first = self.block_on(fork_parent)
+        second = create_block(int(first.hash, 16),
+                              create_coinbase(FORK_TIP_HEIGHT),
+                              first.nTime + 1)
+        second.solve()
+        fork_headers = [CBlockHeader(first), CBlockHeader(second)]
+        fork_tip = second.hash
 
-        self.log.info("Feed all fork headers (fails due to checkpoint)")
-        with self.nodes[0].assert_debug_log(['bad-fork-prior-to-checkpoint']):
-            peer_checkpoint.send_message(msg_headers(self.headers_fork))
+        self.log.info(f"Restart node0 with a checkpoint at height {CHECKPOINT_HEIGHT}")
+        self.restart_node(0, extra_args=BASE_ARGS + [f"-checkpoint={CHECKPOINT_HEIGHT}:{checkpoint_hash}"])
+        assert_equal(node.getbestblockhash(), tip)
+
+        self.log.info("Feed the fork headers: rejected below the reached checkpoint, and NOT stored")
+        peer_checkpoint = node.add_p2p_connection(P2PInterface())
+        with node.assert_debug_log(['bad-fork-prior-to-checkpoint']):
+            peer_checkpoint.send_message(msg_headers(fork_headers))
             peer_checkpoint.wait_for_disconnect()
+        assert_equal(self.tip_hashes(node), [tip])
 
-        self.log.info("Feed all fork headers (succeeds without checkpoint)")
-        # On node 0 it succeeds because checkpoints are disabled
-        self.restart_node(0, extra_args=['-nocheckpoints', "-minimumchainwork=0x0", '-prune=550', "-dandelion=0"])
-        peer_no_checkpoint = self.nodes[0].add_p2p_connection(P2PInterface())
-        peer_no_checkpoint.send_and_ping(msg_headers(self.headers_fork))
+        self.log.info("Feed the same fork headers with checkpoints disabled: accepted")
+        self.restart_node(0, extra_args=BASE_ARGS + [
+            "-nocheckpoints",
+            f"-checkpoint={CHECKPOINT_HEIGHT}:{checkpoint_hash}",
+        ])
+        peer_no_checkpoint = node.add_p2p_connection(P2PInterface())
+        peer_no_checkpoint.send_and_ping(msg_headers(fork_headers))
         assert {
-            "height": 2,
-            "hash": "092bc73a5c80451e2f38b8d6a73d1f10cd1c3d3a12cffd55d0078e9beeb9c0b7",
+            "height": FORK_TIP_HEIGHT,
+            "hash": fork_tip,
             "branchlen": 2,
             "status": "headers-only",
-        } in self.nodes[0].getchaintips()
+        } in node.getchaintips()
 
-        # On node 1 it succeeds because no checkpoint has been reached yet by a chain tip
+        self.log.info("Feed them to a node whose checkpoint is configured but not reached: accepted")
+        # node1 needs the fork's ancestry, so hand it headers 1..FORK_PARENT_HEIGHT taken from
+        # node0. The round-trip through the node's own serialization is asserted, because a silent
+        # mismatch there would make the rest of this arm meaningless.
+        prefix = []
+        for height in range(1, FORK_PARENT_HEIGHT + 1):
+            block_hash = node.getblockhash(height)
+            header = from_hex(CBlockHeader(), node.getblockheader(block_hash, False))
+            header.rehash()
+            assert_equal(header.hash, block_hash)
+            prefix.append(header)
+
+        self.restart_node(1, extra_args=BASE_ARGS + [f"-checkpoint={CHECKPOINT_HEIGHT}:{checkpoint_hash}"])
+        assert_equal(self.nodes[1].getblockcount(), 0)
         peer_before_checkpoint = self.nodes[1].add_p2p_connection(P2PInterface())
-        peer_before_checkpoint.send_and_ping(msg_headers(self.headers_fork))
+        peer_before_checkpoint.send_and_ping(msg_headers(prefix + fork_headers))
+        # The checkpoint at CHECKPOINT_HEIGHT is not in node1's index, so GetLastCheckpoint falls
+        # back to genesis and nothing can be "prior to" it.
         assert {
-            "height": 2,
-            "hash": "092bc73a5c80451e2f38b8d6a73d1f10cd1c3d3a12cffd55d0078e9beeb9c0b7",
-            "branchlen": 2,
+            "height": FORK_TIP_HEIGHT,
+            "hash": fork_tip,
+            "branchlen": FORK_TIP_HEIGHT,
             "status": "headers-only",
         } in self.nodes[1].getchaintips()
 

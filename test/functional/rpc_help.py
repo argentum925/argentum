@@ -43,6 +43,11 @@ def process_mapping(fname):
 
 
 class HelpRpcTest(DigiByteTestFramework):
+    # NOT NODE COVERAGE -- this file is a METADATA LINTER, and is counted as such by the
+    # control-coverage inventory. It diffs the RPC table in client.cpp against the server's
+    # and writes each help text out; no assertion touches node behaviour, so a node with
+    # broken consensus, relay or wallet passes it unchanged. That is fine for what it is --
+    # do not "strengthen" it into a behaviour test, and do not count it toward coverage.
     def add_options(self, parser):
         self.add_wallet_options(parser)
 

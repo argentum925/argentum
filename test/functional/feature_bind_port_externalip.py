@@ -52,6 +52,9 @@ class BindPortExternalIPTest(DigiByteTestFramework):
             default=False)
 
     def skip_test_if_missing_module(self):
+        # DOES NOT RUN AS REGISTERED: the skip below requires --ihave1111, and test_runner.py
+        # registers this file with no such argument. Left REGISTERED.
+        # Re-arm: alias 1.1.1.1 on the host and pass the flag from the runner.
         if not self.options.ihave1111:
             raise SkipTest(
                 f"To run this test make sure that {ADDR} (a routable address) is assigned "

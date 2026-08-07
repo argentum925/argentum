@@ -52,6 +52,9 @@ class BackwardsCompatibilityTest(DigiByteTestFramework):
         self.wallet_names = [self.default_wallet_name]
 
     def skip_test_if_missing_module(self):
+        # NEVER RUNS HERE: needs PREVIOUS RELEASE binaries (DigiByte Core v0.16.3-v25), which
+        # cannot validate an argentum chain. Every downgrade/upgrade arm below is unreachable.
+        # Left REGISTERED. Re-arm: once argentum has shipped releases, point it at those.
         self.skip_if_no_wallet()
         self.skip_if_no_previous_releases()
 

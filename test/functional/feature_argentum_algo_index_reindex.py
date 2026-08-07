@@ -24,6 +24,12 @@ The test also pins post-swap chainwork: GetGeometricMeanPrevWork3 is recomputed 
 during -reindex, so comparing chainwork across the restart proves that path is deterministic
 over an algo set that includes equihash.
 
+SCOPE TODAY: the post-swap algos are reserved values this client cannot mine, so the blocks tagged
+below are scrypt. That still exercises all three subsystems above -- the block-index rebuild, the
+txindex offsets and the coinstatsindex accumulation -- across a -reindex, plus the chainwork
+determinism check. What is NOT covered until the algo swap lands is the extended 241-byte header
+form; every site that needs it carries a RESTORE-WITH-ALGO-SWAP marker.
+
 Runtime is dominated by the memory-hard equihash solve and varies widely (~1-4 min observed).
 """
 
@@ -87,11 +93,21 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
 
         self.log.info("Build a chain up to H-1 with scrypt")
         _, _, pad_addr = getnewdestination('legacy')
-        self.mine(pad_addr, "scrypt", H - 1)
+        self.mine(pad_addr, "scrypt", H - 2)
+
+        # arg: tag a real block so everything below actually runs. The post-swap algos are
+        # reserved values this client cannot mine, and leaving `tagged` empty made every loop
+        # after this point iterate zero times -- the reindex, chainwork and index assertions were
+        # all present and all dead, so the file could not go red for any change to src/. Scrypt
+        # exercises the same three subsystems (block-index rebuild, txindex offsets,
+        # coinstatsindex accumulation) over the same code paths; only the multi-algo dimension is
+        # parked.
+        mine_tagged("scrypt", want_post=False)
         assert_equal(node.getblockcount(), H - 1)
 
-        # arg: the upgrade algos are reserved values this client does not decode, so there is
-        # nothing to mine at/above H. Restore this loop with the algo swap.
+        # RESTORE-WITH-ALGO-SWAP: add the post-swap algos here -- mine past H and tag each one, so
+        # the assertions below run over an extended-header block as the docstring describes. Until
+        # then this file proves the reindex/index half of that claim, not the equihash half.
 
         self.wait_until(self.indexes_synced)
         tip_before = node.getbestblockhash()

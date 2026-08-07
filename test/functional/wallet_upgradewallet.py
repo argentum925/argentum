@@ -59,6 +59,9 @@ class UpgradeWalletTest(DigiByteTestFramework):
         self.wallet_names = [self.default_wallet_name, None, None]
 
     def skip_test_if_missing_module(self):
+        # NEVER RUNS HERE: needs PREVIOUS RELEASE binaries (versions 160300/150200 are DigiByte
+        # builds) plus BDB. Unreachable pre-launch. Left REGISTERED.
+        # Re-arm: supply argentum-built old wallets once releases exist.
         self.skip_if_no_wallet()
         self.skip_if_no_bdb()
         self.skip_if_no_previous_releases()

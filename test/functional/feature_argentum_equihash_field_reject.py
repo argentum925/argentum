@@ -56,6 +56,10 @@ class EquihashFieldRejectTest(DigiByteTestFramework):
     def run_test(self):
         # arg: the upgrade algos are reserved values that this client does not decode or
         # produce, so they cannot be mined here. Re-enable with the algo swap.
+        # RESTORE-WITH-ALGO-SWAP: everything below this line is DEAD until the swap lands -- the
+        # upgrade algos are reserved nVersion values this client does not decode, so the body
+        # cannot run and this file cannot go red for any change to src/. It is deliberately left
+        # REGISTERED so the swap re-arms it automatically. Do NOT "fix" it by unregistering.
         raise SkipTest("upgrade algos are not decoded by this client")
         node = self.nodes[0]
         addr = node.getnewaddress()

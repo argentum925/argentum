@@ -23,6 +23,10 @@ class TxindexCompatibilityTest(DigiByteTestFramework):
         ]
 
     def skip_test_if_missing_module(self):
+        # NEVER RUNS HERE: needs PREVIOUS RELEASE binaries. Also note that even when it does
+        # run, both claims are bare RPC calls whose only failure mode is 'it raised' -- no value
+        # is ever compared. Re-arm: supply argentum releases AND compare the returned raw tx
+        # against the spent utxo.
         self.skip_if_no_previous_releases()
 
     def setup_network(self):

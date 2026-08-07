@@ -42,6 +42,10 @@ class BindPortDiscoverTest(DigiByteTestFramework):
             default=False)
 
     def skip_test_if_missing_module(self):
+        # DOES NOT RUN AS REGISTERED: the skip below requires --ihave1111and2222, and
+        # test_runner.py registers this file with no such argument, so the real negative arm
+        # never executes. Left REGISTERED. Re-arm: alias 1.1.1.1 and 2.2.2.2 on the host
+        # and pass the flag from the runner.
         if not self.options.ihave1111and2222:
             raise SkipTest(
                 f"To run this test make sure that {ADDR1} and {ADDR2} (routable addresses) are "

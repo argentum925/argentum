@@ -25,6 +25,11 @@ signet_blocks = [
 
 class SignetBasicTest(DigiByteTestFramework):
     def skip_test_if_missing_module(self):
+        # NEVER RUNS HERE: argentum has no signet network, so this file cannot go red for any
+        # change to src/ and contributes nothing to coverage. Its 10 hardcoded blocks are
+        # Bitcoin/DGB signet blocks that could not validate against argentum params anyway.
+        # Left REGISTERED, not deleted, so the day a signet is defined the stub is already here.
+        # Re-arm: define a signet chain in kernel/chainparams.cpp and regenerate the blocks.
         from test_framework.test_framework import SkipTest
         raise SkipTest('DigiByte does not support signet network')
     

@@ -24,6 +24,11 @@ class MempoolCompatibilityTest(DigiByteTestFramework):
         self.setup_clean_chain = True
 
     def skip_test_if_missing_module(self):
+        # NEVER RUNS HERE: needs a PREVIOUS RELEASE binary, and no argentum release exists yet
+        # (pre-launch). The version named below is a DigiByte release that cannot validate an
+        # argentum chain. Note the file also asserts a property of the OLD binary, not the one
+        # under test. Left REGISTERED. Re-arm: after the first argentum release, place its
+        # binary under test/functional/releases/ and correct the version constant.
         self.skip_if_no_previous_releases()
 
     def setup_network(self):

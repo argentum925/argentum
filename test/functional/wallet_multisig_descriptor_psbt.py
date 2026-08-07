@@ -101,13 +101,34 @@ class WalletMultisigDescriptorPSBTTest(DigiByteTestFramework):
         participants["multisigs"] = list(self.participants_create_multisigs(xpubs))
 
         self.log.info("Check that every participant's multisig generates the same addresses...")
-        for _ in range(10):  # we check that the first 10 generated addresses are the same for all participant's multisigs
+        # The oracle: a sortedmulti() descriptor is fully determined by M, the *set* of xpubs and the
+        # derivation path, so participant i's k-th address must equal participant 0's k-th address on
+        # both the receive chain (/0/*) and the change chain (/1/*). The two `all(...)` calls below
+        # were bare expressions with no `assert`, which made this whole loop a no-op.
+        seen_addresses = set()
+        for k in range(10):  # we check that the first 10 generated addresses are the same for all participant's multisigs
             # arg: the multisig wallets hold only wsh() descriptors; request bech32 explicitly
             # (the argentum default address type is legacy)
             receive_addresses = [multisig.getnewaddress(address_type="bech32") for multisig in participants["multisigs"]]
-            all(address == receive_addresses[0] for address in receive_addresses)
+            assert all(address == receive_addresses[0] for address in receive_addresses), f"receive address {k} differs between participants: {receive_addresses}"
             change_addresses = [multisig.getrawchangeaddress(address_type="bech32") for multisig in participants["multisigs"]]
-            all(address == change_addresses[0] for address in change_addresses)
+            assert all(address == change_addresses[0] for address in change_addresses), f"change address {k} differs between participants: {change_addresses}"
+            # the receive and change chains are distinct, and neither ever hands out an address twice
+            assert not seen_addresses & {receive_addresses[0], change_addresses[0]}, f"address reused at index {k}"
+            seen_addresses.update([receive_addresses[0], change_addresses[0]])
+        assert_equal(len(seen_addresses), 20)
+
+        # Every address handed out above must be exactly what the imported wsh() descriptor describes:
+        # a version-0 witness program carrying the 32-byte SHA256 of the multisig script, bech32-encoded
+        # with argentum's regtest HRP "agrt" (bech32_hrp, src/kernel/chainparams.cpp).
+        assert receive_addresses[0].startswith("agrt1"), receive_addresses[0]
+        address_info = participants["multisigs"][0].getaddressinfo(receive_addresses[0])
+        assert_equal(address_info["iswitness"], True)
+        assert_equal(address_info["witness_version"], 0)
+        assert_equal(len(address_info["witness_program"]), 64)  # 32 bytes, hex
+        assert_equal(address_info["solvable"], True)
+        assert_equal(address_info["ischange"], False)
+        assert_equal(participants["multisigs"][0].getaddressinfo(change_addresses[0])["ischange"], True)
 
         self.log.info("Get a mature utxo to send to the multisig...")
         coordinator_wallet = participants["signers"][0]
