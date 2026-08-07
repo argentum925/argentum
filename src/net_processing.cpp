@@ -541,8 +541,8 @@ public:
         EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex, !m_recent_confirmed_transactions_mutex, !m_most_recent_block_mutex, !m_headers_presync_mutex, g_msgproc_mutex);
     void UpdateLastBlockAnnounceTime(NodeId node, int64_t time_in_seconds) override;
     void Misbehaving(const NodeId pnode, const int howmuch, const std::string& message) override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
-    void RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom) override;
-    void CheckDandelionEmbargoes() override;
+    void RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom) override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
+    void CheckDandelionEmbargoes() override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
     bool PushDandelionInventory(CNode* pnode, const CInv& inv) override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
     void PushDandelionTransaction(const uint256& txid) override;
 

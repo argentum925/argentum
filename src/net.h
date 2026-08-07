@@ -1717,15 +1717,15 @@ public:
     std::map<uint256, CTransactionRef> m_dandelion_retained GUARDED_BY(m_dandelion_embargo_mutex);
     size_t m_dandelion_retained_bytes GUARDED_BY(m_dandelion_embargo_mutex){0};
     /** Retain a copy of an embargoed transaction if the cap allows. Idempotent. */
-    void retainDandelionTx(const uint256& hash, const CTransactionRef& tx);
+    void retainDandelionTx(const uint256& hash, const CTransactionRef& tx) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     /** Drop the retained copy and its bytes. Safe for a hash that was never retained. */
     void releaseDandelionTx(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(m_dandelion_embargo_mutex);
-    bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo);
+    bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     bool isDandelionInbound(const CNode* const pnode) const;
     bool isLocalDandelionDestinationSet() const;
-    bool isTxDandelionEmbargoed(const uint256& hash) const;
+    bool isTxDandelionEmbargoed(const uint256& hash) const EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     bool localDandelionDestinationPushInventory(const CInv& inv);
-    bool removeDandelionEmbargo(const uint256& hash);
+    bool removeDandelionEmbargo(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     bool setLocalDandelionDestination();
     bool usingDandelion() const;
     CNode* getDandelionDestination(CNode* pfrom);
