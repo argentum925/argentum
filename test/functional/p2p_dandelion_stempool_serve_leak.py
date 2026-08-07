@@ -10,19 +10,25 @@ the Dandelion transaction" -- and the reference implementation answers a plain g
 from the relay path alone. Answering one from the stempool hands out a transaction this
 node holds but never accepted into its mempool.
 
-The state that exposes it is reachable without an attacker. A stem parent and a stem
-child both expire in the same pass; the pass fluffs them in embargo-map order, so when
-the child is ordered first its fluff runs while the parent is still absent from the
-mempool. The child fails on missing inputs, its embargo entry is erased regardless, and
-it stays in the stempool: held, unembargoed, and never accepted into the mempool.
+The stempool-only state used here is a stem transaction under its embargo, held long
+enough to outlast the test. Neither serve path consults the embargo: the plain path
+answers from the mempool relay record and the most recent block, and the Dandelion path
+answers from the record of what WE advertised to the peer -- so the refusals asserted
+below are properties of the serve paths themselves, not of the embargo timer.
 
-1. STATE REACHED -- the child is in the stempool, absent from the mempool, no longer
-   embargoed. Asserted, because every later assertion is vacuous without it.
-2. NOT SERVED, EITHER WAY -- an outbound peer that announces the child to the node and
-   then asks for it back is refused over a plain transaction getdata AND over a Dandelion
-   getdata. The Dandelion serve rule authorises a reply only when the transaction "has
-   been advertised to this peer"; a hash the peer announced to US is not that, and
-   recording both in one set let a peer authorise its own fetch.
+(An earlier version of this file reached a stronger-looking state -- in the stempool with
+no embargo entry at all -- by arranging a chain whose child fluffed before its parent and
+was left stranded. That stranded state was itself a defect: the fluff pass now lands a
+chain in dependency order and defers a child whose parent is still embargoed, so it
+cannot be constructed any more. The serve paths under test are unchanged.)
+
+1. STATE REACHED -- the transaction is in the stempool and absent from the mempool.
+   Asserted, because every later assertion is vacuous without it.
+2. NOT SERVED, EITHER WAY -- an outbound peer that announces the transaction to the node
+   and then asks for it back is refused over a plain transaction getdata AND over a
+   Dandelion getdata. The Dandelion serve rule authorises a reply only when the
+   transaction "has been advertised to this peer"; a hash the peer announced to US is
+   not that, and recording both in one set let a peer authorise its own fetch.
 3. CONTROL -- the same peer, asking the same way, IS served an ordinary mempool
    transaction. Without this, case 2 also passes against a broken getdata path.
 """
@@ -36,7 +42,8 @@ from test_framework.wallet import MiniWallet
 # protocol.h: MSG_TX, MSG_DANDELION_TX
 MSG_TX = 1
 MSG_DANDELION_TX = 6
-EMBARGO_SECONDS = 12
+# Longer than the test can run: the transaction stays stempool-only throughout.
+EMBARGO_SECONDS = 600
 
 
 class Asker(P2PInterface):
@@ -94,46 +101,34 @@ class DandelionStempoolServeLeakTest(DigiByteTestFramework):
         self.generate(self.wallet, 200)
         feeder = node.add_p2p_connection(P2PInterface())
 
-        # mDandelionEmbargo is keyed by txid, so the pass fluffs in txid order. Pick a pair
-        # whose child sorts first, so the child's fluff is attempted while the parent is
-        # still absent from the mempool.
-        for _ in range(40):
-            parent = self.wallet.create_self_transfer(utxo_to_spend=self.wallet.get_utxo())
-            child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
-            if bytes.fromhex(child["txid"])[::-1] < bytes.fromhex(parent["txid"])[::-1]:
-                break
-        else:
-            raise AssertionError("could not build a child that sorts before its parent")
+        held = self.wallet.create_self_transfer()
 
-        self.log.info("Feed the pair in on the stem path; both are embargoed")
-        feeder.send_and_ping(msg_dandeliontx(parent["tx"]))
-        feeder.send_and_ping(msg_dandeliontx(child["tx"]))
-        assert child["txid"] not in node.getrawmempool()
+        self.log.info("Feed a transaction in on the stem path; it is embargoed")
+        feeder.send_and_ping(msg_dandeliontx(held["tx"]))
 
-        self.log.info("Case 1: after expiry the child is stempool-only and unembargoed")
-        self.wait_until(lambda: parent["txid"] in node.getrawmempool(), timeout=6 * EMBARGO_SECONDS)
-        assert child["txid"] not in node.getrawmempool(), \
-            "the child fluffed -- the state under test was not reached and cases 2-3 prove nothing"
+        self.log.info("Case 1: the transaction is stempool-only")
+        assert held["txid"] not in node.getrawmempool(), \
+            "the transaction reached the mempool -- the state under test was not reached"
         with open(node.debug_log_path, encoding="utf-8", errors="replace") as dl:
             log = dl.read()
-        assert "AcceptToStemPool" in log and child["txid"] in log, \
-            "the child never reached the stempool -- nothing is being withheld"
+        assert "AcceptToStemPool" in log and held["txid"] in log, \
+            "the transaction never reached the stempool -- nothing is being withheld"
 
         self.log.info("Case 2: refused over BOTH message types")
         asker = node.add_outbound_p2p_connection(Asker(wtxidrelay=False), p2p_idx=0)
         asker.sync_with_ping()
         # Announce it to the node. That records only that this peer HAS it; it must not be
         # mistaken for the node having advertised it, which is what authorises a serve.
-        asker.advertise(int(child["txid"], 16), MSG_DANDELION_TX)
+        asker.advertise(int(held["txid"], 16), MSG_DANDELION_TX)
         asker.sync_with_ping()
         # (a) the plain transaction path, which must not consult the stempool at all
-        asker.request(int(child["txid"], 16), MSG_TX)
+        asker.request(int(held["txid"], 16), MSG_TX)
         asker.sync_with_ping()
-        assert_equal(asker.count(child["txid"]), 0)
+        assert_equal(asker.count(held["txid"]), 0)
         # (b) the Dandelion path, whose serve rule requires that WE advertised it
-        asker.request(int(child["txid"], 16), MSG_DANDELION_TX)
+        asker.request(int(held["txid"], 16), MSG_DANDELION_TX)
         asker.sync_with_ping()
-        assert_equal(asker.dandelion_count(child["txid"]), 0)
+        assert_equal(asker.dandelion_count(held["txid"]), 0)
 
         self.log.info("Case 3 (control): the same peer IS served an ordinary mempool transaction")
         ordinary = self.wallet.create_self_transfer()

@@ -33,7 +33,11 @@ class MempoolFirstSeenDandelionTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
         # Dandelion ON: this is the default, and the configuration the stem path needs.
-        self.extra_args = [["-dandelion=1", "-debug=mempool", "-debug=dandelion"]]
+        # arg: a short embargo because the first-seen transaction below is originated locally, so
+        # it now waits out its embargo in the stempool before it reaches the mempool this test
+        # needs it in. The conflict's own embargo is waited on explicitly further down.
+        self.extra_args = [["-dandelion=1", "-dandelionembargo=2",
+                            "-debug=mempool", "-debug=dandelion"]]
 
     def run_test(self):
         node = self.nodes[0]
@@ -45,7 +49,10 @@ class MempoolFirstSeenDandelionTest(DigiByteTestFramework):
         coin = self.wallet.get_utxo()
         tx_first = self.wallet.create_self_transfer(utxo_to_spend=coin, fee=fee)
         node.sendrawtransaction(tx_first["hex"])
-        assert tx_first["txid"] in node.getrawmempool()
+        # It is embargoed first: with no stem destination the node holds it rather than announcing
+        # it, and it enters the mempool when its timer expires. That is the behaviour under test
+        # elsewhere; here it is only the setup, so wait for it.
+        self.wait_until(lambda: tx_first["txid"] in node.getrawmempool(), timeout=60)
 
         # Same input, higher fee: on the direct paths this is txn-mempool-conflict.
         tx_conflict = self.wallet.create_self_transfer(utxo_to_spend=coin, fee=2 * fee)

@@ -35,8 +35,14 @@ class DandelionReorgEvictOverflowTest(DigiByteTestFramework):
         self.extra_args = [[
             "-checkmempool=1",     # arms the pool consistency check this test is about
             "-minrelaytxfee=0",    # the padding is bulk, not economics
-            "-dandelion=1",        # the stempool must exist and mirror the mempool
-            "-dandelionfluff=100",  # padding must reach the mempool at once, not sit embargoed
+            # arg: the stempool must exist and mirror the mempool, and it does BOTH regardless of
+            # -dandelion: the pool is constructed unconditionally and AddAcceptedTxToStempool
+            # mirrors every mempool acceptance into it. What -dandelion=0 removes is the
+            # origination embargo, which this test does not want -- with it on, the padding
+            # transactions stay in the stempool until their timers expire and never reach the
+            # mempool this test needs them in. The subject here is the disconnect-pool overflow
+            # mirroring, not the stem path.
+            "-dandelion=0",
         ]]
 
     def run_test(self):

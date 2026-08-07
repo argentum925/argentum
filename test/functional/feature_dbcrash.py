@@ -65,10 +65,7 @@ class ChainstateWriteCrashTest(DigiByteTestFramework):
 
         # Node3 is a normal node with default args, except will mine full blocks
         # and txs with "dust" outputs
-        # arg: -dandelion=0 because this node's transactions have to reach the mempool promptly to
-        # produce the chainstate churn the test measures. With Dandelion on -- the default -- a
-        # locally submitted transaction goes to the stempool and waits out its embargo instead.
-        self.node3_args = ["-blockmaxweight=4000000", "-dustrelayfee=0", "-dandelion=0"]
+        self.node3_args = ["-blockmaxweight=4000000", "-dustrelayfee=0"]
         self.extra_args = [self.node0_args, self.node1_args, self.node2_args, self.node3_args]
 
     def setup_network(self):

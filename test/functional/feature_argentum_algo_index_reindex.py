@@ -33,7 +33,7 @@ from test_framework.wallet import getnewdestination
 
 H = 250                       # regtest nVerusSwapHeight
 MAX_TRIES = 100_000_000
-INDEX_ARGS = ["-txindex=1", "-coinstatsindex=1", "-dandelion=0"]
+INDEX_ARGS = ["-txindex=1", "-coinstatsindex=1"]
 
 
 class AlgoIndexReindexTest(DigiByteTestFramework):

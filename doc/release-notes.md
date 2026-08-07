@@ -159,7 +159,9 @@ Peer-to-peer network
 - **Compact block relay (BIP152)** (BTC): bandwidth-efficient block
   propagation.
 - **Dandelion++ transaction relay** (DGB): stem-phase transaction
-  forwarding for improved relay privacy (`-dandelion`, on by default).
+  forwarding for improved relay privacy (`-dandelion`, on by default;
+  off by default on regtest, where the embargo would break the
+  submit-then-observe pattern tooling relies on).
 - **First-seen mempool** (ARG): replace-by-fee (RBF) is removed from the code
   entirely (`policy/rbf.*` deleted, no `-mempoolfullrbf`); the first transaction
   accepted into the mempool is final.

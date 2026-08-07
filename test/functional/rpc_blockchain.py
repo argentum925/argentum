@@ -65,7 +65,7 @@ class BlockchainTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.num_nodes = 1
         self.supports_cli = False
-        self.extra_args = [['-easypow', '-dandelion=0', '-mocktime=0', '-maxtipage=99999999']]
+        self.extra_args = [['-easypow', '-mocktime=0', '-maxtipage=99999999']]
 
     def run_test(self):
         self.wallet = MiniWallet(self.nodes[0])

@@ -13,9 +13,12 @@ The lines are therefore emitted under the dandelion logging category rather than
 The control is the second phase: with that category enabled the same line must appear, so the first
 phase is proof of a suppressed line rather than of a test looking for the wrong string.
 """
+import time
+
 from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
 from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
+from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
 
 EMBARGO_SECONDS = 60
@@ -80,6 +83,32 @@ class DandelionOriginationLoggingTest(DigiByteTestFramework):
         self.attach_stem_destination(node)
         loud_txid = self.originate(node)
         self.wait_until(lambda: self.log_contains(node, loud_txid), timeout=20)
+
+        # A deferred child is the one transaction whose embargo EXPIRES while it is still hidden:
+        # its fluff waits for its parent, so an expiry line at default level would name a
+        # transaction the stem phase is still protecting. Everywhere else expiry and publicity
+        # coincide, which is why this state needs its own phase. Reached the same way the
+        # behavioural test reaches it: resubmitting the parent re-arms the parent's embargo past
+        # the child's.
+        self.log.info("A deferred child is not named at default logging while it is still hidden")
+        self.restart_node(0, extra_args=["-dandelion=1", "-dandelionfluff=0",
+                                         "-dandelionembargo=6", "-nodebug"])
+        self.wallet.rescan_utxos()
+        parent = self.wallet.create_self_transfer()
+        parent_txid = node.sendrawtransaction(parent["hex"], 0)
+        child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
+        child_txid = node.sendrawtransaction(child["hex"], 0)
+        time.sleep(2)
+        assert_equal(node.sendrawtransaction(parent["hex"], 0), parent_txid)
+        # Past the child's expiry (deferred by now), before the parent's (nothing public yet).
+        time.sleep(5)
+        assert parent_txid not in node.getrawmempool(), "parent fluffed early; window not reached"
+        assert child_txid not in node.getrawmempool(), "child fluffed before its parent"
+        assert not self.log_contains(node, child_txid), \
+            "debug.log names a still-hidden deferred child at default logging"
+        # Delivery is not forfeited: both arrive, parent first.
+        self.wait_until(lambda: parent_txid in node.getrawmempool(), timeout=90)
+        self.wait_until(lambda: child_txid in node.getrawmempool(), timeout=90)
 
 
 if __name__ == '__main__':

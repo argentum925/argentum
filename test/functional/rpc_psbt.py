@@ -57,9 +57,9 @@ class PSBTTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 3
         self.extra_args = [
-            ["-addresstype=bech32", "-changetype=bech32", "-dandelion=0"], #TODO: Remove address type restrictions once taproot has psbt extensions
-            ["-changetype=legacy", "-dandelion=0"],
-            ["-dandelion=0"]
+            ["-addresstype=bech32", "-changetype=bech32"], #TODO: Remove address type restrictions once taproot has psbt extensions
+            ["-changetype=legacy"],
+            []
         ]
         # whitelist peers to speed up tx relay / mempool sync
         for args in self.extra_args:

@@ -27,7 +27,6 @@ class PrioritiseTransactionTest(DigiByteTestFramework):
         self.extra_args = [[
             "-printpriority=1",
             "-datacarriersize=100000",
-            "-dandelion=0",
             "-maxtxfee=1000",
         ]] * self.num_nodes
         self.supports_cli = False

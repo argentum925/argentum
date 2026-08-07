@@ -666,7 +666,7 @@ void SetupServerArgs(ArgsManager& argsman)
     argsman.AddArg("-rpcworkqueue=<n>", strprintf("Set the depth of the work queue to service RPC calls (default: %d)", DEFAULT_HTTP_WORKQUEUE), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::RPC);
     argsman.AddArg("-server", "Accept command line and JSON-RPC commands", ArgsManager::ALLOW_ANY, OptionsCategory::RPC);
 
-    argsman.AddArg("-dandelion", strprintf("Enable Dandelion Transaction Relay Protocol (default: %d)", DEFAULT_DANDELION), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+    argsman.AddArg("-dandelion", strprintf("Enable Dandelion Transaction Relay Protocol (default: %d, regtest: 0)", DEFAULT_DANDELION), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-dandelionembargo=<n>", "Use a fixed Dandelion embargo of <n> seconds instead of the randomised BIP156 timer. Testing only: a predictable embargo lets an observer infer the transaction origin Dandelion exists to hide.", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-dandelionfluff=<n>", strprintf("Use a fixed Dandelion fluff probability of <n> percent (0-100) at each stem hop instead of the default (%u). Testing only: 0 disables the probabilistic stem-to-fluff transition and 100 forces it, either of which changes how transactions spread.", DANDELION_FLUFF), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
 
@@ -727,6 +727,15 @@ static bool AppInitServers(NodeContext& node)
 // Parameter interaction based on rules
 void InitParameterInteraction(ArgsManager& args)
 {
+    // arg: Dandelion is opt-in on regtest. The embargo delays a submitted transaction's arrival
+    // in its own node's mempool by design, and regtest exists for tooling and tests that submit
+    // and immediately observe. Anything exercising the stem phase on regtest passes -dandelion=1
+    // explicitly.
+    if (args.GetChainType() == ChainType::REGTEST) {
+        if (args.SoftSetBoolArg("-dandelion", false))
+            LogPrintf("%s: parameter interaction: regtest -> setting -dandelion=0\n", __func__);
+    }
+
     // when specifying an explicit binding address, you want to listen on it
     // even when -connect or -proxy is specified
     if (args.IsArgSet("-bind")) {

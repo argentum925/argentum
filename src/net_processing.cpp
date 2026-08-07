@@ -1669,7 +1669,11 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 m_connman.releaseDandelionTx(iter->first);
                 iter = m_connman.mDandelionEmbargo.erase(iter);
             } else if (iter->second < current_time) {
-                LogPrintf("CheckDandelionEmbargoes: dandeliontx %s embargo expired\n", iter->first.ToString());
+                // arg: dandelion category, not default. An expired embargo no longer implies the
+                // transaction becomes public this round: a child whose parent is still embargoed
+                // is deferred below, so at default level this line would name a transaction the
+                // stem phase is still hiding.
+                LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: dandeliontx %s embargo expired\n", iter->first.ToString());
                 CTransactionRef ptx = m_stempool.get(iter->first);
                 if (!ptx) {
                     // arg: BIP 156 requires the transaction to fluff once its timer expires, and
@@ -1709,25 +1713,76 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
         }
     }
 
-    for (const CTransactionRef& ptx : to_fluff) {
+    // arg: a chain of spends can expire together, and the mempool only accepts a child after its
+    // parent. Retry this round's missing-inputs failures as long as an acceptance makes progress,
+    // so a whole expired chain lands regardless of the order the map handed it over in. Fluffing
+    // in map order dropped every chained transaction that happened to precede its parent.
+    std::vector<CTransactionRef> pending{std::move(to_fluff)};
+    bool progress{true};
+    while (progress && !pending.empty()) {
+        progress = false;
+        std::vector<CTransactionRef> waiting;
+        for (const CTransactionRef& ptx : pending) {
+            const uint256 txid = ptx->GetHash();
+            LOCK(cs_main);
+            const MempoolAcceptResult result = AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
+            if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
+                LogPrintf("CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", txid.ToString());
+                LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
+                                         txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
+                RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
+                progress = true;
+            } else if (result.m_state.GetResult() == TxValidationResult::TX_MISSING_INPUTS) {
+                // The missing input may be a parent fluffing later in this same round, or one
+                // still under embargo. Decided below once the round stops making progress.
+                waiting.push_back(ptx);
+            } else {
+                // arg: the embargo entry is consumed, so this transaction can never fluff again.
+                // Keeping it would only let it answer dandelion getdata and admit stem children
+                // that can never be accepted themselves -- drop it. The removal is silent like
+                // every stempool removal; a wallet meets the failure through its own rebroadcast
+                // path. The log line sits under the dandelion category because a rejected
+                // transaction never became public, so naming it at default level would print what
+                // the stem phase spent its whole life hiding.
+                LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s; dropping it from the stempool\n",
+                         txid.ToString(), result.m_state.ToString());
+                WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
+            }
+        }
+        pending = std::move(waiting);
+    }
+
+    // What remains is missing an input this round could not supply. A transaction whose missing
+    // input is itself still under embargo is not invalid -- it is early: it cannot become public
+    // before its parent without naming the parent's spender, and the mempool cannot hold it until
+    // the parent is there. Re-arm its embargo to just after the parent's, so it fluffs on the
+    // round after its parent does. A missing input with no embargo entry will never be supplied
+    // by a fluff, so that transaction gets the permanent treatment above.
+    for (const CTransactionRef& ptx : pending) {
         const uint256 txid = ptx->GetHash();
-        LOCK(cs_main);
-        const MempoolAcceptResult result = AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
-        if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
-            LogPrintf("CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", txid.ToString());
-            LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
-                                     txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
-            RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
+        bool wait_for_parent{false};
+        {
+            LOCK(m_connman.m_dandelion_embargo_mutex);
+            std::chrono::microseconds latest{0};
+            for (const CTxIn& txin : ptx->vin) {
+                auto parent = m_connman.mDandelionEmbargo.find(txin.prevout.hash);
+                if (parent == m_connman.mDandelionEmbargo.end()) continue;
+                wait_for_parent = true;
+                latest = std::max(latest, std::chrono::duration_cast<std::chrono::microseconds>(parent->second));
+            }
+            if (wait_for_parent) {
+                m_connman.mDandelionEmbargo[txid] = latest + std::chrono::seconds{1};
+            }
+        }
+        if (wait_for_parent) {
+            // Pass 1 released the retained copy when it handed the transaction over; re-retain it
+            // so a stempool eviction while it waits cannot lose an originated transaction.
+            m_connman.retainDandelionTx(txid, ptx);
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s spends a still-embargoed parent; deferring its fluff until after the parent's\n",
+                     txid.ToString());
         } else {
-            // arg: the embargo entry is consumed, so this transaction can never fluff again.
-            // Keeping it would only let it answer dandelion getdata and admit stem children that
-            // can never be accepted themselves -- drop it. The removal is silent like every
-            // stempool removal; a wallet meets the failure through its own rebroadcast path. The
-            // log line sits under the dandelion category because a rejected transaction never
-            // became public, so naming it at default level would print what the stem phase spent
-            // its whole life hiding.
-            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s; dropping it from the stempool\n",
-                     txid.ToString(), result.m_state.ToString());
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: missing inputs and no embargoed parent; dropping it from the stempool\n",
+                     txid.ToString());
             WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
         }
     }

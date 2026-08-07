@@ -62,7 +62,7 @@ class MiningTest(DigiByteTestFramework):
         self.num_nodes = 2
         self.setup_clean_chain = True
         self.supports_cli = False
-        self.extra_args = [['-dandelion=0'], ['-dandelion=0']]
+        self.extra_args = [[], []]
 
     def mine_chain(self):
         self.log.info('Create some old blocks')
@@ -82,12 +82,12 @@ class MiningTest(DigiByteTestFramework):
         # arg: -blockversion=N overrides the BASE (bits 0-15) but the node keeps the auxpow
         # chain ID (bits 16+) and clears the auxpow flag (bit 8, never set on a native
         # template). So 1337 -> (1337 & ~0x100) base + chain ID, not the raw 1337 upstream expects.
-        self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-blockversion=1337', '-dandelion=0'])
+        self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-blockversion=1337'])
         self.connect_nodes(0, 1)
         gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
         assert_equal(gbt_version & 0xffff, 1337 & ~VERSION_AUXPOW_FLAG)
         assert_equal((gbt_version >> 16) & 0xff, REGTEST_AUXPOW_CHAINID)
-        self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-dandelion=0'])
+        self.restart_node(0, extra_args=[f'-mocktime={mock_time}'])
         self.connect_nodes(0, 1)
         # arg: default template version = BIP9 top bit | chain ID (bits 16+) | BLOCK_VERSION_DEFAULT (4).
         gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']

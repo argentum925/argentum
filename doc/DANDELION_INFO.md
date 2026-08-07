@@ -8,16 +8,21 @@ The stem phase is what separates a transaction from the node that created it: an
 it emerge from a relay hop, not from its origin.
 
 It is **relay-only and non-consensus** — nothing here affects block or transaction validity,
-the UTXO set, or initial block download — and it is **on by default**
-(`DEFAULT_DANDELION = true`, `net.h`).
+the UTXO set, or initial block download — and it is **on by default on every network except
+regtest** (`DEFAULT_DANDELION = true` in `net.h`; `InitParameterInteraction` in `init.cpp`
+soft-sets `-dandelion=0` when the chain is regtest).
 
-**`-dandelion=0` disables it**, and that matters in two directions. Operationally it is the
-kill switch: a node runs ordinary diffusion relay, unchanged, with no effect on consensus or
-on the chain it follows. For testing it is a requirement, not a convenience — with Dandelion
-on, a locally submitted transaction goes to the stempool and does not reach the mempool until
-its embargo expires, so **any functional test that asserts on ordinary transaction propagation
-must pass `-dandelion=0`** or it will race a randomised timer. Most of the functional suite
-does exactly that; the tests in this area are the ones that deliberately leave it on.
+**`-dandelion=0` disables it.** Operationally it is the kill switch: a node runs ordinary
+diffusion relay, unchanged, with no effect on consensus or on the chain it follows.
+
+**On regtest the polarity is reversed: Dandelion is opt-in.** With Dandelion on, a locally
+submitted transaction goes to the stempool and does not reach the mempool until its embargo
+expires — which contradicts the submit-then-observe premise almost every functional test and
+harness is built on. So regtest defaults it off, and **every test that exercises the stem
+phase must pass `-dandelion=1` explicitly** (plus, usually, a fixed `-dandelionembargo` and
+`-dandelionfluff=0` for determinism). A dandelion test that forgets the flag does not fail —
+it silently stops testing the stem phase at all, so treat the flag as part of the test's
+correctness, not its configuration.
 
 ### The two authorities
 
@@ -512,7 +517,7 @@ read their oracle from it. Rewording it breaks them; they assert on it deliberat
 
 | Option | Default | Notes |
 |---|---|---|
-| `-dandelion=<0\|1>` | `1` | Runtime switch. Relay-only; disabling it changes nothing about validity. |
+| `-dandelion=<0\|1>` | `1` (regtest: `0`) | Runtime switch. Relay-only; disabling it changes nothing about validity. Regtest defaults it off; tests exercising the stem phase enable it explicitly. |
 | `-dandelionembargo=<n>` | — | **Debug only.** Fixed embargo in seconds instead of the randomised timer. A predictable embargo lets an observer infer transaction origin. Values ≤ 0 fall through to the randomised draw. |
 | `-dandelionfluff=<n>` | — | **Debug only.** Fixed per-hop fluff probability in percent; `0` keeps the stem going, `100` fluffs immediately. Out-of-range values fall back to the default. |
 
@@ -629,6 +634,33 @@ announced when its embargo expires and it enters the mempool, which is the point
 becomes public. The removal side matters for a second reason as well: each pool numbers its own
 events, so stempool removals would interleave a foreign sequence into the stream ZMQ consumers use
 to mirror the mempool, desynchronising them even where no privacy is at stake.
+
+**9. The expiry pass fluffs chains in dependency order, and an early child waits.**
+*Reference:* fluffs expired transactions in map order and leaves one that fails acceptance in the
+stempool with its embargo entry erased — for a child expiring before its parent that is permanent:
+it can never fluff again and never becomes public, so delivery is silently lost.
+*Here:* the pass retries its missing-input failures while it is still landing transactions, so a
+chain that expires together arrives regardless of iteration order; a child whose missing input is
+itself still embargoed is deferred — its embargo re-armed to just after its parent's — and a
+missing input with no embargo entry is a permanent rejection, removed rather than left to answer
+Dandelion getdata forever.
+*Why:* BIP 156 requires the transaction to fluff when its timer expires and says nothing about
+ordering; the reference's behaviour on this input is a delivery bug, not a design. The deferral is
+also the only order that does not leak: a child cannot become public before its parent without
+naming the parent's spender while the parent is still hidden.
+
+**10. Dandelion defaults off on regtest.**
+*Reference and the ported base:* one default, on, for every network.
+*Here:* `InitParameterInteraction` soft-sets `-dandelion=0` when the chain is regtest; every other
+network defaults on, unchanged.
+*Why:* the embargo delays a submitted transaction's arrival in its own node's mempool by design,
+and regtest exists for tooling and tests built on submitting and immediately observing. The ported
+base never faced this conflict: its no-destination fallback broadcast in the clear, so on peerless
+regtest nodes Dandelion was effectively disabled and its test suite ran against ordinary relay
+while the flag claimed otherwise. Removing that fallback (it is the origination leak the stem
+phase exists to prevent) forced the choice this entry records: keep the nominal default and
+rewrite the inherited suite's premise everywhere, or keep the suite's semantics and make the
+regtest default honest. Anything exercising the stem phase on regtest opts in with `-dandelion=1`.
 
 ## Critical Implementation Notes
 

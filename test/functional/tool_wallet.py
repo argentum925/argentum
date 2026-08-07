@@ -26,9 +26,8 @@ class ToolWalletTest(DigiByteTestFramework):
         self.num_nodes = 1
         self.setup_clean_chain = True
         self.rpc_timeout = 120
-        # arg: dandelion stem-embargo changes mempool-conflict semantics; keep it off
         # for the chainless-conflicts scene (standard for direct mempool tests)
-        self.extra_args = [["-maxtxfee=10", "-dandelion=0"]]
+        self.extra_args = [["-maxtxfee=10"]]
 
     def skip_test_if_missing_module(self):
         self.skip_if_no_wallet()

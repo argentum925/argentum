@@ -81,18 +81,21 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         } else {
             // Transaction is not already in the mempool.
             if (max_tx_fee > 0) {
-                // First, call ATMP with test_accept and check the fee. If ATMP
-                // fails here, return error immediately.
-                const MempoolAcceptResult result = AcceptToMemoryPool(node.chainman->ActiveChainstate(), *node.mempool, tx, /*bypass_limits=*/false, /*test_accept=*/true);
+                // First, test acceptance and check the fee against the pool the transaction will
+                // actually be submitted to. With Dandelion enabled that is the stempool: its
+                // acceptance resolves inputs from both pools, so a transaction spending the change
+                // of a still-embargoed parent is judged on its merits. Tested against the mempool
+                // alone such a transaction came back missing-inputs -- the parent is not there
+                // yet -- so every chained spend during an embargo was refused, and the wallet was
+                // left holding a transaction it believed it had sent.
+                const bool use_stempool{gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && node.stempool};
+                const MempoolAcceptResult result = use_stempool
+                    ? AcceptToMemoryPoolForStempool(node.chainman->ActiveChainstate(), *node.stempool, *node.mempool, tx, /*bypass_limits=*/false, /*test_accept=*/true)
+                    : AcceptToMemoryPool(node.chainman->ActiveChainstate(), *node.mempool, tx, /*bypass_limits=*/false, /*test_accept=*/true);
                 if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
                     return HandleATMPError(result.m_state, err_string);
                 } else if (result.m_base_fees.value() > max_tx_fee) {
                     return TransactionError::MAX_FEE_EXCEEDED;
-                } else {
-                    // Test acceptance to stempool for consistency with Dandelion routing
-                    if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
-                        AcceptToMemoryPoolForStempool(node.chainman->ActiveChainstate(), *node.stempool, *node.mempool, tx, /*bypass_limits=*/false, /*test_accept=*/true);
-                    }
                 }
             }
             // Try to submit the transaction to the stempool only (if dandelion is enabled);
@@ -191,34 +194,21 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             
             bool pushed = node.connman->localDandelionDestinationPushInventory(embargoTx);
             if (!pushed) {
-                // No Dandelion destination available - fallback to regular broadcast
-                LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION FALLBACK - No viable Dandelion destinations for transaction %s\n", txid.ToString());
-                
-                // Only move from stempool to mempool if we haven't already done so
-                if (!already_in_mempool) {
-                    LogPrint(BCLog::DANDELION, "BroadcastTransaction: Moving transaction %s from stempool to mempool for regular broadcast\n", txid.ToString());
-                    // Remove from stempool and add to mempool for regular broadcast.
-                    // arg: removeRecursive asserts the pool's own cs is held; every other call site
-                    // takes it (validation.cpp reorg handling holds it via the caller). Without it
-                    // this aborts the node on any build with assertions the moment the fallback runs.
-                    WITH_LOCK(node.stempool->cs, node.stempool->removeRecursive(*tx, MemPoolRemovalReason::REORG));
-                    // arg: ProcessTransaction asserts cs_main. The main path above takes it (the
-                    // scope ending at "// cs_main"); this fallback was added outside that scope and
-                    // never acquired it, so the fallback aborted the node on an assertion build.
-                    const MempoolAcceptResult result = WITH_LOCK(::cs_main, return node.chainman->ProcessTransaction(tx, /*test_accept=*/ false));
-                    if (result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
-                        // arg: the embargo entry and the retained copy were recorded before this
-                        // attempt. Left behind they outlive the failure, and the expiry pass would
-                        // fluff and relay a transaction whose submission was just reported as
-                        // failed, so drop them with it.
-                        node.connman->removeDandelionEmbargo(txid);
-                        return HandleATMPError(result.m_state, err_string);
-                    }
-                    // Add to unbroadcast for regular relay
-                    node.mempool->AddUnbroadcastTx(txid);
-                }
-                node.peerman->RelayTransaction(txid, wtxid);
-                LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s relayed via regular broadcast\n", txid.ToString());
+                // arg: having nowhere to stem to is not a reason to announce. The transaction stays
+                // embargoed in the stempool and fluffs when its timer expires -- which is what the
+                // specification describes for a node with no Dandelion peers: its behaviour
+                // "naturally decays to that of a Bitcoin node without Dandelion support due to the
+                // Dandelion transaction embargoes". The decay runs through the embargo rather than
+                // around it, and the reference implementation has no branch here at all: it
+                // returns the failed push and lets the timer fluff the transaction.
+                //
+                // Announcing immediately would be worst exactly where it happens. An observer
+                // watching a poorly connected node sees a transaction with no plausible upstream
+                // sender, so that node is unambiguously its source; and the difference in delay
+                // tells the observer whether the node currently holds a stem destination. The
+                // relay path already declines to announce to a peer that cannot carry a stem
+                // transaction, for the same reason.
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: no stem destination for %s; leaving it embargoed to fluff on its timer\n", txid.ToString());
             } else {
                 // Push the transaction immediately to the Dandelion destination
                 // This ensures it actually propagates during the stem phase
