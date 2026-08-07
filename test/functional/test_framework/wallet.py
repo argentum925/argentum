@@ -12,6 +12,7 @@ from typing import (
     List,
     Optional,
 )
+import unittest
 from test_framework.address import (
     address_to_scriptpubkey,
     create_deterministic_address_bcrt1_p2tr_op_true,
@@ -33,10 +34,12 @@ from test_framework.messages import (
     CTxIn,
     CTxInWitness,
     CTxOut,
+    ser_compact_size,
 )
 from test_framework.script import (
     CScript,
     LEAF_VERSION_TAPSCRIPT,
+    OP_1,
     OP_NOP,
     OP_RETURN,
     OP_TRUE,
@@ -113,13 +116,23 @@ class MiniWallet:
         """Pad a transaction with extra outputs until it reaches a target weight (or higher).
         returns the tx
         """
-        tx.vout.append(CTxOut(nValue=0, scriptPubKey=CScript([OP_RETURN, b'a'])))
-        dummy_vbytes = (target_weight - tx.get_weight() + 3) // 4
-        tx.vout[-1].scriptPubKey = CScript([OP_RETURN, b'a' * dummy_vbytes])
-        # Lower bound should always be off by at most 3
+        tx.vout.append(CTxOut(nValue=0, scriptPubKey=CScript([OP_RETURN])))
+        # arg: pad with single-byte opcodes, NOT a data push. A data push carries a length
+        # prefix that grows with its payload (OP_PUSHDATA1/2/4), and the estimate below is
+        # computed before the payload exists, so it cannot see that growth: past 65535 payload
+        # bytes the prefix jumps to five and the result overshot the old +15 tolerance by 28,
+        # which made target_weight unusable anywhere near MAX_STANDARD_TX_WEIGHT. OP_1 is one
+        # byte and carries no prefix at all, so the only correction left is the script's own
+        # compact-size length. Technique taken from upstream's bulk_vout().
+        dummy_bytes = (target_weight - tx.get_weight() + 3) // 4
+        # Compensate for the growth of the compact-size scriptPubKey length prefix; the
+        # unpadded script's length already needs one byte.
+        dummy_bytes -= len(ser_compact_size(dummy_bytes)) - 1
+        tx.vout[-1].scriptPubKey = CScript([OP_RETURN] + [OP_1] * dummy_bytes)
+        # A padding byte is non-witness, so it moves the weight in steps of 4: the target can
+        # be overshot by at most 3, and by nothing else.
         assert_greater_than_or_equal(tx.get_weight(), target_weight)
-        # Higher bound should always be off by at most 3 + 12 weight (for encoding the length)
-        assert_greater_than_or_equal(target_weight + 15, tx.get_weight())
+        assert_greater_than_or_equal(target_weight + 3, tx.get_weight())
 
     def get_balance(self):
         return sum(u['value'] for u in self._utxos)
@@ -432,3 +445,37 @@ def getnewdestination(address_type='bech32m'):
     else:
         assert False
     return pubkey, scriptpubkey, address
+
+
+class TestFrameworkWallet(unittest.TestCase):
+    def test_bulk_tx_hits_target_weight(self):
+        """Padding must reach the requested weight at every script-encoding boundary.
+
+        The padding length decides both how a script push is encoded (one length byte, then
+        OP_PUSHDATA1 / 2 / 4) and how the scriptPubKey's own compact-size length is encoded.
+        The previous implementation padded with a DATA PUSH and computed the length before the
+        payload existed, so it could not account for the prefix growing underneath it: past
+        65535 payload bytes the prefix jumps to five and the result overshot by 28 -- past its
+        own tolerance -- which made target_weight unusable anywhere near
+        MAX_STANDARD_TX_WEIGHT and forced callers down to artificially small sizes.
+
+        The targets below straddle every one of those boundaries.
+        """
+        for target_weight in [
+            1000, 1004, 1300,          # single-byte push
+            250 * 4, 253 * 4, 260 * 4, # compact-size length 1 -> 3 bytes
+            4000, 5000,                # OP_PUSHDATA2 range
+            65535 * 4, 65536 * 4,      # OP_PUSHDATA2 -> 4, compact-size 3 -> 5 bytes
+            262144, 300000, 390000,    # where the old code broke
+            400000,                    # MAX_STANDARD_TX_WEIGHT
+        ]:
+            tx = CTransaction()
+            tx.vin = [CTxIn(COutPoint(1, 0), b"")]
+            tx.vout = [CTxOut(1000, CScript([OP_TRUE]))]
+            # _bulk_tx does not touch self, so it can be exercised without a live node.
+            MiniWallet._bulk_tx(None, tx, target_weight)
+            weight = tx.get_weight()
+            self.assertGreaterEqual(weight, target_weight)
+            # A padding byte is non-witness, so weight moves in steps of 4 and nothing may
+            # overshoot by more than that granularity.
+            self.assertLessEqual(weight, target_weight + 3)

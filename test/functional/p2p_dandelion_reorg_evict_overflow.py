@@ -22,10 +22,14 @@ from test_framework.wallet import MiniWallet
 
 # kernel/disconnected_transactions.h: MAX_DISCONNECTED_TX_POOL_SIZE is 20'000 kB.
 DISCONNECT_POOL_BYTES = 20_000 * 1000
-# MiniWallet's padding estimates the push-opcode prefix, and its tolerance only covers the
-# two-byte form: above roughly 262'000 weight the padding needs OP_PUSHDATA4 and overshoots its own
-# assertion. Stay below that, at the cost of more transactions to reach the same total.
-PAD_TX_WEIGHT = 250_000
+# Deliberately ABOVE 262'144 weight -- the point where a data-push padding would have needed
+# OP_PUSHDATA4. MiniWallet pads with single-byte opcodes and no length prefix, so that regime is
+# no longer special, and this is the one test that fills a pool with transactions large enough to
+# prove it against a running node. Ceiling is MAX_STANDARD_TX_WEIGHT (400'000) and the padding
+# script must also stay under MAX_OP_RETURN_RELAY (100'000 bytes = 400'000/4, policy.h:78);
+# 390'000 weight is ~97'400 script bytes, inside both. Bigger transactions also mean fewer of them
+# to reach the same total.
+PAD_TX_WEIGHT = 390_000
 
 
 class DandelionReorgEvictOverflowTest(DigiByteTestFramework):
