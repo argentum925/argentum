@@ -4,6 +4,12 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test running digibyted with -reindex from a read-only blockstore
 - Start a node, generate blocks, then restart with -reindex after setting blk files to read-only
+
+arg: the 2000 blocks needed to roll over a second block file are mined in ONE generate() call,
+measured at ~46 s against the framework's 60 s default rpc_timeout. That ~30% headroom is erased
+by any concurrency, so the RPC socket timed out under the runner's parallel jobs -- and
+intermittently even alone -- while the node itself was fine. rpc_timeout is raised below, the same
+treatment p2p_headers_sync_with_minchainwork.py applies to its comparable 2047-block call.
 """
 
 import os
@@ -17,6 +23,7 @@ class BlockstoreReindexTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.num_nodes = 1
         self.extra_args = [["-fastprune", "-easypow"]]
+        self.rpc_timeout *= 20  # 2000 blocks in one generate() -- see the module docstring
 
     def reindex_readonly(self):
         self.log.debug("Generate blocks big enough to start second block file")

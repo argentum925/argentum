@@ -2,7 +2,29 @@
 # Copyright (c) 2015-2021 The DigiByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test node responses to invalid network messages."""
+"""Test node responses to invalid network messages.
+
+arg: test_resource_exhaustion floods one peer with maximum-size junk while checking that other
+peers are still served. Upstream fixes that flood at 80 messages, sized against its 4 MB
+MAX_PROTOCOL_MESSAGE_LENGTH -- 320 MB, which its 400 s deadline allows for. Argentum's cap is
+64 MiB (16.8x, for a ~57 MiB 20,000-header auxpow batch), so the inherited count would push
+5.37 GB and need ~530 s: a deadline failure, not a node fault. The count is therefore derived
+from a byte budget, keeping the load upstream-equivalent and self-correcting if the cap moves.
+
+The node itself was verified healthy before the test was changed: every message size from 1 KiB
+to 64 MiB drains, and every burst from 1 to 80 messages drains completely with the connection
+alive and responding throughout -- no stall at any size, and the peer is never dropped. Note the
+junk is rejected at the transport layer (IsCommandValid in net.cpp), not in net_processing, since
+its message type carries a non-printable byte.
+
+The (b) deadline is likewise a scaling artefact. Upstream allows 2 s to service the second peer,
+ample when one message is 4 MB (~0.1 s to ingest); ingesting 64 MiB pushes the tail past it, so (b)
+failed intermittently at EVERY message count tested and no count makes it deterministic. Measured
+over 240 pings on a loaded machine: p50 0.05 s, p90 0.31 s, p99 1.99 s, p100 2.70 s -- 0.8% of pings
+breach 2 s, which over 20 pings per run is a ~15% failure rate, matching what was observed. None
+breach 5 s. The deadline is therefore 5 s, still a far tighter bound relative to message size than
+upstream's 2 s. If it ever flakes again, investigate net-thread fairness rather than raising it.
+"""
 
 import random
 import struct
@@ -323,15 +345,20 @@ class InvalidMessagesTest(DigiByteTestFramework):
         msg_at_size = msg_unrecognized(str_data="b" * VALID_DATA_LIMIT)
         assert len(msg_at_size.serialize()) == MAX_PROTOCOL_MESSAGE_LENGTH
 
-        self.log.info("(a) Send 80 messages, each of maximum valid data size (64 MiB)")
-        for _ in range(80):
+        # arg: scale the flood by BYTES, not message count -- see the module docstring.
+        UPSTREAM_FLOOD_BYTES = 320_000_000  # 80 x DGB/Bitcoin's 4 MB cap
+        num_msgs = max(2, UPSTREAM_FLOOD_BYTES // MAX_PROTOCOL_MESSAGE_LENGTH)
+
+        self.log.info("(a) Send %d messages, each of maximum valid data size (%d MiB)"
+                      % (num_msgs, MAX_PROTOCOL_MESSAGE_LENGTH // (1024 * 1024)))
+        for _ in range(num_msgs):
             conn.send_message(msg_at_size)
 
         # Check that, even though the node is being hammered by nonsense from one
         # connection, it can still service other peers in a timely way.
         self.log.info("(b) Check node still services peers in a timely way")
         for _ in range(20):
-            conn2.sync_with_ping(timeout=2)
+            conn2.sync_with_ping(timeout=5)  # arg: 2 s assumes a 4 MB cap -- see the module docstring
 
         self.log.info("(c) Wait for node to drop junk messages, while remaining connected")
         conn.sync_with_ping(timeout=400)
