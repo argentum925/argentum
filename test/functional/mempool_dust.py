@@ -102,15 +102,18 @@ class DustRelayFeeTest(DigiByteTestFramework):
             (CScript([OP_RETURN, b'superimportanthash']),      "null data (OP_RETURN)"),
         )
 
-        # test default (no parameter) - skip other dust fee rates for DigiByte
-        for dustfee_sat_kvb in (DUST_RELAY_TX_FEE,):
+        # The -dustrelayfee branch below is what this test is named for, so sweep it: 0 disables dust
+        # entirely (a configuration other tests rely on), then move the floor down and back up. The
+        # configured rates run before the default one, so a wrong default cannot hide them.
+        for dustfee_sat_kvb in (0, 3000, 5000000, DUST_RELAY_TX_FEE):
             dustfee_dgb_kvb = dustfee_sat_kvb / Decimal(COIN)
             if dustfee_sat_kvb == DUST_RELAY_TX_FEE:
                 self.log.info(f"Test default dust limit setting ({dustfee_sat_kvb} sat/kvB)...")
+                self.restart_node(0, extra_args=["-dandelion=0"])
             else:
                 dust_parameter = f"-dustrelayfee={dustfee_dgb_kvb:.8f}"
                 self.log.info(f"Test dust limit setting {dust_parameter} ({dustfee_sat_kvb} sat/kvB)...")
-                self.restart_node(0, extra_args=[dust_parameter])
+                self.restart_node(0, extra_args=["-dandelion=0", dust_parameter])
 
             for output_script, description in output_scripts:
                 self.test_dust_output(self.nodes[0], dustfee_dgb_kvb, output_script, description)
