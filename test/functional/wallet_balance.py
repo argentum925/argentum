@@ -347,16 +347,15 @@ class WalletTest(DigiByteTestFramework):
         self.log.info('Put txs back into mempool of node 1 (not node 0)')
         self.nodes[0].invalidateblock(block_reorg)
         self.nodes[1].invalidateblock(block_reorg)
-        # arg: this point is genuinely racy and the tolerance below is deliberate. Both nodes have
-        # just invalidated the block, and whether node 0 has the sweep back in its OWN mempool
-        # depends on timing -- so 0 (not yet) and the swept amount (already) are both legitimate.
-        # Measured: four runs gave 99998.99, 99998.99, 0, 0.
-        # What is NOT racy is internal consistency, which is what the checks below pin: whatever the
-        # wallet reports must equal the outputs it can actually spend, and each of those must still
-        # be in the UTXO set. That holds whichever way the race falls, and it is what would catch a
-        # wallet counting something it does not have -- which the bare two-value tolerance would not.
+        # arg: invalidateblock returns before the WALLET has seen the reorg -- notifications reach it
+        # through the validation interface queue, drained by another thread, and getbalance and
+        # listunspent below are separate round trips that could land on opposite sides of it. Draining
+        # it first settles the wallet, and the balance is then exact rather than one of two values:
+        # InvalidateBlock re-adds the disconnected txs to the mempool under cs_main before it returns,
+        # so the sweep is always back by the time the wallet is asked.
+        self.nodes[0].syncwithvalidationinterfacequeue()
         balance = self.nodes[0].getbalance(minconf=0)
-        assert balance in [Decimal('0'), sweep], f"Unexpected balance: {balance}"
+        assert_equal(balance, sweep)
         # arg: listunspent includes watch-only, getbalance does not -- sum only spendable
         assert_equal(sum(u['amount'] for u in self.nodes[0].listunspent(0) if u['spendable']), balance)
         for u in self.nodes[0].listunspent(0):
