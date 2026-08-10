@@ -45,13 +45,13 @@ set PYTHONUTF8=1
 Individual tests can be run by directly calling the test script, e.g.:
 
 ```
-test/functional/feature_rbf.py
+test/functional/wallet_basic.py
 ```
 
 or can be run through the test_runner harness, eg:
 
 ```
-test/functional/test_runner.py feature_rbf.py
+test/functional/test_runner.py wallet_basic.py
 ```
 
 You can run any combination (incl. duplicates) of tests by calling:
