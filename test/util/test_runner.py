@@ -3,7 +3,7 @@
 # Copyright 2016-2017 The DigiByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test framework for digibyte utils.
+"""Test framework for argentum utils.
 
 Runs automatically during `make check`.
 
@@ -74,9 +74,11 @@ def bctest(testDir, testObj, buildenv):
     """
     # Get the exec names and arguments
     execprog = os.path.join(buildenv["BUILDDIR"], "src", testObj["exec"] + buildenv["EXEEXT"])
-    if testObj["exec"] == "./digibyte-util":
+    # arg: exec names track the renamed binaries; env var names stay DigiByte-branded
+    # like the functional framework's set_binary_paths() overrides.
+    if testObj["exec"] == "./argentum-util":
         execprog = os.getenv("DIGIBYTEUTIL", default=execprog)
-    elif testObj["exec"] == "./digibyte-tx":
+    elif testObj["exec"] == "./argentum-tx":
         execprog = os.getenv("DIGIBYTETX", default=execprog)
 
     execargs = testObj['args']
@@ -160,7 +162,7 @@ def bctest(testDir, testObj, buildenv):
         want_error = testObj["error_txt"]
         # Compare error text
         # TODO: ideally, we'd compare the strings exactly and also assert
-        # That stderr is empty if no errors are expected. However, digibyte-tx
+        # That stderr is empty if no errors are expected. However, argentum-tx
         # emits DISPLAY errors when running as a windows application on
         # linux through wine. Just assert that the expected error text appears
         # somewhere in stderr.

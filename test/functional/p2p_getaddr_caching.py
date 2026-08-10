@@ -97,6 +97,13 @@ class AddrTest(DigiByteTestFramework):
             for response in [last_response_on_local_bind, last_response_on_onion_bind1, last_response_on_onion_bind2]:
                 assert_equal(len(response), MAX_ADDR_TO_SEND)
 
+            # Advance well into the cache lifetime between rounds. The cache must hold for
+            # at least 21 hours; without this, the loop only spans ~25 minutes and says
+            # nothing about the constant. Advanced while no addr request is pending, so the
+            # inactivity timeout only reaps receivers that already got their response.
+            cur_mock_time += int(4.5 * 60 * 60)
+            self.nodes[0].setmocktime(cur_mock_time)
+
         cur_mock_time += 3 * 24 * 60 * 60
         self.nodes[0].setmocktime(cur_mock_time)
 
