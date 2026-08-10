@@ -6,14 +6,16 @@
 
 During a reorg the transactions of each disconnected block are held so they can be re-added
 afterwards. That store is bounded, and when it overflows the oldest entries are dropped rather than
-re-added -- so their descendants are orphaned and have to be removed from the pools that hold them.
-The mempool removal was there; the stempool is a superset of the mempool and holds the same
-descendants, so it needs the same removal, or it keeps entries whose parent is in neither the
-stempool nor the UTXO set. That is the state the pool's own consistency check asserts against, and
--checkmempool arms it.
+re-added -- so their descendants are orphaned and have to be removed from every pool that holds
+them. This test drives that scenario at full scale and pins the outcome, not any single removal
+site: the node survives the reorg, the orphaned child is gone from the mempool, and both pools come
+out consistent. -checkmempool=1 arms the pools' own consistency check across the reorg, so an
+entry retained with its parent in neither the stempool nor the UTXO set would abort the node. More
+than one code path removes the orphan (the reorg conflict filter does it even where the
+overflow-time removal is absent), which is why the property and not one owner is what is pinned.
 
 The padding transactions exist only to push the disconnect pool past its bound; the transaction the
-assertion is about is the small child left unconfirmed across the reorg.
+scenario is about is the small child left unconfirmed across the reorg.
 """
 from test_framework.blocktools import COINBASE_MATURITY
 from test_framework.test_framework import DigiByteTestFramework
