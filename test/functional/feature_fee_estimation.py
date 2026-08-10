@@ -18,6 +18,8 @@ from test_framework.util import (
     assert_greater_than,
     assert_greater_than_or_equal,
     assert_raises_rpc_error,
+    create_lots_of_big_transactions,
+    gen_return_txouts,
     satoshi_round,
 )
 from test_framework.wallet import MiniWallet
@@ -75,16 +77,18 @@ def check_raw_estimates(node, fees_seen):
     """Call estimaterawfee and verify that the estimates meet certain invariants."""
 
     delta = 1.0e-6  # account for rounding error
+    validated = 0
     for i in range(1, 26):
         for _, e in node.estimaterawfee(i).items():
             # estimaterawfee's per-horizon "feerate" is documented optional (only present
-            # when that horizon has a confident estimate at the 0.95 threshold). On Argentum
-            # regtest the short horizon for conf_target=1 can legitimately have no passing
-            # data after the high-minrelaytxfee restart, so skip horizons without a feerate
-            # (matching the DGB green suite). Entries that DO carry a feerate are still
-            # fully validated below.
+            # when that horizon has a confident estimate at the 0.95 threshold), so a
+            # single horizon without one is skipped. Entries that DO carry a feerate are
+            # fully validated below, and at least one must: an estimator with no feerate
+            # at any horizon of any target has no data at all, and validating nothing
+            # must fail rather than pass silently.
             if "feerate" not in e:
                 continue
+            validated += 1
             feerate = float(e["feerate"])
             assert_greater_than(feerate, 0)
 
@@ -92,6 +96,7 @@ def check_raw_estimates(node, fees_seen):
                 raise AssertionError(
                     f"Estimated fee ({feerate}) out of range ({min(fees_seen)},{max(fees_seen)})"
                 )
+    assert_greater_than(validated, 0)
 
 
 def check_smart_estimates(node, fees_seen):
@@ -102,12 +107,17 @@ def check_smart_estimates(node, fees_seen):
     all_smart_estimates = [node.estimatesmartfee(i) for i in range(1, 26)]
     mempoolMinFee = node.getmempoolinfo()["mempoolminfee"]
     minRelaytxFee = node.getmempoolinfo()["minrelaytxfee"]
+    validated = 0
     for i, e in enumerate(all_smart_estimates):  # estimate is for i+1
         # estimatesmartfee's "feerate" is documented optional (absent with an "errors"
-        # entry when the estimator lacks data for that target). Skip those, matching the
-        # DGB green suite; estimates that ARE returned are validated in full below.
+        # entry when the estimator lacks data for that target), so a single absent
+        # target is skipped. Estimates that ARE returned are validated in full below,
+        # and at least one target must return one: an estimator that answers nothing
+        # has no data at all, and a call that validates zero targets must fail rather
+        # than pass silently.
         if "feerate" not in e:
             continue
+        validated += 1
         feerate = float(e["feerate"])
         assert_greater_than(feerate, 0)
         assert_greater_than_or_equal(feerate, float(mempoolMinFee))
@@ -127,6 +137,7 @@ def check_smart_estimates(node, fees_seen):
             assert_equal(e["blocks"], 2)
         else:
             assert_greater_than_or_equal(i + 1, e["blocks"])
+    assert_greater_than(validated, 0)
 
 
 def check_estimates(node, fees_seen):
@@ -267,26 +278,12 @@ class EstimateFeeTest(DigiByteTestFramework):
         self.restart_node(1)
 
     def test_old_fee_estimate_file(self):
-        # NOTE (Argentum/DigiByte daemon limitation): the fee estimator writes
-        # 149900 as the "version required to read" into fee_estimates.dat, but
-        # CBlockPolicyEstimator::Read() rejects the file when nVersionRequired >
-        # CLIENT_VERSION (src/policy/fees.cpp:962). Argentum's CLIENT_VERSION is
-        # 82602 (8.26.2), so 149900 > 82602 is always true and the daemon can
-        # NEVER read its own fee_estimates.dat back across a restart. DigiByte
-        # (CLIENT_VERSION 82602) has the identical bug. Consequently the cross-
-        # restart persistence asserted by this test cannot hold; guard on the
-        # optional feerate (matching the DGB green suite) instead of asserting it.
-        result = self.nodes[0].estimatesmartfee(1)
-        if "feerate" not in result:
-            self.log.info("No fee estimate available (fee_estimates.dat not reloadable on this daemon), skipping old fee estimate file test")
-            return
-        fee_rate = result["feerate"]
+        # Get the initial fee rate while node is running
+        fee_rate = self.nodes[0].estimatesmartfee(1)["feerate"]
 
         # Restart node to ensure fee_estimate.dat file is read
         self.restart_node(0)
-        result = self.nodes[0].estimatesmartfee(1)
-        if "feerate" in result:
-            assert_equal(result["feerate"], fee_rate)
+        assert_equal(self.nodes[0].estimatesmartfee(1)["feerate"], fee_rate)
 
         fee_dat = self.nodes[0].chain_path / "fee_estimates.dat"
 
@@ -353,17 +350,8 @@ class EstimateFeeTest(DigiByteTestFramework):
 
 
     def test_acceptstalefeeestimates_option(self):
-        # NOTE (Argentum/DigiByte daemon limitation): see test_old_fee_estimate_file --
-        # fee_estimates.dat cannot be read back across a restart because the file's
-        # "version required to read" (149900) exceeds CLIENT_VERSION (82602) at
-        # src/policy/fees.cpp:962. -acceptstalefeeestimates only bypasses the file-age
-        # check, not this version check, so the persisted estimate still cannot be
-        # restored. Guard on the optional feerate (matching the DGB green suite).
-        result = self.nodes[0].estimatesmartfee(1)
-        if "feerate" not in result:
-            self.log.info("No fee estimate available (fee_estimates.dat not reloadable on this daemon), skipping acceptstalefeeestimates test")
-            return
-        fee_rate = result["feerate"]
+        # Get the initial fee rate while node is running
+        fee_rate = self.nodes[0].estimatesmartfee(1)["feerate"]
 
         self.stop_node(0)
 
@@ -373,11 +361,11 @@ class EstimateFeeTest(DigiByteTestFramework):
         last_modified_time = time.time() - (MAX_FILE_AGE + 1) * SECONDS_PER_HOUR
         os.utime(fee_dat, (last_modified_time, last_modified_time))
 
-        # Restart node with -acceptstalefeeestimates option to ensure fee_estimate.dat file is read
-        self.start_node(0, extra_args=["-acceptstalefeeestimates"])
-        result = self.nodes[0].estimatesmartfee(1)
-        if "feerate" in result:
-            assert_equal(result["feerate"], fee_rate)
+        # Restart node with -acceptstalefeeestimates option to ensure fee_estimate.dat file is read.
+        # Keep the node's standing args: starting with only the new flag would revert the relay
+        # floor to the default, and the floor clamps estimatesmartfee's answer.
+        self.start_node(0, extra_args=self.extra_args[0] + ["-acceptstalefeeestimates"])
+        assert_equal(self.nodes[0].estimatesmartfee(1)["feerate"], fee_rate)
 
 
     def run_test(self):
@@ -389,6 +377,11 @@ class EstimateFeeTest(DigiByteTestFramework):
         self.wallet = MiniWallet(self.nodes[0])
         self.initial_split(self.nodes[0])
         self.log.info("Finished splitting")
+
+        # Coinbases funding the eviction fee ladder at the very end of the run. Mined
+        # here, before any estimation happens, because mining them later would decay
+        # the very estimates the final subtest needs to still be present.
+        self.generate(self.wallet, 160, sync_fun=self.no_op)
 
         # Now we can connect the other nodes, didn't want to connect them earlier
         # so the estimates would not be affected by the splitting transactions
@@ -430,6 +423,48 @@ class EstimateFeeTest(DigiByteTestFramework):
         assert_raises_rpc_error(
             -32603, "Fee estimation disabled", self.nodes[0].estimatesmartfee, 2
         )
+
+        self.log.info("Test that estimates are floored at mempoolminfee while the mempool is evicting")
+        self.test_estimatesmartfee_respects_mempoolminfee()
+
+    def test_estimatesmartfee_respects_mempoolminfee(self):
+        # estimatesmartfee clamps its answer to max(estimate, mempoolminfee, relay floor),
+        # and the mempoolminfee term binds only while the mempool is over -maxmempool and
+        # evicting -- a state nothing else in this test reaches. Reach it and hold the
+        # clamp to it: restart the estimator node with a 5 MB pool (its estimates survive
+        # the restart), flood it past eviction with a rising fee ladder until mempoolminfee
+        # exceeds the estimate, and every target that answers must answer at or above
+        # mempoolminfee.
+        # The node's standing args must stay: they pin the relay floor LOW, and that is what
+        # makes the mempool term the binding one. At the default floor, mempoolminfee ==
+        # minrelaytxfee and max(a, X, X) == max(a, X) -- the exact masking this subtest
+        # exists to break.
+        node = self.nodes[1]
+        self.restart_node(1, extra_args=self.extra_args[1] + ["-maxmempool=5", "-datacarriersize=100000"])
+        est_before = node.estimatesmartfee(1)["feerate"]
+
+        txouts = gen_return_txouts()
+        # Each rung is one ~67 kvB transaction paying rung * base_fee. Eviction starts once
+        # the 5 MB pool is full (~74 rungs) and the rolling minimum then tracks the highest
+        # feerate evicted so far, so it must climb from the relay floor past the estimate
+        # within the rung budget -- this slope crosses a ~0.002/kvB estimate near rung 95.
+        base_fee = node.getnetworkinfo()["relayfee"] * 650
+        batch = 0
+        while node.getmempoolinfo()["mempoolminfee"] <= est_before:
+            batch += 1
+            assert_greater_than(150, batch)  # the ladder must get there; never spin forever
+            create_lots_of_big_transactions(self.wallet, node, batch * base_fee, 1, txouts)
+        mempool_min_fee = node.getmempoolinfo()["mempoolminfee"]
+        assert_greater_than(mempool_min_fee, est_before)
+
+        answered = 0
+        for target in range(1, 26):
+            result = node.estimatesmartfee(target)
+            if "feerate" not in result:
+                continue
+            answered += 1
+            assert_greater_than_or_equal(float(result["feerate"]), float(mempool_min_fee))
+        assert_greater_than(answered, 0)
 
 
 if __name__ == "__main__":

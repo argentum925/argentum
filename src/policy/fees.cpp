@@ -34,6 +34,14 @@
 
 static constexpr double INF_FEERATE = 1e99;
 
+/** The lowest client version able to read fee_estimates.dat in its current format,
+ *  written into the file as its required-version marker (5.26.0). Must not exceed
+ *  CLIENT_VERSION: a marker above the running client's own version makes the node
+ *  reject every file it writes, losing all fee estimates on each restart. */
+static constexpr int FEE_FILE_VERSION_REQUIRED{52600};
+static_assert(FEE_FILE_VERSION_REQUIRED <= CLIENT_VERSION,
+              "the node must be able to read the fee estimates files it writes");
+
 std::string StringForFeeEstimateHorizon(FeeEstimateHorizon horizon)
 {
     switch (horizon) {
@@ -932,7 +940,7 @@ bool CBlockPolicyEstimator::Write(AutoFile& fileout) const
 {
     try {
         LOCK(m_cs_fee_estimator);
-        fileout << 149900; // version required to read: 0.14.99 or later
+        fileout << FEE_FILE_VERSION_REQUIRED; // version required to read
         fileout << CLIENT_VERSION; // version that wrote the file
         fileout << nBestSeenHeight;
         if (BlockSpan() > HistoricalBlockSpan()/2) {
@@ -968,9 +976,9 @@ bool CBlockPolicyEstimator::Read(AutoFile& filein)
         unsigned int nFileBestSeenHeight;
         filein >> nFileBestSeenHeight;
 
-        if (nVersionRequired < 149900) {
+        if (nVersionRequired < FEE_FILE_VERSION_REQUIRED) {
             LogPrintf("%s: incompatible old fee estimation data (non-fatal). Version: %d\n", __func__, nVersionRequired);
-        } else { // New format introduced in 149900
+        } else { // current format
             unsigned int nFileHistoricalFirst, nFileHistoricalBest;
             filein >> nFileHistoricalFirst >> nFileHistoricalBest;
             if (nFileHistoricalFirst > nFileHistoricalBest || nFileHistoricalBest > nFileBestSeenHeight) {
