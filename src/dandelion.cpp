@@ -73,14 +73,18 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
         hasDandelionPeers = !vDandelionDestination.empty();
         
         // Try the current local destination first
+        // arg: every line in this function fires once per stem push, so at default level
+        // its timing alone tells a log reader the moment this node handed a transaction
+        // into the stem -- the fact the stem phase exists to hide. Dandelion category
+        // throughout.
         if (localDandelionDestination) {
             if (m_msgproc) {
-                LogPrintf("localDandelionDestinationPushInventory: Trying existing destination peer=%d\n", localDandelionDestination->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Trying existing destination peer=%d\n", localDandelionDestination->GetId());
                 if (m_msgproc->PushDandelionInventory(localDandelionDestination, inv)) {
-                    LogPrintf("localDandelionDestinationPushInventory: Successfully pushed to peer=%d\n", localDandelionDestination->GetId());
+                    LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Successfully pushed to peer=%d\n", localDandelionDestination->GetId());
                     return true;
                 }
-                LogPrintf("localDandelionDestinationPushInventory: Failed to push to peer=%d (likely no tx_relay)\n", localDandelionDestination->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Failed to push to peer=%d (likely no tx_relay)\n", localDandelionDestination->GetId());
                 triedDestinations.push_back(localDandelionDestination);
             }
         }
@@ -93,14 +97,14 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
             }
             
             if (m_msgproc) {
-                LogPrintf("localDandelionDestinationPushInventory: Trying alternate destination peer=%d\n", candidate->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Trying alternate destination peer=%d\n", candidate->GetId());
                 if (m_msgproc->PushDandelionInventory(candidate, inv)) {
                     // Update local destination to this working peer
                     localDandelionDestination = candidate;
-                    LogPrintf("localDandelionDestinationPushInventory: Successfully pushed to alternate peer=%d, updated as new local destination\n", candidate->GetId());
+                    LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Successfully pushed to alternate peer=%d, updated as new local destination\n", candidate->GetId());
                     return true;
                 }
-                LogPrintf("localDandelionDestinationPushInventory: Failed to push to alternate peer=%d\n", candidate->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Failed to push to alternate peer=%d\n", candidate->GetId());
                 triedDestinations.push_back(candidate);
             }
         }
@@ -110,21 +114,21 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
         if (localDandelionDestination && m_msgproc) {
             // Skip if we already tried this destination
             if (std::find(triedDestinations.begin(), triedDestinations.end(), localDandelionDestination) == triedDestinations.end()) {
-                LogPrintf("localDandelionDestinationPushInventory: Trying newly selected destination peer=%d\n", localDandelionDestination->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Trying newly selected destination peer=%d\n", localDandelionDestination->GetId());
                 if (m_msgproc->PushDandelionInventory(localDandelionDestination, inv)) {
-                    LogPrintf("localDandelionDestinationPushInventory: Successfully pushed to new destination peer=%d\n", localDandelionDestination->GetId());
+                    LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Successfully pushed to new destination peer=%d\n", localDandelionDestination->GetId());
                     return true;
                 }
-                LogPrintf("localDandelionDestinationPushInventory: Failed to push to new destination peer=%d\n", localDandelionDestination->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Failed to push to new destination peer=%d\n", localDandelionDestination->GetId());
             }
         }
     }
     
     // If we have no Dandelion-capable peers, return false to trigger fallback to regular broadcast
     if (!hasDandelionPeers) {
-        LogPrintf("localDandelionDestinationPushInventory: No Dandelion-capable peers available, will fallback to regular broadcast\n");
+        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No Dandelion-capable peers available, will fallback to regular broadcast\n");
     } else {
-        LogPrintf("localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay support), will fallback to regular broadcast\n", 
+        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay support), will fallback to regular broadcast\n",
                  triedDestinations.size());
     }
     return false;
@@ -486,6 +490,18 @@ void CConnman::AddDandelionDestination(CNode* pnode)
     // with it. Inbound peers stay in vDandelionInbound, where they are routed FROM.
     if (isInbound) {
         LogPrint(BCLog::DANDELION, "AddDandelionDestination: peer %d is inbound, not eligible as a stem destination\n",
+                 pnode->GetId());
+        return;
+    }
+
+    // arg: an outbound edge is not enough -- BIP156 destinations are the peers we chose to
+    // relay through, and an addr-fetch or feeler connection is ephemeral: it exists to ask
+    // one question and drop, so parking an originated transaction on it strands the stem on
+    // an edge about to vanish. The shuffle draws vDandelionOutbound through this same
+    // predicate (net.cpp, CreateNodeFromAcceptedSocket path); the discovery path has to match
+    // it, or a probe over an ephemeral connection takes a slot the shuffle would never grant.
+    if (!pnode->IsManualOrFullOutboundConn()) {
+        LogPrint(BCLog::DANDELION, "AddDandelionDestination: peer %d is not a full-relay outbound connection, not eligible as a stem destination\n",
                  pnode->GetId());
         return;
     }

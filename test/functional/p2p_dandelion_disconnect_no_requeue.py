@@ -89,11 +89,17 @@ class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
         self.wait_until(lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
 
         self.log.info("Originate a burst so announcements are still queued at disconnect")
-        txids = []
+        # Submitted as ONE batch request, not a loop of round trips. The node drains the
+        # stem queue from its message-handling loop, so a burst paced by round-trip
+        # latency races that drain and empties under load -- which is the one state this
+        # test must not run in (see above). A batch hands the node every transaction
+        # back-to-back, so the queue outruns the drain regardless of machine load.
+        requests, txids = [], []
         for _ in range(BURST):
             tx = self.wallet.create_self_transfer(fee_rate=Decimal("0.003"))
-            node.sendrawtransaction(tx["hex"])
+            requests.append(node.sendrawtransaction.get_request(hexstring=tx["hex"]))
             txids.append(tx["txid"])
+        node.batch(requests)
 
         before = {t for t in txids if survivor.got(t)}
         self.log.info("survivor already holds %d of %d before the disconnect", len(before), len(txids))

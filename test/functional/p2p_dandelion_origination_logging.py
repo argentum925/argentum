@@ -21,7 +21,7 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
 
-EMBARGO_SECONDS = 60
+EMBARGO_SECONDS = 8
 # net.h: DANDELION_DISCOVERYHASH is all bits set.
 DANDELION_DISCOVERYHASH = 2**256 - 1
 
@@ -30,6 +30,12 @@ BASE_ARGS = [
     "-dandelionfluff=0",
     "-dandelionembargo={}".format(EMBARGO_SECONDS),
 ]
+
+
+def dandelion_getdata(txid):
+    msg = msg_getdata()
+    msg.inv.append(CInv(MSG_DANDELION, int(txid, 16)))
+    return msg
 
 
 class DandelionPeer(P2PInterface):
@@ -76,6 +82,25 @@ class DandelionOriginationLoggingTest(DigiByteTestFramework):
         assert not self.log_contains(node, quiet_txid), \
             "debug.log names an originated transaction at default logging"
 
+        # The claim is the transaction's whole lifetime, not the moment of origination: the
+        # embargo-refused request, the fluff out of this node's own embargo, and the serve of
+        # the (by then public) stempool copy each have their own log line. Walk the
+        # transaction through all three and hold the same oracle the whole way.
+        self.log.info("The name stays out of the default log through refusal, fluff and serve")
+        dest = self.nodes[0].p2ps[0]
+        dest.send_message(dandelion_getdata(quiet_txid))
+        dest.sync_with_ping()
+        assert not self.log_contains(node, quiet_txid), \
+            "debug.log names an originated transaction when refusing its embargoed request"
+        self.wait_until(lambda: quiet_txid in node.getrawmempool(),
+                        timeout=EMBARGO_SECONDS + 60)
+        assert not self.log_contains(node, quiet_txid), \
+            "debug.log names an originated transaction at its fluff at default logging"
+        dest.send_message(dandelion_getdata(quiet_txid))
+        dest.sync_with_ping()
+        assert not self.log_contains(node, quiet_txid), \
+            "debug.log names an originated transaction when serving its stempool copy"
+
         self.log.info("Control: with the dandelion category enabled the same line must appear, so "
                       "the check above is a suppressed line and not a missing one")
         self.restart_node(0, extra_args=BASE_ARGS + ["-debug=dandelion"])
@@ -83,6 +108,12 @@ class DandelionOriginationLoggingTest(DigiByteTestFramework):
         self.attach_stem_destination(node)
         loud_txid = self.originate(node)
         self.wait_until(lambda: self.log_contains(node, loud_txid), timeout=20)
+        # The fluff line specifically must also still exist under the category, so the
+        # lifecycle phase above proved a suppressed line and not a deleted one.
+        self.wait_until(lambda: loud_txid in node.getrawmempool(),
+                        timeout=EMBARGO_SECONDS + 60)
+        self.wait_until(lambda: self.log_contains(
+            node, "Successfully moved tx {} to mempool".format(loud_txid)), timeout=20)
 
         # A deferred child is the one transaction whose embargo EXPIRES while it is still hidden:
         # its fluff waits for its parent, so an expiry line at default level would name a
@@ -109,6 +140,11 @@ class DandelionOriginationLoggingTest(DigiByteTestFramework):
         # Delivery is not forfeited: both arrive, parent first.
         self.wait_until(lambda: parent_txid in node.getrawmempool(), timeout=90)
         self.wait_until(lambda: child_txid in node.getrawmempool(), timeout=90)
+        # Their fluff is the last chance for a default-level line to name them.
+        assert not self.log_contains(node, parent_txid), \
+            "debug.log names the parent at its fluff at default logging"
+        assert not self.log_contains(node, child_txid), \
+            "debug.log names the deferred child at its fluff at default logging"
 
 
 if __name__ == '__main__':

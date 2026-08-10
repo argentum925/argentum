@@ -1656,8 +1656,12 @@ MempoolAcceptResult AcceptToMemoryPoolForStempool(Chainstate& active_chainstate,
     LOCK(mempool.cs);
     MempoolAcceptResult result = MemPoolAccept(stempool, active_chainstate, &mempool).AcceptSingleTransaction(tx, args);
     if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
-        // arg: the stempool is constructed with a size limit like the main mempool, but
-        // nothing enforced it. Trim after each accept so the configured limit is real.
+        // arg: MemPoolAccept::Finalize already trims the pool it accepted into, so this
+        // second trim is redundant -- either site alone holds the stempool to its configured
+        // limit (confirmed: only disabling BOTH reddens p2p_dandelion_stempool_limit.py).
+        // Kept as belt-and-suspenders: the stempool bound is a DoS surface a stem source
+        // feeds directly, so enforcing it at the single-accept boundary too costs one trim
+        // and does not depend on Finalize's internals staying as they are.
         LOCK(stempool.cs);
         stempool.TrimToSize(stempool.m_max_size_bytes);
     }

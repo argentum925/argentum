@@ -308,8 +308,13 @@ struct Peer {
         std::set<uint256> setDandelionInventoryKnown GUARDED_BY(m_tx_inventory_mutex);
         /** Dandelion transaction hashes THIS PEER announced to us. Serves BIP 156's other
          *  condition -- "the Dandelion transaction has not been received from this peer" -- and
-         *  never authorises a serve. */
-        std::set<uint256> setDandelionInventoryReceived GUARDED_BY(m_tx_inventory_mutex);
+         *  never authorises a serve.
+         *  arg: a rolling filter, not an unbounded set: the peer supplies these hashes, so an
+         *  unbounded record is a memory lever -- invented hashes cost the sender nothing and the
+         *  node 32 bytes each, forever. Sized and shaped exactly like m_tx_inventory_known_filter
+         *  above; recent announcements still deduplicate a fetch, older ones roll off. A rare
+         *  false positive only skips one redundant fetch, which the embargo failsafe covers. */
+        CRollingBloomFilter setDandelionInventoryReceived GUARDED_BY(m_tx_inventory_mutex){50000, 0.000001};
         /** Vector of Dandelion transaction hashes to send to this peer. */
         std::vector<uint256> vInventoryDandelionTxToSend GUARDED_BY(m_tx_inventory_mutex);
         /** Set of other inventory items (like Dandelion transactions) to send to this peer. */
@@ -1727,7 +1732,10 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
             LOCK(cs_main);
             const MempoolAcceptResult result = AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
             if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
-                LogPrintf("CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", txid.ToString());
+                // arg: dandelion category -- fluffing out of this node's OWN embargo is the
+                // origination signal, so naming the transaction at default level hands the
+                // log reader exactly what the stem phase hid.
+                LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", txid.ToString());
                 LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
                                          txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
                 RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
@@ -1758,33 +1766,50 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
     // the parent is there. Re-arm its embargo to just after the parent's, so it fluffs on the
     // round after its parent does. A missing input with no embargo entry will never be supplied
     // by a fluff, so that transaction gets the permanent treatment above.
+    //
+    // Classify to a fixpoint before dropping anything: re-arming a parent is what makes its
+    // child deferrable, and both can be in this batch in either order -- pass 1 erased both
+    // embargoes, so a child examined before its parent re-armed would find no entry and be
+    // dropped. Only a transaction no round of re-arms can explain is really an orphan. The loop
+    // terminates because every round that continues re-arms at least one transaction.
+    std::vector<std::pair<uint256, CTransactionRef>> deferred;
+    {
+        LOCK(m_connman.m_dandelion_embargo_mutex);
+        bool rearmed{true};
+        while (rearmed && !pending.empty()) {
+            rearmed = false;
+            std::vector<CTransactionRef> undecided;
+            for (const CTransactionRef& ptx : pending) {
+                std::chrono::microseconds latest{0};
+                bool wait_for_parent{false};
+                for (const CTxIn& txin : ptx->vin) {
+                    auto parent = m_connman.mDandelionEmbargo.find(txin.prevout.hash);
+                    if (parent == m_connman.mDandelionEmbargo.end()) continue;
+                    wait_for_parent = true;
+                    latest = std::max(latest, std::chrono::duration_cast<std::chrono::microseconds>(parent->second));
+                }
+                if (wait_for_parent) {
+                    m_connman.mDandelionEmbargo[ptx->GetHash()] = latest + std::chrono::seconds{1};
+                    deferred.emplace_back(ptx->GetHash(), ptx);
+                    rearmed = true;
+                } else {
+                    undecided.push_back(ptx);
+                }
+            }
+            pending = std::move(undecided);
+        }
+    }
+    for (const auto& [txid, ptx] : deferred) {
+        // Pass 1 released the retained copy when it handed the transaction over; re-retain it
+        // so a stempool eviction while it waits cannot lose an originated transaction.
+        m_connman.retainDandelionTx(txid, ptx);
+        LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s spends a still-embargoed parent; deferring its fluff until after the parent's\n",
+                 txid.ToString());
+    }
     for (const CTransactionRef& ptx : pending) {
-        const uint256 txid = ptx->GetHash();
-        bool wait_for_parent{false};
-        {
-            LOCK(m_connman.m_dandelion_embargo_mutex);
-            std::chrono::microseconds latest{0};
-            for (const CTxIn& txin : ptx->vin) {
-                auto parent = m_connman.mDandelionEmbargo.find(txin.prevout.hash);
-                if (parent == m_connman.mDandelionEmbargo.end()) continue;
-                wait_for_parent = true;
-                latest = std::max(latest, std::chrono::duration_cast<std::chrono::microseconds>(parent->second));
-            }
-            if (wait_for_parent) {
-                m_connman.mDandelionEmbargo[txid] = latest + std::chrono::seconds{1};
-            }
-        }
-        if (wait_for_parent) {
-            // Pass 1 released the retained copy when it handed the transaction over; re-retain it
-            // so a stempool eviction while it waits cannot lose an originated transaction.
-            m_connman.retainDandelionTx(txid, ptx);
-            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s spends a still-embargoed parent; deferring its fluff until after the parent's\n",
-                     txid.ToString());
-        } else {
-            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: missing inputs and no embargoed parent; dropping it from the stempool\n",
-                     txid.ToString());
-            WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
-        }
+        LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: missing inputs and no embargoed parent; dropping it from the stempool\n",
+                 ptx->GetHash().ToString());
+        WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
     }
 }
 
@@ -1829,7 +1854,7 @@ bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
             // arg: either set means the peer already holds it, so re-queueing is pointless --
             // unlike the serve gate, which may consult only what WE advertised.
             if (tx_relay->setDandelionInventoryKnown.count(inv.hash) ||
-                tx_relay->setDandelionInventoryReceived.count(inv.hash) ||
+                tx_relay->setDandelionInventoryReceived.contains(inv.hash) ||
                 tx_relay->m_tx_inventory_known_filter.contains(inv.hash)) {
                 LogPrint(BCLog::DANDELION, "PushDandelionInventory: peer %d already has %s\n", pnode->GetId(), inv.hash.ToString());
                 return true;
@@ -2771,6 +2796,15 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
 
         // Handle dandelion messages
         if (inv.IsDandelionMsg()) {
+            // arg: a node running without dandelion takes no part in discovery: recording a
+            // prober as capable or taking a stem destination advertises a service its
+            // DANDELIONTX handler will ignore, routing stem transactions into a black hole.
+            // NOTFOUND, as for any inventory it does not serve, is the whole of its answer.
+            if (!gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
+                vNotFound.push_back(inv);
+                continue;
+            }
+
             // Check if witness serialization is requested
             int nSendFlags = ((inv.type & MSG_WITNESS_FLAG) ? 0 : SERIALIZE_TRANSACTION_NO_WITNESS);
             
@@ -2820,12 +2854,12 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
             // and the scheduler-side paths already touch the set under the lock. Take it.
             const bool advertised{WITH_LOCK(tx_relay->m_tx_inventory_mutex, return tx_relay->setDandelionInventoryKnown.count(inv.hash) != 0)};
             if (txinfo.tx && !m_connman.isDandelionInbound(&pfrom) && advertised) {
-                LogPrintf("ProcessGetData: Sending Dandelion transaction %s to peer=%d (witness=%s)\n",
+                LogPrint(BCLog::DANDELION, "ProcessGetData: Sending Dandelion transaction %s to peer=%d (witness=%s)\n",
                          inv.hash.ToString(), pfrom.GetId(), (inv.type & MSG_WITNESS_FLAG) ? "true" : "false");
                 m_connman.PushMessage(&pfrom, msgMaker.Make(nSendFlags, NetMsgType::DANDELIONTX, *txinfo.tx));
             } else {
                 // If we do not have it, or it's not known, respond with NOTFOUND
-                LogPrintf("ProcessGetData: Dandelion transaction %s not found for peer=%d (have_tx=%s, is_known=%s)\n",
+                LogPrint(BCLog::DANDELION, "ProcessGetData: Dandelion transaction %s not found for peer=%d (have_tx=%s, is_known=%s)\n",
                          inv.hash.ToString(), pfrom.GetId(),
                          txinfo.tx ? "true" : "false",
                          advertised ? "true" : "false");
@@ -4397,7 +4431,12 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     AddTxAnnouncement(pfrom, gtxid, current_time);
                 }
             } else if (inv.IsDandelionMsg()) {
-                if (auto tx_relay = peer->GetTxRelay(); tx_relay != nullptr) {
+                // arg: replying to a discovery announcement with the probe getdata is what
+                // advertises this node as dandelion-capable, and a disabled node must not
+                // advertise what its DANDELIONTX handler will ignore. Nor does it track
+                // announcements it will never request.
+                if (auto tx_relay = peer->GetTxRelay(); tx_relay != nullptr &&
+                    gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
                     // arg: resolved BEFORE m_tx_inventory_mutex is taken. isDandelionInbound()
                     // acquires m_nodes_mutex, and the stem-relay path runs the two in the opposite
                     // order (m_nodes_mutex held across localDandelionDestinationPushInventory ->
@@ -4411,13 +4450,15 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     // does not record that WE advertised it. Recording both in one set let a peer
                     // satisfy the serve rule's "advertised to this peer" itself, by announcing a
                     // transaction and then asking for it back.
-                    auto result = tx_relay->setDandelionInventoryReceived.insert(inv.hash);
-                    const bool fAlreadyHave = !result.second;
-                    LogPrintf("ProcessMessage INV: Got dandelion inv: %s  %s peer=%d\n", inv.ToString(), fAlreadyHave ? "have" : "new", pfrom.GetId());
+                    const bool fAlreadyHave = tx_relay->setDandelionInventoryReceived.contains(inv.hash);
+                    tx_relay->setDandelionInventoryReceived.insert(inv.hash);
+                    // arg: dandelion category -- a stem transaction's txid at default level
+                    // is the stem route in plain text, on every hop that carries it.
+                    LogPrint(BCLog::DANDELION, "ProcessMessage INV: Got dandelion inv: %s  %s peer=%d\n", inv.ToString(), fAlreadyHave ? "have" : "new", pfrom.GetId());
                     if ((!fAlreadyHave && !m_chainman.IsInitialBlockDownload() &&
                         dandelion_inbound) || (inv.hash == DANDELION_DISCOVERYHASH)) {
                         std::vector<CInv> vInv{inv};
-                        LogPrintf("ProcessMessage INV: Requesting dandelion inv %s from peer=%d (is_inbound=%d, is_discovery=%d)\n",
+                        LogPrint(BCLog::DANDELION, "ProcessMessage INV: Requesting dandelion inv %s from peer=%d (is_inbound=%d, is_discovery=%d)\n",
                                  inv.hash.ToString(), pfrom.GetId(),
                                  dandelion_inbound,
                                  inv.hash == DANDELION_DISCOVERYHASH);
