@@ -176,11 +176,17 @@ class ImportRescanTest(DigiByteTestFramework):
         self.import_deterministic_coinbase_privkeys()
         self.stop_nodes()
 
-        self.start_nodes(extra_args=[["-whitelist=noban@127.0.0.1", "-dandelion=0"]] * self.num_nodes)
+        self.start_nodes(extra_args=[["-whitelist=noban@127.0.0.1"] + args for args in self.extra_args])
         for i in range(1, self.num_nodes):
             self.connect_nodes(i, 0)
 
     def run_test(self):
+        # The prune dimension of the import matrix only exists if the prune-variant nodes
+        # actually run in prune mode. An explicit extra_args on a later start replaces the
+        # per-node args set in setup_network, which silently un-prunes them and every prune
+        # variant degenerates into a duplicate of its unpruned twin.
+        for i, import_node in enumerate(IMPORT_NODES, 2):
+            assert_equal(self.nodes[i].getblockchaininfo()["pruned"], import_node.prune)
 
         # arg: give node 0 one confirmed output per variant. Otherwise each funding send below
         # spends the previous send's unconfirmed change, and the chain is refused by the mempool
