@@ -96,6 +96,11 @@ int main(int argc, char* argv[])
     AppTests app_tests(app);
     num_test_failures += QTest::qExec(&app_tests);
 
+    // AppTests drives a full node shutdown, which nulls the NodeContext's args
+    // pointer; restore it so later test classes that reach node.args() do not
+    // assert on the stale null.
+    app.node().context()->args = &gArgs;
+
     OptionTests options_tests(app.node());
     num_test_failures += QTest::qExec(&options_tests);
 

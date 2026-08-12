@@ -8,6 +8,7 @@
 #include <interfaces/chain.h>
 #include <interfaces/node.h>
 #include <qt/addressbookpage.h>
+#include <qt/addresstablemodel.h>
 #include <qt/clientmodel.h>
 #include <qt/editaddressdialog.h>
 #include <qt/optionsmodel.h>
@@ -140,6 +141,7 @@ void TestAddAddressesToSendBook(interfaces::Node& node)
     AddressBookPage address_book{platformStyle.get(), AddressBookPage::ForEditing, AddressBookPage::SendingTab};
     address_book.setModel(walletModel.getAddressTableModel());
     auto table_view = address_book.findChild<QTableView*>("tableView");
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
     QCOMPARE(table_view->model()->rowCount(), 1);
 
     EditAddressAndSubmit(
@@ -149,6 +151,7 @@ void TestAddAddressesToSendBook(interfaces::Node& node)
             "\"%2\" and so cannot be added as a sending address."
             ).arg(preexisting_r_address).arg(r_label));
     check_addbook_size(2);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
     QCOMPARE(table_view->model()->rowCount(), 1);
 
     EditAddressAndSubmit(
@@ -158,6 +161,7 @@ void TestAddAddressesToSendBook(interfaces::Node& node)
             "label \"%2\"."
             ).arg(preexisting_s_address).arg(s_label));
     check_addbook_size(2);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
     QCOMPARE(table_view->model()->rowCount(), 1);
 
     // Submit a new address which should add successfully - we expect the
@@ -165,12 +169,12 @@ void TestAddAddressesToSendBook(interfaces::Node& node)
     EditAddressAndSubmit(
         &editAddressDialog, QString("io - new A"), new_address_a, QString(""));
     check_addbook_size(3);
-    QCOMPARE(table_view->model()->rowCount(), 2);
+    QTRY_COMPARE(table_view->model()->rowCount(), 2);
 
     EditAddressAndSubmit(
         &editAddressDialog, QString("io - new B"), new_address_b, QString(""));
     check_addbook_size(4);
-    QCOMPARE(table_view->model()->rowCount(), 3);
+    QTRY_COMPARE(table_view->model()->rowCount(), 3);
 
     auto search_line = address_book.findChild<QLineEdit*>("searchLineEdit");
 

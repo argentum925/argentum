@@ -4,6 +4,7 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test various command line arguments and configuration file parameters."""
 
+from decimal import Decimal
 import json
 
 
@@ -49,6 +50,25 @@ class SettingsTest(DigiByteTestFramework):
         # Assert settings are unchanged after shutdown
         with settings.open() as fp:
             assert_equal(json.load(fp), {"string": "string", "num": 5, "bool": True, "null": None, "list": [6, 7]})
+
+        # Settings-file values take precedence over the config file, and the command line
+        # takes precedence over both. This is the order the options dialog describes to the
+        # user, so pin it here rather than leaving it to a comment. Assert the value the node
+        # actually USES: every source is logged on its own line whether or not it wins, so a
+        # log assertion would pass no matter which one took effect.
+        with settings.open("w") as fp:
+            json.dump({"minrelaytxfee": "0.00003"}, fp)
+        with conf.open('a') as conf_file:
+            conf_file.write('minrelaytxfee=0.00005\n')
+        self.start_node(0)
+        assert_equal(node.getmempoolinfo()["minrelaytxfee"], Decimal("0.00003"))
+        self.stop_node(0)
+        self.start_node(0, extra_args=["-minrelaytxfee=0.00007"])
+        assert_equal(node.getmempoolinfo()["minrelaytxfee"], Decimal("0.00007"))
+        self.stop_node(0)
+        # Remove the config line again so later subtests see the original file
+        conf_lines = conf.read_text().splitlines(keepends=True)
+        conf.write_text(''.join(l for l in conf_lines if not l.startswith('minrelaytxfee=')))
 
         # Test invalid json
         with settings.open("w") as fp:

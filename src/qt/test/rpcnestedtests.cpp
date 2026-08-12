@@ -82,7 +82,10 @@ void RPCNestedTests::rpcNestedTests()
     QVERIFY(result == result2);
 
     RPCConsole::RPCExecuteCommandLine(m_node, result, "getblock(getbestblockhash())[tx][0]", &filtered);
-    QVERIFY(result == "72ddd9496b004221ed0557358846d9248ecd4c440ebd28ed901efc18757d0fad");
+    // regtest genesis coinbase txid == the genesis merkle root asserted in
+    // kernel/chainparams.cpp (a single-transaction block's merkle root is its
+    // coinbase txid)
+    QVERIFY(result == "c7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53");
     QVERIFY(filtered == "getblock(getbestblockhash())[tx][0]");
 
     RPCConsole::RPCParseCommandLine(nullptr, result, "importprivkey", false, &filtered);
