@@ -253,7 +253,7 @@ BOOST_AUTO_TEST_CASE(test_assumeutxo)
 
     // These heights don't have assumeutxo configurations associated, per the contents
     // of kernel/chainparams.cpp.
-    std::vector<int> bad_heights{0, 100, 111, 115, 209, 211};
+    std::vector<int> bad_heights{0, 100, 111, 115, 209, 211, 298, 300};
 
     for (auto empty : bad_heights) {
         const auto out = params->AssumeutxoForHeight(empty);
@@ -270,6 +270,16 @@ BOOST_AUTO_TEST_CASE(test_assumeutxo)
     const auto out110_2 = *params->AssumeutxoForBlockhash(uint256S("0x80d2286a194895cd80b8165693518861d9fc8bb911d5aafec5a00614490670eb"));
     BOOST_CHECK_EQUAL(out110_2.hash_serialized.ToString(), "7cafffa54305c78b22328db23f937cda24b19347a20d8fd3aafde91c7edd66c7");
     BOOST_CHECK_EQUAL(out110_2.nChainTx, 111U);
+
+    // arg: height-299 entry for the deterministic functional-test chain
+    // (feature_assumeutxo.py), regenerated for this chain the same way.
+    const auto out299 = *params->AssumeutxoForHeight(299);
+    BOOST_CHECK_EQUAL(out299.hash_serialized.ToString(), "518d81afa9b5b75c5301dfb71e008addb08c3dec67e68d99e24d206d4ce2cb25");
+    BOOST_CHECK_EQUAL(out299.nChainTx, 300U);
+
+    const auto out299_2 = *params->AssumeutxoForBlockhash(uint256S("0x990ec6435aac14688278f2cb85868a439c5b1859c749ae712e9e2d5d1e464315"));
+    BOOST_CHECK_EQUAL(out299_2.hash_serialized.ToString(), "518d81afa9b5b75c5301dfb71e008addb08c3dec67e68d99e24d206d4ce2cb25");
+    BOOST_CHECK_EQUAL(out299_2.nChainTx, 300U);
 }
 
 BOOST_AUTO_TEST_CASE(block_malleation)

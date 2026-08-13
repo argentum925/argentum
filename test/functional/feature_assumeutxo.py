@@ -95,11 +95,15 @@ class AssumeutxoTest(DigiByteTestFramework):
             expected_error(log_msg=f"bad snapshot - coins left over after deserializing 298 coins" if off == -1 else f"bad snapshot format or truncated snapshot after deserializing 299 coins")
 
         self.log.info("  - snapshot file with alternated UTXO data")
+        # The first coin's code VARINT((coinbase ? 1 : 0) | (height << 1)) is two bytes
+        # (0x81 0x2f) on this chain, so the coin-code cases corrupt byte 37 -- the varint's
+        # second byte. A one-byte edit there keeps the coin stream aligned, so the rejection
+        # exercised is the content-hash check, not a deserialization error.
         cases = [
-            [b"\xff" * 32, 0, "05030e506678f2eca8d624ffed97090ab3beadad1b51ee6e5985ba91c5720e37"], # wrong outpoint hash
-            [(1).to_bytes(4, "little"), 32, "7d29cfe2c1e242bc6f103878bb70cfffa8b4dac20dbd001ff6ce24b7de2d2399"], # wrong outpoint index
-            [b"\x81", 36, "f03939a195531f96d5dff983e294a1af62af86049fa7a19a7627246f237c03f1"], # wrong coin code VARINT((coinbase ? 1 : 0) | (height << 1))
-            [b"\x83", 36, "e4577da84590fb288c0f7967e89575e1b0aa46624669640f6f5dfef028d39930"], # another wrong coin code
+            [b"\xff" * 32, 0, "e93ab17b90ba537b3b19f8e3be9b436f198edcaa7bda340298d8af6ff80bab75"], # wrong outpoint hash
+            [(1).to_bytes(4, "little"), 32, "3a31e859320d8cacac0c21dfe14fd45ae228f7eb13c07a30728a54345b70d471"], # wrong outpoint index
+            [b"\x2e", 37, "903767990c184b7a5944816293b39e01a4b970990ff901089f27cf252f6148e5"], # wrong coin code
+            [b"\x2d", 37, "55893f280fbe8fe478d160bb7e6bf9ffe598ce772329db00f7be75f1c620d364"], # another wrong coin code
         ]
 
         for content, offset, wrong_hash in cases:
@@ -107,7 +111,7 @@ class AssumeutxoTest(DigiByteTestFramework):
                 f.write(valid_snapshot_contents[:(32 + 8 + offset)])
                 f.write(content)
                 f.write(valid_snapshot_contents[(32 + 8 + offset + len(content)):])
-            expected_error(log_msg=f"[snapshot] bad snapshot content hash: expected 61d9c2b29a2571a5fe285fe2d8554f91f93309666fc9b8223ee96338de25ff53, got {wrong_hash}")
+            expected_error(log_msg=f"[snapshot] bad snapshot content hash: expected 518d81afa9b5b75c5301dfb71e008addb08c3dec67e68d99e24d206d4ce2cb25, got {wrong_hash}")
 
     def test_invalid_chainstate_scenarios(self):
         self.log.info("Test different scenarios of invalid snapshot chainstate in datadir")
@@ -170,7 +174,7 @@ class AssumeutxoTest(DigiByteTestFramework):
 
         assert_equal(
             dump_output['txoutset_hash'],
-            '61d9c2b29a2571a5fe285fe2d8554f91f93309666fc9b8223ee96338de25ff53')
+            '518d81afa9b5b75c5301dfb71e008addb08c3dec67e68d99e24d206d4ce2cb25')
         assert_equal(dump_output['nchaintx'], 300)
         assert_equal(n0.getblockchaininfo()["blocks"], SNAPSHOT_BASE_HEIGHT)
 

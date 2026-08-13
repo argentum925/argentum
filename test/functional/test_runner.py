@@ -97,10 +97,6 @@ BASE_SCRIPTS = [
     # Scripts that are run by default.
     # Longest test should go first, to favor running tests in parallel
     
-    # DigiByte: DISABLED TESTS
-    # - feature_assumeutxo.py (line 357): needs its regtest UTXO-snapshot fixture
-    #   (height-299 snapshot hash) regenerated for this chain
-    
     # DigiByte: Multi-Algorithm Mining Tests
     'feature_digibyte_multialgo_mining.py',
     'mining_multialgo_submitblock.py',
@@ -147,6 +143,7 @@ BASE_SCRIPTS = [
 
     # vv Tests less than 5m vv
     'feature_assumevalid.py',
+    'feature_assumeutxo.py',
     'feature_fee_estimation.py',
     'feature_taproot.py',
     'feature_block.py',
@@ -436,8 +433,6 @@ BASE_SCRIPTS = [
     'wallet_coinbase_maturity.py --descriptors',
     'feature_filelock.py',
     'feature_loadblock.py',
-    # DigiByte: Disabled - requires MultiAlgo PoW adaptation for DGB specifics
-    # 'feature_assumeutxo.py',
     'p2p_dos_header_tree.py',
     'p2p_add_connections.py',
     'feature_bind_port_discover.py',
