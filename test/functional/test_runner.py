@@ -98,10 +98,8 @@ BASE_SCRIPTS = [
     # Longest test should go first, to favor running tests in parallel
     
     # DigiByte: DISABLED TESTS
-    # The following tests are disabled because they require MultiAlgo PoW adaptation:
-    # - feature_assumevalid.py (line 141)
-    # - feature_assumeutxo.py (line 357)
-    # These tests need DigiByte-specific snapshot hashes and PoW validation logic
+    # - feature_assumeutxo.py (line 357): needs its regtest UTXO-snapshot fixture
+    #   (height-299 snapshot hash) regenerated for this chain
     
     # DigiByte: Multi-Algorithm Mining Tests
     'feature_digibyte_multialgo_mining.py',
@@ -148,6 +146,7 @@ BASE_SCRIPTS = [
     'p2p_argentum_witness_services.py',
 
     # vv Tests less than 5m vv
+    'feature_assumevalid.py',
     'feature_fee_estimation.py',
     'feature_taproot.py',
     'feature_block.py',
@@ -190,8 +189,6 @@ BASE_SCRIPTS = [
     'wallet_groups.py --legacy-wallet',
     'wallet_groups.py --descriptors',
     'p2p_blockfilters.py',
-    # DigiByte: Disabled - requires MultiAlgo PoW adaptation for DGB specifics
-    # 'feature_assumevalid.py',
     'wallet_taproot.py --descriptors',
     'feature_bip68_sequence.py',
     'rpc_packages.py',

@@ -770,13 +770,13 @@ public:
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
         // arg: no per-algo initialTarget map -- single shared powLimit (easy on regtest).
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
-        consensus.nPowTargetSpacing = 60; // arg: = nPowTargetSpacingV2 (regtest)
+        consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2 (regtest matches the real chain)
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = true; // arg: allow easy pow for regtest
         consensus.fPowNoRetargeting = true; // No retargeting in regtest for faster mining
         
         // arg: consensus parameters
-        consensus.nTargetSpacing = 60; // 60 seconds
+        consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 4; // arg: 4% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
         consensus.nMaxAdjustUp = 2; // arg: 2% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)

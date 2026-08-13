@@ -125,7 +125,9 @@ void VerifyUseAvailableBalance(SendCoinsDialog& sendCoinsDialog, const WalletMod
     QVERIFY(send_entry->getValue().amount == 0);
     // Now click "useAvailableBalance", check updated balance (the entire wallet balance should be set)
     Q_EMIT send_entry->useAvailableBalance(send_entry);
-    QVERIFY(send_entry->getValue().amount == walletModel.getCachedBalance().balance);
+    // The amount field is filled from the model's cached balance, so the
+    // expected value must come from the wallet itself to be independent.
+    QVERIFY(send_entry->getValue().amount == walletModel.wallet().getBalance());
 
     // Now manually select two coins and click on "useAvailableBalance". Then check updated balance
     // (only the sum of the selected coins should be set).
