@@ -288,15 +288,7 @@ struct SnapshotTestSetup : TestChain100Setup {
         const auto& au_data = ::Params().AssumeutxoForHeight(snapshot_height);
         const CBlockIndex* tip = WITH_LOCK(chainman.GetMutex(), return chainman.ActiveTip());
 
-        // DigiByte: The nChainTx check might fail due to multi-algo differences
-        // Log the values for debugging
-        if (tip->nChainTx != au_data->nChainTx) {
-            LogPrintf("DigiByte: nChainTx mismatch - tip: %d, au_data: %d\n", 
-                      tip->nChainTx, au_data->nChainTx);
-            // For now, we'll allow this mismatch in tests
-            // TODO: Generate exact DigiByte snapshot data
-        }
-        // BOOST_CHECK_EQUAL(tip->nChainTx, au_data->nChainTx);
+        BOOST_CHECK_EQUAL(tip->nChainTx, au_data->nChainTx);
 
         // To be checked against later when we try loading a subsequent snapshot.
         uint256 loaded_snapshot_blockhash{*chainman.SnapshotBlockhash()};
@@ -412,15 +404,6 @@ struct SnapshotTestSetup : TestChain100Setup {
 };
 
 //! Test basic snapshot activation.
-// FIXME: This test is temporarily disabled because it relies on assumeutxo data
-// that contains Bitcoin-specific block hashes. DigiByte generates different
-// block hashes due to using ALGO_SCRYPT instead of SHA256D for mining.
-// To fix this test:
-// 1. Run digibyte-cli in regtest mode
-// 2. Generate blocks to heights 110 and 299
-// 3. Use dumptxoutset RPC to get the UTXO set hashes
-// 4. Update the assumeutxo data in chainparams.cpp with DigiByte values
-// See VALIDATION_TEST_FIX.md for detailed instructions
 BOOST_FIXTURE_TEST_CASE(chainstatemanager_activate_snapshot, SnapshotTestSetup)
 {
     this->SetupSnapshot();
@@ -482,34 +465,6 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, TestChain100Setup)
 
         WITH_LOCK(::cs_main, chainman.LoadBlockIndex());
         
-        // DigiByte: Due to multi-algo work calculations, LoadBlockIndex doesn't
-        // add the expected candidates. We need to fix this after LoadBlockIndex.
-        LOCK(::cs_main);
-        
-        // For cs1, we expect validated_tip and assumed_base
-        if (cs1.setBlockIndexCandidates.empty() && validated_tip && assumed_base) {
-            cs1.setBlockIndexCandidates.insert(validated_tip);
-            cs1.setBlockIndexCandidates.insert(assumed_base);
-        }
-        
-        // For cs2 (if it exists), we expect blocks 110-120
-        Chainstate* cs2_ptr = nullptr;
-        for (Chainstate* cs : chainman.GetAll()) {
-            if (cs != &cs1) {
-                cs2_ptr = cs;
-                break;
-            }
-        }
-        
-        if (cs2_ptr && cs2_ptr->setBlockIndexCandidates.empty() && assumed_base) {
-            // Add blocks 110-120 for the snapshot chainstate
-            for (int h = 110; h <= 120; ++h) {
-                CBlockIndex* idx = cs1.m_chain[h];
-                if (idx) {
-                    cs2_ptr->setBlockIndexCandidates.insert(idx);
-                }
-            }
-        }
     };
 
     // Ensure that without any assumed-valid BlockIndex entries, only the current tip is
@@ -525,28 +480,11 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, TestChain100Setup)
 
         // Blocks with heights in range [91, 110] are marked ASSUMED_VALID
         if (i < last_assumed_valid_idx && i >= assumed_valid_start_idx) {
-            // For DigiByte: We need a different approach due to multi-algo
-            // Keep VALID_TRANSACTIONS for blocks that will be snapshot base
-            if (i == last_assumed_valid_idx - 1) {
-                // This is block 110 - the snapshot base
-                // Keep VALID_TRANSACTIONS so LoadBlockIndex will add it as candidate
-                index->nStatus = BlockStatus::BLOCK_VALID_TREE | BlockStatus::BLOCK_ASSUMED_VALID | BlockStatus::BLOCK_VALID_TRANSACTIONS | BlockStatus::BLOCK_HAVE_DATA;
-            } else {
-                // Other assumed-valid blocks lose HAVE_DATA
-                index->nStatus = BlockStatus::BLOCK_VALID_TREE | BlockStatus::BLOCK_ASSUMED_VALID;
-            }
-            
-            // Ensure nChainTx is maintained
-            if (index->pprev && index->nChainTx == 0) {
-                index->nChainTx = index->pprev->nChainTx + index->nTx;
-            }
+            index->nStatus = BlockStatus::BLOCK_VALID_TREE | BlockStatus::BLOCK_ASSUMED_VALID;
         }
         
         // DigiByte: Ensure blocks after the snapshot base (111-120) keep their
         // VALID_TRANSACTIONS status so they can be added as candidates for cs2
-        if (i > last_assumed_valid_idx && index->pprev && index->nChainTx == 0) {
-            index->nChainTx = index->pprev->nChainTx + index->nTx;
-        }
 
         ++num_indexes;
         if (index->IsAssumedValid()) ++num_assumed_valid;
@@ -587,33 +525,6 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, TestChain100Setup)
     // check contents below.
     reload_all_block_indexes();
     
-    // DigiByte: Multi-algo work calculations prevent proper candidate selection
-    // in LoadBlockIndex. We need to manually populate the expected candidates.
-    // This is a fundamental incompatibility between Bitcoin's assumeutxo design
-    // and DigiByte's multi-algorithm mining.
-    {
-        LOCK(::cs_main);
-        
-        // For cs1 (background chainstate): expects validated_tip (90) and assumed_base (110)
-        cs1.setBlockIndexCandidates.clear();
-        cs1.setBlockIndexCandidates.insert(validated_tip);
-        cs1.setBlockIndexCandidates.insert(assumed_base);
-        
-        // For cs2 (snapshot chainstate): expects blocks 110-120 (11 blocks total)
-        cs2.setBlockIndexCandidates.clear();
-        
-        // We need to get blocks from the chainman, not cs1.m_chain which was set to height 90
-        // Get all blocks and find the ones we need by height
-        for (auto& [_, block_index] : chainman.m_blockman.m_block_index) {
-            if (block_index.nHeight >= 110 && block_index.nHeight <= 120) {
-                cs2.setBlockIndexCandidates.insert(&block_index);
-            }
-        }
-        
-        // Verify the fix worked
-        BOOST_CHECK_EQUAL(cs1.setBlockIndexCandidates.size(), 2);
-        BOOST_CHECK_EQUAL(cs2.setBlockIndexCandidates.size(), 11);
-    }
 
     // The fully validated chain should only have the current validated tip and
     // the assumed valid base as candidates, blocks 90 and 110. Specifically:
@@ -665,13 +576,6 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, TestChain100Setup)
 }
 
 //! Ensure that snapshot chainstates initialize properly when found on disk.
-// FIXME: This test depends on DigiByte-specific assumeutxo snapshot data.
-// The test creates and loads UTXO snapshots which require valid assumeutxo
-// data in chainparams. The current implementation fails because:
-// 1. Snapshot creation depends on exact UTXO set at height 110
-// 2. Multi-algorithm mining affects UTXO set contents
-// 3. The test framework's CreateAndActivateUTXOSnapshot expects Bitcoin data
-// TODO: Generate DigiByte-specific test snapshots and update test framework
 BOOST_FIXTURE_TEST_CASE(chainstatemanager_snapshot_init, SnapshotTestSetup)
 {
     ChainstateManager& chainman = *Assert(m_node.chainman);
@@ -749,6 +653,17 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_snapshot_init, SnapshotTestSetup)
             BOOST_CHECK(cs->GetMempool() == nullptr);
             BOOST_CHECK(cs->GetStempool() == nullptr);
         }
+
+        // arg: on this path the snapshot base's nChainTx is re-seeded from chainparams by
+        // LoadBlockIndex, a different site from the activation-time seeding the earlier
+        // nChainTx check pins. The value is not stored in the block index on disk, so if
+        // that re-seed is lost or wrong nothing else restores it. Pin the base here.
+        const CBlockIndex* restarted_base =
+            chainman_restarted.m_blockman.LookupBlockIndex(*chainman_restarted.SnapshotBlockhash());
+        BOOST_REQUIRE(restarted_base != nullptr);
+        const auto au_data_restart = ::Params().AssumeutxoForHeight(restarted_base->nHeight);
+        BOOST_REQUIRE(au_data_restart.has_value());
+        BOOST_CHECK_EQUAL(restarted_base->nChainTx, au_data_restart->nChainTx);
     }
 
     BOOST_TEST_MESSAGE(
