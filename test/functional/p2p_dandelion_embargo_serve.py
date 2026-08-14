@@ -17,6 +17,15 @@ handing the transaction over.
    stempool and not the mempool, so it is the window the removed serve could act in. The
    Dandelion path refusing is what proves the embargo was in force at all, so the
    plain-path refusal is not vacuous.
+1b. THE DESTINATION IS REFUSED TOO -- the embargo refusal must hold even for the one peer
+   that passes the serve rule's other two conditions: the stem destination, which is not
+   inbound and was advertised the transaction by the stem delivery itself. BIP 156's serve
+   rule carries no embargo condition, so this refusal is a deliberate hardening on top of
+   it: without the embargo check, a request for an embargoed transaction is answered by
+   whoever holds it, which identifies stem-path nodes to anyone who can get on the
+   advertised list. Today the advertised list only ever names peers that were handed the
+   transaction, so the check is redundant armor -- but that redundancy is a property of the
+   send path, not of this handler, and this case is what notices if the armor is removed.
 2. STILL REACHABLE ONCE PUBLIC -- after the embargo lifts the transaction is an ordinary
    mempool transaction, announced and served by the ordinary relay path. Removing the
    stempool serve therefore costs nothing: everything it could have reached is reachable
@@ -24,6 +33,20 @@ handing the transaction over.
    permitted by mempool sequence ("in the mempool prior to the last INV for this peer"),
    not by the Dandelion advertised set -- asking before that point is a race, and asserting
    either answer at that moment would be asserting a race.
+3. THE DANDELION SERVE WORKS WHERE THE BIP SAYS IT MUST -- once the embargo lifts, the
+   destination's own Dandelion getdata is served ("If the peer is not inbound and the
+   Dandelion transaction has been advertised to this peer, then reply with the Dandelion
+   transaction"). This is also case 1b's control: the same peer, the same request, the
+   embargo the only difference -- so case 1b's notfound was the embargo refusing, not a
+   broken serve path.
+4. ANNOUNCING IS NOT BEING ADVERTISED -- a peer that announced the transaction TO us, and
+   was never advertised it BY us, is refused on the Dandelion path even after the embargo
+   lifts, when the embargo check no longer masks the advertised check. The reference
+   implementation recorded a peer's own announcement into the set its serve rule consults,
+   so any peer could authorise its own fetch by announcing a hash and asking for it back;
+   our split into an advertised set (written only by the send path) and a received filter
+   (never authorising) is what closes that, and this case is what notices if the sets are
+   ever merged back.
 """
 
 from test_framework.messages import CInv, msg_getdata, msg_inv, msg_dandeliontx, msg_tx
@@ -88,6 +111,12 @@ class SilentPeer(P2PInterface):
     def got_notfound(self, txid_int):
         with p2p_lock:
             return txid_int in self.notfound_hashes
+
+    def notfound_count(self, txid_int):
+        """Occurrences, not membership: a later case's refusal must not be satisfied by
+        an earlier case's notfound for the same hash."""
+        with p2p_lock:
+            return self.notfound_hashes.count(txid_int)
 
     def announced(self, txid_int):
         with p2p_lock:
@@ -156,6 +185,17 @@ class DandelionEmbargoServeTest(DigiByteTestFramework):
         assert asker.got_notfound(txid_int), "an embargoed request is answered notfound"
         assert txid not in node.getrawmempool(), "the embargo must not have lifted mid-case"
 
+        self.log.info("Case 1b: while embargoed, even the stem destination is refused")
+        # dest already holds the transaction (the stem delivery above) and is the one
+        # peer that is both not inbound and advertised it, so the embargo check is the
+        # only thing between this request and a serve.
+        assert_equal(dest.dandelion_tx_count(txid), 1)
+        dest.request(txid_int, MSG_DANDELION_TX)
+        dest.sync_with_ping()
+        assert_equal(dest.dandelion_tx_count(txid), 1)
+        assert_equal(dest.notfound_count(txid_int), 1)
+        assert txid not in node.getrawmempool(), "the embargo must not have lifted mid-case"
+
         self.log.info("Case 2: once public it is served by the ordinary relay path")
         self.wait_until(lambda: txid in node.getrawmempool(), timeout=4 * EMBARGO_SECONDS)
 
@@ -169,6 +209,26 @@ class DandelionEmbargoServeTest(DigiByteTestFramework):
             return asker.tx_count(txid) >= 1
 
         self.wait_until(fetched, timeout=60)
+
+        self.log.info("Case 3: once public, the destination's Dandelion request is served")
+        # Same peer, same request as case 1b; the embargo is the only thing that changed.
+        # BIP 156: "If the peer is not inbound and the Dandelion transaction has been
+        # advertised to this peer, then reply with the Dandelion transaction."
+        dest.request(txid_int, MSG_DANDELION_TX)
+        dest.sync_with_ping()
+        assert_equal(dest.dandelion_tx_count(txid), 2)
+        assert_equal(dest.notfound_count(txid_int), 1)
+
+        self.log.info("Case 4: a peer never advertised it is refused even once public")
+        # asker announced this hash to us in case 1, and announcements must never enter
+        # the advertised set. With the embargo over, the advertised check is the only
+        # thing refusing. Earlier cases also answered asker notfound for this hash, so
+        # only the delta across this one request means anything.
+        refusals_before = asker.notfound_count(txid_int)
+        asker.request(txid_int, MSG_DANDELION_TX)
+        asker.sync_with_ping()
+        assert_equal(asker.dandelion_tx_count(txid), 0)
+        assert_equal(asker.notfound_count(txid_int), refusals_before + 1)
 
 
 if __name__ == '__main__':
