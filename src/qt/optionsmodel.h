@@ -131,7 +131,8 @@ private:
     /* settings that were overridden by command-line */
     QString strOverriddenByCommandLine;
 
-    // Add option to list of GUI options overridden through command line/config file
+    // Add option to list of GUI options overridden through the command line. The config
+    // file cannot override a GUI setting: settings.json outranks it (common/settings.cpp).
     void addOverriddenOption(const std::string &option);
 
     // Check settings version and upgrade default values if required
