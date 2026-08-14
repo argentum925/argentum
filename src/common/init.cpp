@@ -29,7 +29,7 @@ std::optional<ConfigError> InitConfig(ArgsManager& args, SettingsAbortFn setting
         // possible for the config file to cause another configuration to be
         // used, though. Specifying a conf= option in the config file causes a
         // parse error, and specifying a datadir= location containing another
-        // digibyte.conf file just ignores the other file.)
+        // argentum.conf file just ignores the other file.)
         const fs::path orig_datadir_path{args.GetDataDirBase()};
         const fs::path orig_config_path{AbsPathForConfigVal(args, args.GetPathArg("-conf", DIGIBYTE_CONF_FILENAME), /*net_specific=*/false)};
 
@@ -61,7 +61,7 @@ std::optional<ConfigError> InitConfig(ArgsManager& args, SettingsAbortFn setting
             fs::create_directories(net_path / "wallets");
         }
 
-        // Show an error or warning if there is a digibyte.conf file in the
+        // Show an error or warning if there is an argentum.conf file in the
         // datadir that is being ignored.
         const fs::path base_config_path = base_path / DIGIBYTE_CONF_FILENAME;
         if (fs::exists(base_config_path) && !fs::equivalent(orig_config_path, base_config_path)) {
