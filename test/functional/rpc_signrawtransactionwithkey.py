@@ -17,6 +17,16 @@ from test_framework.util import (
     assert_raises_rpc_error,
     find_vout_for_address,
 )
+from test_framework.messages import (
+    tx_from_hex,
+)
+from test_framework.script import (
+    SIGHASH_ALL,
+    SIGHASH_ANYONECANPAY,
+    SIGHASH_NONE,
+    SIGHASH_SINGLE,
+    CScript,
+)
 from test_framework.script_util import (
     key_to_p2pk_script,
     key_to_p2pkh_script,
@@ -127,10 +137,66 @@ class SignRawTransactionWithKeyTest(DigiByteTestFramework):
         privkeys = [self.nodes[0].get_deterministic_priv_key().key]
         assert_raises_rpc_error(-8, "'all' is not a valid sighash parameter.", self.nodes[0].signrawtransactionwithkey, tx, privkeys, sighashtype="all")
 
+    def signature_sighash_bytes(self, signed_hex):
+        """The sighash byte actually encoded in each input's signature.
+
+        The DER signature is the first push of a P2PKH scriptSig and its final
+        byte is the type the signer committed to. Reading it back from the
+        produced transaction keeps this oracle independent of the signing code.
+        """
+        tx = tx_from_hex(signed_hex)
+        sighash_bytes = []
+        for txin in tx.vin:
+            pushes = [el for el in CScript(txin.scriptSig) if isinstance(el, bytes)]
+            sighash_bytes.append(pushes[0][-1])
+        return sighash_bytes
+
+    def sighash_type_encoding_test(self):
+        """The type requested via sighashtype must be the type in the signature.
+
+        'complete: true' alone cannot see this: a signature made with the wrong
+        type is still internally consistent, so it verifies and relays. Each
+        accepted type is requested and its byte asserted verbatim, so any two
+        types are proven distinguishable by this oracle.
+        """
+        self.log.info("Test that the requested sighash type is the one encoded in the signatures")
+        privkeys = ['cNbYx7rivCbqNfixTPcQYdnJwMfskoNKXpfdKA6zDhLZtgQBQwHb', 'cUGbuu8BFYY7MJAejQJPiZoot9w7tqm1XjTFAneHASVm75eqcEv3']
+        # Every input needs a corresponding output: under SINGLE, SignTransaction
+        # deliberately skips signing input i when i >= vout.size() ("Only sign
+        # SIGHASH_SINGLE if there's a corresponding output", script/sign.cpp), and
+        # the unsigned input surfaces as an error. Two inputs, so two outputs.
+        sighash_outputs = {
+            'muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be': 0.05,
+            'mjn49T6MLAB55hWD9yuDVzDyawpqB2Ejzx': 0.05,
+        }
+        raw_tx = self.nodes[0].createrawtransaction(INPUTS, sighash_outputs)
+
+        # Omitted sighashtype and explicit DEFAULT both coerce to ALL on the
+        # BASE/WITNESS_V0 path (script/sign.cpp CreateSig).
+        for request in (None, "DEFAULT"):
+            signed = (self.nodes[0].signrawtransactionwithkey(raw_tx, privkeys, INPUTS) if request is None
+                      else self.nodes[0].signrawtransactionwithkey(raw_tx, privkeys, INPUTS, request))
+            self.assert_signing_completed_successfully(signed)
+            assert_equal(self.signature_sighash_bytes(signed['hex']), [SIGHASH_ALL] * len(INPUTS))
+
+        # Every explicit type accepted by SighashFromStr (core_read.cpp).
+        for request, expected in (
+            ("ALL", SIGHASH_ALL),
+            ("NONE", SIGHASH_NONE),
+            ("SINGLE", SIGHASH_SINGLE),
+            ("ALL|ANYONECANPAY", SIGHASH_ALL | SIGHASH_ANYONECANPAY),
+            ("NONE|ANYONECANPAY", SIGHASH_NONE | SIGHASH_ANYONECANPAY),
+            ("SINGLE|ANYONECANPAY", SIGHASH_SINGLE | SIGHASH_ANYONECANPAY),
+        ):
+            signed = self.nodes[0].signrawtransactionwithkey(raw_tx, privkeys, INPUTS, request)
+            self.assert_signing_completed_successfully(signed)
+            assert_equal(self.signature_sighash_bytes(signed['hex']), [expected] * len(INPUTS))
+
     def run_test(self):
         self.successful_signing_test()
         self.witness_script_test()
         self.invalid_sighashtype_test()
+        self.sighash_type_encoding_test()
 
 
 if __name__ == '__main__':

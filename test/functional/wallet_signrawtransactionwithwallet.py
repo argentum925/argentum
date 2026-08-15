@@ -22,6 +22,10 @@ from test_framework.messages import (
     tx_from_hex,
 )
 from test_framework.script import (
+    SIGHASH_ALL,
+    SIGHASH_ANYONECANPAY,
+    SIGHASH_NONE,
+    SIGHASH_SINGLE,
     CScript,
     OP_CHECKLOCKTIMEVERIFY,
     OP_CHECKSEQUENCEVERIFY,
@@ -313,12 +317,65 @@ class SignRawTransactionWithWalletTest(DigiByteTestFramework):
                 }
             ])
 
+    def signature_sighash_bytes(self, signed_hex):
+        """The sighash byte actually encoded in each input's signature.
+
+        The signature is the first push of a P2PKH scriptSig, or the first
+        witness item for a segwit input, and its final byte is the type the
+        signer committed to. Reading it back from the produced transaction
+        keeps this oracle independent of the signing code.
+        """
+        tx = tx_from_hex(signed_hex)
+        sighash_bytes = []
+        for n, txin in enumerate(tx.vin):
+            pushes = [el for el in CScript(txin.scriptSig) if isinstance(el, bytes)]
+            if pushes:
+                sighash_bytes.append(pushes[0][-1])
+            else:
+                sighash_bytes.append(tx.wit.vtxinwit[n].scriptWitness.stack[0][-1])
+        return sighash_bytes
+
+    def test_sighash_type_encoding(self):
+        """The type requested via sighashtype must be the type in the signature.
+
+        'complete: true' alone cannot see this: a signature made with the wrong
+        type is still internally consistent, so it verifies and relays. Each
+        accepted type is requested and its byte asserted verbatim, so any two
+        types are proven distinguishable by this oracle.
+        """
+        self.log.info("Test that the requested sighash type is the one encoded in the signatures")
+        self.nodes[0].walletpassphrase("password", 9999)
+        # One input and two outputs: under SINGLE the signer deliberately skips
+        # input i when i >= vout.size() (script/sign.cpp), so every input needs a
+        # corresponding output for the SINGLE arms to sign at all.
+        utxo = self.nodes[0].listunspent()[0]
+        raw_tx = self.nodes[0].createrawtransaction(
+            [{"txid": utxo["txid"], "vout": utxo["vout"]}],
+            [{self.nodes[0].getnewaddress(): 1}, {self.nodes[0].getnewaddress(): 1}])
+
+        for request, expected in (
+            (None, SIGHASH_ALL),
+            ("DEFAULT", SIGHASH_ALL),
+            ("ALL", SIGHASH_ALL),
+            ("NONE", SIGHASH_NONE),
+            ("SINGLE", SIGHASH_SINGLE),
+            ("ALL|ANYONECANPAY", SIGHASH_ALL | SIGHASH_ANYONECANPAY),
+            ("NONE|ANYONECANPAY", SIGHASH_NONE | SIGHASH_ANYONECANPAY),
+            ("SINGLE|ANYONECANPAY", SIGHASH_SINGLE | SIGHASH_ANYONECANPAY),
+        ):
+            signed = (self.nodes[0].signrawtransactionwithwallet(raw_tx) if request is None
+                      else self.nodes[0].signrawtransactionwithwallet(raw_tx, None, request))
+            assert_equal(signed["complete"], True)
+            assert_equal(self.signature_sighash_bytes(signed["hex"]), [expected])
+        self.nodes[0].walletlock()
+
     def run_test(self):
         self.script_verification_error_test()
         self.OP_1NEGATE_test()
         self.test_with_lock_outputs()
         self.test_with_invalid_sighashtype()
         self.test_fully_signed_tx()
+        self.test_sighash_type_encoding()
         self.test_signing_with_csv()
         self.test_signing_with_cltv()
         self.test_signing_with_missing_prevtx_info()

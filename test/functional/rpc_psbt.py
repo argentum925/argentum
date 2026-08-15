@@ -29,7 +29,14 @@ from test_framework.psbt import (
     PSBT_IN_WITNESS_UTXO,
     PSBT_OUT_TAP_TREE,
 )
-from test_framework.script import CScript, OP_TRUE
+from test_framework.script import (
+    SIGHASH_ALL,
+    SIGHASH_ANYONECANPAY,
+    SIGHASH_NONE,
+    SIGHASH_SINGLE,
+    CScript,
+    OP_TRUE,
+)
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_approx,
@@ -225,6 +232,27 @@ class PSBTTest(DigiByteTestFramework):
         # Finalize and send
         finalized_hex = self.nodes[0].finalizepsbt(signed_psbt)['hex']
         self.nodes[0].sendrawtransaction(finalized_hex)
+
+        # The sighash type requested must be the type actually encoded in the partial
+        # signatures. 'complete' alone cannot see this: a signature made with the wrong
+        # type is still internally consistent, so it verifies and finalizes. The signature
+        # bytes are only visible BEFORE finalization -- PSBTInput::Serialize drops
+        # partial_sigs once final scripts exist -- so this must run with finalize=False.
+        for request, expected in (
+            ("ALL", SIGHASH_ALL),
+            ("NONE", SIGHASH_NONE),
+            ("SINGLE", SIGHASH_SINGLE),
+            ("ALL|ANYONECANPAY", SIGHASH_ALL | SIGHASH_ANYONECANPAY),
+            ("NONE|ANYONECANPAY", SIGHASH_NONE | SIGHASH_ANYONECANPAY),
+            ("SINGLE|ANYONECANPAY", SIGHASH_SINGLE | SIGHASH_ANYONECANPAY),
+        ):
+            typed = self.nodes[0].walletprocesspsbt(psbt=psbtx, finalize=False, sighashtype=request)
+            decoded = self.nodes[0].decodepsbt(typed['psbt'])
+            sigs = [bytes.fromhex(sig)[-1]
+                    for vin in decoded['inputs'] if 'partial_signatures' in vin
+                    for sig in vin['partial_signatures'].values()]
+            assert sigs, f"no partial signatures produced for sighashtype {request}"
+            assert_equal(sigs, [expected] * len(sigs))
 
         # Alternative method: sign AND finalize in one command
         processed_finalized_psbt = self.nodes[0].walletprocesspsbt(psbt=psbtx, finalize=True)
