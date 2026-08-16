@@ -1112,4 +1112,92 @@ BOOST_AUTO_TEST_CASE(coins_resource_is_used)
     PoolResourceTester::CheckAllDataAccountedFor(resource);
 }
 
+/** A coin whose script is larger than the prevector's inline capacity, so that it owns
+ *  heap memory and therefore contributes to cachedCoinsUsage. The check is on the usage
+ *  itself rather than on the script length, because that is the property both cases below
+ *  depend on: a coin owning no heap memory would make them pass while measuring nothing. */
+static Coin HeapCoin(uint32_t script_len, CAmount value, int height)
+{
+    Coin coin{CTxOut{value, CScript() << std::vector<unsigned char>(script_len, 0x01)}, height, false};
+    BOOST_REQUIRE_GT(coin.DynamicMemoryUsage(), 0U);
+    return coin;
+}
+
+static void CheckSameCoin(const Coin& got, const Coin& want)
+{
+    BOOST_CHECK_EQUAL(got.out.nValue, want.out.nValue);
+    BOOST_CHECK_EQUAL(got.nHeight, want.nHeight);
+    BOOST_CHECK(got.out.scriptPubKey == want.out.scriptPubKey);
+}
+
+BOOST_AUTO_TEST_CASE(ccoins_addcoin_exception_keeps_usage_balanced)
+{
+    CCoinsView base_empty;
+    CCoinsViewCacheTest cache{&base_empty};
+
+    const COutPoint outpoint{InsecureRand256(), 0};
+
+    const Coin coin1{HeapCoin(/*script_len=*/40, /*value=*/1, /*height=*/1)};
+    cache.AddCoin(outpoint, Coin{coin1}, /*possible_overwrite=*/false);
+    cache.SelfTest();
+
+    // Overwriting an unspent coin without possible_overwrite throws. The cached usage
+    // accounting must survive that throw: the entry is still in the map, so its memory
+    // must still be counted.
+    const Coin coin2{HeapCoin(/*script_len=*/80, /*value=*/2, /*height=*/2)};
+    BOOST_CHECK_THROW(cache.AddCoin(outpoint, Coin{coin2}, /*possible_overwrite=*/false), std::logic_error);
+    cache.SelfTest();
+
+    // The throw must also have left the original coin untouched.
+    CheckSameCoin(cache.AccessCoin(outpoint), coin1);
+}
+
+/** A base view whose BatchWrite always fails, so Flush() returns false with the cache
+ *  left untouched. Nothing else in this file can reach that branch. */
+class CCoinsViewBatchWriteFails : public CCoinsView
+{
+public:
+    bool BatchWrite(CCoinsMap& mapCoins, const uint256& hashBlock, bool erase) override
+    {
+        return false;
+    }
+};
+
+BOOST_AUTO_TEST_CASE(ccoins_failed_flush_keeps_usage_balanced)
+{
+    CCoinsViewBatchWriteFails base_failing;
+    CCoinsViewCacheTest cache{&base_failing};
+
+    const COutPoint outpoint{InsecureRand256(), 0};
+    cache.AddCoin(outpoint, HeapCoin(/*script_len=*/40, /*value=*/1, /*height=*/1), /*possible_overwrite=*/false);
+    cache.SelfTest();
+
+    // A failed flush changes nothing: the coins are still cached, so their memory must
+    // still be counted. Zeroing the total here would leave it describing an empty cache
+    // that is not empty, and the next subtraction would underflow it.
+    BOOST_CHECK(!cache.Flush());
+    BOOST_CHECK_EQUAL(cache.GetCacheSize(), 1U);
+    cache.SelfTest();
+}
+
+BOOST_AUTO_TEST_CASE(ccoins_emplace_duplicate_keeps_usage_balanced)
+{
+    CCoinsView base_empty;
+    CCoinsViewCacheTest cache{&base_empty};
+
+    const COutPoint outpoint{InsecureRand256(), 0};
+
+    const Coin coin1{HeapCoin(/*script_len=*/40, /*value=*/1, /*height=*/1)};
+    cache.EmplaceCoinInternalDANGER(COutPoint{outpoint}, Coin{coin1});
+    cache.SelfTest();
+
+    // Emplacing a key that is already present is a no-op on the map, so it must be a
+    // no-op on the usage counter too. Otherwise the counter grows without the map.
+    const Coin coin2{HeapCoin(/*script_len=*/80, /*value=*/2, /*height=*/2)};
+    cache.EmplaceCoinInternalDANGER(COutPoint{outpoint}, Coin{coin2});
+    cache.SelfTest();
+
+    CheckSameCoin(cache.AccessCoin(outpoint), coin1);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
