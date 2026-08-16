@@ -112,6 +112,23 @@ class MultiAlgoSubmitblockTest(DigiByteTestFramework):
             self.test_algo(node, name, algo_id, display, vbits)
         self.log.info("All six algos accepted via the getblocktemplate -> submitblock pool path")
 
+        # A new algo at an UNCHANGED tip must still rebuild the template. getblocktemplate
+        # keeps a single-slot cache (pindexPrev / pblocktemplate / lastAlgo in rpc/mining.cpp)
+        # and, once the tip has stopped moving, only the `algo != lastAlgo` term forces the
+        # rebuild. Every arm above mines a block, so the tip always moves and that term never
+        # decides anything -- drop it and the whole suite stays green while a pool asking for a
+        # second algo is handed the first algo's template.
+        self.log.info("getblocktemplate rebuilds for a new algo at an unchanged tip")
+        tip = node.getbestblockhash()
+        for name, (algo_id, display, vbits) in ALGOS.items():
+            tmpl = node.getblocktemplate({"rules": ["segwit"]}, name)
+            # The premise: nothing mined between these calls, so a tip change cannot be what
+            # rebuilt the template. Without this the arm could pass for the wrong reason.
+            assert_equal(node.getbestblockhash(), tip)
+            assert_equal(tmpl["pow_algo_id"], algo_id)
+            assert_equal(tmpl["pow_algo"], display)
+            assert_equal(tmpl["version"] & BLOCK_VERSION_ALGO, vbits)
+
 
 if __name__ == '__main__':
     MultiAlgoSubmitblockTest().main()
