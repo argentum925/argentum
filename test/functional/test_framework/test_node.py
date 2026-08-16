@@ -411,6 +411,17 @@ class TestNode():
         expected_ret_code = 1 if expect_error else 0  # Whether node shutdown return EXIT_FAILURE or EXIT_SUCCESS
         wait_until_helper_internal(lambda: self.is_node_stopped(expected_ret_code=expected_ret_code, **kwargs), timeout=timeout, timeout_factor=self.timeout_factor)
 
+    def kill_process(self):
+        """Kill the node without a clean shutdown, to model a crash.
+
+        Everything the node had not yet flushed to disk is lost, which is the
+        state an index must be able to come back from."""
+        expected_ret_code = 1 if sys.platform == "win32" else -9
+        self.process.kill()
+        wait_until_helper_internal(lambda: self.is_node_stopped(expected_ret_code=expected_ret_code),
+                                   timeout=DIGIBYTED_PROC_WAIT_TIMEOUT, timeout_factor=self.timeout_factor)
+        assert self.is_node_stopped(expected_ret_code=expected_ret_code)
+
     def replace_in_config(self, replacements):
         """
         Perform replacements in the configuration file.

@@ -326,6 +326,33 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         res1 = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=None, use_index=True)
         assert_equal(res["muhash"], res1["muhash"])
 
+        self.log.info("Test index with an unclean restart after a reorg")
+        # The restart leaves node 1 without peers, so nothing can hand back the blocks
+        # the crash below discards. It also forces the shutdown flush, which is the last
+        # point the index is allowed to have committed.
+        self.restart_node(1, extra_args=self.extra_args[1])
+        committed_height = index_node.getblockcount()
+        self.generate(index_node, 2, sync_fun=self.no_op)
+        block2 = index_node.getbestblockhash()
+        self.wait_until(lambda: index_node.getindexinfo()['coinstatsindex']['best_block_height'] == committed_height + 2)
+
+        # Reorg the tip away and replace it with a two-block branch. The index follows the
+        # reorg through BaseIndex::Rewind, which must not commit: the chainstate has not
+        # flushed since committed_height, so a locator written here names a block the node
+        # will not have after an unclean restart.
+        index_node.invalidateblock(block2)
+        self.generatetoaddress(index_node, 2, getnewdestination()[2], sync_fun=self.no_op)
+        self.wait_until(lambda: index_node.getindexinfo()['coinstatsindex']['best_block_height'] == committed_height + 3)
+
+        index_node.kill_process()
+        self.start_node(1, extra_args=self.extra_args[1])
+        # Control: the unclean shutdown really did discard the unflushed blocks, so the
+        # assertion below is about the index and not about a chain that never moved.
+        assert_equal(index_node.getblockcount(), committed_height)
+        self.sync_index_node()
+        # Because of the unclean shutdown above, indexes reset to the point we last committed them to disk.
+        assert_equal(index_node.getindexinfo()['coinstatsindex']['best_block_height'], committed_height)
+
 
 if __name__ == '__main__':
     CoinStatsIndexTest().main()
