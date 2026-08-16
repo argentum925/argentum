@@ -50,9 +50,99 @@ static CBlock BuildBlockTestCase() {
     return block;
 }
 
+/* arg: the same block, but merge-mined -- version bit 8 set with a real auxpow
+   attached through the production helper. Compact blocks carry a full
+   CBlockHeader, whose serializer is keyed on that bit, so a merge-mined block
+   takes a different path through every stage below than any other test here
+   reaches.
+
+   The parent is mined so the fixture is a VALID merge-mined block rather than a
+   structurally correct one carrying a parent that never met target. No assertion
+   below currently depends on it: FillBlock's CheckBlock reaches CheckBlockHeader,
+   which passes fCheckHash=false (validation.cpp), so hash<=target is not tested
+   on this path at all -- it is height-gated and lives in
+   ContextualCheckBlockHeader, which CheckBlock never calls. Measured, not
+   assumed: with the parent left unmined the case still passes 20/20. Keep the
+   mining anyway, so that an assertion added later on a height-aware path does not
+   fail for a reason that has nothing to do with what it is testing. */
+static CBlock BuildAuxpowBlockTestCase()
+{
+    CBlock block = BuildBlockTestCase();
+    /* SetBaseVersion asserts the auxpow flag is clear, so stamp the chain id
+       first and let initAuxPow set the flag. */
+    block.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_SHA256D),
+                         Params().GetConsensus().nAuxpowChainId);
+    CPureBlockHeader& parent = CAuxPow::initAuxPow(block);
+    const Consensus::Params& params = Params().GetConsensus();
+    while (!CheckProofOfWork(parent.GetBasePoWHash(ALGO_SHA256D, params), block.nBits, params))
+        ++parent.nNonce;
+    return block;
+}
+
 // Number of shared use_counts we expect for a tx we haven't touched
 // (block + mempool + our copy from the GetSharedTx call)
 constexpr long SHARED_TX_OFFSET{3};
+
+BOOST_AUTO_TEST_CASE(AuxpowRoundTripTest)
+{
+    /* Null-auxpow serialize regression, compact-block edition. The bug class is a merge-mined
+       block whose version keeps bit 8 while its auxpow goes missing: the header
+       serializer then dereferences a null auxpow and the node aborts. Every
+       serve path was covered by p2p_auxpow_serve.py, but the compact-block path
+       reconstructs a block from a separately transmitted header and nothing
+       exercised it with an auxpow attached.
+
+       The block hash cannot witness this. It is computed over the base header,
+       so it is identical whether the auxpow survived or was dropped -- bit 8 is
+       still set either way. The auxpow pointer has to be asserted directly. */
+    CTxMemPool& pool = *Assert(m_node.mempool);
+    TestMemPoolEntryHelper entry;
+    CBlock block(BuildAuxpowBlockTestCase());
+
+    BOOST_REQUIRE(block.IsAuxpow());
+    BOOST_REQUIRE(block.auxpow != nullptr);
+
+    LOCK2(cs_main, pool.cs);
+    pool.addUnchecked(entry.FromTx(block.vtx[1]));
+    pool.addUnchecked(entry.FromTx(block.vtx[2]));
+
+    CBlockHeaderAndShortTxIDs shortIDs{block};
+    BOOST_CHECK(shortIDs.header.auxpow != nullptr);
+
+    CDataStream stream(SER_NETWORK, PROTOCOL_VERSION);
+    stream << shortIDs;
+
+    CBlockHeaderAndShortTxIDs shortIDs2;
+    stream >> shortIDs2;
+    /* The auxpow has to survive the wire, or the receiver cannot rebuild a
+       serialisable block from it. */
+    BOOST_CHECK(shortIDs2.header.IsAuxpow());
+    BOOST_REQUIRE(shortIDs2.header.auxpow != nullptr);
+
+    PartiallyDownloadedBlock partialBlock(&pool);
+    BOOST_REQUIRE(partialBlock.InitData(shortIDs2, extra_txn) == READ_STATUS_OK);
+
+    CBlock block2;
+    BOOST_REQUIRE(partialBlock.FillBlock(block2, {}) == READ_STATUS_OK);
+    BOOST_CHECK_EQUAL(block2.GetHash().ToString(), block.GetHash().ToString());
+    /* The reconstruction step: FillBlock assigns the stored header into the
+       block, and the auxpow must come with it. */
+    BOOST_CHECK(block2.IsAuxpow());
+    BOOST_REQUIRE(block2.auxpow != nullptr);
+
+    /* And the reconstructed block must survive a full serialize/deserialize with
+       its auxpow intact, which is what lets the receiver relay or store it.
+       Note this cannot witness the null-auxpow crash: the REQUIRE above already
+       established a non-null auxpow, so the bit-8-with-null-pointer state that
+       aborts the serializer is unreachable by the time control gets here. The
+       assertions below cover the round trip, not the abort. */
+    CDataStream out(SER_NETWORK, PROTOCOL_VERSION);
+    out << block2;
+    CBlock block3;
+    out >> block3;
+    BOOST_CHECK(block3.auxpow != nullptr);
+    BOOST_CHECK_EQUAL(block3.GetHash().ToString(), block.GetHash().ToString());
+}
 
 BOOST_AUTO_TEST_CASE(SimpleRoundTripTest)
 {
