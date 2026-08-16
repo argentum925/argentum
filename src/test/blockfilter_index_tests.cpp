@@ -19,6 +19,11 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+
 using node::BlockAssembler;
 using node::BlockManager;
 using node::CBlockTemplate;
@@ -309,6 +314,160 @@ BOOST_FIXTURE_TEST_CASE(blockfilter_index_init_destroy, BasicTestingSetup)
 
     filter_index = GetBlockFilterIndex(BlockFilterType::BASIC);
     BOOST_CHECK(filter_index == nullptr);
+}
+
+/** An index that parks its background sync thread on a chosen block, so a reorg can be
+ *  delivered while the thread is still catching up. It records what it was asked to rewind. */
+class IndexReorgCrash : public BaseIndex
+{
+private:
+    std::unique_ptr<BaseIndex::DB> m_db;
+    std::shared_future<void> m_blocker;
+    const int m_blocking_height;
+    std::atomic<int> m_reached{-1};
+    int m_rewinds{0};
+    interfaces::BlockKey m_rewound_from{};
+    interfaces::BlockKey m_rewound_to{};
+    int m_best_at_rewind{-1};
+
+public:
+    IndexReorgCrash(std::unique_ptr<interfaces::Chain> chain, std::shared_future<void> blocker,
+                    int blocking_height)
+        : BaseIndex(std::move(chain), "test index"),
+          m_blocker(std::move(blocker)),
+          m_blocking_height(blocking_height)
+    {
+        m_db = std::make_unique<BaseIndex::DB>(fs::path{}, /*n_cache_size=*/0, /*f_memory=*/true, /*f_wipe=*/false);
+    }
+
+    /// Leave behind the best block a previous run would have persisted, so the sync thread
+    /// starts mid-chain rather than at the genesis block.
+    bool SeedBestBlock(const CBlockLocator& locator)
+    {
+        CDBBatch batch(*m_db);
+        m_db->WriteBestBlock(batch, locator);
+        return m_db->WriteBatch(batch);
+    }
+
+    /// Highest block handed to CustomAppend, whether or not the thread is parked on it.
+    int Reached() const { return m_reached.load(); }
+
+    // Only safe to read once the sync thread has been joined.
+    int Rewinds() const { return m_rewinds; }
+    const interfaces::BlockKey& RewoundFrom() const { return m_rewound_from; }
+    const interfaces::BlockKey& RewoundTo() const { return m_rewound_to; }
+    int BestAtRewind() const { return m_best_at_rewind; }
+
+    bool AllowPrune() const override { return false; }
+    BaseIndex::DB& GetDB() const override { return *m_db; }
+
+    bool CustomAppend(const interfaces::BlockInfo& block) override
+    {
+        m_reached = block.height;
+        if (block.height == m_blocking_height) m_blocker.wait();
+        return true;
+    }
+
+    bool CustomRewind(const interfaces::BlockKey& current_tip, const interfaces::BlockKey& new_tip) override
+    {
+        ++m_rewinds;
+        m_rewound_from = current_tip;
+        m_rewound_to = new_tip;
+        m_best_at_rewind = CurrentIndex() ? CurrentIndex()->nHeight : -1;
+        return true;
+    }
+};
+
+BOOST_FIXTURE_TEST_CASE(index_reorg_crash, BuildChainTestingSetup)
+{
+    std::promise<void> promise;
+    std::shared_future<void> blocker(promise.get_future());
+
+    int blocking_height;
+    uint256 orphaned_hash;
+    CBlockLocator start_locator;
+    {
+        LOCK(cs_main);
+        const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+        blocking_height = tip->nHeight;
+        orphaned_hash = tip->GetBlockHash();
+        // Five blocks back, so the sync cursor and the persisted best block start apart and
+        // stay apart: the cursor moves every block, the best block only every 30 seconds.
+        start_locator = ::GetLocator(tip->GetAncestor(blocking_height - 5));
+    }
+
+    IndexReorgCrash index(interfaces::MakeChain(m_node), blocker, blocking_height);
+    BOOST_REQUIRE(index.SeedBestBlock(start_locator));
+    BOOST_REQUIRE(index.Init());
+    BOOST_REQUIRE(index.StartBackgroundSync());
+
+    // However this test ends, the parked thread has to be released and joined here.
+    // ~BaseIndex joins too, but only after ~IndexReorgCrash has already destroyed the
+    // database the thread is still using.
+    struct Teardown {
+        std::promise<void>& promise;
+        IndexReorgCrash& index;
+        bool released{false};
+        void Release()
+        {
+            if (!released) {
+                released = true;
+                promise.set_value();
+            }
+        }
+        void Finish()
+        {
+            Release();
+            index.Interrupt();
+            index.Stop();
+        }
+        ~Teardown() { Finish(); }
+    } teardown{promise, index};
+
+    const auto wait_for = [](auto&& satisfied, const char* what) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+        while (!satisfied()) {
+            if (std::chrono::steady_clock::now() > deadline) {
+                BOOST_FAIL("Timeout waiting for " << what);
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{10});
+        }
+    };
+
+    // Park the sync thread on the block the reorg is about to orphan.
+    wait_for([&] { return index.Reached() == blocking_height; }, "the index to reach the chain tip");
+
+    // Three blocks from the tip's parent outweigh the one they replace, so the active chain
+    // reorgs while the sync thread is held.
+    CKey coinbase_key;
+    coinbase_key.MakeNewKey(true);
+    std::vector<std::shared_ptr<CBlock>> fork;
+    const CBlockIndex* fork_point = WITH_LOCK(cs_main, return m_node.chainman->ActiveChain().Tip()->pprev);
+    BOOST_REQUIRE(BuildChain(fork_point, GetScriptForDestination(PKHash(coinbase_key.GetPubKey())), 3, fork));
+    for (const auto& block : fork) {
+        BOOST_REQUIRE(Assert(m_node.chainman)->ProcessNewBlock(block, true, true, nullptr));
+    }
+    BOOST_REQUIRE(WITH_LOCK(cs_main, return m_node.chainman->ActiveChain().Tip()->GetBlockHash()) == fork.back()->GetHash());
+
+    teardown.Release();
+
+    wait_for([&] { return index.GetSummary().synced; }, "the index to finish syncing");
+    teardown.Finish();
+
+    // The rewind must run from the block the index actually holds, not from the older block
+    // its persisted locator points at. Those two are what the sync thread keeps apart.
+    BOOST_CHECK_LT(index.BestAtRewind(), index.RewoundFrom().height);
+    BOOST_CHECK_EQUAL(index.Rewinds(), 1);
+    BOOST_CHECK_EQUAL(index.RewoundFrom().hash, orphaned_hash);
+    BOOST_CHECK_EQUAL(index.RewoundFrom().height, blocking_height);
+    BOOST_CHECK_EQUAL(index.RewoundTo().hash, fork_point->GetBlockHash());
+    BOOST_CHECK_EQUAL(index.RewoundTo().height, blocking_height - 1);
+
+    const IndexSummary summary = index.GetSummary();
+    BOOST_CHECK(summary.synced);
+    BOOST_CHECK_EQUAL(summary.best_block_height, blocking_height + 2);
+    BOOST_CHECK_EQUAL(summary.best_block_hash, fork.back()->GetHash());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
