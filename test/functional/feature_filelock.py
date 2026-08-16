@@ -8,6 +8,7 @@ import string
 
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.test_node import ErrorMatch
+from test_framework.util import assert_equal
 
 class FilelockTest(DigiByteTestFramework):
     def add_options(self, parser):
@@ -27,11 +28,20 @@ class FilelockTest(DigiByteTestFramework):
         self.log.info(f"Using datadir {datadir}")
 
         self.log.info("Check that we can't start a second digibyted instance using the same datadir")
+        shutdownnotify_file = self.nodes[1].datadir_path / "shutdownnotify.txt"
         expected_msg = f"Error: Cannot obtain a lock on data directory {datadir}. {self.config['environment']['PACKAGE_NAME']} is probably already running."
-        self.nodes[1].assert_start_raises_init_error(extra_args=[f'-datadir={self.nodes[0].datadir_path}', '-noserver'], expected_msg=expected_msg)
+        self.nodes[1].assert_start_raises_init_error(extra_args=[f'-datadir={self.nodes[0].datadir_path}', '-noserver', f'-shutdownnotify=echo > {shutdownnotify_file}'], expected_msg=expected_msg)
 
+        # The second instance must reach its shutdown path, or the checks below prove nothing.
+        assert shutdownnotify_file.exists()
+
+        self.log.info("Check that the cookie and the PID file survive the second instance's shutdown")
         cookie_file = datadir / ".cookie"
         assert cookie_file.exists()  # should not be deleted during the second digibyted instance shutdown
+        pid_file = datadir / "argentumd.pid"
+        assert pid_file.exists()
+        # Compare the contents: a delete followed by a recreate would also leave a file here.
+        assert_equal(int(pid_file.read_text().strip()), self.nodes[0].process.pid)
 
         if self.is_wallet_compiled():
             def check_wallet_filelock(descriptors):
