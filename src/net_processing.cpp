@@ -4434,8 +4434,16 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 // arg: replying to a discovery announcement with the probe getdata is what
                 // advertises this node as dandelion-capable, and a disabled node must not
                 // advertise what its DANDELIONTX handler will ignore. Nor does it track
-                // announcements it will never request.
-                if (auto tx_relay = peer->GetTxRelay(); tx_relay != nullptr &&
+                // announcements it will never request. reject_tx_invs carries the same rule for
+                // a peer this node told it would take no transactions from -- -blocksonly
+                // without the relay permission -- because the DANDELIONTX handler now refuses
+                // that peer's stem transactions too. BIP 156 makes staying out the conformant
+                // answer rather than a divergence: a node that never answers the probe "appears
+                // no differently to Bitcoin nodes running older software", so it is never
+                // selected as a stem destination and no stem transaction is routed into a node
+                // that would drop it. Gating acceptance alone would have destroyed those
+                // transactions instead. Neither DGB v8.26.2 nor DGB develop has this gate.
+                if (auto tx_relay = peer->GetTxRelay(); tx_relay != nullptr && !reject_tx_invs &&
                     gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
                     // arg: resolved BEFORE m_tx_inventory_mutex is taken. isDandelionInbound()
                     // acquires m_nodes_mutex, and the stem-relay path runs the two in the opposite
@@ -5546,6 +5554,24 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
 
     if (msg_type == NetMsgType::DANDELIONTX)
     {
+        // arg: a Dandelion transaction is a transaction, so the statement this node made in
+        // its own VERSION covers it -- PushNodeVersion sends fRelay = !RejectIncomingTxs(pnode),
+        // and a peer told that this node takes no transactions from it must not push one on the
+        // stem path either. Without this the -blocksonly contract is bypassed whole: the
+        // transaction is validated, stored in the stempool, then moved into the mempool and
+        // announced to every peer when its embargo lifts, which is exactly what "reject
+        // transactions from network peers" forbids. BIP 156 is not breached by refusing here:
+        // the dandelion inv branch stops answering discovery probes under the same condition, so
+        // a conforming peer never picks this node as a stem destination, and one that pushes
+        // anyway still holds its own embargo timer and fluffs the transaction when it expires --
+        // the failsafe the BIP defines for a stem that dies. The answer matches the TX handler's,
+        // disconnect without a misbehaviour score, because the protocol statement ignored is the
+        // same one. Neither DGB v8.26.2 nor DGB develop has this gate.
+        if (RejectIncomingTxs(pfrom)) {
+            LogPrint(BCLog::NET, "dandelion transaction sent in violation of protocol peer=%d\n", pfrom.GetId());
+            pfrom.fDisconnect = true;
+            return;
+        }
         CTransactionRef ptx;
         vRecv >> ptx;
         const CTransaction& tx = *ptx;

@@ -331,6 +331,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_discovery_gate.py',
     'p2p_dandelion_destination_conn_type.py',
     'p2p_dandelion_inv_bound.py',
+    'p2p_dandelion_blocksonly.py',
     'rpc_getblockreward.py',
     'rpc_net.py',
     'wallet_keypool.py --legacy-wallet',
