@@ -153,6 +153,7 @@ BASE_SCRIPTS = [
     'wallet_witness_activation_gate.py',
     'p2p_auxpow_serve.py',
     'p2p_auxpow_invalidpow.py',
+    'p2p_auxpow_zerohash.py',
     'p2p_auxpow_branch_cap.py',
     'p2p_segwit.py',
     'feature_maxuploadtarget.py',
