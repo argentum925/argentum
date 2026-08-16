@@ -25,6 +25,18 @@ bool FileCommit(FILE* file);
 void DirectoryCommit(const fs::path& dirname);
 
 bool TruncateFile(FILE* file, unsigned int length);
+
+/**
+ * Map a RLIMIT_NOFILE soft limit onto the int the rest of the node carries it as.
+ * RLIM_INFINITY, and any finite value that would not fit in an int, become
+ * std::numeric_limits<int>::max().
+ *
+ * Split out of RaiseFileDescriptorLimit so both cases are testable: neither is reachable
+ * through the real rlimit without CAP_SYS_RESOURCE. Takes uint64_t rather than rlim_t so
+ * this header does not have to pull in <sys/resource.h>.
+ */
+int FileDescriptorLimitToInt(uint64_t rlim_cur);
+
 int RaiseFileDescriptorLimit(int nMinFD);
 void AllocateFileRange(FILE* file, unsigned int offset, unsigned int length);
 

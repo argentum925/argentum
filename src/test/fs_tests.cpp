@@ -9,8 +9,14 @@
 
 #include <boost/test/unit_test.hpp>
 
+#ifndef WIN32
+#include <sys/resource.h>
+#endif
+
+#include <cstdint>
 #include <fstream>
 #include <ios>
+#include <limits>
 #include <string>
 
 BOOST_FIXTURE_TEST_SUITE(fs_tests, BasicTestingSetup)
@@ -175,5 +181,30 @@ BOOST_AUTO_TEST_CASE(create_directories)
     fs::remove(dir);
 }
 #endif // __MINGW64__
+
+BOOST_AUTO_TEST_CASE(fd_limit_to_int)
+{
+    constexpr int int_max{std::numeric_limits<int>::max()};
+
+    // Ordinary finite limits pass straight through.
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(0), 0);
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(1024), 1024);
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(1048576), 1048576);
+
+    // Just under the ceiling still passes through: the cap must not be a blanket
+    // "anything large becomes int_max".
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(static_cast<uint64_t>(int_max) - 1), int_max - 1);
+
+    // At and above it, cap rather than overflow.
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(static_cast<uint64_t>(int_max)), int_max);
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(static_cast<uint64_t>(int_max) + 1), int_max);
+
+    // The reported failure: an unlimited soft limit must not come back as -1, which is what
+    // made init report "Not enough file descriptors available" under LimitNOFILE=infinity.
+#ifndef WIN32
+    BOOST_CHECK_EQUAL(FileDescriptorLimitToInt(static_cast<uint64_t>(RLIM_INFINITY)), int_max);
+#endif
+    BOOST_CHECK(FileDescriptorLimitToInt(UINT64_MAX) > 0);
+}
 
 BOOST_AUTO_TEST_SUITE_END()

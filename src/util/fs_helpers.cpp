@@ -11,6 +11,7 @@
 #include <logging.h>
 #include <sync.h>
 #include <tinyformat.h>
+#include <util/check.h>
 #include <util/fs.h>
 #include <util/getuniquepath.h>
 #include <util/syserror.h>
@@ -18,6 +19,7 @@
 #include <cerrno>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -168,25 +170,45 @@ bool TruncateFile(FILE* file, unsigned int length)
 #endif
 }
 
+int FileDescriptorLimitToInt(uint64_t rlim_cur)
+{
+    // RLIM_INFINITY is the maximum uint64 on some platforms and int64 -1 on others, so compare
+    // against the macro rather than casting. Finite values above INT_MAX are capped for the same
+    // reason: the rest of the node carries the limit as an int.
+#ifndef WIN32
+    if (rlim_cur == static_cast<uint64_t>(RLIM_INFINITY)) return std::numeric_limits<int>::max();
+#endif
+    if (rlim_cur >= static_cast<uint64_t>(std::numeric_limits<int>::max())) {
+        return std::numeric_limits<int>::max();
+    }
+    return static_cast<int>(rlim_cur);
+}
+
 /**
  * this function tries to raise the file descriptor limit to the requested number.
- * It returns the actual file descriptor limit (which may be more or less than nMinFD)
+ * It returns the actual file descriptor limit (which may be more or less than nMinFD),
+ * capped to what an int can carry -- see FileDescriptorLimitToInt.
  */
 int RaiseFileDescriptorLimit(int nMinFD)
 {
+    Assert(nMinFD >= 0);
 #if defined(WIN32)
     return 2048;
 #else
     struct rlimit limitFD;
     if (getrlimit(RLIMIT_NOFILE, &limitFD) != -1) {
-        if (limitFD.rlim_cur < (rlim_t)nMinFD) {
+        // Leave an already-higher soft limit alone, and never treat "no limit" as small.
+        if (limitFD.rlim_cur != RLIM_INFINITY && limitFD.rlim_cur < (rlim_t)nMinFD) {
+            const rlim_t current_limit{limitFD.rlim_cur};
             limitFD.rlim_cur = nMinFD;
-            if (limitFD.rlim_cur > limitFD.rlim_max)
+            if (limitFD.rlim_max != RLIM_INFINITY && limitFD.rlim_cur > limitFD.rlim_max)
                 limitFD.rlim_cur = limitFD.rlim_max;
-            setrlimit(RLIMIT_NOFILE, &limitFD);
-            getrlimit(RLIMIT_NOFILE, &limitFD);
+            if (current_limit != limitFD.rlim_cur) {
+                setrlimit(RLIMIT_NOFILE, &limitFD);
+                getrlimit(RLIMIT_NOFILE, &limitFD);
+            }
         }
-        return limitFD.rlim_cur;
+        return FileDescriptorLimitToInt(limitFD.rlim_cur);
     }
     return nMinFD; // getrlimit failed, assume it's fine
 #endif
