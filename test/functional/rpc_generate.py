@@ -4,10 +4,13 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test generate* RPCs."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.wallet import MiniWallet
 from test_framework.util import (
     assert_equal,
+    assert_greater_than,
     assert_raises_rpc_error,
 )
 
@@ -15,6 +18,7 @@ from test_framework.util import (
 class RPCGenerateTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
+        self.extra_args = [["-rpcthreads=8"]]
 
     def run_test(self):
         self.test_generatetoaddress()
@@ -82,6 +86,18 @@ class RPCGenerateTest(DigiByteTestFramework):
         assert_equal(len(block['tx']), 2)
         txid = block['tx'][1]
         assert_equal(node.getrawtransaction(txid=txid, verbose=False, blockhash=hash), rawtx)
+
+        # generateblock builds a template and then checks it still applies to the tip. Both
+        # steps have to happen under one lock, or a second caller advancing the tip in between
+        # takes the node down.
+        self.log.info('Generate blocks in parallel')
+        height_before = node.getblockcount()
+        generate_50_blocks = lambda n: [n.generateblock(output=address, transactions=[]) for _ in range(50)]
+        rpcs = [node.cli for _ in range(6)]
+        with ThreadPoolExecutor(max_workers=len(rpcs)) as threads:
+            results = list(threads.map(generate_50_blocks, rpcs))
+        assert_equal([len(r) for r in results], [50] * len(rpcs))
+        assert_greater_than(node.getblockcount(), height_before)
 
         self.log.info('Fail to generate block with out of order txs')
         txid1 = miniwallet.send_self_transfer(from_node=node)['txid']
