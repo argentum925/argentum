@@ -15,17 +15,22 @@
 
 #include <auxpow.h>
 
+#include <addresstype.h>
 #include <arith_uint256.h>
 #include <chainparams.h>
 #include <consensus/merkle.h>
 #include <hash.h>
+#include <node/context.h>
 #include <pow.h>
 #include <primitives/block.h>
+#include <rpc/auxpow_miner.h>
 #include <script/script.h>
 #include <streams.h>
 #include <test/util/setup_common.h>
+#include <txmempool.h>
 #include <uint256.h>
 #include <util/chaintype.h>
+#include <util/time.h>
 #include <validation.h>  // arg: CheckAuxPowProofOfWork moved here from pow.h
 
 #include <boost/test/unit_test.hpp>
@@ -372,6 +377,50 @@ static void mineBlock(CPureBlockHeader& block, int algo, bool ok, uint32_t nBits
     }
 }
 
+BOOST_AUTO_TEST_CASE(auxpow_coinbase_no_inputs)
+{
+    /* A parent coinbase with no inputs at all. The guard that rejects it
+       (auxpow.cpp, "Aux POW coinbase has no inputs") stands immediately in front
+       of `coinbaseTx->vin[0]`, and everything it protects is peer-supplied: an
+       attacker picks the parent block, so without the guard a forged header
+       reads element 0 of an empty vector.
+
+       Reaching the guard is the whole difficulty. It sits AFTER the check that
+       the coinbase hashes into the parent's merkle root, so a vin-less
+       transaction cannot simply be handed over -- it has to genuinely be the
+       parent's only transaction, with the root recomputed over it. */
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+    const int32_t ourChainId = params.nAuxpowChainId;
+
+    const unsigned height = 3;
+    const int nonce = 7;
+    const int index = CAuxPow::getExpectedIndex(nonce, ourChainId, height);
+
+    CBlockHeader block;
+    block.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_SHA256D), ourChainId);
+    block.SetAuxpowVersion(true);
+
+    CAuxpowBuilder builder(5, 42);
+    builder.buildAuxpowChain(block.GetHash(), height, index);
+
+    CMutableTransaction mtx;
+    mtx.vout.emplace_back(0, CScript() << OP_TRUE);
+    BOOST_REQUIRE(mtx.vin.empty());
+    builder.parentBlock.vtx.clear();
+    builder.parentBlock.vtx.push_back(MakeTransactionRef(std::move(mtx)));
+    builder.parentBlock.hashMerkleRoot = BlockMerkleRoot(builder.parentBlock);
+
+    const CAuxPow auxpow = builder.get();
+    /* Single-transaction parent, so the branch is empty and the coinbase hashes
+       straight to the root: the merkle check ahead of the guard passes, which is
+       what proves the guard itself is what rejects this. */
+    BOOST_REQUIRE(builder.parentBlock.vtx[0]->vin.empty());
+    BOOST_CHECK(!auxpow.check(block.GetHash(), ourChainId, params));
+}
+
+/* ************************************************************************** */
+
 BOOST_AUTO_TEST_CASE(auxpow_pow)
 {
     /* Regtest parameters give an easy difficulty (powLimit ~ 2^255-1, so ~half
@@ -477,6 +526,86 @@ BOOST_AUTO_TEST_CASE(auxpow_pow)
 
 /* ************************************************************************** */
 
+/**
+ * Mine a parent header until its scrypt and its sha256d hash land on the two
+ * requested sides of the target. The two judges only tell each other apart when
+ * they disagree, so pinning WHICH one judges the parent means building that
+ * disagreement on purpose. Roughly four tries at the regtest powLimit.
+ *
+ * The nonce is chosen through GetPoWHash, never through GetBasePoWHash, even
+ * though the parent is judged by the latter. The two carry independent switch
+ * statements, and a helper that shared the one under test would stop being able
+ * to pose the question the moment that one broke: a mutant would fail this
+ * search rather than the assertion it is supposed to fail. For a header that is
+ * not equihash-layout the two agree byte for byte, which is asserted below
+ * rather than assumed.
+ */
+static void mineParentSplit(CPureBlockHeader& parent, bool scryptOk, bool sha256Ok,
+                            uint32_t nBits, const Consensus::Params& params)
+{
+    BOOST_REQUIRE(parent.GetAlgo() != ALGO_EQUIHASH);
+
+    arith_uint256 target;
+    target.SetCompact(nBits);
+
+    for (parent.nNonce = 0; parent.nNonce < 10000; ++parent.nNonce) {
+        const bool nowScrypt
+            = (UintToArith256(parent.GetPoWHash(ALGO_SCRYPT, params)) <= target);
+        const bool nowSha
+            = (UintToArith256(parent.GetPoWHash(ALGO_SHA256D, params)) <= target);
+        if (nowScrypt == scryptOk && nowSha == sha256Ok)
+            return;
+    }
+    BOOST_FAIL("no nonce split the two parent hashes as requested");
+}
+
+BOOST_AUTO_TEST_CASE(auxpow_pow_scrypt_parent)
+{
+    /* auxpow_pow above proves the merge-mined path on SHA256D only. SCRYPT is the
+       other algo merge-mining is allowed on, and it takes a different route: the
+       parent is judged by GetBasePoWHash's scrypt arm rather than the base block
+       id. That arm is easy to lose silently, because the switch falls through to
+       `default: return GetBaseHash()` -- drop `case ALGO_SCRYPT:` and scrypt
+       parents simply start being judged by sha256d, with nothing to say so. The
+       property pinned here is therefore WHICH hash judges the parent, not that
+       scrypt sits on the allow-list. */
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+
+    const uint32_t nBits = UintToArith256(params.powLimit).GetCompact();
+    const int32_t ourChainId = params.nAuxpowChainId;
+
+    CBlockHeader block;
+    block.nBits = nBits;
+    block.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_SCRYPT), ourChainId);
+    block.SetAuxpowVersion(true);
+    BOOST_CHECK_EQUAL(block.GetAlgo(), ALGO_SCRYPT);
+
+    const unsigned height = 3;
+    const int nonce = 7;
+    const int index = CAuxPow::getExpectedIndex(nonce, ourChainId, height);
+
+    CAuxpowBuilder builder(5, 42);
+    const valtype auxRoot = builder.buildAuxpowChain(block.GetHash(), height, index);
+    const valtype data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+    builder.setCoinbase(CScript() << data);
+
+    /* Parent solved under scrypt but NOT under sha256d: accepted only if the aux
+       block's own algo picks the judge. */
+    mineParentSplit(builder.parentBlock, /*scryptOk=*/true, /*sha256Ok=*/false, nBits, params);
+    block.SetAuxpow(std::make_unique<CAuxPow>(builder.get()));
+    BOOST_CHECK(CheckAuxPowProofOfWork(block, params));
+
+    /* The converse. A sha256d-solved parent is worth nothing to a scrypt block,
+       and this is the direction that catches a judge quietly falling back to the
+       base block id. */
+    mineParentSplit(builder.parentBlock, /*scryptOk=*/false, /*sha256Ok=*/true, nBits, params);
+    block.SetAuxpow(std::make_unique<CAuxPow>(builder.get()));
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+}
+
+/* ************************************************************************** */
+
 BOOST_AUTO_TEST_CASE(auxpow_create)
 {
     /* Exercise the createAuxPow / initAuxPow construction helpers: the auxpow
@@ -576,6 +705,146 @@ BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_bit_stays_base)
     BOOST_CHECK(auxpow2.getParentBlock().nSolution.empty());
     BOOST_CHECK_EQUAL(auxpow2.getParentBlock().nVersion, auxpow.getParentBlock().nVersion);
     BOOST_CHECK(auxpow2.getParentBlockHash() == auxpow.getParentBlockHash());
+}
+
+/* ************************************************************************** */
+
+/**
+ * Subclass that opens AuxpowMiner's template cache to the tests (see the friend
+ * declaration in rpc/auxpow_miner.h). Both cases below turn on what the cache
+ * holds after a rebuild that the clock triggered, and createauxblock cannot
+ * hold the clock still across two calls, so neither is reachable from the RPC
+ * or functional layer.
+ */
+class AuxpowMinerForTest : public AuxpowMiner
+{
+private:
+    const node::NodeContext& m_node;
+
+public:
+    explicit AuxpowMinerForTest(const node::NodeContext& n) : m_node(n) {}
+
+    using AuxpowMiner::cs;
+
+    const CBlock* getCurrentBlock(const CScript& scriptPubKey, int algo, uint256& target)
+    {
+        return AuxpowMiner::getCurrentBlock(*m_node.chainman, *m_node.mempool,
+                                            scriptPubKey, algo, target);
+    }
+};
+
+/** Spend the block-1 premine into the mempool, leaving a 1 COIN fee. */
+static void FundMempool(TestChain100Setup& setup)
+{
+    setup.CreateValidMempoolTransaction(
+        /*input_transaction=*/setup.m_coinbase_txns[0], /*input_vout=*/0,
+        /*input_height=*/0, /*input_signing_key=*/setup.coinbaseKey,
+        /*output_destination=*/GetScriptForDestination(PKHash(setup.coinbaseKey.GetPubKey())),
+        /*output_amount=*/CAmount(199999 * COIN), /*submit=*/true);
+}
+
+BOOST_FIXTURE_TEST_CASE(auxpow_miner_blockRegeneration, TestChain100Setup)
+{
+    AuxpowMinerForTest miner(m_node);
+    LOCK(miner.cs);
+
+    /* The rebuild decision reads GetTime(), so the clock is pinned for the whole
+       case. The base is the clock the fixture left behind, never the tip's median
+       time: moving it backwards would make the block mined below unacceptable,
+       and the tip-change arm would then silently assert nothing. */
+    const int64_t baseTime = GetTime();
+    SetMockTime(baseTime);
+
+    const CScript scriptPubKey = CScript() << OP_TRUE;
+    uint256 target;
+
+    const CBlock* pblock1 = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_REQUIRE(pblock1 != nullptr);
+    const uint256 hash1 = pblock1->GetHash();
+    /* fEasyPow hands every algo the same powLimit on regtest, so nBits cannot
+       witness the algo -- read it off the version instead. */
+    BOOST_CHECK_EQUAL(pblock1->GetAlgo(), ALGO_SHA256D);
+    BOOST_CHECK(pblock1->IsAuxpow());
+
+    /* The returned target is the template's own nBits. */
+    arith_uint256 expected;
+    expected.SetCompact(pblock1->nBits);
+    BOOST_CHECK(target == ArithToUint256(expected));
+
+    /* Time alone does not age out a template while the mempool is unchanged. */
+    SetMockTime(baseTime + 100);
+    const CBlock* pblock = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_CHECK(pblock == pblock1);
+    BOOST_CHECK(pblock->GetHash() == hash1);
+
+    /* A new tip empties the cache, so the next call must rebuild. The allocation
+       can be reused once the old blocks are freed, so only the hash is a reliable
+       witness here -- not the pointer. */
+    const int heightBefore = WITH_LOCK(cs_main, return m_node.chainman->ActiveHeight());
+    CreateAndProcessBlock({}, scriptPubKey);
+    BOOST_REQUIRE_EQUAL(WITH_LOCK(cs_main, return m_node.chainman->ActiveHeight()), heightBefore + 1);
+
+    const CBlock* pblock2 = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_REQUIRE(pblock2 != nullptr);
+    const uint256 hash2 = pblock2->GetHash();
+    BOOST_CHECK(hash2 != hash1);
+
+    /* A mempool change alone is not enough either: it only forces a rebuild once
+       60s have passed since the cached template was built, which was at
+       baseTime + 100. */
+    const unsigned int updatedBefore = m_node.mempool->GetTransactionsUpdated();
+    FundMempool(*this);
+    BOOST_REQUIRE(m_node.mempool->GetTransactionsUpdated() != updatedBefore);
+
+    SetMockTime(baseTime + 160);  // exactly 60s later, still cached
+    pblock = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_CHECK(pblock == pblock2);
+    BOOST_CHECK(pblock->GetHash() == hash2);
+
+    SetMockTime(baseTime + 161);  // one second past the bound, rebuilt
+    const CBlock* pblock3 = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_REQUIRE(pblock3 != nullptr);
+    BOOST_CHECK(pblock3 != pblock2);
+    BOOST_CHECK(pblock3->GetHash() != hash2);
+}
+
+BOOST_FIXTURE_TEST_CASE(auxpow_miner_cacheOverwriteAfterRefresh, TestChain100Setup)
+{
+    AuxpowMinerForTest miner(m_node);
+    LOCK(miner.cs);
+
+    const int64_t baseTime = GetTime();
+    SetMockTime(baseTime);
+
+    const CScript scriptPubKey = CScript() << OP_TRUE;
+    uint256 target;
+
+    const CBlock* pblock1 = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_REQUIRE(pblock1 != nullptr);
+    const uint256 hash1 = pblock1->GetHash();
+
+    /* Change the mempool and step past the 60s bound. The next call rebuilds for
+       a tip that has NOT changed, which is the only path that writes a cache key
+       that is already present -- a tip change clears the map first. */
+    FundMempool(*this);
+    SetMockTime(baseTime + 61);
+
+    const CBlock* pblock2 = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_REQUIRE(pblock2 != nullptr);
+    BOOST_CHECK(pblock2 != pblock1);
+    const uint256 hash2 = pblock2->GetHash();
+    BOOST_CHECK(hash2 != hash1);
+
+    /* That call handed back its own local pointer, so it reads the same whether
+       or not the cache took the new template. Ask once more with nothing changed:
+       the rebuild condition is false now, so this answer comes from the cache and
+       nowhere else. An insert that declines to overwrite an existing key leaves
+       pblock1 in the map, and every later poll gets the stale template until the
+       tip moves. */
+    const CBlock* pblock3 = miner.getCurrentBlock(scriptPubKey, ALGO_SHA256D, target);
+    BOOST_REQUIRE(pblock3 != nullptr);
+    BOOST_CHECK(pblock3 == pblock2);
+    BOOST_CHECK(pblock3->GetHash() == hash2);
 }
 
 /* ************************************************************************** */

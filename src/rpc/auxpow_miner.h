@@ -23,6 +23,10 @@ class CScript;
 class CTxMemPool;
 namespace node { struct NodeContext; }
 
+/* The miner unit tests live in the Boost suite namespace auxpow_tests; the
+   subclass there is befriended below (src/test/auxpow_tests.cpp). */
+namespace auxpow_tests { class AuxpowMinerForTest; }
+
 /**
  * arg: This class holds the global state used to construct blocks for the
  * auxpow mining RPCs (createauxblock/submitauxblock and the wallet getauxblock).
@@ -69,6 +73,12 @@ private:
     /** Looks up a previously constructed block by its hex hash. */
     const CBlock* lookupSavedBlock(const std::string& hashHex) const
         EXCLUSIVE_LOCKS_REQUIRED(cs);
+
+    /* The unit tests drive getCurrentBlock directly: the 60s mempool-refresh
+       rebuild and the cache overwrite that follows it are both unreachable
+       through the RPC layer, which cannot hold the clock still. Defined in
+       src/test/auxpow_tests.cpp; test-only, not built into the node. */
+    friend class auxpow_tests::AuxpowMinerForTest;
 
 public:
     AuxpowMiner() = default;
