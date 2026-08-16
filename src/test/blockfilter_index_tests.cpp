@@ -16,6 +16,7 @@
 #include <test/util/index.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
+#include <validationinterface.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -320,15 +321,21 @@ BOOST_FIXTURE_TEST_CASE(blockfilter_index_init_destroy, BasicTestingSetup)
  *  delivered while the thread is still catching up. It records what it was asked to rewind. */
 class IndexReorgCrash : public BaseIndex
 {
+public:
+    /// One rewind, kept in the order CustomRewind saw them. Recording every rewind stops a
+    /// late one from overwriting the evidence of the first.
+    struct RewindRecord {
+        interfaces::BlockKey from;
+        interfaces::BlockKey to;
+        int best_at_rewind;
+    };
+
 private:
     std::unique_ptr<BaseIndex::DB> m_db;
     std::shared_future<void> m_blocker;
     const int m_blocking_height;
     std::atomic<int> m_reached{-1};
-    int m_rewinds{0};
-    interfaces::BlockKey m_rewound_from{};
-    interfaces::BlockKey m_rewound_to{};
-    int m_best_at_rewind{-1};
+    std::vector<RewindRecord> m_rewinds;
 
 public:
     IndexReorgCrash(std::unique_ptr<interfaces::Chain> chain, std::shared_future<void> blocker,
@@ -353,10 +360,7 @@ public:
     int Reached() const { return m_reached.load(); }
 
     // Only safe to read once the sync thread has been joined.
-    int Rewinds() const { return m_rewinds; }
-    const interfaces::BlockKey& RewoundFrom() const { return m_rewound_from; }
-    const interfaces::BlockKey& RewoundTo() const { return m_rewound_to; }
-    int BestAtRewind() const { return m_best_at_rewind; }
+    const std::vector<RewindRecord>& Rewinds() const { return m_rewinds; }
 
     bool AllowPrune() const override { return false; }
     BaseIndex::DB& GetDB() const override { return *m_db; }
@@ -370,10 +374,7 @@ public:
 
     bool CustomRewind(const interfaces::BlockKey& current_tip, const interfaces::BlockKey& new_tip) override
     {
-        ++m_rewinds;
-        m_rewound_from = current_tip;
-        m_rewound_to = new_tip;
-        m_best_at_rewind = CurrentIndex() ? CurrentIndex()->nHeight : -1;
+        m_rewinds.push_back(RewindRecord{current_tip, new_tip, CurrentIndex() ? CurrentIndex()->nHeight : -1});
         return true;
     }
 };
@@ -450,6 +451,11 @@ BOOST_FIXTURE_TEST_CASE(index_reorg_crash, BuildChainTestingSetup)
     }
     BOOST_REQUIRE(WITH_LOCK(cs_main, return m_node.chainman->ActiveChain().Tip()->GetBlockHash()) == fork.back()->GetHash());
 
+    // Drain the notification queue while the index is still catching up, so BlockConnected
+    // discards the reorg driven above. Left queued, those notifications are delivered after
+    // the sync thread has set m_synced, and the last of them rewinds the index a second time.
+    SyncWithValidationInterfaceQueue();
+
     teardown.Release();
 
     wait_for([&] { return index.GetSummary().synced; }, "the index to finish syncing");
@@ -457,12 +463,14 @@ BOOST_FIXTURE_TEST_CASE(index_reorg_crash, BuildChainTestingSetup)
 
     // The rewind must run from the block the index actually holds, not from the older block
     // its persisted locator points at. Those two are what the sync thread keeps apart.
-    BOOST_CHECK_LT(index.BestAtRewind(), index.RewoundFrom().height);
-    BOOST_CHECK_EQUAL(index.Rewinds(), 1);
-    BOOST_CHECK_EQUAL(index.RewoundFrom().hash, orphaned_hash);
-    BOOST_CHECK_EQUAL(index.RewoundFrom().height, blocking_height);
-    BOOST_CHECK_EQUAL(index.RewoundTo().hash, fork_point->GetBlockHash());
-    BOOST_CHECK_EQUAL(index.RewoundTo().height, blocking_height - 1);
+    BOOST_REQUIRE(!index.Rewinds().empty());
+    const IndexReorgCrash::RewindRecord& rewind = index.Rewinds().front();
+    BOOST_CHECK_LT(rewind.best_at_rewind, rewind.from.height);
+    BOOST_CHECK_EQUAL(index.Rewinds().size(), 1U);
+    BOOST_CHECK_EQUAL(rewind.from.hash, orphaned_hash);
+    BOOST_CHECK_EQUAL(rewind.from.height, blocking_height);
+    BOOST_CHECK_EQUAL(rewind.to.hash, fork_point->GetBlockHash());
+    BOOST_CHECK_EQUAL(rewind.to.height, blocking_height - 1);
 
     const IndexSummary summary = index.GetSummary();
     BOOST_CHECK(summary.synced);

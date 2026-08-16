@@ -21,13 +21,26 @@ from test_framework.blocktools import (
 
 from test_framework.util import assert_equal
 
+import time
+
 NODE1_BLOCKS_REQUIRED = 15
 NODE2_BLOCKS_REQUIRED = 2047
+# arg: test-only override of MAX_HEADERS_RESULTS, which is 20,000 here (src/net_processing.h:54)
+# for any peer at SIZE_HEADERS_LIMIT_VERSION -- and the test peer is one (P2P_VERSION = 1100000,
+# test_framework/p2p.py:92, == src/version.h:38). Every node below is started with
+# -maxheadersresults=HEADERS_BATCH (src/init.cpp:625 -> src/node/peerman_args.cpp:41) so that
+#   (a) the presync batch equals the receiver's cap, which is what makes IsHeadersListMax() true
+#       (src/net_processing.cpp:3034) and starts a HeadersSyncState instead of dropping the chain;
+#   (b) the reorg is served in HEADERS_BATCH-sized windows, the window size the locator arithmetic
+#       in test_large_reorgs_can_succeed() assumes.
+# The cap must be the SAME on every node: "peer may have more" is a count compare against the
+# RECEIVER's cap (src/net_processing.h:44-53), so a server capped below its receiver reads as done.
+HEADERS_BATCH = 2000
 
 
 class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
     def set_test_params(self):
-        self.rpc_timeout *= 20  # DigiByte: Much longer timeout for generating 2047 blocks (increased from 12 to 20)
+        self.rpc_timeout *= 20  # arg: the largest generate() below is BLOCKS_TO_MINE+2 = 4112 blocks
         self.setup_clean_chain = True
         self.num_nodes = 4
         # Node0 has no required chainwork; node1 requires 15 blocks on top of the genesis block; node2 requires 2047
@@ -38,7 +51,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         #   retargets per block; measured floor ~0x10/block), so height never maps to an exact
         #   work figure -- 2047 blocks clear 0x8000 even in the all-floor worst case (2048*0x10),
         #   with ~3x margin in a typical run.
-        self.extra_args = [["-minimumchainwork=0x0", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x1000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x8000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600"], ["-minimumchainwork=0x8000", "-checkblockindex=0", "-whitelist=noban@127.0.0.1", "-dandelion=0", "-easypow", "-peertimeout=600"]]
+        self.extra_args = [["-minimumchainwork=0x0", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600", f"-maxheadersresults={HEADERS_BATCH}"], ["-minimumchainwork=0x1000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600", f"-maxheadersresults={HEADERS_BATCH}"], ["-minimumchainwork=0x8000", "-checkblockindex=0", "-dandelion=0", "-easypow", "-peertimeout=600", f"-maxheadersresults={HEADERS_BATCH}"], ["-minimumchainwork=0x8000", "-checkblockindex=0", "-whitelist=noban@127.0.0.1", "-dandelion=0", "-easypow", "-peertimeout=600", f"-maxheadersresults={HEADERS_BATCH}"]]
 
     def setup_network(self):
         self.setup_nodes()
@@ -55,6 +68,10 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         self.connect_nodes(0, 2)
         self.connect_nodes(0, 3)
 
+    def mocktime_all(self, time):
+        for n in self.nodes:
+            n.setmocktime(time)
+
     def test_chains_sync_when_long_enough(self):
         self.log.info("Generate blocks on the node with no required chainwork, and verify nodes 1 and 2 have no new headers in their headers tree")
         with self.nodes[1].assert_debug_log(expected_msgs=["[net] Ignoring low-work chain (height=14)"]), self.nodes[2].assert_debug_log(expected_msgs=["[net] Ignoring low-work chain (height=14)"]), self.nodes[3].assert_debug_log(expected_msgs=["Synchronizing blockheaders, height: 14"]):
@@ -65,7 +82,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
 
         def check_node3_chaintips(num_tips, tip_hash, height):
             node3_chaintips = self.nodes[3].getchaintips()
-            assert len(node3_chaintips) == num_tips
+            assert_equal(len(node3_chaintips), num_tips)
             assert {
                 'height': height,
                 'hash': tip_hash,
@@ -77,7 +94,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
 
         for node in self.nodes[1:3]:
             chaintips = node.getchaintips()
-            assert len(chaintips) == 1
+            assert_equal(len(chaintips), 1)
             assert {
                 'height': 0,
                 'hash': '0e51ba8552318cdffbe48534d0687ecab069015e1cf2579b2b46f273f60aa882',
@@ -97,7 +114,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
             'status': 'active',
         } in self.nodes[2].getchaintips()
 
-        assert len(self.nodes[2].getchaintips()) == 1
+        assert_equal(len(self.nodes[2].getchaintips()), 1)
 
         self.log.info("Check that node3 accepted these headers as well")
         check_node3_chaintips(2, self.nodes[0].getbestblockhash(), NODE1_BLOCKS_REQUIRED)
@@ -123,26 +140,23 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         if (current_height < 3000):
             self.generate(node, 3000-current_height, sync_fun=self.no_op)
 
-        # Send a group of 2000 headers, forking from genesis.
+        # Send a group of HEADERS_BATCH headers, forking from genesis.
         new_blocks = []
         hashPrevBlock = int(node.getblockhash(0), 16)
-        for i in range(2000):
+        for i in range(HEADERS_BATCH):
             block = create_block(hashprev = hashPrevBlock, tmpl=node.getblocktemplate(NORMAL_GBT_REQUEST_PARAMS))
             block.solve()
             new_blocks.append(block)
             hashPrevBlock = block.sha256
 
         headers_message = msg_headers(headers=new_blocks)
-        try:
-            p2p.send_and_ping(headers_message)
-            # getpeerinfo should show a sync in progress
-            assert_equal(node.getpeerinfo()[0]['presynced_headers'], 2000)
-        except AssertionError as e:
-            # DigiByte: The connection may be dropped during large headers processing.
-            # This is acceptable behavior as long as the headers sync logic works.
-            # Skip this specific test part since the main functionality (anti-DoS) was already tested.
-            self.log.info("Headers presync test skipped due to connection drop - this is expected for DigiByte")
-            pass
+        p2p.send_and_ping(headers_message)
+
+        # getpeerinfo should show a sync in progress. The batch is exactly this node's count cap,
+        # so IsHeadersListMax() is true (src/net_processing.cpp:3034) and TryLowWorkHeadersSync()
+        # builds a HeadersSyncState (src/net_processing.cpp:3151-3163) rather than logging
+        # "Ignoring low-work chain" and discarding the headers (src/net_processing.cpp:3170).
+        assert_equal(node.getpeerinfo()[0]['presynced_headers'], HEADERS_BATCH)
 
     def test_large_reorgs_can_succeed(self):
         self.log.info("Test that a 2000+ block reorg, starting from a point that is more than 2000 blocks before a locator entry, can succeed")
@@ -151,21 +165,36 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         self.disconnect_all()
 
         # locator(block at height T) will have heights:
-        # [T, T-1, ..., T-10, T-12, T-16, T-24, T-40, T-72, T-136, T-264,
-        #  T-520, T-1032, T-2056, T-4104, ...]
-        # So mine a number of blocks > 2056 to ensure that the first window of
-        # received headers during a sync are between locator entries.
-        # DigiByte: Reduced from 4110 to 100 for better test performance while still testing locator logic.  
-        # This is sufficient to test the reorg functionality without hitting DigiByte's performance limits.
-        # NOTE: Large reorgs (300+ blocks) cause sync timeouts - see APPLICATION_BUGS.md BUG-001
-        BLOCKS_TO_MINE = 100
+        # [T, T-1, ..., T-10, T-11, T-13, T-17, T-25, T-41, T-73, T-137, T-265,
+        #  T-521, T-1033, T-2057, T-4105, ...]
+        # arg: derived from LocatorEntries() (src/chain.cpp:117-134) rather than transcribed --
+        # the step doubles only AFTER the 11th entry is pushed, so the doubled offsets are one
+        # higher than upstream's comment claims (T-4105, not T-4104).
+        # The sync locator is built from m_best_header->pprev (src/net_processing.cpp:6248-6258),
+        # so T = <fork height> + BLOCKS_TO_MINE - 1, and the fork here is the synced tip
+        # NODE2_BLOCKS_REQUIRED = 2047. For node1 to answer this locator from GENESIS -- so the
+        # first HEADERS_BATCH-sized window of received headers falls strictly between locator
+        # entries -- node0's locator must hold no entry in [1, 2047], i.e. T - 4105 > 2047, i.e.
+        # BLOCKS_TO_MINE > 4106. (Upper end of the band: T <= 8201, i.e. BLOCKS_TO_MINE <= 6155,
+        # or a further entry at T-8201 lands on the common chain and the fork resolves there.)
+        BLOCKS_TO_MINE = 4110
 
         self.generate(self.nodes[0], BLOCKS_TO_MINE, sync_fun=self.no_op)
         self.generate(self.nodes[1], BLOCKS_TO_MINE+2, sync_fun=self.no_op)
 
         self.reconnect_all()
 
-        self.sync_blocks(timeout=600) # Ensure tips eventually agree (DigiByte: increased timeout for large reorgs)
+        # arg: freeze every node's clock while the reorg downloads (upstream
+        # fa247e6e8c7fddf9e3461c3e2e6f5fade0fe64cf, scoped to mocktime_all + its two calls). The
+        # front-of-queue block-download timeout is nPowTargetSpacing * (BLOCK_DOWNLOAD_TIMEOUT_BASE
+        # + 0.5 * other-downloading-peers) (src/net_processing.cpp:6672); with a single serving peer
+        # that is ONE spacing, and argentum regtest spacing is 45 s
+        # (src/kernel/chainparams.cpp:782) where Bitcoin's is 600 s -- so a download gap upstream
+        # absorbs disconnects the only peer here. Both sides of that compare read the mockable clock
+        # (GetTime<>() -> NodeClock::now(), src/util/time.cpp:69-77), so freezing stops the timer.
+        self.mocktime_all(int(time.time()))
+        self.sync_blocks(timeout=600) # Ensure tips eventually agree
+        self.mocktime_all(0)
 
 
     def run_test(self):
