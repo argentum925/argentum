@@ -124,6 +124,18 @@ class AuxpowMiningTest(DigiByteTestFramework):
             assert key in aux, f"createauxblock missing '{key}'"
         # Same tip + same address + same algo -> same cached template.
         assert_equal(node.createauxblock(addr)["hash"], aux["hash"])
+        # ...but a DIFFERENT algo at that same tip must NOT reuse it. The template cache
+        # is keyed on (coinbase script, algo) -- see curBlocks in rpc/auxpow_miner.h and
+        # the key built at auxpow_miner.cpp:73. Drop algo from that key and the second
+        # caller silently gets the first algo's template: a scrypt pool would be handed
+        # sha256d work and every share it found would be rejected. Nothing else in the
+        # suite asks for two algos at ONE tip -- at a NEW tip the miner rebuilds anyway,
+        # which hides the collision.
+        aux_other_algo = node.createauxblock(addr, "scrypt")
+        assert aux_other_algo["hash"] != aux["hash"], \
+            "scrypt and sha256d templates collided on a single cache entry"
+        # Both entries coexist: building the scrypt one did not evict the sha256d one.
+        assert_equal(node.createauxblock(addr, "sha256d")["hash"], aux["hash"])
 
         self.log.info("submitauxblock with a solved parent is accepted")
         assert_equal(node.submitauxblock(aux["hash"], build_auxpow(aux["hash"], aux["target"])), True)
