@@ -396,19 +396,7 @@ class WalletTest(DigiByteTestFramework):
         
         node_2_bal += 2
         tx_obj_not_broadcast = self.nodes[0].gettransaction(txid_not_broadcast)
-        
-        # DigiByte: Transaction broadcast issue due to high fees - transaction gets evicted from mempool
-        # This is a known issue with DigiByte's fee structure vs Bitcoin's test expectations
-        # The transaction is created but not confirmed due to fee policy conflicts
-        tx_confirmations = tx_obj_not_broadcast.get('confirmations', 0) 
-        first_tx_confirmed = tx_confirmations > 0
-        if not first_tx_confirmed:
-            # Transaction wasn't confirmed, adjust expected balance accordingly
-            self.log.info("Transaction not confirmed due to DigiByte fee policy - adjusting test expectation")
-            node_2_bal -= 2  # Don't expect the 2 DGB if transaction wasn't confirmed
-        
-        actual_balance = self.nodes[2].getbalance()
-        assert_equal(actual_balance, node_2_bal)
+        assert_equal(self.nodes[2].getbalance(), node_2_bal)
 
         # create another tx
         self.nodes[0].sendtoaddress(self.nodes[2].getnewaddress(), 2)
@@ -425,14 +413,6 @@ class WalletTest(DigiByteTestFramework):
 
         self.generate(self.nodes[0], 1, sync_fun=lambda: self.sync_blocks(self.nodes[0:3]))
         node_2_bal += 2
-
-        # DigiByte: Check if the first transaction got rebroadcast when walletbroadcast was enabled
-        if not first_tx_confirmed:
-            # If first tx wasn't confirmed initially but might be rebroadcast now
-            tx_obj_recheck = self.nodes[0].gettransaction(txid_not_broadcast)
-            if tx_obj_recheck.get('confirmations', 0) > 0:
-                self.log.info("First transaction was rebroadcast and confirmed after restart")
-                node_2_bal += 2  # Add the 2 DGB from first transaction
 
         # tx should be added to balance because after restarting the nodes tx should be broadcast
         assert_equal(self.nodes[2].getbalance(), node_2_bal)

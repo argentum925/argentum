@@ -73,8 +73,8 @@ class WalletGroupTest(DigiByteTestFramework):
         # one output should be 10.0, the other should be ~15.0 (25.0 - 10.0 = 15.0)
         v = [vout["value"] for vout in tx1["vout"]]
         v.sort()
-        assert_approx(v[0], vexp=10.0, vspan=5.0)  # DigiByte: sent amount
-        assert_approx(v[1], vexp=15.0, vspan=5.0)  # change amount
+        assert_approx(v[0], vexp=10.0, vspan=0.001)
+        assert_approx(v[1], vexp=14.99955, vspan=0.001)  # 25 - 10 - 0.00045 fee (225 vB x 200 sat)
 
         txid2 = self.nodes[2].sendtoaddress(self.nodes[0].getnewaddress(), 10.0)  # DigiByte amount
         tx2 = self.nodes[2].getrawtransaction(txid2, True)
@@ -84,8 +84,8 @@ class WalletGroupTest(DigiByteTestFramework):
         # one output should be 10.0, the other should be ~65.0 (50.0 + 25.0 - 10.0 = 65.0)
         v = [vout["value"] for vout in tx2["vout"]]
         v.sort()
-        assert_approx(v[0], vexp=10.0, vspan=5.0)  # DigiByte: sent amount
-        assert_approx(v[1], vexp=65.0, vspan=5.0)  # 75.0 - 10.0 = 65.0
+        assert_approx(v[0], vexp=10.0, vspan=0.001)
+        assert_approx(v[1], vexp=64.999256, vspan=0.001)  # 75 - 10 - 0.000744 fee (372 vB x 200 sat)
 
         self.log.info("Test avoiding partial spends if warranted, even if avoidpartialspends is disabled")
         self.sync_all()
@@ -99,8 +99,8 @@ class WalletGroupTest(DigiByteTestFramework):
         # - C1 0.5      - F  ~1.3
         # - D ~0.3
         # Each node received 3×75 DGB = 225 DGB, sent 10 DGB, so ~215 DGB left
-        assert_approx(self.nodes[1].getbalance(), vexp=215.0, vspan=20.0)  # Account for DigiByte fees
-        assert_approx(self.nodes[2].getbalance(), vexp=215.0, vspan=20.0)
+        assert_approx(self.nodes[1].getbalance(), vexp=214.99955, vspan=0.001)
+        assert_approx(self.nodes[2].getbalance(), vexp=214.999256, vspan=0.001)
         # Sending amount should be significant but not too large
         # this could be (A / B0 / C0) + (B1 / C1 / D). We ensure that it is
         # B0 + B1 or C0 + C1, because this avoids partial spends while not being

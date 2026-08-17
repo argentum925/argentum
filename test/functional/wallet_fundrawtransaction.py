@@ -44,7 +44,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.num_nodes = 4
         self.setup_clean_chain = True
         # This test isn't testing tx relay. Set whitelist on the peers for instant tx relay.
-        # Add Dandelion++ disable for DigiByte (BUG-002 mitigation)
+        # -dandelion=0 restates the regtest default: the stem embargo would delay relay.
         self.extra_args = [['-whitelist=noban@127.0.0.1', '-dandelion=0', '-maxtxfee=10.0']] * self.num_nodes
         self.rpc_timeout = 90  # to prevent timeouts in `test_transaction_too_large`
 

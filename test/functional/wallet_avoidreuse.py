@@ -315,12 +315,17 @@ class AvoidReuseTest(DigiByteTestFramework):
 
         # send transaction that should not use all the available outputs
         # per the current coin selection algorithm
-        self.nodes[1].sendtoaddress(ret_addr, 4)  # Reduced from 5 to 4 DGB to account for higher DigiByte fees
+        self.nodes[1].sendtoaddress(ret_addr, 4)
 
         # getbalances and listunspent should show the remaining outputs
-        # in the reused address as used/reused (adjusted for DigiByte fees)
-        assert_unspent(self.nodes[1], total_count=2, total_sum=97, reused_count=1, reused_sum=1, margin=1.0)
-        assert_balances(self.nodes[1], mine={"used": 1, "trusted": 96}, margin=1.0)
+        # in the reused address as used/reused. Expected values derived: the
+        # send consumes the full 100-entry group (OUTPUT_GROUP_MAX_ENTRIES) as
+        # 100 P2PKH inputs + 2 outputs = 100*147 + 2*34 + 10 = 14778 vB, at the
+        # 200 sat/vB wallet fee floor = 0.029556 fee. Change = 100 - 4
+        # - 0.029556 = 95.970444; the 101st 1-ARG output stays in the reused
+        # address, so the unspent total is 96.970444.
+        assert_unspent(self.nodes[1], total_count=2, total_sum=96.970444, reused_count=1, reused_sum=1, margin=0.01)
+        assert_balances(self.nodes[1], mine={"used": 1, "trusted": 95.970444}, margin=0.01)
 
     def test_full_destination_group_is_preferred(self):
         '''
