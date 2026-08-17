@@ -2831,7 +2831,7 @@ UniValue CreateUTXOSnapshot(
         // use below this block.
         //
         // See discussion here:
-        //   https://github.com/digibyte/digibyte/pull/15606#discussion_r274479369
+        //   https://github.com/bitcoin/bitcoin/pull/15606#discussion_r274479369
         //
         LOCK(::cs_main);
 
@@ -2898,7 +2898,7 @@ static RPCHelpMan loadtxoutset()
         "contents are always checked by hash.\n\n"
 
         "You can find more information on this process in the `assumeutxo` design "
-        "document (<https://github.com/digibyte/digibyte/blob/master/doc/design/assumeutxo.md>).",
+        "document (doc/design/assumeutxo.md).",
         {
             {"path",
                 RPCArg::Type::STR,
