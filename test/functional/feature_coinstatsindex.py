@@ -353,6 +353,22 @@ class CoinStatsIndexTest(DigiByteTestFramework):
         # Because of the unclean shutdown above, indexes reset to the point we last committed them to disk.
         assert_equal(index_node.getindexinfo()['coinstatsindex']['best_block_height'], committed_height)
 
+        self.log.info("Test that the absolute index values survive the reorg history")
+        # Append fresh blocks on top of the rolled-back state, then check every absolute
+        # value against an independent non-index computation. The per-block diffs in
+        # block_info cannot see a constant offset in a rolled-back cumulative value;
+        # the absolute values and total_unspendable_amount can.
+        self.generate(index_node, 2, sync_fun=self.no_op)
+        self.sync_index_node()
+        res_idx = index_node.gettxoutsetinfo('muhash')
+        res_flat = index_node.gettxoutsetinfo(hash_type='muhash', hash_or_height=None, use_index=False)
+        # Cumulative unspendable coins: 20.99 in OP_RETURN outputs plus the 1.50 the
+        # miner left unclaimed, both from _test_coin_stats_index; nothing since.
+        assert_equal(res_idx['total_unspendable_amount'], Decimal('22.49000000'))
+        del res_idx['block_info'], res_idx['total_unspendable_amount']
+        del res_flat['transactions'], res_flat['disk_size']
+        assert_equal(res_idx, res_flat)
+
 
 if __name__ == '__main__':
     CoinStatsIndexTest().main()
