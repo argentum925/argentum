@@ -36,10 +36,14 @@ a staged walk whose activation lies above the tip) never trip init's
 "witness data ... requires validation / restart with -reindex" check. The
 reverse order (never-active first, then always-active) aborts at init.
 
-The cache's only writer is UpdatedBlockTip, which fires only when a block is
-actually connected -- after a restart the gate reflects the boot default until
-the first block connects, so each phase mines one block after (re)start before
-probing the gate.
+The gate cache has two writers: UpdatedBlockTip, which fires when a block is
+connected, and the init-time seed (init.cpp) that primes it from the loaded
+tip before the first peer handshake -- so a node restarting on an
+already-active chain demands NODE_WITNESS from its very first outbound peer.
+Both writers are covered: the restart-window phase probes the seed by
+restarting and asserting the gate BEFORE any block connects; every other
+phase mines one block after (re)start so its assertions read the
+UpdatedBlockTip path.
 """
 
 from test_framework.address import ADDRESS_BCRT1_UNSPENDABLE
@@ -75,7 +79,9 @@ class WitnessServicesGateTest(DigiByteTestFramework):
 
     def mine_one(self):
         # Force an UpdatedBlockTip so the gate cache reflects the current
-        # deployment state (its only refresh point).
+        # deployment state through that writer. (The other writer, the init
+        # seed, is probed by the restart-window phase, which deliberately
+        # does NOT mine.)
         self.generatetoaddress(self.nodes[0], 1, ADDRESS_BCRT1_UNSPENDABLE)
 
     def connect_outbound(self, p2p_idx, services):
@@ -138,6 +144,15 @@ class WitnessServicesGateTest(DigiByteTestFramework):
         inbound = self.connect_inbound_witnessless()
         assert witness_outbound.is_connected and inbound.is_connected
         node.disconnect_p2ps()
+
+        self.log.info("Restart window: the init seed closes the gate before "
+                      "any block connects")
+        # No mine_one() here, deliberately: with no tip change after restart,
+        # UpdatedBlockTip has not fired, so a rejection can only come from the
+        # init-time seed reading the loaded (segwit-active) tip.
+        self.restart_node(0, extra_args=[])
+        assert_equal(self.segwit_info()["active"], True)
+        self.assert_outbound_rejected(7)
 
         self.log.info("SegWit inactive (NEVER_ACTIVE): witness-less outbound "
                       "peer is acceptable (v14 compat)")
