@@ -52,6 +52,13 @@ static_assert(sizeof(u64) == 8, "VerusHash requires a 64-bit u64; build a 64-bit
 #else
 _Static_assert(sizeof(u64) == 8, "VerusHash requires a 64-bit u64; build a 64-bit target");
 #endif
+/* arg: the state packing also assumes little-endian lane order (TRUNCSTORE and the
+   portable unpack emulations pun through u64 and uint32_t pointers); a big-endian
+   build compiles silently and computes different digests -> a consensus split. No
+   BE target ships; fail loudly like the width guard above if someone builds one. */
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#error "VerusHash assumes a little-endian target; big-endian builds compute wrong digests"
+#endif
 typedef __m128i u128;
 
 extern u128 rc[40];

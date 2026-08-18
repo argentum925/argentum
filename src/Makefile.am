@@ -1052,7 +1052,7 @@ libdigibytekernel_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/obj -I$(srcdir)/sec
 #
 # Note this is a quick hack that will be removed as we incrementally define what
 # to export from the library.
-libdigibytekernel_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -fvisibility=default
+libdigibytekernel_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -fvisibility=default -fno-strict-aliasing
 
 # TODO: libdigibytekernel is a work in progress consensus engine library, as more
 #       and more modules are decoupled from the consensus engine, this list will
