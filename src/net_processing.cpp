@@ -2811,7 +2811,7 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
             // Handle discovery request - when a peer requests the discovery hash,
             // mark them as supporting Dandelion
             if (inv.hash == DANDELION_DISCOVERYHASH) {
-                LogPrintf("ProcessGetData: Peer %d requested Dandelion discovery hash, marking as Dandelion-capable\n", pfrom.GetId());
+                LogPrint(BCLog::DANDELION, "ProcessGetData: Peer %d requested Dandelion discovery hash, marking as Dandelion-capable\n", pfrom.GetId());
                 peer.fSupportsDandelion = true;
                 
                 // Add to Dandelion destinations if not already there
@@ -6216,7 +6216,7 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
         auto tx_relay = peer->GetTxRelay();
         if (tx_relay) {
             PushDandelionInventory(pto, dummyInv);
-            LogPrintf("Sent Dandelion discovery hash to peer=%d\n", pto->GetId());
+            LogPrint(BCLog::DANDELION, "Sent Dandelion discovery hash to peer=%d\n", pto->GetId());
         }
     }
 

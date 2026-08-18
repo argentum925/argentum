@@ -79,6 +79,35 @@ class DandelionDiscoveryGateTest(DigiByteTestFramework):
             disabled_peer = self.probe(self.nodes[1])
         assert_equal(disabled_peer.discovery_getdatas, 0)
 
+        self.log.info("Discovery probes write no default-level log lines")
+        # Every discovery getdata used to cost two unconditional log lines -- an
+        # unauthenticated, repeatable disk-fill lever (~230 logged bytes per
+        # 37-byte inv). The sites are category-level now: silent at default
+        # logging, present under -debug=dandelion. Assert both halves so the
+        # lines can be neither promoted back nor silently deleted.
+        self.restart_node(0, extra_args=["-dandelion=1", "-nodebug"])
+        with self.nodes[0].assert_debug_log(
+                expected_msgs=[],
+                unexpected_msgs=["requested Dandelion discovery hash",
+                                 "Sent Dandelion discovery hash",
+                                 "AddDandelionDestination"]):
+            peer = self.nodes[0].add_p2p_connection(DiscoveryProbe())
+            request = msg_getdata()
+            request.inv.append(CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH))
+            for _ in range(20):
+                peer.send_message(request)
+            peer.sync_with_ping()
+
+        self.log.info("...and still appear under -debug=dandelion")
+        self.restart_node(0, extra_args=["-dandelion=1", "-nodebug", "-debug=dandelion"])
+        with self.nodes[0].assert_debug_log(
+                expected_msgs=["requested Dandelion discovery hash"]):
+            peer = self.nodes[0].add_p2p_connection(DiscoveryProbe())
+            request = msg_getdata()
+            request.inv.append(CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH))
+            peer.send_message(request)
+            peer.sync_with_ping()
+
 
 if __name__ == '__main__':
     DandelionDiscoveryGateTest().main()

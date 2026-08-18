@@ -477,7 +477,7 @@ void CConnman::AddDandelionDestination(CNode* pnode)
         }
     }
     
-    LogPrintf("AddDandelionDestination: Peer %d confirmed to support Dandelion - inbound=%d, outbound=%d, current destinations=%d\n",
+    LogPrint(BCLog::DANDELION, "AddDandelionDestination: Peer %d confirmed to support Dandelion - inbound=%d, outbound=%d, current destinations=%d\n",
              pnode->GetId(), isInbound, isOutbound, vDandelionDestination.size());
 
     // arg: BIP156 -- "Dandelion destinations are a subset of outbound peers." A stem
