@@ -693,6 +693,19 @@ void OptionsModel::checkAndMigrate()
     // Migration of default values
     // Check if the QSettings container was already loaded with this client version
     QSettings settings;
+
+    // arg: on Windows the settings store may be SHARED with the deployed 4.14.5
+    // wallet (the registry is case-insensitive, so org "argentum" and its
+    // "Argentum" resolve one tree). Run this whole migration exactly once,
+    // back the store up before touching it, and never delete its keys, so the
+    // old wallet keeps its configuration. Rerunning the old wallet after this
+    // one has written shared keys is documented as unsupported (release notes,
+    // README_windows).
+    if (!node().getPersistentSetting("gui_migrated").isNull()) return;
+    if (!settings.allKeys().isEmpty()) {
+        BackupSettings(gArgs.GetDataDirNet() / "guisettings.migrate.bak", settings);
+    }
+
     static const char strSettingsVersionKey[] = "nSettingsVersion";
     int settingsVersion = settings.contains(strSettingsVersionKey) ? settings.value(strSettingsVersionKey).toInt() : 0;
     if (settingsVersion < CLIENT_VERSION)
@@ -735,7 +748,9 @@ void OptionsModel::checkAndMigrate()
                 setOption(option, value);
             }
         }
-        settings.remove(qt_name);
+        // arg: no settings.remove(qt_name) here -- the source store may be the
+        // old wallet's; the one-time gate above replaces removal as the
+        // don't-migrate-twice mechanism.
     };
 
     migrate_setting(DatabaseCache, "nDatabaseCache");
@@ -762,4 +777,6 @@ void OptionsModel::checkAndMigrate()
     // and other settings to default to false if it was set to false.
     // (https://github.com/digibyte-core/gui/issues/567).
     node().initParameterInteraction();
+
+    node().updateRwSetting("gui_migrated", true);
 }

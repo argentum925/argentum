@@ -50,6 +50,16 @@ upgraders:
 - **Configuration**: the data directory (`~/.argentum`), configuration file
   (`argentum.conf`), and RPC port (13581) are unchanged. Some 0.14-era
   options have been renamed or removed; `argentumd -help` is authoritative.
+- **GUI settings (Windows)**: on Windows, the graphical wallet's settings
+  store and the 4.14.x wallet's resolve to the same registry location (the
+  names differ only by case, which the registry ignores). The first start of
+  argentum-qt imports those stored options as its own starting configuration,
+  after writing a complete backup to `guisettings.migrate.bak` in the data
+  directory; nothing is deleted from the registry. Running the old wallet
+  again after the new one has been used is not supported: both programs
+  write the same registry keys and the same data directory, and the old
+  client may misread what the new one wrote. Finish migrating, then retire
+  the 4.14.x install.
 - **Coexistence**: v14 nodes remain valid peers on the network today.
   Consensus changes shipped in this release that v14 cannot follow (see
   "Staged changes" below) activate only by miner signalling or at an

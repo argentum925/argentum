@@ -46,6 +46,11 @@ static const int TOOLTIP_WRAP_THRESHOLD = 80;
 /* Number of frames in spinner animation */
 #define SPINNER_FRAMES 36
 
+/* arg: on Windows this organization name and the deployed 4.14.5 wallet's
+   "Argentum" resolve the same case-insensitive registry tree. That sharing is
+   deliberate: the settings migration runs once, backs the store up first,
+   and never deletes from it -- see
+   OptionsModel::checkAndMigrate. */
 #define QAPP_ORG_NAME "argentum"
 #define QAPP_ORG_DOMAIN "argentum925.github.io"
 #define QAPP_APP_NAME_DEFAULT "argentum-Qt"

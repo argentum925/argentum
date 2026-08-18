@@ -23,14 +23,26 @@ OptionTests::OptionTests(interfaces::Node& node) : m_node(node)
 void OptionTests::init()
 {
     // reset args
-    gArgs.LockSettings([&](common::Settings& s) { s = m_previous_settings; });
+    // arg: drop the one-time migration gate ("gui_migrated") explicitly, then
+    // sync the file. The app-level suite runs (and migrates) before this one,
+    // so the gate is in this object's construction-time snapshot AND persists
+    // in settings.json, which Init() re-reads; restoring the snapshot alone
+    // leaks a closed gate into every case here.
+    gArgs.LockSettings([&](common::Settings& s) {
+        s = m_previous_settings;
+        s.rw_settings.erase("gui_migrated");
+    });
+    gArgs.WriteSettingsFile();
     gArgs.ClearPathCache();
 }
 
 void OptionTests::migrateSettings()
 {
-    // Set legacy QSettings and verify that they get cleared and migrated to
-    // settings.json
+    // arg: on Windows the QSettings store may belong to the deployed 4.14.5
+    // wallet (case-insensitive registry). The migration must import values
+    // WITHOUT deleting the source keys, back the store up first, and run only
+    // once. The earlier behavior (clear the source keys) stripped the
+    // old wallet's configuration and must not come back.
     QSettings settings;
     settings.setValue("nDatabaseCache", 600);
     settings.setValue("nThreadsScriptVerif", 12);
@@ -48,26 +60,51 @@ void OptionTests::migrateSettings()
     OptionsModel options{m_node};
     bilingual_str error;
     QVERIFY(options.Init(error));
-    QVERIFY(!settings.contains("nDatabaseCache"));
-    QVERIFY(!settings.contains("nThreadsScriptVerif"));
-    QVERIFY(!settings.contains("fUseUPnP"));
-    QVERIFY(!settings.contains("fListen"));
-    QVERIFY(!settings.contains("bPrune"));
-    QVERIFY(!settings.contains("nPruneSize"));
-    QVERIFY(!settings.contains("fUseProxy"));
-    QVERIFY(!settings.contains("addrProxy"));
-    QVERIFY(!settings.contains("fUseSeparateProxyTor"));
-    QVERIFY(!settings.contains("addrSeparateProxyTor"));
 
+    // The source store keeps every key: the old wallet's configuration
+    // survives the new wallet's first launch.
+    QVERIFY(settings.contains("nDatabaseCache"));
+    QVERIFY(settings.contains("nThreadsScriptVerif"));
+    QVERIFY(settings.contains("fUseUPnP"));
+    QVERIFY(settings.contains("fListen"));
+    QVERIFY(settings.contains("bPrune"));
+    QVERIFY(settings.contains("nPruneSize"));
+    QVERIFY(settings.contains("fUseProxy"));
+    QVERIFY(settings.contains("addrProxy"));
+    QVERIFY(settings.contains("fUseSeparateProxyTor"));
+    QVERIFY(settings.contains("addrSeparateProxyTor"));
+
+    // A pre-migration backup of the whole store exists in the datadir and
+    // holds the seeded values (existence alone can be satisfied by another
+    // suite's leftover file -- check content).
+    QSettings backup(GUIUtil::PathToQString(gArgs.GetDataDirNet() / "guisettings.migrate.bak"), QSettings::IniFormat);
+    QCOMPARE(backup.value("nDatabaseCache").toInt(), 600);
+    QCOMPARE(backup.value("addrProxy").toString(), QString("proxy:123"));
+
+    // The values were imported, and the one-time gate is recorded.
     std::ifstream file(gArgs.GetDataDirNet() / "settings.json");
     QCOMPARE(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()).c_str(), "{\n"
         "    \"dbcache\": \"600\",\n"
+        "    \"gui_migrated\": true,\n"
         "    \"listen\": false,\n"
         "    \"onion\": \"onion:234\",\n"
         "    \"par\": \"12\",\n"
         "    \"proxy\": \"proxy:123\",\n"
         "    \"prune\": \"2861\"\n"
         "}\n");
+
+    // Second Init: the gate holds -- mutate a source value and verify it is
+    // NOT re-imported over the stored setting.
+    settings.setValue("nDatabaseCache", 999);
+    settings.sync();
+    OptionsModel options2{m_node};
+    QVERIFY(options2.Init(error));
+    QCOMPARE(options2.getOption(OptionsModel::DatabaseCache).toInt(), 600);
+
+    // Clean up the retained keys so later test cases start from scratch.
+    for (const QString& key : settings.allKeys()) settings.remove(key);
+    settings.sync();
+    fs::remove(gArgs.GetDataDirNet() / "guisettings.migrate.bak");
 }
 
 void OptionTests::integerGetArgBug()

@@ -21,3 +21,12 @@ process can take anywhere from a few hours to a day or more.
 See the digibyte wiki at:
   https://en.digibyte.it/wiki/Main_Page
 for more help and information.
+Upgrading from Argentum 4.14.x
+------------------------------
+On Windows this wallet and the 4.14.x wallet store their settings under the
+same registry location. The first start of the new wallet imports those
+settings (a full backup is written to guisettings.migrate.bak in the data
+directory; nothing is deleted). Running the 4.14.x wallet again after the
+new one has been used is not supported: both programs write the same
+registry keys and data directory, and the old client may misread what the
+new one wrote. Finish migrating, then retire the old install.
