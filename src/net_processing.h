@@ -53,6 +53,18 @@ static const unsigned int THRESHOLD_HEADERS_SIZE = (62 << 20); // 62 MiB soft
  *  upgrade. (Full context: doc/argentum-v2-transport.md.) */
 static const unsigned int MAX_HEADERS_RESULTS = 20000;
 static const unsigned int MAX_HEADERS_RESULTS_LEGACY = 8000;
+/** arg: byte bounds for a 'headers' batch SERVED to a LEGACY v14 peer. v14's wire cap is
+ *  32 MiB and it DISCONNECTS on any larger message, so an over-cap batch (an 8,000-run of
+ *  auxpow headers averaging > 4 KiB) would wedge that peer in a disconnect-retry loop with
+ *  zero progress. v14 asks for more only after a full 8,000-count batch, so a size-stopped
+ *  short batch merely pauses its sync until the next tip announcement re-triggers getheaders
+ *  from its locator -- a crawl, not a wedge, and only in a region that would overflow anyway.
+ *  The threshold leaves 2 MiB for the final header; the hard cap equals v14's receive cap
+ *  and the post-loop guard refuses the push outright. Receive-side legacy handling stays
+ *  count-only: a real v14 SENDER has no size-stop, so a short batch from one still means
+ *  "done" (the asymmetry is derived, not accidental). */
+static const unsigned int LEGACY_MAX_HEADERS_SIZE = (32 << 20);       // v14 MAX_PROTOCOL_MESSAGE_LENGTH
+static const unsigned int LEGACY_THRESHOLD_HEADERS_SIZE = (30 << 20); // 30 MiB soft send-stop
 
 struct CNodeStateStats {
     int nSyncHeight = -1;
@@ -99,6 +111,11 @@ public:
         //! Per-'headers'-message COUNT cap for LEGACY (v14, nVersion == 1090000) peers, which
         //! must stay at v14's 8,000 for the count-only "has-more" heuristic (test-only override).
         uint32_t legacy_max_headers_results{MAX_HEADERS_RESULTS_LEGACY};
+        //! Hard byte cap on a 'headers' batch SERVED to a legacy v14 peer -- v14's own 32 MiB
+        //! wire cap, above which it disconnects (this is a test-only override).
+        uint32_t legacy_max_headers_size{LEGACY_MAX_HEADERS_SIZE};
+        //! Soft byte send-stop for a legacy v14 peer's served batch (test-only override).
+        uint32_t legacy_threshold_headers_size{LEGACY_THRESHOLD_HEADERS_SIZE};
     };
 
     static std::unique_ptr<PeerManager> make(CConnman& connman, AddrMan& addrman,

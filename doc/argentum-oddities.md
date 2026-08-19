@@ -292,7 +292,8 @@ because the largest thing on argentum's wire is not a block — it's an auxpow `
 |---|---|---|
 | `MAX_BLOCK_WEIGHT` / `MAX_BLOCK_SERIALIZED_SIZE` (`consensus/consensus.h`) | **40,000,000** | Consensus block size: **10 MB base** (== v14 `MAX_BLOCK_BASE_SIZE` × `WITNESS_SCALE_FACTOR`) |
 | `MAX_PROTOCOL_MESSAGE_LENGTH` (`net.h`) == `MAX_SIZE` (`serialize.h`) | **64 MiB** | Largest single P2P message |
-| `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **64 / 62 MiB** | Hard / soft byte cap on a `headers` message |
+| `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **64 / 62 MiB** | Hard / soft byte cap on a `headers` message (new peers) |
+| `LEGACY_MAX_HEADERS_SIZE` / `LEGACY_THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **32 / 30 MiB** | Hard / soft byte cap on a `headers` batch **served to a v14 peer** (v14's own wire cap) |
 | `MAX_HEADERS_RESULTS` / `MAX_HEADERS_RESULTS_LEGACY` (`net_processing.h`) | **20,000 / 8,000** | Headers per batch, **version-gated** (new / legacy) |
 
 **Block = 10 MB base.** `MAX_BLOCK_WEIGHT = 40,000,000` restores v14's flat 10 MB block cap as
@@ -314,6 +315,15 @@ the *peer's own* cap — so an 8,000 batch from a v14 peer is not misread as "pe
 not stall. The receive-side reject accepts up to 20,000 from any peer. The per-peer split exists only
 to stay compatible with live v14 nodes; it is reverted at the algo fork (legacy sunset), leaving a
 flat 20,000.
+
+**Serving a v14 peer is ALSO byte-bounded, at v14's own cap.** v14's wire cap is 32 MiB and it
+disconnects on anything larger, so an 8,000-batch of auxpow headers averaging over 4 KiB would
+wedge a v14 peer in a disconnect-retry loop. Batches served to a legacy peer therefore soft-stop
+at 30 MiB with a 32 MiB hard guard (`LEGACY_THRESHOLD/MAX_HEADERS_SIZE`). The short batch costs
+only a pause: v14 resumes from its locator on the next tip announcement (its continuation needs a
+full 8,000-count batch, so a truncated one reads as "done" until then) — a crawl in a
+would-overflow region, instead of a permanent wedge. Receive-side legacy handling stays
+count-only: a real v14 sender has no size-stop, so a short batch from one still means "done."
 
 **Flow-control buffers** (`DEFAULT_MAXRECEIVEBUFFER` / `DEFAULT_MAXSENDBUFFER`, `net.h`) are **kept at
 the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the completed-message queue

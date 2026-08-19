@@ -4755,19 +4755,32 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
             vHeaders.emplace_back(header);
             if (--nLimit <= 0 || pindex->GetBlockHash() == hashStop)
                 break;
-            // arg/auxpow: a NEW peer also stops at the soft byte threshold so a run of large
-            // merge-mined headers can't exceed the hard size cap below. LEGACY peers ignore size
-            // and stop only on the 8000 count cap above (preserves v14 batch behaviour).
-            if (pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION
-                  && nSize >= m_opts.threshold_headers_size)
+            // arg/auxpow: BOTH tiers stop at a version-appropriate soft byte threshold. A NEW
+            // peer's bounds keep a run of large merge-mined headers under OUR 64 MiB envelope.
+            // A LEGACY v14 peer DISCONNECTS any message over ITS 32 MiB wire cap, so serving a
+            // batch that large wedges it in a disconnect-retry loop with zero progress; it gets
+            // a threshold sized to that cap instead. The cost is bounded and derived: v14 asks
+            // for more only after a full 8,000-count batch, so a size-stopped short batch
+            // pauses its sync until the next tip announcement re-triggers getheaders from its
+            // locator -- a crawl, not a wedge -- and only in a region whose 8,000 headers
+            // exceed the threshold (auxpow headers averaging > 4 KiB).
+            if (nSize >= (pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION
+                              ? m_opts.threshold_headers_size
+                              : m_opts.legacy_threshold_headers_size))
                 break;
         }
-        // arg/auxpow belt-and-suspenders: if (against a NEW peer) the batch somehow exceeded the
-        // hard cap -- only possible if a single header is larger than
-        // (max_headers_size - threshold_headers_size) -- don't push the oversized message at all.
-        if (pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION && nSize > m_opts.max_headers_size) {
-            LogPrint(BCLog::NET, "not pushing oversized 'headers' (%u bytes) to peer=%d\n", nSize, pfrom.GetId());
-            return;
+        // arg/auxpow belt-and-suspenders: if the batch somehow exceeded the peer's hard cap --
+        // only possible if a single header is larger than the gap between that tier's
+        // threshold and cap -- don't push the oversized message at all. For a legacy peer the
+        // cap is v14's own 32 MiB receive limit; pushing past it disconnects the peer.
+        {
+            const uint32_t hard_cap = pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION
+                                          ? m_opts.max_headers_size
+                                          : m_opts.legacy_max_headers_size;
+            if (nSize > hard_cap) {
+                LogPrint(BCLog::NET, "not pushing oversized 'headers' (%u bytes) to peer=%d\n", nSize, pfrom.GetId());
+                return;
+            }
         }
         // pindex can be nullptr either if we sent m_chainman.ActiveChain().Tip() OR
         // if our peer has m_chainman.ActiveChain().Tip() (and thus we are sending an empty

@@ -45,6 +45,17 @@ void ApplyArgsManOptions(const ArgsManager& argsman, PeerManager::Options& optio
     if (auto value{argsman.GetIntArg("-legacymaxheadersresults")}) {
         options.legacy_max_headers_results = uint32_t((std::clamp<int64_t>(*value, 0, std::numeric_limits<uint32_t>::max())));
     }
+
+    // arg: test-only knobs for the LEGACY byte bounds (v14's 32 MiB wire cap and the 30 MiB
+    // send-stop under it), so the legacy size-stop and hard-guard paths can be exercised with
+    // small headers. See p2p_headers_size_limit.py.
+    if (auto value{argsman.GetIntArg("-legacymaxheaderssize")}) {
+        options.legacy_max_headers_size = uint32_t((std::clamp<int64_t>(*value, 0, std::numeric_limits<uint32_t>::max())));
+    }
+
+    if (auto value{argsman.GetIntArg("-legacythresholdheaderssize")}) {
+        options.legacy_threshold_headers_size = uint32_t((std::clamp<int64_t>(*value, 0, std::numeric_limits<uint32_t>::max())));
+    }
 }
 
 } // namespace node
