@@ -1646,9 +1646,21 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
                      tx.GetHash().ToString());
             return;
         }
-        {
+        const MempoolAcceptResult fluff_result = [&] {
             LOCK(cs_main);
-            AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
+            return AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
+        }();
+        if (fluff_result.m_result_type != MempoolAcceptResult::ResultType::VALID) {
+            // arg: the roll said fluff, the mempool said no. Unlike the expiry fluff in
+            // CheckDandelionEmbargoes, this transaction's embargo timer is still pending, so
+            // this is not its end of life: a missing parent can still fluff first, and the
+            // expiry pass owns the permanent disposition (defer or drop) with its parent
+            // classification. Announcing here would name a transaction peers can never fetch
+            // -- the inv lands in their known-filters and suppresses the later successful
+            // re-announce -- so announce nothing and leave the embargo to finish the job.
+            LogPrint(BCLog::DANDELION, "Dandelion fluff: %s not accepted to the mempool (%s); leaving it embargoed\n",
+                     tx.GetHash().ToString(), fluff_result.m_state.ToString());
+            return;
         }
         LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
                                  tx.GetHash().ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
@@ -4175,6 +4187,7 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         pfrom.fSuccessfullyConnected = true;
         LogPrintf("DEBUG: VERACK processing completed successfully for peer=%d\n", pfrom.GetId());
         
+
         // Schedule Dandelion discovery message if Dandelion is enabled and peer can relay transactions
         if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && pfrom.m_relays_txs) {
             pfrom.m_send_dandelion_discovery = true;

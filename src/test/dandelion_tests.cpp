@@ -27,6 +27,7 @@
 #include <primitives/transaction.h>
 #include <script/standard.h>
 #include <sync.h>
+#include <test/util/logging.h>
 #include <test/util/setup_common.h>
 #include <test/util/txmempool.h>
 #include <txmempool.h>
@@ -337,6 +338,40 @@ BOOST_AUTO_TEST_CASE(fluff_survives_a_stempool_miss_and_uses_the_retained_copy)
     // Lost and never retained: nothing delivered, and the node survives.
     m_node.peerman->RelayDandelionTransaction(*lost_entirely, /*pfrom=*/nullptr);
     BOOST_CHECK(!mempool.exists(lost_entirely->GetHash()));
+
+    gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
+}
+
+// arg: a relay-path fluff whose mempool acceptance FAILS is not the transaction's end of
+// life -- its embargo timer is still pending and the expiry pass owns the permanent
+// disposition. The failed fluff must say so in the log, deliver nothing, and leave the
+// stempool entry alone (contrast the expiry fluff, which drops a rejected transaction
+// because its embargo is consumed).
+BOOST_AUTO_TEST_CASE(rejected_relay_fluff_leaves_the_embargoed_tx_alone)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+
+    gArgs.ForceSetArg("-dandelionfluff", "100");
+
+    // Spends an output that does not exist, so mempool acceptance must fail.
+    CMutableTransaction bad_mtx;
+    bad_mtx.vin.resize(1);
+    bad_mtx.vin[0].prevout = COutPoint(uint256S("0x02"), 0);
+    bad_mtx.vin[0].scriptSig = CScript() << OP_TRUE;
+    bad_mtx.vout.resize(1);
+    bad_mtx.vout[0].nValue = 1 * COIN;
+    bad_mtx.vout[0].scriptPubKey = CScript() << OP_TRUE;
+    const CTransactionRef bad_tx = MakeTransactionRef(bad_mtx);
+    AddToStempool(stempool, bad_tx);
+
+    {
+        ASSERT_DEBUG_LOG("leaving it embargoed");
+        m_node.peerman->RelayDandelionTransaction(*bad_tx, /*pfrom=*/nullptr);
+    }
+    BOOST_CHECK(!mempool.exists(bad_tx->GetHash()));
+    // Mid-embargo, a failed fluff must NOT drop the stempool entry.
+    BOOST_CHECK(stempool.exists(bad_tx->GetHash()));
 
     gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
 }
