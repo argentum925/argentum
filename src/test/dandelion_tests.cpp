@@ -19,6 +19,7 @@
 // signal -- correct here, because a wallet learns of the confirmation from BlockConnected, not from
 // a stempool eviction.
 
+#include <common/args.h>
 #include <consensus/amount.h>
 #include <key.h>
 #include <net.h>
@@ -280,6 +281,64 @@ BOOST_AUTO_TEST_CASE(rejected_fluff_is_dropped_from_the_stempool)
 
     UnregisterSharedValidationInterface(tracker);
     SyncWithValidationInterfaceQueue();
+}
+
+// arg: RelayDandelionTransaction's fluff branch must obey the same COPY-SOURCE rule as the
+// expiry fluff in CheckDandelionEmbargoes -- which bytes may be fluffed, given the state the
+// stempool is in when the roll says fluff:
+//   * entry present -> fluff it into the mempool (the everyday path);
+//   * entry lost but a copy retained -> fluff the retained copy, never dereference the miss;
+//   * entry lost and nothing retained -> deliver nothing, and survive.
+// The REJECTION axis (what happens when the fluff's mempool acceptance fails) is deliberately
+// not pinned here: the two paths diverge there today and that disposition is an open item of
+// its own; asserting today's behavior would enshrine it.
+// -dandelionfluff=100 pins the probabilistic roll so the branch under test is the one taken.
+BOOST_AUTO_TEST_CASE(fluff_survives_a_stempool_miss_and_uses_the_retained_copy)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    gArgs.ForceSetArg("-dandelionfluff", "100");
+
+    // Blocks 2+ pay the flat 3-coin regtest subsidy, and regtest coinbase maturity is 100
+    // from genesis, so coinbases past block 1 need extra depth before they can be spent.
+    mineBlocks(5);
+
+    CKey dest;
+    dest.MakeNewKey(true);
+    const CTransactionRef in_stempool = MakeTransactionRef(
+        StemSpend(*this, m_coinbase_txns[1], 0, 2, coinbaseKey, dest, CAmount(2 * COIN)));
+    const CTransactionRef retained_only = MakeTransactionRef(
+        StemSpend(*this, m_coinbase_txns[2], 0, 3, coinbaseKey, dest, CAmount(2 * COIN)));
+    const CTransactionRef lost_entirely = MakeTransactionRef(
+        StemSpend(*this, m_coinbase_txns[3], 0, 4, coinbaseKey, dest, CAmount(2 * COIN)));
+
+    AddToStempool(stempool, in_stempool);
+    connman.retainDandelionTx(retained_only->GetHash(), retained_only);
+
+    // Present in the stempool: the everyday fluff. The stempool keeps its entry -- fluffing
+    // must not break the stempool-superset rule.
+    m_node.peerman->RelayDandelionTransaction(*in_stempool, /*pfrom=*/nullptr);
+    BOOST_CHECK(mempool.exists(in_stempool->GetHash()));
+    BOOST_CHECK(stempool.exists(in_stempool->GetHash()));
+
+    // Lost from the stempool, copy retained: the retained copy fluffs. Mempool acceptance
+    // re-adds it to the stempool (superset rule), and the retained entry survives -- releasing
+    // it belongs to the embargo sweep, not the fluff branch.
+    m_node.peerman->RelayDandelionTransaction(*retained_only, /*pfrom=*/nullptr);
+    BOOST_CHECK(mempool.exists(retained_only->GetHash()));
+    BOOST_CHECK(stempool.exists(retained_only->GetHash()));
+    {
+        LOCK(connman.m_dandelion_embargo_mutex);
+        BOOST_CHECK(connman.m_dandelion_retained.count(retained_only->GetHash()) == 1);
+    }
+
+    // Lost and never retained: nothing delivered, and the node survives.
+    m_node.peerman->RelayDandelionTransaction(*lost_entirely, /*pfrom=*/nullptr);
+    BOOST_CHECK(!mempool.exists(lost_entirely->GetHash()));
+
+    gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

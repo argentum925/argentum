@@ -1624,13 +1624,39 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
     if (willFluff) {
         LogPrint(BCLog::DANDELION, "Dandelion fluff: %s\n", tx.GetHash().ToString());
         CTransactionRef ptx = m_stempool.get(tx.GetHash());
+        if (!ptx) {
+            // arg: same rule as the expiry fluff in CheckDandelionEmbargoes: the stempool can
+            // lose an entry at any point -- even the accept that queued this call can evict its
+            // own transaction, because a VALID accept is followed by a TrimToSize on the
+            // stempool and the verdict stays VALID -- and a fluff decision already made must
+            // still deliver the transaction. The retained copy exists for exactly this. With
+            // both gone, deliver nothing: only pool-approved objects are fluffed, and every
+            // prior hop holds its own embargo and retained copy, so expiry there still
+            // delivers the transaction (BIP 156's failsafe).
+            LOCK(m_connman.m_dandelion_embargo_mutex);
+            auto retained = m_connman.m_dandelion_retained.find(tx.GetHash());
+            if (retained != m_connman.m_dandelion_retained.end()) {
+                ptx = retained->second;
+                LogPrint(BCLog::DANDELION, "Dandelion fluff: %s is no longer in the stempool; fluffing the retained copy\n",
+                         tx.GetHash().ToString());
+            }
+        }
+        if (!ptx) {
+            LogPrint(BCLog::DANDELION, "Dandelion fluff: %s is not in the stempool or retained; nothing to fluff\n",
+                     tx.GetHash().ToString());
+            return;
+        }
         {
             LOCK(cs_main);
             AcceptToMemoryPool(m_chainman.ActiveChainstate(), m_mempool, ptx, false);
         }
         LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
                                  tx.GetHash().ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
-        RelayTransaction(tx.GetHash(), tx.GetWitnessHash());
+        // arg: announce the object that was inserted. The retained copy can carry a different
+        // witness than the wire argument for the same txid, and a wtxid-relay peer asks by the
+        // announced wtxid -- announcing the argument's would advertise bytes the mempool does
+        // not hold. The expiry fluff announces from its ptx for the same reason.
+        RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
         return;
     }
 
