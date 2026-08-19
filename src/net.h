@@ -1034,16 +1034,6 @@ private:
     mapMsgTypeSize mapSendBytesPerMsgType GUARDED_BY(cs_vSend);
     mapMsgTypeSize mapRecvBytesPerMsgType GUARDED_BY(cs_vRecv);
 
-public:
-    // Dandelion++ transaction inventory
-    mutable Mutex cs_tx_inventory;
-    
-    // Set of Dandelion transactions that should be known to this peer
-    std::set<uint256> setDandelionInventoryKnown GUARDED_BY(cs_tx_inventory);
-
-    // List of Dandelion transaction ids to announce.
-    std::vector<uint256> vInventoryDandelionTxToSend;
-
 private:
     /**
      * If an I2P session is created per connection (for outbound transient I2P

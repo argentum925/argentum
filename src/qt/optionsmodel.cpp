@@ -59,7 +59,7 @@ static const char* SettingName(OptionsModel::OptionID option)
     }
 }
 
-/** Call node.updateRwSetting() with Argentum 22.x workaround. */
+/** Call node.updateRwSetting(), writing certain numeric settings as strings. */
 static void UpdateRwSetting(interfaces::Node& node, OptionsModel::OptionID option, const std::string& suffix, const common::SettingsValue& value)
 {
     if (value.isNum() &&
@@ -67,13 +67,10 @@ static void UpdateRwSetting(interfaces::Node& node, OptionsModel::OptionID optio
          option == OptionsModel::ThreadsScriptVerif ||
          option == OptionsModel::Prune ||
          option == OptionsModel::PruneSize)) {
-        // Write certain old settings as strings, even though they are numbers,
-        // because Argentum 22.x releases try to read these specific settings as
-        // strings in addOverriddenOption() calls at startup, triggering
-        // uncaught exceptions in UniValue::get_str(). These errors were fixed
-        // in later releases by https://github.com/digibyte/digibyte/pull/24498.
-        // If new numeric settings are added, they can be written as numbers
-        // instead of strings, because digibyte 22.x will not try to read these.
+        // Write these specific old settings as strings, not numbers, so a reader
+        // that pulls them through addOverriddenOption() with UniValue::get_str()
+        // cannot throw on a numeric value. Newly added numeric settings are not
+        // read on that path, so they can stay numbers.
         node.updateRwSetting(SettingName(option) + suffix, value.getValStr());
     } else {
         node.updateRwSetting(SettingName(option) + suffix, value);

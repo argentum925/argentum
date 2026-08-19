@@ -54,7 +54,7 @@ static RPCHelpMan createauxblock()
                 {RPCResult::Type::NUM, "coinbasevalue", "value of the block's coinbase"},
                 {RPCResult::Type::STR_HEX, "bits", "compressed target of the block"},
                 {RPCResult::Type::NUM, "height", "height of the block"},
-                {RPCResult::Type::STR_HEX, "target", "target in reversed byte order, deprecated"},
+                {RPCResult::Type::STR_HEX, "target", "target in reversed byte order"},
             },
         },
         RPCExamples{

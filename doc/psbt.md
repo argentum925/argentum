@@ -1,7 +1,7 @@
 # PSBT Howto for argentum
 
-Since argentum 0.17, an RPC interface exists for Partially Signed argentum
-Transactions (PSBTs, as specified in
+An RPC interface exists for Partially Signed Bitcoin Transactions (PSBTs,
+as specified in
 [BIP 174](https://github.com/bitcoin/bips/blob/master/bip-0174.mediawiki)).
 
 This document describes the overall workflow for producing signed transactions

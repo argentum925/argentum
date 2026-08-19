@@ -498,8 +498,9 @@ void CConnman::AddDandelionDestination(CNode* pnode)
     // relay through, and an addr-fetch or feeler connection is ephemeral: it exists to ask
     // one question and drop, so parking an originated transaction on it strands the stem on
     // an edge about to vanish. The shuffle draws vDandelionOutbound through this same
-    // predicate (net.cpp, CreateNodeFromAcceptedSocket path); the discovery path has to match
-    // it, or a probe over an ephemeral connection takes a slot the shuffle would never grant.
+    // predicate (net.cpp, CConnman::OpenNetworkConnection path); the discovery path has to
+    // match it, or a probe over an ephemeral connection takes a slot the shuffle would never
+    // grant.
     if (!pnode->IsManualOrFullOutboundConn()) {
         LogPrint(BCLog::DANDELION, "AddDandelionDestination: peer %d is not a full-relay outbound connection, not eligible as a stem destination\n",
                  pnode->GetId());
