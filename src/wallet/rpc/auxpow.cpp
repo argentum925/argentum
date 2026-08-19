@@ -10,6 +10,7 @@
 #include <script/script.h>
 #include <sync.h>
 #include <util/result.h>
+#include <util/strencodings.h>
 #include <util/translation.h>
 #include <wallet/rpc/util.h>
 #include <wallet/wallet.h>
@@ -92,7 +93,10 @@ public:
         // already built, and not tracking its hash only delays reserved-key cleanup (never a correctness issue).
         if (mit == data.end())
             return;
-        mit->second.blockHashes.insert(hashHex);
+        // arg: track hashes in one case. The node parses the submitted hash
+        // case-insensitively, so an accepted submit must release the key no
+        // matter how the submitter spelled it.
+        mit->second.blockHashes.insert(ToLower(hashHex));
     }
 
     void MarkBlockSubmitted(const CWallet* pwallet, const std::string& hashHex)
@@ -101,7 +105,7 @@ public:
         const auto mit = data.find(pwallet->GetName());
         if (mit == data.end())
             return;
-        if (mit->second.blockHashes.count(hashHex) > 0)
+        if (mit->second.blockHashes.count(ToLower(hashHex)) > 0)
             data.erase(mit);
     }
 };

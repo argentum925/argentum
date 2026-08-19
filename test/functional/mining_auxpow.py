@@ -183,6 +183,29 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert_equal(node.getbestblockhash(), work["hash"])
         assert_equal(node.getblockcount(), 7)
 
+        self.log.info("wallet getauxblock: an accepted submit rotates the reserved key, any hash case")
+
+        def coinbase_script(bhash):
+            return node.getblock(bhash, 2)["tx"][0]["vout"][0]["scriptPubKey"]["hex"]
+
+        # The node accepts the submitted hash case-insensitively, and the wallet must
+        # release its reserved coinbase key on EVERY accepted submit -- the invariant
+        # holds over the hash's spelling, not just the spelling the template returned.
+        work2 = node.getauxblock()
+        assert_equal(node.getauxblock(work2["hash"].upper(),
+                                      build_auxpow(work2["hash"], work2["target"])), True)
+        assert_equal(node.getbestblockhash(), work2["hash"])
+        work3 = node.getauxblock()
+        assert_equal(node.getauxblock(work3["hash"], build_auxpow(work3["hash"], work3["target"])), True)
+        # Control first: the lowercase submit of `work` above rotated the key, so
+        # work2's block pays a different coinbase script -- proves rotation is
+        # observable through the mined blocks before the mixed-case leg relies on it.
+        assert coinbase_script(work2["hash"]) != coinbase_script(work["hash"]), \
+            "control: rotation after a lowercase submit was not observable"
+        # The leg under test: the UPPERCASE submit of work2 must also have rotated.
+        assert coinbase_script(work3["hash"]) != coinbase_script(work2["hash"]), \
+            "reserved key not rotated after an accepted mixed-case submit"
+
         self.log.info("scrypt-parent merge-mining round-trip")
         height = node.getblockcount()
         aux_s = node.createauxblock(addr, "scrypt")
