@@ -2012,13 +2012,20 @@ bool CWallet::SubmitTxMemoryPoolAndRelay(CWalletTx& wtx, std::string& err_string
         if (gArgs.GetBoolArg("-dandelion", true)) {
             // Only refresh status for Dandelion mode where stempool/mempool transitions occur
             RefreshMempoolStatus(wtx, chain());
-            WalletLogPrintf("SubmitTxMemoryPoolAndRelay: Transaction %s submitted for Dandelion routing, state=%s\n", 
-                           wtx.GetHash().ToString(), 
-                           wtx.state<TxStateInMempool>() ? "InMempool" : "NotInMempool");
+            // arg: this names a transaction the stem phase is still hiding, so it logs only
+            // under the dandelion category -- at default level the wallet file would record
+            // the origination moment the whole protocol exists to conceal.
+            if (LogAcceptCategory(BCLog::DANDELION, BCLog::Level::Debug)) {
+                WalletLogPrintf("SubmitTxMemoryPoolAndRelay: Transaction %s submitted for Dandelion routing, state=%s\n",
+                               wtx.GetHash().ToString(),
+                               wtx.state<TxStateInMempool>() ? "InMempool" : "NotInMempool");
+            }
         } else {
             // In non-Dandelion mode, trust that broadcastTransaction success means InMempool
-            WalletLogPrintf("SubmitTxMemoryPoolAndRelay: Transaction %s added to mempool (Dandelion disabled)\n", 
-                           wtx.GetHash().ToString());
+            if (LogAcceptCategory(BCLog::DANDELION, BCLog::Level::Debug)) {
+                WalletLogPrintf("SubmitTxMemoryPoolAndRelay: Transaction %s added to mempool (Dandelion disabled)\n",
+                               wtx.GetHash().ToString());
+            }
         }
     }
     return ret;

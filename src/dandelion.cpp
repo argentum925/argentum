@@ -327,10 +327,10 @@ void CConnman::CloseDandelionConnections(const CNode* const pnode)
 
         // Log the change
         if (oldDestination && !newPto) {
-            LogPrintf("CloseDandelionConnections: Lost local Dandelion destination (peer=%d), no replacement available\n", 
+            LogPrint(BCLog::DANDELION, "CloseDandelionConnections: Lost local Dandelion destination (peer=%d), no replacement available\n", 
                      oldDestination->GetId());
         } else if (oldDestination && newPto) {
-            LogPrintf("CloseDandelionConnections: Replaced local Dandelion destination from peer=%d to peer=%d\n", 
+            LogPrint(BCLog::DANDELION, "CloseDandelionConnections: Replaced local Dandelion destination from peer=%d to peer=%d\n", 
                      oldDestination->GetId(), newPto->GetId());
         }
     }
@@ -510,13 +510,13 @@ void CConnman::AddDandelionDestination(CNode* pnode)
     // Only add if we haven't reached the maximum destinations
     if (vDandelionDestination.size() < DANDELION_MAX_DESTINATIONS) {
         vDandelionDestination.push_back(pnode);
-        LogPrintf("Added peer %d to Dandelion destinations (total: %d)\n", 
+        LogPrint(BCLog::DANDELION, "Added peer %d to Dandelion destinations (total: %d)\n", 
                  pnode->GetId(), vDandelionDestination.size());
         
         // If this is the first destination and we don't have a local destination set, set it
         if (!localDandelionDestination) {
             localDandelionDestination = pnode;
-            LogPrintf("Set peer %d as local Dandelion destination\n", pnode->GetId());
+            LogPrint(BCLog::DANDELION, "Set peer %d as local Dandelion destination\n", pnode->GetId());
         }
     } else {
         LogPrint(BCLog::DANDELION, "AddDandelionDestination: Max destinations reached (%d), not adding peer %d\n", 
@@ -526,7 +526,7 @@ void CConnman::AddDandelionDestination(CNode* pnode)
 
 void CConnman::ThreadDandelionShuffle()
 {
-    LogPrintf("ThreadDandelionShuffle: Started\n");
+    LogPrint(BCLog::DANDELION, "ThreadDandelionShuffle: Started\n");
     
     // Start Dandelion shuffling immediately - no need to wait for IBD
     // Give the node a few seconds to establish some connections first
@@ -537,16 +537,16 @@ void CConnman::ThreadDandelionShuffle()
     auto now = GetTime<std::chrono::microseconds>();
     auto nNextDandelionShuffle = PoissonNextSend(now, DANDELION_SHUFFLE_INTERVAL);
     auto nextShuffleSeconds = std::chrono::duration_cast<std::chrono::seconds>(nNextDandelionShuffle - now).count();
-    LogPrintf("ThreadDandelionShuffle: First shuffle scheduled in %d seconds\n", nextShuffleSeconds);
+    LogPrint(BCLog::DANDELION, "ThreadDandelionShuffle: First shuffle scheduled in %d seconds\n", nextShuffleSeconds);
 
     while (!ShutdownRequested()) {
         now = GetTime<std::chrono::microseconds>();
         if (now > nNextDandelionShuffle) {
-            LogPrintf("ThreadDandelionShuffle: Performing shuffle\n");
+            LogPrint(BCLog::DANDELION, "ThreadDandelionShuffle: Performing shuffle\n");
             DandelionShuffle();
             nNextDandelionShuffle = PoissonNextSend(now, DANDELION_SHUFFLE_INTERVAL);
             nextShuffleSeconds = std::chrono::duration_cast<std::chrono::seconds>(nNextDandelionShuffle - now).count();
-            LogPrintf("ThreadDandelionShuffle: Next shuffle scheduled in %d seconds\n", nextShuffleSeconds);
+            LogPrint(BCLog::DANDELION, "ThreadDandelionShuffle: Next shuffle scheduled in %d seconds\n", nextShuffleSeconds);
         }
         if (ShutdownRequested()) {
             return;

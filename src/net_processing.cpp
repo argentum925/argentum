@@ -1662,7 +1662,7 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
                      tx.GetHash().ToString(), fluff_result.m_state.ToString());
             return;
         }
-        LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
+        LogPrint(BCLog::DANDELION, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
                                  tx.GetHash().ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
         // arg: announce the object that was inserted. The retained copy can carry a different
         // witness than the wire argument for the same txid, and a wtxid-relay peer asks by the
@@ -1774,7 +1774,7 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 // origination signal, so naming the transaction at default level hands the
                 // log reader exactly what the stem phase hid.
                 LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Successfully moved tx %s to mempool\n", txid.ToString());
-                LogPrint(BCLog::MEMPOOL, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
+                LogPrint(BCLog::DANDELION, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
                                          txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
                 RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
                 progress = true;
@@ -4149,7 +4149,6 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                       pfrom.nVersion.load(), peer->m_starting_height,
                       pfrom.GetId(), (fLogIPs ? strprintf(", peeraddr=%s", pfrom.addr.ToStringAddrPort()) : ""),
                       (mapped_as ? strprintf(", mapped_as=%d", mapped_as) : ""));
-            LogPrintf("DEBUG: VERACK processing started for peer=%d\n", pfrom.GetId());
         }
 
         if (pfrom.GetCommonVersion() >= SHORT_IDS_BLOCKS_VERSION) {
@@ -4185,8 +4184,6 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         }
 
         pfrom.fSuccessfullyConnected = true;
-        LogPrintf("DEBUG: VERACK processing completed successfully for peer=%d\n", pfrom.GetId());
-        
 
         // Schedule Dandelion discovery message if Dandelion is enabled and peer can relay transactions
         if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && pfrom.m_relays_txs) {
@@ -5620,7 +5617,7 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // disconnect without a misbehaviour score, because the protocol statement ignored is the
         // same one. Neither DGB v8.26.2 nor DGB develop has this gate.
         if (RejectIncomingTxs(pfrom)) {
-            LogPrint(BCLog::NET, "dandelion transaction sent in violation of protocol peer=%d\n", pfrom.GetId());
+            LogPrint(BCLog::DANDELION, "dandelion transaction sent in violation of protocol peer=%d\n", pfrom.GetId());
             pfrom.fDisconnect = true;
             return;
         }
@@ -5643,13 +5640,13 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 // runs script checks.
                 if (m_recent_rejects.contains(tx.GetWitnessHash())
                     || m_recent_rejects_stem.contains(tx.GetWitnessHash())) {
-                    LogPrint(BCLog::MEMPOOLREJ, "dandeliontx %s from peer=%d already rejected; not revalidating\n",
+                    LogPrint(BCLog::DANDELION, "dandeliontx %s from peer=%d already rejected; not revalidating\n",
                              tx.GetHash().ToString(), pfrom.GetId());
                     return;
                 }
                 MempoolAcceptResult result = AcceptToMemoryPoolForStempool(m_chainman.ActiveChainstate(), m_stempool, m_mempool, ptx, false);
                 if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
-                    LogPrint(BCLog::MEMPOOL, "AcceptToStemPool: peer=%d: accepted %s (poolsz %u txn, %u kB)\n",
+                    LogPrint(BCLog::DANDELION, "AcceptToStemPool: peer=%d: accepted %s (poolsz %u txn, %u kB)\n",
                                               pfrom.GetId(), tx.GetHash().ToString(), m_stempool.size(), m_stempool.DynamicMemoryUsage() / 1000);
                     auto current_time = GetTime<std::chrono::milliseconds>();
                     std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);

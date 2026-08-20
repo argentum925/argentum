@@ -13,6 +13,7 @@ The lines are therefore emitted under the dandelion logging category rather than
 The control is the second phase: with that category enabled the same line must appear, so the first
 phase is proof of a suppressed line rather than of a test looking for the wrong string.
 """
+import re
 import time
 
 from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
@@ -100,6 +101,25 @@ class DandelionOriginationLoggingTest(DigiByteTestFramework):
         dest.sync_with_ping()
         assert not self.log_contains(node, quiet_txid), \
             "debug.log names an originated transaction when serving its stempool copy"
+
+        # The class-wide invariant, not just this transaction's: at default logging,
+        # dandelion ACTIVITY is invisible -- no destination choices, shuffle timing,
+        # stempool accepts, or any other dandelion-vocabulary line. Allowed are only the
+        # boot banner, the generic thread start/exit lines, and startup config echoes,
+        # none of which describe activity.
+        self.log.info("At default logging the log carries no dandelion activity vocabulary at all")
+        allowed = ("Dandelion privacy protocol enabled", "thread start", "thread exit",
+                   "Command-line arg", "parameter interaction")
+        vocab = re.compile(r"[Dd]andelion|[Ss]tempool|shuffle|embargo", re.IGNORECASE)
+        # The tmpdir path itself contains this test's name (and so the word "dandelion");
+        # scrub paths before matching so only ACTIVITY vocabulary counts, not path echoes.
+        noise = str(self.options.tmpdir)
+        with open(node.debug_log_path, encoding="utf-8", errors="replace") as f:
+            offenders = [line.strip() for line in f
+                         if vocab.search(line.replace(noise, ""))
+                         and not any(a in line for a in allowed)]
+        assert not offenders, \
+            f"dandelion activity leaked into the default-level log: {offenders[:5]}"
 
         self.log.info("Control: with the dandelion category enabled the same line must appear, so "
                       "the check above is a suppressed line and not a missing one")
