@@ -54,8 +54,8 @@
         <translation type="unfinished">c&amp;zaɓi</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation type="unfinished">Waɗannan adiresoshin DigiByte ne don tura kuɗi digibyte . ka tabbatar da cewa adreshin daidai ne kamin ka tura abua a ciki</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation type="unfinished">Waɗannan adiresoshin argentum ne don tura kuɗi argentum . ka tabbatar da cewa adreshin daidai ne kamin ka tura abua a ciki</translation>
     </message>
     <message>
         <source>These are your DigiByte addresses for receiving payments. Use the 'Create new receiving address' button in the receive tab to create new addresses.
@@ -253,7 +253,7 @@ zaka iya shiga ne kawai da adiresoshin 'na musamman' kawai.</translation>
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation type="unfinished">Bitkoin</translation>
     </message>
     <message numerus="yes">

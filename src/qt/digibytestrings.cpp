@@ -11,8 +11,8 @@
 static const char UNUSED *digibyte_strings[] = {
 QT_TRANSLATE_NOOP("digibyte-core", "The %s developers"),
 QT_TRANSLATE_NOOP("digibyte-core", ""
-"%s corrupt. Try using the wallet tool digibyte-wallet to salvage or restoring "
-"a backup."),
+"%s corrupt. Try using the wallet tool argentum-wallet to salvage or "
+"restoring a backup."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "%s failed to validate the -assumeutxo snapshot state. This indicates a "
 "hardware problem, or a bug in the software, or a bad software modification "
@@ -69,7 +69,7 @@ QT_TRANSLATE_NOOP("digibyte-core", ""
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "Error: Dumpfile identifier record is incorrect. Got \"%s\", expected \"%s\"."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
-"Error: Dumpfile version is not supported. This version of digibyte-wallet "
+"Error: Dumpfile version is not supported. This version of argentum-wallet "
 "only supports version 1 dumpfiles. Got dumpfile with version %s"),
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "Error: Duplicate descriptors created during migration. Your wallet may be "
@@ -77,6 +77,12 @@ QT_TRANSLATE_NOOP("digibyte-core", ""
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "Error: Legacy wallets only support the \"legacy\", \"p2sh-segwit\", and "
 "\"bech32\" address types"),
+QT_TRANSLATE_NOOP("digibyte-core", ""
+"Error: SegWit is not active on this network yet, so a %s address would be "
+"anyone-can-spend. Use a legacy address."),
+QT_TRANSLATE_NOOP("digibyte-core", ""
+"Error: Taproot is not active on this network yet, so a %s address would be "
+"anyone-can-spend. Use a legacy address."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "Error: Transaction %s in wallet cannot be identified to belong to migrated "
 "wallets"),
@@ -88,6 +94,9 @@ QT_TRANSLATE_NOOP("digibyte-core", ""
 "cluster of unconfirmed transactions."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "Failed to rename invalid peers.dat file. Please move or delete it and try "
+"again."),
+QT_TRANSLATE_NOOP("digibyte-core", ""
+"Failed to rename unreadable peers.dat file. Please move or delete it and try "
 "again."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "Fee estimation failed. Fallbackfee is disabled. Wait a few blocks or enable "
@@ -180,6 +189,11 @@ QT_TRANSLATE_NOOP("digibyte-core", ""
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "This is the transaction fee you may pay when fee estimates are not available."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
+"This wallet has fewer derived keys than the current keypool size, so it "
+"cannot be migrated as-is. Load the wallet and, if it is encrypted, unlock it "
+"with 'walletpassphrase' first (this tops up the keypool), then run "
+"'migratewallet' again."),
+QT_TRANSLATE_NOOP("digibyte-core", ""
 "Total length of network version string (%i) exceeds maximum length (%i). "
 "Reduce the number or size of uacomments."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
@@ -230,8 +244,8 @@ QT_TRANSLATE_NOOP("digibyte-core", ""
 "Warning: We do not appear to fully agree with our peers! You may need to "
 "upgrade, or other nodes may need to upgrade."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
-"Witness data for blocks after height %d requires validation. Please restart "
-"with -reindex."),
+"Witness data for blocks after SegWit activation requires validation. Please "
+"restart with -reindex."),
 QT_TRANSLATE_NOOP("digibyte-core", ""
 "You need to rebuild the database using -reindex to go back to unpruned "
 "mode.  This will redownload the entire blockchain"),
@@ -271,7 +285,7 @@ QT_TRANSLATE_NOOP("digibyte-core", "Error reading configuration file: %s"),
 QT_TRANSLATE_NOOP("digibyte-core", "Error reading from database, shutting down."),
 QT_TRANSLATE_NOOP("digibyte-core", "Error reading next record from wallet database"),
 QT_TRANSLATE_NOOP("digibyte-core", "Error: Cannot extract destination from the generated scriptpubkey"),
-QT_TRANSLATE_NOOP("digibyte-core", "Error: Could not add watchonly tx to watchonly wallet"),
+QT_TRANSLATE_NOOP("digibyte-core", "Error: Could not add watchonly tx %s to watchonly wallet"),
 QT_TRANSLATE_NOOP("digibyte-core", "Error: Could not delete watchonly transactions"),
 QT_TRANSLATE_NOOP("digibyte-core", "Error: Couldn't create cursor into database"),
 QT_TRANSLATE_NOOP("digibyte-core", "Error: Disk space is low for %s"),
@@ -317,6 +331,7 @@ QT_TRANSLATE_NOOP("digibyte-core", "Listening for incoming connections failed (l
 QT_TRANSLATE_NOOP("digibyte-core", "Loading P2P addresses…"),
 QT_TRANSLATE_NOOP("digibyte-core", "Loading banlist…"),
 QT_TRANSLATE_NOOP("digibyte-core", "Loading block index…"),
+QT_TRANSLATE_NOOP("digibyte-core", "Loading blocks... %d%%"),
 QT_TRANSLATE_NOOP("digibyte-core", "Loading wallet…"),
 QT_TRANSLATE_NOOP("digibyte-core", "Missing amount"),
 QT_TRANSLATE_NOOP("digibyte-core", "Missing solving data for estimating transaction size"),
@@ -380,6 +395,7 @@ QT_TRANSLATE_NOOP("digibyte-core", "Unsupported logging category %s=%s."),
 QT_TRANSLATE_NOOP("digibyte-core", "User Agent comment (%s) contains unsafe characters."),
 QT_TRANSLATE_NOOP("digibyte-core", "Verifying blocks…"),
 QT_TRANSLATE_NOOP("digibyte-core", "Verifying wallet(s)…"),
+QT_TRANSLATE_NOOP("digibyte-core", "Wallet file creation failed: %s"),
 QT_TRANSLATE_NOOP("digibyte-core", "Wallet needed to be rewritten: restart %s to complete"),
 QT_TRANSLATE_NOOP("digibyte-core", "acceptstalefeeestimates is not supported on %s chain."),
 };

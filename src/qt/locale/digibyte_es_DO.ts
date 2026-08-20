@@ -66,8 +66,8 @@
         <translation>Direcciones de recepción</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Estas son tus direcciones DigiByte para realizar pagos. Verifica siempre el monto y la dirección de recepción antes de enviar monedas. </translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Estas son tus direcciones argentum para realizar pagos. Verifica siempre el monto y la dirección de recepción antes de enviar monedas. </translation>
     </message>
     <message>
         <source>&amp;Copy Address</source>
@@ -459,12 +459,12 @@
         <translation>Encriptar las llaves privadas que pertenecen a tu billetera</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Firma mensajes con tus direcciones DigiByte para probar que eres dueño de ellas</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Firma mensajes con tus direcciones argentum para probar que eres dueño de ellas</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Verificar mensajes para asegurar que estaban firmados con direcciones DigiByte especificas</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Verificar mensajes para asegurar que estaban firmados con direcciones argentum especificas</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -483,8 +483,8 @@
         <translation>Barra de pestañas</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Solicitar pagos (genera codigo QR y URL's de DigiByte)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Solicitar pagos (genera codigo QR y URL's de argentum)</translation>
     </message>
     <message>
         <source>Show the list of used sending addresses and labels</source>
@@ -796,8 +796,8 @@
         <translation>Usa un directorio de datos personalizado:</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error: Specified data directory "%1" cannot be created.</source>
@@ -864,8 +864,8 @@
         <translation>Experto</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
-        <translation>Abrir automáticamente el puerto del cliente DigiByte en el router. Esta opción solo funciona si el router admite UPnP y está activado.</translation>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <translation>Abrir automáticamente el puerto del cliente argentum en el router. Esta opción solo funciona si el router admite UPnP y está activado.</translation>
     </message>
     <message>
         <source>Map port using &amp;UPnP</source>
@@ -963,8 +963,8 @@
         <translation>Desde</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
-        <translation>La información mostrada puede estar desactualizada. Su monedero se sincroniza automáticamente con la red DigiByte después de que se haya establecido una conexión, pero este proceso aún no se ha completado.</translation>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
+        <translation>La información mostrada puede estar desactualizada. Su monedero se sincroniza automáticamente con la red argentum después de que se haya establecido una conexión, pero este proceso aún no se ha completado.</translation>
     </message>
     <message>
         <source>Available:</source>
@@ -1013,8 +1013,8 @@
         <translation>Error en petición de pago</translation>
     </message>
     <message>
-        <source>Cannot start digibyte: click-to-pay handler</source>
-        <translation>No se pudo iniciar digibyte: manejador de pago-al-clic</translation>
+        <source>Cannot start argentum: click-to-pay handler</source>
+        <translation>No se pudo iniciar argentum: manejador de pago-al-clic</translation>
     </message>
     <message>
         <source>URI handling</source>
@@ -1433,8 +1433,8 @@
         <translation>¡Ha fallado la creación de la transacción!</translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
-        <translation>Alerta: Dirección de DigiByte inválida</translation>
+        <source>Warning: Invalid argentum address</source>
+        <translation>Alerta: Dirección de argentum inválida</translation>
     </message>
     <message>
         <source>Warning: Unknown change address</source>
@@ -1538,8 +1538,8 @@
         <translation>Copiar la firma actual al portapapeles del sistema</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
-        <translation>Firmar el mensaje para demostrar que se posee esta dirección DigiByte</translation>
+        <source>Sign the message to prove you own this argentum address</source>
+        <translation>Firmar el mensaje para demostrar que se posee esta dirección argentum</translation>
     </message>
     <message>
         <source>Sign &amp;Message</source>
@@ -1558,8 +1558,8 @@
         <translation>&amp;Verificar mensaje</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
-        <translation>Verificar el mensaje para comprobar que fue firmado con la dirección DigiByte indicada</translation>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
+        <translation>Verificar el mensaje para comprobar que fue firmado con la dirección argentum indicada</translation>
     </message>
     <message>
         <source>Verify &amp;Message</source>

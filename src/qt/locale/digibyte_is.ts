@@ -62,8 +62,8 @@
         <translation>Færslugildi sem þiggja til sín</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Þetta eru DigiByte færslugildin sem senda greiðslur. Skoðið ævinlega vel upphæðina og færslugildin sem þiggja greiðslur áður en mynt er send.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Þetta eru argentum færslugildin sem senda greiðslur. Skoðið ævinlega vel upphæðina og færslugildin sem þiggja greiðslur áður en mynt er send.</translation>
     </message>
     <message>
         <source>&amp;Copy Address</source>
@@ -350,12 +350,12 @@
         <translation>Dulkóða einkalyklana sem tilheyra veskinu þínu</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Kvitta undir skilaboð með DigiByte færslugildunum þínum til að sanna að þú eigir þau</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Kvitta undir skilaboð með argentum færslugildunum þínum til að sanna að þú eigir þau</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Yfirfara skilaboð til að tryggja að kvittað hafi verið fyrir þau með tilteknum DigiByte færslugildum</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Yfirfara skilaboð til að tryggja að kvittað hafi verið fyrir þau með tilteknum argentum færslugildum</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -374,8 +374,8 @@
         <translation>Tólaborð flipa</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Óska eftir greiðslum (býr til QR kóða og digibyte: URI)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Óska eftir greiðslum (býr til QR kóða og argentum: URI)</translation>
     </message>
     <message>
         <source>Show the list of used sending addresses and labels</source>
@@ -426,8 +426,8 @@
         <translation>Uppfært</translation>
     </message>
     <message>
-        <source>Show the %1 help message to get a list with possible DigiByte command-line options</source>
-        <translation>Sýna %1 hjálparskilaboðin til að fá lista yfir valkosti DigiByte aðgerðir í skipanalínu</translation>
+        <source>Show the %1 help message to get a list with possible argentum command-line options</source>
+        <translation>Sýna %1 hjálparskilaboðin til að fá lista yfir valkosti argentum aðgerðir í skipanalínu</translation>
     </message>
     <message>
         <source>%1 client</source>
@@ -625,8 +625,8 @@
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error</source>

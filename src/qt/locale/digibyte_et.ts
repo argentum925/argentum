@@ -66,8 +66,8 @@
         <translation>Vastuvõtvad aadressid</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Need on sinu DigiByte aadressid maksete saatmiseks. Ennem müntide saatmist kontrolli alati summat ja makse saaja aadressi.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Need on sinu argentum aadressid maksete saatmiseks. Ennem müntide saatmist kontrolli alati summat ja makse saaja aadressi.</translation>
     </message>
     <message>
         <source>&amp;Copy Address</source>
@@ -374,12 +374,12 @@
         <translation>Krüpteeri oma rahakoti privaatvõtmed</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Omandi tõestamiseks allkirjasta sõnumid oma DigiBytei aadressiga</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Omandi tõestamiseks allkirjasta sõnumid oma argentumi aadressiga</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Kinnita sõnumid kindlustamaks et need allkirjastati määratud DigiBytei aadressiga</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Kinnita sõnumid kindlustamaks et need allkirjastati määratud argentumi aadressiga</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -398,8 +398,8 @@
         <translation>Vahelehe tööriistariba</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Loo maksepäring (genereerib QR koodid ja digibytei: URId)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Loo maksepäring (genereerib QR koodid ja argentumi: URId)</translation>
     </message>
     <message>
         <source>&amp;Command-line options</source>
@@ -697,8 +697,8 @@
         <translation>Tere tulemast</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error</source>
@@ -761,8 +761,8 @@
         <translation>Ekspert</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
-        <translation>DigiBytei kliendi pordi automaatne avamine ruuteris. Toimib, kui sinu ruuter aktsepteerib UPnP ühendust.</translation>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <translation>argentumi kliendi pordi automaatne avamine ruuteris. Toimib, kui sinu ruuter aktsepteerib UPnP ühendust.</translation>
     </message>
     <message>
         <source>Map port using &amp;UPnP</source>
@@ -860,7 +860,7 @@
         <translation>Vorm</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
         <translation>Kuvatav info ei pruugi olla ajakohane. Ühenduse loomisel süngitakse sinu rahakott automaatselt Bitconi võrgustikuga, kuid see toiming on hetkel lõpetamata.</translation>
     </message>
     <message>
@@ -902,8 +902,8 @@
         <translation>Maksepäringu tõrge</translation>
     </message>
     <message>
-        <source>Cannot start digibyte: click-to-pay handler</source>
-        <translation>DigiByte ei käivitu: vajuta-maksa toiming</translation>
+        <source>Cannot start argentum: click-to-pay handler</source>
+        <translation>argentum ei käivitu: vajuta-maksa toiming</translation>
     </message>
     <message>
         <source>URI handling</source>
@@ -1374,8 +1374,8 @@
         <translation>Maksepäring aegunud.</translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
-        <translation>Hoiatus: Ebakorrektne DigiByte aadress</translation>
+        <source>Warning: Invalid argentum address</source>
+        <translation>Hoiatus: Ebakorrektne argentum aadress</translation>
     </message>
     <message>
         <source>(no label)</source>
@@ -1447,8 +1447,8 @@
         <translation>&amp;Allkirjastamise teade</translation>
     </message>
     <message>
-        <source>The DigiByte address to sign the message with</source>
-        <translation>DigiByte aadress millega sõnum allkirjastada</translation>
+        <source>The argentum address to sign the message with</source>
+        <translation>argentum aadress millega sõnum allkirjastada</translation>
     </message>
     <message>
         <source>Choose previously used address</source>
@@ -1479,8 +1479,8 @@
         <translation>Kopeeri praegune signatuur vahemällu</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
-        <translation>Allkirjasta sõnum DigiBytei aadressi sulle kuulumise tõestamiseks</translation>
+        <source>Sign the message to prove you own this argentum address</source>
+        <translation>Allkirjasta sõnum argentumi aadressi sulle kuulumise tõestamiseks</translation>
     </message>
     <message>
         <source>Sign &amp;Message</source>
@@ -1499,12 +1499,12 @@
         <translation>&amp;Kinnita Sõnum</translation>
     </message>
     <message>
-        <source>The DigiByte address the message was signed with</source>
-        <translation>DigiByte aadress millega sõnum on allkirjastatud</translation>
+        <source>The argentum address the message was signed with</source>
+        <translation>argentum aadress millega sõnum on allkirjastatud</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
-        <translation>Kinnita sõnum tõestamaks selle allkirjastatust määratud DigiBytei aadressiga.</translation>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
+        <translation>Kinnita sõnum tõestamaks selle allkirjastatust määratud argentumi aadressiga.</translation>
     </message>
     <message>
         <source>Verify &amp;Message</source>

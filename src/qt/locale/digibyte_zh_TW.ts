@@ -66,7 +66,7 @@
         <translation>接收地址</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
         <translation>這些是你要發送過去的 极特币地址。在發送幣之前，務必要檢查金額和接收地址是否正確。</translation>
     </message>
     <message>
@@ -395,11 +395,11 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>將錢包中之密鑰加密</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
         <translation>用极特币地址簽名訊息來證明位址是你的</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
         <translation>驗證訊息是用來確定訊息是用指定的极特币地址簽名的</translation>
     </message>
     <message>
@@ -419,8 +419,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>分頁工具列</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>要求付款(產生 QR Code 和 digibyte 付款協議的資源識別碼: URI)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>要求付款(產生 QR Code 和 argentum 付款協議的資源識別碼: URI)</translation>
     </message>
     <message>
         <source>Show the list of used sending addresses and labels</source>
@@ -483,7 +483,7 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>從檔案中載入PSBT ...</translation>
     </message>
     <message>
-        <source>Load Partially Signed DigiByte Transaction</source>
+        <source>Load Partially Signed argentum Transaction</source>
         <translation>載入部分簽名的极特币交易</translation>
     </message>
     <message>
@@ -491,7 +491,7 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>從剪貼簿載入PSBT ...</translation>
     </message>
     <message>
-        <source>Load Partially Signed DigiByte Transaction from clipboard</source>
+        <source>Load Partially Signed argentum Transaction from clipboard</source>
         <translation>從剪貼簿載入部分簽名的极特币交易</translation>
     </message>
     <message>
@@ -539,7 +539,7 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>關閉所有錢包</translation>
     </message>
     <message>
-        <source>Show the %1 help message to get a list with possible DigiByte command-line options</source>
+        <source>Show the %1 help message to get a list with possible argentum command-line options</source>
         <translation>顯示 %1 的說明訊息，來取得可用命令列選項的列表</translation>
     </message>
     <message>
@@ -1000,8 +1000,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>使用自訂的資料目錄:</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>At least %1 GB of data will be stored in this directory, and it will grow over time.</source>
@@ -1012,8 +1012,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>在這個目錄中大約會存放 %1 GB 的資料。</translation>
     </message>
     <message>
-        <source>%1 will download and store a copy of the DigiByte block chain.</source>
-        <translation>%1 會下載 DigiByte 區塊鏈並且儲存一份副本。</translation>
+        <source>%1 will download and store a copy of the argentum block chain.</source>
+        <translation>%1 會下載 argentum 區塊鏈並且儲存一份副本。</translation>
     </message>
     <message>
         <source>The wallet will also be stored in this directory.</source>
@@ -1098,7 +1098,7 @@ Signing is only possible with addresses of the type 'legacy'.</source>
 <context>
     <name>OpenURIDialog</name>
     <message>
-        <source>Open digibyte URI</source>
+        <source>Open argentum URI</source>
         <translation>打開极特币URI</translation>
     </message>
     <message>
@@ -1240,8 +1240,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>&amp;可以花費還未確認的找零</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
-        <translation>自動在路由器上開放 DigiByte 的客戶端通訊埠。只有在你的路由器支援且開啓「通用即插即用」協定(UPnP)時才有作用。</translation>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <translation>自動在路由器上開放 argentum 的客戶端通訊埠。只有在你的路由器支援且開啓「通用即插即用」協定(UPnP)時才有作用。</translation>
     </message>
     <message>
         <source>Map port using &amp;UPnP</source>
@@ -1256,8 +1256,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>接受外來連線(&amp;G)</translation>
     </message>
     <message>
-        <source>Connect to the DigiByte network through a SOCKS5 proxy.</source>
-        <translation>透過 SOCKS5 代理伺服器來連線到 DigiByte 網路。</translation>
+        <source>Connect to the argentum network through a SOCKS5 proxy.</source>
+        <translation>透過 SOCKS5 代理伺服器來連線到 argentum 網路。</translation>
     </message>
     <message>
         <source>&amp;Connect through SOCKS5 proxy (default proxy):</source>
@@ -1332,7 +1332,7 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>是否要顯示錢幣控制功能。</translation>
     </message>
     <message>
-        <source>Connect to the DigiByte network through a separate SOCKS5 proxy for Tor onion services.</source>
+        <source>Connect to the argentum network through a separate SOCKS5 proxy for Tor onion services.</source>
         <translation>通過用於Tor洋蔥服務個別的SOCKS5代理連接到极特币網路。</translation>
     </message>
     <message>
@@ -1407,8 +1407,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>表單</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
-        <translation>顯示的資訊可能是過期的。跟 DigiByte 網路的連線建立後，你的錢包會自動和網路同步，但是這個步驟還沒完成。</translation>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
+        <translation>顯示的資訊可能是過期的。跟 argentum 網路的連線建立後，你的錢包會自動和網路同步，但是這個步驟還沒完成。</translation>
     </message>
     <message>
         <source>Watch-only:</source>
@@ -1581,8 +1581,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>要求付款時發生錯誤</translation>
     </message>
     <message>
-        <source>Cannot start digibyte: click-to-pay handler</source>
-        <translation>沒辦法啟動 digibyte 協議的「按就付」處理器</translation>
+        <source>Cannot start argentum: click-to-pay handler</source>
+        <translation>沒辦法啟動 argentum 協議的「按就付」處理器</translation>
     </message>
     <message>
         <source>URI handling</source>
@@ -1609,7 +1609,7 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>無效支付地址 %1</translation>
     </message>
     <message>
-        <source>URI cannot be parsed! This can be caused by an invalid DigiByte address or malformed URI parameters.</source>
+        <source>URI cannot be parsed! This can be caused by an invalid argentum address or malformed URI parameters.</source>
         <translation>沒辦法解析 URI ！可能是因為無效极特币地址，或是 URI 參數格式錯誤。</translation>
     </message>
     <message>
@@ -2108,8 +2108,8 @@ Signing is only possible with addresses of the type 'legacy'.</source>
         <translation>訊息(&amp;M):</translation>
     </message>
     <message>
-        <source>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the DigiByte network.</source>
-        <translation>附加在付款要求中的訊息，可以不填，打開要求內容時會顯示。注意: 這個訊息不會隨著付款送到 DigiByte 網路上。</translation>
+        <source>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the argentum network.</source>
+        <translation>附加在付款要求中的訊息，可以不填，打開要求內容時會顯示。注意: 這個訊息不會隨著付款送到 argentum 網路上。</translation>
     </message>
     <message>
         <source>An optional label to associate with the new receiving address.</source>
@@ -2389,7 +2389,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>隱藏交易手續費設定</translation>
     </message>
     <message>
-        <source>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for digibyte transactions than the network can process.</source>
+        <source>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for argentum transactions than the network can process.</source>
         <translation>当交易量小于可用区块空间时，矿工和中继节点可能会执行最低手续费率限制。按照这个最低费率来支付手续费也是可以的，但请注意，一旦交易需求超出极特币网络能处理的限度，你的交易可能永远也无法确认。</translation>
     </message>
     <message>
@@ -2577,7 +2577,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation><numerusform>预计在等待 %n 个区块后会有第一个确认。</numerusform></translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
+        <source>Warning: Invalid argentum address</source>
         <translation>警告: 极特币地址無效</translation>
     </message>
     <message>
@@ -2616,7 +2616,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>選擇先前使用過的地址</translation>
     </message>
     <message>
-        <source>The DigiByte address to send the payment to</source>
+        <source>The argentum address to send the payment to</source>
         <translation>將支付發送到的极特币地址給</translation>
     </message>
     <message>
@@ -2668,8 +2668,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>請輸入這個地址的標籤，來把它加進去已使用過地址清單。</translation>
     </message>
     <message>
-        <source>A message that was attached to the digibyte: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the DigiByte network.</source>
-        <translation>附加在 DigiByte 付款協議的資源識別碼(URI)中的訊息，會和交易內容一起存起來，給你自己做參考。注意: 這個訊息不會送到 DigiByte 網路上。</translation>
+        <source>A message that was attached to the argentum: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the argentum network.</source>
+        <translation>附加在 argentum 付款協議的資源識別碼(URI)中的訊息，會和交易內容一起存起來，給你自己做參考。注意: 這個訊息不會送到 argentum 網路上。</translation>
     </message>
     <message>
         <source>Pay To:</source>
@@ -2706,7 +2706,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>您可以使用您的地址簽名訊息/協議，以證明您可以接收發送給他們的极特币。但是請小心，不要簽名語意含糊不清，或隨機產生的內容，因為釣魚式詐騙可能會用騙你簽名的手法來冒充是你。只有簽名您同意的詳細內容。</translation>
     </message>
     <message>
-        <source>The DigiByte address to sign the message with</source>
+        <source>The argentum address to sign the message with</source>
         <translation>用來簽名訊息的 极特币地址</translation>
     </message>
     <message>
@@ -2738,7 +2738,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>複製目前的簽章到系統剪貼簿</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
+        <source>Sign the message to prove you own this argentum address</source>
         <translation>簽名這個訊息來證明這個极特币地址是你的</translation>
     </message>
     <message>
@@ -2762,7 +2762,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>請在下面輸入收款人的地址，訊息(請確定完整複製了所包含的換行、空格、tabs...等)，以及簽名，來驗證這個訊息。請小心，除了訊息內容以外，不要對簽名本身過度解讀，以避免被用「中間人攻擊法」詐騙。請注意，通過驗證的簽名只能證明簽名人確實可以從該地址收款，不能證明任何交易中的付款人身份！</translation>
     </message>
     <message>
-        <source>The DigiByte address the message was signed with</source>
+        <source>The argentum address the message was signed with</source>
         <translation>簽名這個訊息的 极特币地址</translation>
     </message>
     <message>
@@ -2774,7 +2774,7 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>簽名訊息時給出的簽名</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
         <translation>驗證這個訊息來確定是用指定的极特币地址簽名的</translation>
     </message>
     <message>

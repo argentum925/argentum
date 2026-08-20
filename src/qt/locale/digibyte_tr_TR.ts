@@ -62,8 +62,8 @@
         <translation>Alınan Adresler</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Bunlar ödeme göndermek için gereken DigiByte adreslerinizdir. Para göndermeden önce her zaman miktarı ve alıcı adresi kontrol edin.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Bunlar ödeme göndermek için gereken argentum adreslerinizdir. Para göndermeden önce her zaman miktarı ve alıcı adresi kontrol edin.</translation>
     </message>
     <message>
         <source>These are your DigiByte addresses for receiving payments. It is recommended to use a new receiving address for each transaction.</source>
@@ -302,8 +302,8 @@
         <translation>Onay mesajı...</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte
+        <source>argentum</source>
+        <translation>argentum
 </translation>
     </message>
     <message>
@@ -511,8 +511,8 @@
         <translation>Hoş geldiniz</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte
+        <source>argentum</source>
+        <translation>argentum
 </translation>
     </message>
     <message>
@@ -624,7 +624,7 @@
         <translation>Form</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
         <translation>Gösterilen bilgi geçerli olmayabilir. Bağlantı tekrar sağlandıktan sonra cüzdanınız otomatik olarak senkronize olacaktır. Henüz senkronize olma işlemi tamamlanmadı.</translation>
     </message>
     <message>
@@ -1050,8 +1050,8 @@
         <translation>Coin gönderimini onaylayın</translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
-        <translation>Uyarı: Hatalı DigiByte adresi</translation>
+        <source>Warning: Invalid argentum address</source>
+        <translation>Uyarı: Hatalı argentum adresi</translation>
     </message>
     <message>
         <source>(no label)</source>

@@ -189,8 +189,8 @@
         <translation type="unfinished">&amp;Undirskriva  boðini</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation type="unfinished">Undirskriva boðini við tíni DigiByte-adressu til tess at prógva at tey eru tíni</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation type="unfinished">Undirskriva boðini við tíni argentum-adressu til tess at prógva at tey eru tíni</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -498,11 +498,11 @@
         <translation type="unfinished">&amp;Endurstilla stillingar</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
         <translation type="unfinished">Sjálvvirkandi upplating av Bicoin viðskiftara porturinum á beinaranum. Hetta virkar bert um UPnP er virkja í beinaranum, á netinum tú brúkar.</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports NAT-PMP and it is enabled. The external port could be random.</source>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports NAT-PMP and it is enabled. The external port could be random.</source>
         <translation type="unfinished">Sjálvvirkandi upplating av Bicoin viðskiftara porturinum á beinaranum. Hetta virkar bert um NAT-PMP er virkja í beinaranum, á netinum tú brúkar. Ytra porturnummari kann vera tilvildarligt.</translation>
     </message>
     <message>
@@ -963,8 +963,8 @@
         </translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
-        <translation type="unfinished">Ávaring: Ógildig DigiByte adressa</translation>
+        <source>Warning: Invalid argentum address</source>
+        <translation type="unfinished">Ávaring: Ógildig argentum adressa</translation>
     </message>
     <message>
         <source>Warning: Unknown change address</source>
@@ -1017,8 +1017,8 @@
         <translation type="unfinished">Tú kann skriva undir boð/sáttmálar við tínum adressum, fyri at prógva at tú kanst móttaka digibyte sendar til tær. Ver ansin so tú ikki skrivar undir nakað ógreitt ella tilvildarligt, tí fysking-álop kunnu royna at snýta teg til at latað tín samleika til tey. Undirrita einans nágreiniligar útsagnir ið tú tekur undir við.</translation>
     </message>
     <message>
-        <source>The DigiByte address to sign the message with</source>
-        <translation type="unfinished">DigiByte adressan at undirskriva boðini við</translation>
+        <source>The argentum address to sign the message with</source>
+        <translation type="unfinished">argentum adressan at undirskriva boðini við</translation>
     </message>
     <message>
         <source>Choose previously used address</source>
@@ -1041,8 +1041,8 @@
         <translation type="unfinished">Undirskrift</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
-        <translation type="unfinished">Undirskriva boðini fyri at prógva at DigiByte-adressan er tín</translation>
+        <source>Sign the message to prove you own this argentum address</source>
+        <translation type="unfinished">Undirskriva boðini fyri at prógva at argentum-adressan er tín</translation>
     </message>
     <message>
         <source>Sign &amp;Message</source>
@@ -1053,8 +1053,8 @@
         <translation type="unfinished">Tómstilla &amp;alt</translation>
     </message>
     <message>
-        <source>The DigiByte address the message was signed with</source>
-        <translation type="unfinished">DigiByte-adressan ið undirskrivaði boðini</translation>
+        <source>The argentum address the message was signed with</source>
+        <translation type="unfinished">argentum-adressan ið undirskrivaði boðini</translation>
     </message>
     <message>
         <source>The signed message to verify</source>

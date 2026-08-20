@@ -186,7 +186,7 @@
         <translation>با&amp;زبینی پیام...</translation>
     </message>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation>دیجی بایت</translation>
     </message>
     <message>
@@ -214,11 +214,11 @@
         <translation>رمزنگاری کلیدهای خصوصی متعلق به کیف پول شما</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
         <translation>برای اثبات اینکه پیام‌ها به شما تعلق دارند، آن‌ها را با نشانی دیجی بایت خود امضا کنید</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
         <translation>برای حصول اطمینان از اینکه پیام با نشانی دیجی بایت مشخص شده امضا است یا خیر، پیام را شناسایی کنید</translation>
     </message>
     <message>
@@ -238,7 +238,7 @@
         <translation>نوارابزار برگه‌ها</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
         <translation>درخواست پرداخت ( تولید کد کیوار و ادرس دیجی بایت)</translation>
     </message>
     <message>
@@ -581,7 +581,7 @@
         <translation>استفاده از یک مسیر سفارشی:</translation>
     </message>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation>دیجی بایت</translation>
     </message>
     <message>
@@ -686,7 +686,7 @@
         <translation>استخراج</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
         <translation>باز کردن خودکار درگاه شبکهٔ دیجی بایت روی روترها. تنها زمانی کار می‌کند که روتر از پروتکل UPnP پشتیبانی کند و این پروتکل فعال باشد.</translation>
     </message>
     <message>
@@ -789,7 +789,7 @@
         <translation>فرم</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
         <translation>اطلاعات نمایش‌داده شده ممکن است قدیمی باشند. بعد از این که یک اتصال با شبکه برقرار شد، کیف پول شما به‌صورت خودکار با شبکهٔ دیجی بایت همگام‌سازی می‌شود. اما این روند هنوز کامل نشده است.</translation>
     </message>
     <message>
@@ -1342,7 +1342,7 @@
         <translation>این یک پرداخت عادی است</translation>
     </message>
     <message>
-        <source>The DigiByte address to send the payment to</source>
+        <source>The argentum address to send the payment to</source>
         <translation>نشانی دیجی بایت برای ارسال پرداخت به آن</translation>
     </message>
     <message>
@@ -1395,7 +1395,7 @@
         <translation>ا&amp;مضای پیام</translation>
     </message>
     <message>
-        <source>The DigiByte address to sign the message with</source>
+        <source>The argentum address to sign the message with</source>
         <translation>نشانی دیجی بایت برای امضاء پیغام با آن</translation>
     </message>
     <message>
@@ -1427,7 +1427,7 @@
         <translation>امضای فعلی را به حافظهٔ سیستم کپی کن</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
+        <source>Sign the message to prove you own this argentum address</source>
         <translation>برای اثبات تعلق این نشانی به شما، پیام را امضا کنید</translation>
     </message>
     <message>
@@ -1447,11 +1447,11 @@
         <translation>&amp;شناسایی پیام</translation>
     </message>
     <message>
-        <source>The DigiByte address the message was signed with</source>
+        <source>The argentum address the message was signed with</source>
         <translation>نشانی دیجی بایت که پیغام با آن امضاء شده</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
         <translation>برای حصول اطمینان از اینکه پیام با نشانی دیجی بایت مشخص شده امضا است یا خیر، پیام را شناسایی کنید</translation>
     </message>
     <message>

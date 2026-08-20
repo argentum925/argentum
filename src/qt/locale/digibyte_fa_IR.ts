@@ -66,7 +66,7 @@
         <translation>آدرس‌های گیرنده</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
         <translation>اینها آدرس‌های شما برای ارسال وجوه هستند. همیشه قبل از ارسال، مقدار و آدرس گیرنده را بررسی کنید.</translation>
     </message>
     <message>
@@ -366,7 +366,7 @@
         <translation>تایید پیام</translation>
     </message>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation>دیجی بایت</translation>
     </message>
     <message>
@@ -394,11 +394,11 @@
         <translation>رمزنگاری کلیدهای شخصی متعلق به کیف‌پول</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
         <translation>پیام‌ها را با آدرس دیجی بایت خود امضا کنید تا مالکیت آن‌ها را اثبات کنید</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
         <translation>پیام‌ها را تائید کنید تا از امضاشدن آن‌ها با آدرس دیجی بایت مطمئن شوید</translation>
     </message>
     <message>
@@ -418,7 +418,7 @@
         <translation>نوار ابزار</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
         <translation>درخواست پرداخت (ساخت کد QR و دیجی بایت: URIs)</translation>
     </message>
     <message>
@@ -657,7 +657,7 @@
         <translation>به %1 خوش آمدید.</translation>
     </message>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation>دیجی بایت</translation>
     </message>
     <message>
@@ -761,8 +761,8 @@
         <translation>فرم</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
-        <translation>اطلاعات نمایش داده شده ممکن است روزآمد نباشد. wallet شما به صورت خودکار بعد از برقراری اتصال با شبکه digibyte به روز می شود اما این فرایند هنوز تکمیل نشده است.</translation>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
+        <translation>اطلاعات نمایش داده شده ممکن است روزآمد نباشد. wallet شما به صورت خودکار بعد از برقراری اتصال با شبکه argentum به روز می شود اما این فرایند هنوز تکمیل نشده است.</translation>
     </message>
     <message>
         <source>Available:</source>

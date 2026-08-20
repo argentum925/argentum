@@ -68,8 +68,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>alamat-alamat penerimaan</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Ini adalah alamat DigiByte anda untuk pembayaran. Periksa jumlah dan alamat penerima sebelum membuat penghantaran koin sentiasa.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Ini adalah alamat argentum anda untuk pembayaran. Periksa jumlah dan alamat penerima sebelum membuat penghantaran koin sentiasa.</translation>
     </message>
     <message>
         <source>&amp;Copy Address</source>
@@ -396,12 +396,12 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>sulitkan kata laluan milik peribadi anda</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>sahkan mesej bersama alamat digibyte anda untuk menunjukkan alamat ini anda punya</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>sahkan mesej bersama alamat argentum anda untuk menunjukkan alamat ini anda punya</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Sahkan mesej untuk memastikan mereka telah ditandatangani dengan alamat DigiByte yang ditentukan</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Sahkan mesej untuk memastikan mereka telah ditandatangani dengan alamat argentum yang ditentukan</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -421,8 +421,8 @@ Alihkan fail data ke dalam tab semasa</translation>
 </translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation type="unfinished">Request payments (generates QR codes and digibyte: URIs)
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation type="unfinished">Request payments (generates QR codes and argentum: URIs)
 </translation>
     </message>
     <message>
@@ -511,8 +511,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Tutup Wallet</translation>
     </message>
     <message>
-        <source>Show the %1 help message to get a list with possible DigiByte command-line options</source>
-        <translation>Show the %1 help message to get a list with possible DigiByte command-line options</translation>
+        <source>Show the %1 help message to get a list with possible argentum command-line options</source>
+        <translation>Show the %1 help message to get a list with possible argentum command-line options</translation>
     </message>
     <message>
         <source>default wallet</source>
@@ -961,8 +961,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Use a custom data directory:</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Discard blocks after verification, except most recent %1 GB (prune)</source>
@@ -977,8 +977,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Approximately %1 GB of data will be stored in this directory.</translation>
     </message>
     <message>
-        <source>%1 will download and store a copy of the DigiByte block chain.</source>
-        <translation>%1 will download and store a copy of the DigiByte block chain.</translation>
+        <source>%1 will download and store a copy of the argentum block chain.</source>
+        <translation>%1 will download and store a copy of the argentum block chain.</translation>
     </message>
     <message>
         <source>The wallet will also be stored in this directory.</source>
@@ -1055,8 +1055,8 @@ Alihkan fail data ke dalam tab semasa</translation>
 <context>
     <name>OpenURIDialog</name>
     <message>
-        <source>Open digibyte URI</source>
-        <translation>Open digibyte URI</translation>
+        <source>Open argentum URI</source>
+        <translation>Open argentum URI</translation>
     </message>
     <message>
         <source>URI:</source>
@@ -1198,8 +1198,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>&amp;Spend unconfirmed change</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
-        <translation>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</translation>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <translation>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</translation>
     </message>
     <message>
         <source>Map port using &amp;UPnP</source>
@@ -1214,8 +1214,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Allow incomin&amp;g connections</translation>
     </message>
     <message>
-        <source>Connect to the DigiByte network through a SOCKS5 proxy.</source>
-        <translation>Connect to the DigiByte network through a SOCKS5 proxy.</translation>
+        <source>Connect to the argentum network through a SOCKS5 proxy.</source>
+        <translation>Connect to the argentum network through a SOCKS5 proxy.</translation>
     </message>
     <message>
         <source>&amp;Connect through SOCKS5 proxy (default proxy):</source>
@@ -1357,8 +1357,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Form</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
-        <translation>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</translation>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
+        <translation>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</translation>
     </message>
     <message>
         <source>Watch-only:</source>
@@ -1443,8 +1443,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Payment request error</translation>
     </message>
     <message>
-        <source>Cannot start digibyte: click-to-pay handler</source>
-        <translation>Cannot start digibyte: click-to-pay handler</translation>
+        <source>Cannot start argentum: click-to-pay handler</source>
+        <translation>Cannot start argentum: click-to-pay handler</translation>
     </message>
     <message>
         <source>URI handling</source>
@@ -1471,8 +1471,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>Invalid payment address %1</translation>
     </message>
     <message>
-        <source>URI cannot be parsed! This can be caused by an invalid DigiByte address or malformed URI parameters.</source>
-        <translation>URI cannot be parsed! This can be caused by an invalid DigiByte address or malformed URI parameters.</translation>
+        <source>URI cannot be parsed! This can be caused by an invalid argentum address or malformed URI parameters.</source>
+        <translation>URI cannot be parsed! This can be caused by an invalid argentum address or malformed URI parameters.</translation>
     </message>
     <message>
         <source>Payment request file handling</source>
@@ -1938,8 +1938,8 @@ Alihkan fail data ke dalam tab semasa</translation>
         <translation>&amp;Message:</translation>
     </message>
     <message>
-        <source>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the DigiByte network.</source>
-        <translation>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the DigiByte network.</translation>
+        <source>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the argentum network.</source>
+        <translation>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the argentum network.</translation>
     </message>
     <message>
         <source>An optional label to associate with the new receiving address.</source>
@@ -2207,8 +2207,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Hide transaction fee settings</translation>
     </message>
     <message>
-        <source>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for digibyte transactions than the network can process.</source>
-        <translation>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for digibyte transactions than the network can process.</translation>
+        <source>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for argentum transactions than the network can process.</source>
+        <translation>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for argentum transactions than the network can process.</translation>
     </message>
     <message>
         <source>A too low fee might result in a never confirming transaction (read the tooltip)</source>
@@ -2279,8 +2279,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Cr&amp;eate Unsigned</translation>
     </message>
     <message>
-        <source>Creates a Partially Signed DigiByte Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</source>
-        <translation>Creates a Partially Signed DigiByte Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</translation>
+        <source>Creates a Partially Signed argentum Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</source>
+        <translation>Creates a Partially Signed argentum Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</translation>
     </message>
     <message>
         <source> from wallet '%1'</source>
@@ -2379,8 +2379,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Payment request expired.</translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
-        <translation>Warning: Invalid DigiByte address</translation>
+        <source>Warning: Invalid argentum address</source>
+        <translation>Warning: Invalid argentum address</translation>
     </message>
     <message>
         <source>Warning: Unknown change address</source>
@@ -2418,8 +2418,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Choose previously used address</translation>
     </message>
     <message>
-        <source>The DigiByte address to send the payment to</source>
-        <translation>The DigiByte address to send the payment to</translation>
+        <source>The argentum address to send the payment to</source>
+        <translation>The argentum address to send the payment to</translation>
     </message>
     <message>
         <source>Alt+A</source>
@@ -2470,8 +2470,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Enter a label for this address to add it to the list of used addresses</translation>
     </message>
     <message>
-        <source>A message that was attached to the digibyte: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the DigiByte network.</source>
-        <translation>A message that was attached to the digibyte: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the DigiByte network.</translation>
+        <source>A message that was attached to the argentum: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the argentum network.</source>
+        <translation>A message that was attached to the argentum: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the argentum network.</translation>
     </message>
     <message>
         <source>Pay To:</source>
@@ -2508,8 +2508,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>You can sign messages/agreements with your addresses to prove you can receive digibytes sent to them. Be careful not to sign anything vague or random, as phishing attacks may try to trick you into signing your identity over to them. Only sign fully-detailed statements you agree to.</translation>
     </message>
     <message>
-        <source>The DigiByte address to sign the message with</source>
-        <translation>The DigiByte address to sign the message with</translation>
+        <source>The argentum address to sign the message with</source>
+        <translation>The argentum address to sign the message with</translation>
     </message>
     <message>
         <source>Choose previously used address</source>
@@ -2540,8 +2540,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Copy the current signature to the system clipboard</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
-        <translation>Sign the message to prove you own this DigiByte address</translation>
+        <source>Sign the message to prove you own this argentum address</source>
+        <translation>Sign the message to prove you own this argentum address</translation>
     </message>
     <message>
         <source>Sign &amp;Message</source>
@@ -2564,8 +2564,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>Enter the receiver's address, message (ensure you copy line breaks, spaces, tabs, etc. exactly) and signature below to verify the message. Be careful not to read more into the signature than what is in the signed message itself, to avoid being tricked by a man-in-the-middle attack. Note that this only proves the signing party receives with the address, it cannot prove sendership of any transaction!</translation>
     </message>
     <message>
-        <source>The DigiByte address the message was signed with</source>
-        <translation>The DigiByte address the message was signed with</translation>
+        <source>The argentum address the message was signed with</source>
+        <translation>The argentum address the message was signed with</translation>
     </message>
     <message>
         <source>The signed message to verify</source>
@@ -2576,8 +2576,8 @@ Note:  Since the fee is calculated on a per-byte basis, a fee of "100 satoshis p
         <translation>The signature given when the message was signed</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
-        <translation>Verify the message to ensure it was signed with the specified DigiByte address</translation>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
+        <translation>Verify the message to ensure it was signed with the specified argentum address</translation>
     </message>
     <message>
         <source>Verify &amp;Message</source>

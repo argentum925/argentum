@@ -66,8 +66,8 @@
         <translation>Adresses de réception</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Ce sont vos adresses DigiByte pour envoyer des paiements. Vérifiez toujours le montant et l’adresse du destinataire avant d’envoyer des pièces.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Ce sont vos adresses argentum pour envoyer des paiements. Vérifiez toujours le montant et l’adresse du destinataire avant d’envoyer des pièces.</translation>
     </message>
     <message>
         <source>These are your DigiByte addresses for receiving payments. Use the 'Create new receiving address' button in the receive tab to create new addresses.
@@ -400,12 +400,12 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Chiffrer les clés privées qui appartiennent à votre porte-monnaie</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Signer les messages avec vos adresses DigiByte pour prouver que vous les détenez</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Signer les messages avec vos adresses argentum pour prouver que vous les détenez</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Vérifier les messages pour s’assurer qu’ils ont été signés avec les adresses DigiByte indiquées</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Vérifier les messages pour s’assurer qu’ils ont été signés avec les adresses argentum indiquées</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -424,8 +424,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Barre d’outils des onglets</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Demander des paiements (génère des codes QR et des URI digibyte:)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Demander des paiements (génère des codes QR et des URI argentum:)</translation>
     </message>
     <message>
         <source>Show the list of used sending addresses and labels</source>
@@ -488,16 +488,16 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>&amp;Charger une TBSP d’un fichier…</translation>
     </message>
     <message>
-        <source>Load Partially Signed DigiByte Transaction</source>
-        <translation>Charger une transaction DigiByte signée partiellement</translation>
+        <source>Load Partially Signed argentum Transaction</source>
+        <translation>Charger une transaction argentum signée partiellement</translation>
     </message>
     <message>
         <source>Load PSBT from clipboard...</source>
         <translation>Charger une TBSP du presse-papiers…</translation>
     </message>
     <message>
-        <source>Load Partially Signed DigiByte Transaction from clipboard</source>
-        <translation>Charger du presse-papiers une transaction DigiByte signée partiellement</translation>
+        <source>Load Partially Signed argentum Transaction from clipboard</source>
+        <translation>Charger du presse-papiers une transaction argentum signée partiellement</translation>
     </message>
     <message>
         <source>Node window</source>
@@ -544,8 +544,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Fermer tous les porte-monnaie</translation>
     </message>
     <message>
-        <source>Show the %1 help message to get a list with possible DigiByte command-line options</source>
-        <translation>Afficher le message d’aide de %1 pour obtenir la liste des options de ligne de commande DigiByte possibles.</translation>
+        <source>Show the %1 help message to get a list with possible argentum command-line options</source>
+        <translation>Afficher le message d’aide de %1 pour obtenir la liste des options de ligne de commande argentum possibles.</translation>
     </message>
     <message>
         <source>&amp;Mask values</source>
@@ -1017,8 +1017,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Utiliser un répertoire de données personnalisé :</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Discard blocks after verification, except most recent %1 GB (prune)</source>
@@ -1033,8 +1033,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Approximativement %1 Go de données seront stockés dans ce répertoire.</translation>
     </message>
     <message>
-        <source>%1 will download and store a copy of the DigiByte block chain.</source>
-        <translation>%1 téléchargera et stockera une copie de la chaîne de blocs DigiByte.</translation>
+        <source>%1 will download and store a copy of the argentum block chain.</source>
+        <translation>%1 téléchargera et stockera une copie de la chaîne de blocs argentum.</translation>
     </message>
     <message>
         <source>The wallet will also be stored in this directory.</source>
@@ -1123,8 +1123,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
 <context>
     <name>OpenURIDialog</name>
     <message>
-        <source>Open digibyte URI</source>
-        <translation>Ouvrir une URI digibyte</translation>
+        <source>Open argentum URI</source>
+        <translation>Ouvrir une URI argentum</translation>
     </message>
     <message>
         <source>URI:</source>
@@ -1265,8 +1265,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>&amp;Dépenser la monnaie non confirmée</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
-        <translation>Ouvrir automatiquement le port du client DigiByte sur le routeur. Cela ne fonctionne que si votre routeur prend en charge l’UPnP et si la fonction est activée.</translation>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <translation>Ouvrir automatiquement le port du client argentum sur le routeur. Cela ne fonctionne que si votre routeur prend en charge l’UPnP et si la fonction est activée.</translation>
     </message>
     <message>
         <source>Map port using &amp;UPnP</source>
@@ -1281,8 +1281,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Permettre les connexions e&amp;ntrantes</translation>
     </message>
     <message>
-        <source>Connect to the DigiByte network through a SOCKS5 proxy.</source>
-        <translation>Se connecter au réseau DigiByte par un mandataire SOCKS5.</translation>
+        <source>Connect to the argentum network through a SOCKS5 proxy.</source>
+        <translation>Se connecter au réseau argentum par un mandataire SOCKS5.</translation>
     </message>
     <message>
         <source>&amp;Connect through SOCKS5 proxy (default proxy):</source>
@@ -1357,8 +1357,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Afficher ou non les fonctions de contrôle des pièces.</translation>
     </message>
     <message>
-        <source>Connect to the DigiByte network through a separate SOCKS5 proxy for Tor onion services.</source>
-        <translation>Se connecter au réseau DigiByte par un mandataire SOCKS5 séparé pour les services onion de Tor.</translation>
+        <source>Connect to the argentum network through a separate SOCKS5 proxy for Tor onion services.</source>
+        <translation>Se connecter au réseau argentum par un mandataire SOCKS5 séparé pour les services onion de Tor.</translation>
     </message>
     <message>
         <source>Use separate SOCKS&amp;5 proxy to reach peers via Tor onion services:</source>
@@ -1432,8 +1432,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Formulaire</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
-        <translation>Les renseignements affichés peuvent être obsolètes. Votre porte-monnaie se synchronise automatiquement avec le réseau DigiByte dès qu’une connexion est établie, mais ce processus n’est pas encore achevé.</translation>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
+        <translation>Les renseignements affichés peuvent être obsolètes. Votre porte-monnaie se synchronise automatiquement avec le réseau argentum dès qu’une connexion est établie, mais ce processus n’est pas encore achevé.</translation>
     </message>
     <message>
         <source>Watch-only:</source>
@@ -1634,8 +1634,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>Erreur de demande de paiement</translation>
     </message>
     <message>
-        <source>Cannot start digibyte: click-to-pay handler</source>
-        <translation>Impossible de démarrer le gestionnaire de cliquer-pour-payer digibyte:</translation>
+        <source>Cannot start argentum: click-to-pay handler</source>
+        <translation>Impossible de démarrer le gestionnaire de cliquer-pour-payer argentum:</translation>
     </message>
     <message>
         <source>URI handling</source>
@@ -1662,8 +1662,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>L’adresse de paiement est invalide %1</translation>
     </message>
     <message>
-        <source>URI cannot be parsed! This can be caused by an invalid DigiByte address or malformed URI parameters.</source>
-        <translation>L’URI ne peut pas être analysée. Cela peut être causé par une adresse DigiByte invalide ou par des paramètres d’URI mal formés.</translation>
+        <source>URI cannot be parsed! This can be caused by an invalid argentum address or malformed URI parameters.</source>
+        <translation>L’URI ne peut pas être analysée. Cela peut être causé par une adresse argentum invalide ou par des paramètres d’URI mal formés.</translation>
     </message>
     <message>
         <source>Payment request file handling</source>
@@ -2165,8 +2165,8 @@ Il n’est possible de signer qu’avec les adresses de type « legacy ».</tr
         <translation>M&amp;essage :</translation>
     </message>
     <message>
-        <source>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the DigiByte network.</source>
-        <translation>Un message facultatif à joindre à la demande de paiement et qui sera affiché à l’ouverture de celle-ci. Note : Le message ne sera pas envoyé avec le paiement par le réseau DigiByte.</translation>
+        <source>An optional message to attach to the payment request, which will be displayed when the request is opened. Note: The message will not be sent with the payment over the argentum network.</source>
+        <translation>Un message facultatif à joindre à la demande de paiement et qui sera affiché à l’ouverture de celle-ci. Note : Le message ne sera pas envoyé avec le paiement par le réseau argentum.</translation>
     </message>
     <message>
         <source>An optional label to associate with the new receiving address.</source>
@@ -2450,8 +2450,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Cacher les paramètres de frais de transaction</translation>
     </message>
     <message>
-        <source>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for digibyte transactions than the network can process.</source>
-        <translation>Quand le volume des transactions est inférieur à l’espace dans les blocs, les mineurs et les nœuds de relais peuvent imposer des frais minimaux. Il est correct de payer ces frais minimaux, mais soyez conscient que cette transaction pourrait n’être jamais confirmée si la demande en transactions de digibytes dépassait la capacité de traitement du réseau.</translation>
+        <source>When there is less transaction volume than space in the blocks, miners as well as relaying nodes may enforce a minimum fee. Paying only this minimum fee is just fine, but be aware that this can result in a never confirming transaction once there is more demand for argentum transactions than the network can process.</source>
+        <translation>Quand le volume des transactions est inférieur à l’espace dans les blocs, les mineurs et les nœuds de relais peuvent imposer des frais minimaux. Il est correct de payer ces frais minimaux, mais soyez conscient que cette transaction pourrait n’être jamais confirmée si la demande en transactions de argentums dépassait la capacité de traitement du réseau.</translation>
     </message>
     <message>
         <source>A too low fee might result in a never confirming transaction (read the tooltip)</source>
@@ -2522,8 +2522,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Cr&amp;éer une transaction non signée</translation>
     </message>
     <message>
-        <source>Creates a Partially Signed DigiByte Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</source>
-        <translation>Crée une transaction DigiByte signée partiellement (TBSP) à utiliser, par exemple, avec un porte-monnaie %1 hors ligne ou avec un porte-monnaie matériel compatible TBSP.</translation>
+        <source>Creates a Partially Signed argentum Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</source>
+        <translation>Crée une transaction argentum signée partiellement (TBSP) à utiliser, par exemple, avec un porte-monnaie %1 hors ligne ou avec un porte-monnaie matériel compatible TBSP.</translation>
     </message>
     <message>
         <source> from wallet '%1'</source>
@@ -2570,8 +2570,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Vous pouvez augmenter les frais ultérieurement (signale Remplacer-par-des-frais, BIP-125).</translation>
     </message>
     <message>
-        <source>Please, review your transaction proposal. This will produce a Partially Signed DigiByte Transaction (PSBT) which you can save or copy and then sign with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</source>
-        <translation>Veuillez réviser votre proposition de transaction. Une transaction DigiByte partiellement signée (TBSP) sera produite, que vous pourrez enregistrer ou copier puis signer avec, par exemple, un porte-monnaie %1 hors ligne ou avec un porte-monnaie matériel compatible TBSP.</translation>
+        <source>Please, review your transaction proposal. This will produce a Partially Signed argentum Transaction (PSBT) which you can save or copy and then sign with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.</source>
+        <translation>Veuillez réviser votre proposition de transaction. Une transaction argentum partiellement signée (TBSP) sera produite, que vous pourrez enregistrer ou copier puis signer avec, par exemple, un porte-monnaie %1 hors ligne ou avec un porte-monnaie matériel compatible TBSP.</translation>
     </message>
     <message>
         <source>Please, review your transaction.</source>
@@ -2646,8 +2646,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation><numerusform>Il est estimé que la confirmation commencera dans %n bloc.</numerusform><numerusform>Il est estimé que la confirmation commencera dans %n blocs.</numerusform></translation>
     </message>
     <message>
-        <source>Warning: Invalid DigiByte address</source>
-        <translation>Avertissement : L’adresse DigiByte est invalide</translation>
+        <source>Warning: Invalid argentum address</source>
+        <translation>Avertissement : L’adresse argentum est invalide</translation>
     </message>
     <message>
         <source>Warning: Unknown change address</source>
@@ -2685,8 +2685,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Choisir une adresse déjà utilisée</translation>
     </message>
     <message>
-        <source>The DigiByte address to send the payment to</source>
-        <translation>L’adresse DigiByte à laquelle envoyer le paiement</translation>
+        <source>The argentum address to send the payment to</source>
+        <translation>L’adresse argentum à laquelle envoyer le paiement</translation>
     </message>
     <message>
         <source>Alt+A</source>
@@ -2737,8 +2737,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Saisissez une étiquette pour cette adresse afin de l’ajouter à la liste d’adresses utilisées</translation>
     </message>
     <message>
-        <source>A message that was attached to the digibyte: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the DigiByte network.</source>
-        <translation>Un message qui était joint à l’URI digibyte: et qui sera stocké avec la transaction pour référence. Note : Ce message ne sera pas envoyé par le réseau DigiByte.</translation>
+        <source>A message that was attached to the argentum: URI which will be stored with the transaction for your reference. Note: This message will not be sent over the argentum network.</source>
+        <translation>Un message qui était joint à l’URI argentum: et qui sera stocké avec la transaction pour référence. Note : Ce message ne sera pas envoyé par le réseau argentum.</translation>
     </message>
     <message>
         <source>Pay To:</source>
@@ -2775,8 +2775,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Vous pouvez signer des messages ou des accords avec vos adresses pour prouver que vous pouvez recevoir des digibytes à ces dernières. Faites attention de ne rien signer de vague ou au hasard, car des attaques d’hameçonnage pourraient essayer de vous faire signer avec votre identité afin de l’usurper. Ne signez que des déclarations entièrement détaillées et avec lesquelles vous êtes d’accord.</translation>
     </message>
     <message>
-        <source>The DigiByte address to sign the message with</source>
-        <translation>L’adresse DigiByte avec laquelle signer le message</translation>
+        <source>The argentum address to sign the message with</source>
+        <translation>L’adresse argentum avec laquelle signer le message</translation>
     </message>
     <message>
         <source>Choose previously used address</source>
@@ -2807,8 +2807,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Copier la signature actuelle dans le presse-papiers</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
-        <translation>Signer le message afin de prouver que vous détenez cette adresse DigiByte</translation>
+        <source>Sign the message to prove you own this argentum address</source>
+        <translation>Signer le message afin de prouver que vous détenez cette adresse argentum</translation>
     </message>
     <message>
         <source>Sign &amp;Message</source>
@@ -2831,8 +2831,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>Saisissez ci-dessous l’adresse du destinataire, le message (assurez-vous de copier fidèlement les retours à la ligne, les espaces, les tabulations, etc.) et la signature pour vérifier le message. Faites attention à ne pas déduire davantage de la signature que ce qui est contenu dans le message signé même, pour éviter d’être trompé par une attaque de l’intercepteur. Notez que cela ne fait que prouver que le signataire reçoit avec l’adresse et ne peut pas prouver la provenance d’une transaction.</translation>
     </message>
     <message>
-        <source>The DigiByte address the message was signed with</source>
-        <translation>L’adresse DigiByte avec laquelle le message a été signé</translation>
+        <source>The argentum address the message was signed with</source>
+        <translation>L’adresse argentum avec laquelle le message a été signé</translation>
     </message>
     <message>
         <source>The signed message to verify</source>
@@ -2843,8 +2843,8 @@ Note : Les frais étant calculés par octet, des frais de « 100 satoshis par
         <translation>La signature donnée quand le message a été signé</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
-        <translation>Vérifier le message pour s’assurer qu’il a été signé avec l’adresse DigiByte indiquée</translation>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
+        <translation>Vérifier le message pour s’assurer qu’il a été signé avec l’adresse argentum indiquée</translation>
     </message>
     <message>
         <source>Verify &amp;Message</source>
@@ -3840,8 +3840,8 @@ Accédez à Fichier &gt; Ouvrir un porte-monnaie pour en charger un.
         <translation>Erreur : L’écoute des connexions entrantes a échoué (l’écoute a retourné l’erreur %s)</translation>
     </message>
     <message>
-        <source>%s corrupt. Try using the wallet tool digibyte-wallet to salvage or restoring a backup.</source>
-        <translation>%s est corrompu. Essayez l’outil digibyte-wallet pour le sauver ou restaurez une sauvegarde.</translation>
+        <source>%s corrupt. Try using the wallet tool argentum-wallet to salvage or restoring a backup.</source>
+        <translation>%s est corrompu. Essayez l’outil argentum-wallet pour le sauver ou restaurez une sauvegarde.</translation>
     </message>
     <message>
         <source>Cannot upgrade a non HD split wallet without upgrading to support pre split keypool. Please use version 169900 or no version specified.</source>

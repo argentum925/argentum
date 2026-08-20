@@ -62,8 +62,8 @@
         <translation>Mottager adresser</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Dette er dine DigiByte adresser for å sende  å sende betalinger. Husk å sjekke beløp og mottager adresser før du sender mynter.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Dette er dine argentum adresser for å sende  å sende betalinger. Husk å sjekke beløp og mottager adresser før du sender mynter.</translation>
     </message>
     <message>
         <source>These are your DigiByte addresses for receiving payments. It is recommended to use a new receiving address for each transaction.</source>
@@ -362,8 +362,8 @@
         <translation>&amp;Verifiser meldingen...</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Wallet</source>
@@ -390,12 +390,12 @@
         <translation>Krypter de private nøklene som tilhører lommeboken din</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Signer meldingene med DigiByte adresse for å bevise at diu eier dem</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Signer meldingene med argentum adresse for å bevise at diu eier dem</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Verifiser meldinger for å sikre at de ble signert med en angitt DigiByte adresse</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Verifiser meldinger for å sikre at de ble signert med en angitt argentum adresse</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -465,8 +465,8 @@
         <translation>Oppdatert</translation>
     </message>
     <message>
-        <source>Show the %1 help message to get a list with possible DigiByte command-line options</source>
-        <translation>Vis %1-hjelpemeldingen for å få en liste over mulige DigiByte-kommandolinjealternativer</translation>
+        <source>Show the %1 help message to get a list with possible argentum command-line options</source>
+        <translation>Vis %1-hjelpemeldingen for å få en liste over mulige argentum-kommandolinjealternativer</translation>
     </message>
     <message>
         <source>%1 client</source>
@@ -530,8 +530,8 @@
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error</source>

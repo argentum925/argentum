@@ -58,8 +58,8 @@
         <translation type="unfinished">&amp;Escoller</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation type="unfinished">Estas son as túas direccións DigiByte para enviar pagos. Revisa sempre a cantidade e a dirección receptora antes de enviar moedas.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation type="unfinished">Estas son as túas direccións argentum para enviar pagos. Revisa sempre a cantidade e a dirección receptora antes de enviar moedas.</translation>
     </message>
     <message>
         <source>These are your DigiByte addresses for receiving payments. Use the 'Create new receiving address' button in the receive tab to create new addresses.
@@ -226,8 +226,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>&amp;Verificar mensaxe...</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Wallet</source>
@@ -254,12 +254,12 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>Encriptar as claves privadas que pertencen ao teu moedeiro</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Asina mensaxes coas túas direccións DigiByte para probar que te pertencen</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Asina mensaxes coas túas direccións argentum para probar que te pertencen</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Verificar mensaxes para asegurar que foron asinados con direccións DigiByte dadas.</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Verificar mensaxes para asegurar que foron asinados con direccións argentum dadas.</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -278,8 +278,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>Barra de ferramentas</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Solicitar pagos (xenera códigos QR e digibyte: URIs)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Solicitar pagos (xenera códigos QR e argentum: URIs)</translation>
     </message>
     <message>
         <source>Show the list of used sending addresses and labels</source>
@@ -469,8 +469,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>Empregar un directorio de datos personalizado</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error</source>
@@ -534,8 +534,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>Moedeiro</translation>
     </message>
     <message>
-        <source>Automatically open the DigiByte client port on the router. This only works when your router supports UPnP and it is enabled.</source>
-        <translation>Abrir automáticamente o porto do cliente DigiByte no router. Esto so funciona se o teu router soporta UPnP e está habilitado.</translation>
+        <source>Automatically open the argentum client port on the router. This only works when your router supports UPnP and it is enabled.</source>
+        <translation>Abrir automáticamente o porto do cliente argentum no router. Esto so funciona se o teu router soporta UPnP e está habilitado.</translation>
     </message>
     <message>
         <source>Map port using &amp;UPnP</source>
@@ -617,8 +617,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>Formulario</translation>
     </message>
     <message>
-        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the DigiByte network after a connection is established, but this process has not completed yet.</source>
-        <translation>A información amosada por estar desactualizada. O teu moedeiro sincronízase automáticamente coa rede DigiByte despois de que se estableza unha conexión, pero este proceso non está todavía rematado.</translation>
+        <source>The displayed information may be out of date. Your wallet automatically synchronizes with the argentum network after a connection is established, but this process has not completed yet.</source>
+        <translation>A información amosada por estar desactualizada. O teu moedeiro sincronízase automáticamente coa rede argentum despois de que se estableza unha conexión, pero este proceso non está todavía rematado.</translation>
     </message>
     <message>
         <source>Your current spendable balance</source>
@@ -991,8 +991,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>Copiar a sinatura actual ao portapapeis do sistema</translation>
     </message>
     <message>
-        <source>Sign the message to prove you own this DigiByte address</source>
-        <translation>Asina a mensaxe para probar que posees esta dirección DigiByte</translation>
+        <source>Sign the message to prove you own this argentum address</source>
+        <translation>Asina a mensaxe para probar que posees esta dirección argentum</translation>
     </message>
     <message>
         <source>Sign &amp;Message</source>
@@ -1011,8 +1011,8 @@ Firmar é posible unicamente con enderezos de tipo 'legacy'.</translation>
         <translation>&amp;Verificar Mensaxe</translation>
     </message>
     <message>
-        <source>Verify the message to ensure it was signed with the specified DigiByte address</source>
-        <translation>Verificar a mensaxe para asegurar que foi asinada coa dirección DigiByte especificada</translation>
+        <source>Verify the message to ensure it was signed with the specified argentum address</source>
+        <translation>Verificar a mensaxe para asegurar que foi asinada coa dirección argentum especificada</translation>
     </message>
     <message>
         <source>Verify &amp;Message</source>

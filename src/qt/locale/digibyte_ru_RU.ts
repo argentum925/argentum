@@ -66,7 +66,7 @@
         <translation>Адреса получения</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
         <translation>Это ваши биткойн адреса для отправки платежа. Всегда проверяйте сумму и адрес получателя перед отправкой платежа.</translation>
     </message>
     <message>
@@ -370,8 +370,8 @@
         <translation>&amp;Проверить сообщение...</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte Core</translation>
+        <source>argentum</source>
+        <translation>argentum Core</translation>
     </message>
     <message>
         <source>Wallet</source>
@@ -398,12 +398,12 @@
         <translation>Зашифровать приватные ключи, принадлежащие вашему кошельку</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Подписывайте сообщения DigiByte адресами чтобы подтвердить что это написали именно Вы</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Подписывайте сообщения argentum адресами чтобы подтвердить что это написали именно Вы</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Проверяйте сообщения чтобы убедиться что они подписаны конкретными DigiByte адресами</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Проверяйте сообщения чтобы убедиться что они подписаны конкретными argentum адресами</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -749,8 +749,8 @@
         <translation>Использовать пользовательскую директорию данных</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte Core</translation>
+        <source>argentum</source>
+        <translation>argentum Core</translation>
     </message>
     <message>
         <source>At least %1 GB of data will be stored in this directory, and it will grow over time.</source>
@@ -918,8 +918,8 @@
         <translation>Разрешить входящие соединения</translation>
     </message>
     <message>
-        <source>Connect to the DigiByte network through a SOCKS5 proxy.</source>
-        <translation>Подключится к сети DigiByte через SOCKS5 прокси.</translation>
+        <source>Connect to the argentum network through a SOCKS5 proxy.</source>
+        <translation>Подключится к сети argentum через SOCKS5 прокси.</translation>
     </message>
     <message>
         <source>&amp;Connect through SOCKS5 proxy (default proxy):</source>

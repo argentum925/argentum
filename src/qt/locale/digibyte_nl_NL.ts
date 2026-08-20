@@ -62,8 +62,8 @@
         <translation>Ontvangstadres</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Dit zijn uw DigiByte adressen voor het versturen van betalingen. Controleer altijd het bedrag en het ontvangstadres voordat u munten verstuurd.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Dit zijn uw argentum adressen voor het versturen van betalingen. Controleer altijd het bedrag en het ontvangstadres voordat u munten verstuurd.</translation>
     </message>
     <message>
         <source>These are your DigiByte addresses for receiving payments. It is recommended to use a new receiving address for each transaction.</source>
@@ -362,8 +362,8 @@
         <translation>&amp;Bericht verifiëren</translation>
     </message>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Wallet</source>
@@ -390,12 +390,12 @@
         <translation>Versleutel de privé sleutels die bij je portemonnee horen</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Signeer berichten met je DigiByte adres om te bewijzen dat ze van jou zijn</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Signeer berichten met je argentum adres om te bewijzen dat ze van jou zijn</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Verifieer berichten om er zeker van te zijn dat ze met specifieke DigiByte adressen ondertekent zijn</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Verifieer berichten om er zeker van te zijn dat ze met specifieke argentum adressen ondertekent zijn</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -414,8 +414,8 @@
         <translation>Tabs taakbalk</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Betalingen aanvragen (genereert QR codes en digibyte: URI's)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Betalingen aanvragen (genereert QR codes en argentum: URI's)</translation>
     </message>
     <message>
         <source>Show the list of used sending addresses and labels</source>
@@ -470,8 +470,8 @@
         <translation>Up to date</translation>
     </message>
     <message>
-        <source>Show the %1 help message to get a list with possible DigiByte command-line options</source>
-        <translation>Open het %1 help bericht om een lijst met DigiByte commando-regel opties te krijgen</translation>
+        <source>Show the %1 help message to get a list with possible argentum command-line options</source>
+        <translation>Open het %1 help bericht om een lijst met argentum commando-regel opties te krijgen</translation>
     </message>
     <message>
         <source>%1 client</source>
@@ -691,8 +691,8 @@
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error</source>

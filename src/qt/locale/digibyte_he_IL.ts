@@ -62,7 +62,7 @@
         <translation>מקבל כתובות</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
         <translation>אלו הן כתובות הביטקוין שלך לשליחת תשלומים. תמיד בדוק את כתובת הארנק המקבל לפני שליחת מטבעות</translation>
     </message>
     <message>
@@ -82,7 +82,7 @@
 <context>
     <name>DigiByteGUI</name>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation>ביטקוין</translation>
     </message>
     <message>

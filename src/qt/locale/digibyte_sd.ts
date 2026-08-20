@@ -124,7 +124,7 @@
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation type="unfinished">بٽڪوائن</translation>
     </message>
     <message numerus="yes">

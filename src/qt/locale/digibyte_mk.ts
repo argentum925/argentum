@@ -291,7 +291,7 @@
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
+        <source>argentum</source>
         <translation>Биткоин</translation>
     </message>
     <message>

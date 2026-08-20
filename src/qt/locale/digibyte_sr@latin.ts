@@ -66,8 +66,8 @@
         <translation>Adresa na koju se prima</translation>
     </message>
     <message>
-        <source>These are your DigiByte addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
-        <translation>Ovo su Vaše DigiByte adrese na koju se vrše uplate. Uvek proverite iznos i prijemnu adresu pre slanja novčića.</translation>
+        <source>These are your argentum addresses for sending payments. Always check the amount and the receiving address before sending coins.</source>
+        <translation>Ovo su Vaše argentum adrese na koju se vrše uplate. Uvek proverite iznos i prijemnu adresu pre slanja novčića.</translation>
     </message>
     <message>
         <source>&amp;Copy Address</source>
@@ -366,12 +366,12 @@
         <translation>Enkriptuj privatne ključeve novčanika</translation>
     </message>
     <message>
-        <source>Sign messages with your DigiByte addresses to prove you own them</source>
-        <translation>Potpišite poruke sa svojim DigiByte adresama da biste dokazali njihovo vlasništvo</translation>
+        <source>Sign messages with your argentum addresses to prove you own them</source>
+        <translation>Potpišite poruke sa svojim argentum adresama da biste dokazali njihovo vlasništvo</translation>
     </message>
     <message>
-        <source>Verify messages to ensure they were signed with specified DigiByte addresses</source>
-        <translation>Proverite poruke da biste utvrdili sa kojim DigiByte adresama su potpisane</translation>
+        <source>Verify messages to ensure they were signed with specified argentum addresses</source>
+        <translation>Proverite poruke da biste utvrdili sa kojim argentum adresama su potpisane</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -390,8 +390,8 @@
         <translation>Alatke za tabove</translation>
     </message>
     <message>
-        <source>Request payments (generates QR codes and digibyte: URIs)</source>
-        <translation>Zatražite plaćanje (generiše QR kodove i digibyte: URI-e)</translation>
+        <source>Request payments (generates QR codes and argentum: URIs)</source>
+        <translation>Zatražite plaćanje (generiše QR kodove i argentum: URI-e)</translation>
     </message>
     <message>
         <source>Error</source>
@@ -515,8 +515,8 @@
 <context>
     <name>Intro</name>
     <message>
-        <source>DigiByte</source>
-        <translation>DigiByte</translation>
+        <source>argentum</source>
+        <translation>argentum</translation>
     </message>
     <message>
         <source>Error</source>
