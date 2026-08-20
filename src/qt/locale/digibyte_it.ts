@@ -47,11 +47,11 @@
     </message>
     <message>
         <source>Choose the address to send coins to</source>
-        <translation>Scegli l'indirizzo a cui inviare digibyte</translation>
+        <translation>Scegli l'indirizzo a cui inviare argentum</translation>
     </message>
     <message>
         <source>Choose the address to receive coins with</source>
-        <translation>Scegli l'indirizzo su cui ricevere digibyte.</translation>
+        <translation>Scegli l'indirizzo su cui ricevere argentum.</translation>
     </message>
     <message>
         <source>C&amp;hoose</source>
@@ -1351,7 +1351,7 @@ Per specificare più URL separarli con una barra verticale "|".</translation>
     </message>
     <message>
         <source>Choose the default subdivision unit to show in the interface and when sending coins.</source>
-        <translation>Scegli l'unità di suddivisione predefinita da utilizzare per l'interfaccia e per l'invio di digibyte.</translation>
+        <translation>Scegli l'unità di suddivisione predefinita da utilizzare per l'interfaccia e per l'invio di argentum.</translation>
     </message>
     <message>
         <source>Whether to show coin control features or not.</source>
@@ -2336,7 +2336,7 @@ Per specificare più URL separarli con una barra verticale "|".</translation>
     <name>SendCoinsDialog</name>
     <message>
         <source>Send Coins</source>
-        <translation>Invia DigiByte</translation>
+        <translation>Invia argentum</translation>
     </message>
     <message>
         <source>Coin Control Features</source>
@@ -2869,7 +2869,7 @@ Nota: poiché la commissione è calcolata su base per byte, una commissione di "
     </message>
     <message>
         <source>The entered address does not refer to a key.</source>
-        <translation>L'indirizzo digibyte inserito non è associato a nessuna chiave.</translation>
+        <translation>L'indirizzo argentum inserito non è associato a nessuna chiave.</translation>
     </message>
     <message>
         <source>Wallet unlock was cancelled.</source>
@@ -3416,7 +3416,7 @@ Vai su File &gt; Apri Portafoglio per caricare un portafoglio.
     <name>WalletModel</name>
     <message>
         <source>Send Coins</source>
-        <translation>Invia DigiByte</translation>
+        <translation>Invia argentum</translation>
     </message>
     <message>
         <source>Fee bump error</source>

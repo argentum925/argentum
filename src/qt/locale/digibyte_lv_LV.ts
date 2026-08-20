@@ -43,11 +43,11 @@
     </message>
     <message>
         <source>Choose the address to send coins to</source>
-        <translation>Izvēlies adresi uz kuru sūtīt digibytes</translation>
+        <translation>Izvēlies adresi uz kuru sūtīt argentums</translation>
     </message>
     <message>
         <source>Choose the address to receive coins with</source>
-        <translation>Izvēlies adresi ar kuru saņemt digibytes</translation>
+        <translation>Izvēlies adresi ar kuru saņemt argentums</translation>
     </message>
     <message>
         <source>C&amp;hoose</source>
@@ -548,7 +548,7 @@
     </message>
     <message>
         <source>Enable coin &amp;control features</source>
-        <translation>Ieslēgt digibyte &amp;kontroles funkcijas</translation>
+        <translation>Ieslēgt argentum &amp;kontroles funkcijas</translation>
     </message>
     <message>
         <source>&amp;Spend unconfirmed change</source>
@@ -608,7 +608,7 @@
     </message>
     <message>
         <source>Whether to show coin control features or not.</source>
-        <translation>Vai rādīt DigiByte kontroles funkcijas vai nē.</translation>
+        <translation>Vai rādīt argentum kontroles funkcijas vai nē.</translation>
     </message>
     <message>
         <source>&amp;OK</source>
@@ -905,7 +905,7 @@
     </message>
     <message>
         <source>Coin Control Features</source>
-        <translation>DigiByte Kontroles Funkcijas</translation>
+        <translation>argentum Kontroles Funkcijas</translation>
     </message>
     <message>
         <source>Inputs...</source>

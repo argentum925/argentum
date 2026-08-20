@@ -3150,7 +3150,7 @@ Notera: Då avgiften beräknas per byte kommer en avgift på 50 satoshi tas ut f
     <name>WalletModel</name>
     <message>
         <source>Send Coins</source>
-        <translation>Skicka DigiBytes</translation>
+        <translation>Skicka argentums</translation>
     </message>
     <message>
         <source>Fee bump error</source>
@@ -3670,7 +3670,7 @@ Notera: Då avgiften beräknas per byte kommer en avgift på 50 satoshi tas ut f
     </message>
     <message>
         <source>Insufficient funds</source>
-        <translation>Otillräckligt med digibytes</translation>
+        <translation>Otillräckligt med argentums</translation>
     </message>
     <message>
         <source>Fee estimation failed. Fallbackfee is disabled. Wait a few blocks or enable -fallbackfee.</source>

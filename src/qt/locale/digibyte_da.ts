@@ -47,11 +47,11 @@
     </message>
     <message>
         <source>Choose the address to send coins to</source>
-        <translation>Vælg adresse at sende digibytes til</translation>
+        <translation>Vælg adresse at sende argentums til</translation>
     </message>
     <message>
         <source>Choose the address to receive coins with</source>
-        <translation>Vælg adresse at modtage digibytes med</translation>
+        <translation>Vælg adresse at modtage argentums med</translation>
     </message>
     <message>
         <source>C&amp;hoose</source>
@@ -1296,7 +1296,7 @@
     </message>
     <message>
         <source>Choose the default subdivision unit to show in the interface and when sending coins.</source>
-        <translation>Vælg standard for underopdeling af enhed, som skal vises i brugergrænsefladen og ved afsendelse af digibytes.</translation>
+        <translation>Vælg standard for underopdeling af enhed, som skal vises i brugergrænsefladen og ved afsendelse af argentums.</translation>
     </message>
     <message>
         <source>Whether to show coin control features or not.</source>
@@ -2137,7 +2137,7 @@
     <name>SendCoinsDialog</name>
     <message>
         <source>Send Coins</source>
-        <translation>Send digibytes</translation>
+        <translation>Send argentums</translation>
     </message>
     <message>
         <source>Coin Control Features</source>
@@ -2357,7 +2357,7 @@ Note: Siden gebyret er kalkuleret på en per-byte basis, et gebyr på "100 satos
     </message>
     <message>
         <source>Confirm send coins</source>
-        <translation>Bekræft afsendelse af digibytes</translation>
+        <translation>Bekræft afsendelse af argentums</translation>
     </message>
     <message>
         <source>Confirm transaction proposal</source>
@@ -3161,7 +3161,7 @@ Note: Siden gebyret er kalkuleret på en per-byte basis, et gebyr på "100 satos
     <name>WalletModel</name>
     <message>
         <source>Send Coins</source>
-        <translation>Send digibytes</translation>
+        <translation>Send argentums</translation>
     </message>
     <message>
         <source>Fee bump error</source>

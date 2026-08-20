@@ -570,7 +570,7 @@
     <name>CoinControlDialog</name>
     <message>
         <source>Coin Selection</source>
-        <translation>DigiByte Seçimi</translation>
+        <translation>argentum Seçimi</translation>
     </message>
     <message>
         <source>Quantity:</source>
@@ -1131,7 +1131,7 @@
     </message>
     <message>
         <source>Choose the default subdivision unit to show in the interface and when sending coins.</source>
-        <translation>DigiByte gönderildiğinde arayüzde gösterilecek varsayılan alt birimi seçiniz.</translation>
+        <translation>argentum gönderildiğinde arayüzde gösterilecek varsayılan alt birimi seçiniz.</translation>
     </message>
     <message>
         <source>Whether to show coin control features or not.</source>
@@ -1972,7 +1972,7 @@
     <name>SendCoinsDialog</name>
     <message>
         <source>Send Coins</source>
-        <translation>DigiByte yolla</translation>
+        <translation>argentum yolla</translation>
     </message>
     <message>
         <source>Coin Control Features</source>
@@ -2152,7 +2152,7 @@
     </message>
     <message>
         <source>Confirm send coins</source>
-        <translation>DigiByte gönderimini onaylayın</translation>
+        <translation>argentum gönderimini onaylayın</translation>
     </message>
     <message>
         <source>The recipient address is not valid. Please recheck.</source>
@@ -2931,7 +2931,7 @@
     <name>WalletModel</name>
     <message>
         <source>Send Coins</source>
-        <translation>DigiBytei Gönder</translation>
+        <translation>argentumi Gönder</translation>
     </message>
     <message>
         <source>Increasing transaction fee failed</source>
@@ -3057,7 +3057,7 @@
     </message>
     <message>
         <source>This is a pre-release test build - use at your own risk - do not use for mining or merchant applications</source>
-        <translation>Bu kararlı sürümden önceki bir deneme sürümüdür. - risklerini bilerek kullanma sorumluluğu sizdedir - digibyte oluşturmak ya da ticari uygulamalar için kullanmayınız</translation>
+        <translation>Bu kararlı sürümden önceki bir deneme sürümüdür. - risklerini bilerek kullanma sorumluluğu sizdedir - argentum oluşturmak ya da ticari uygulamalar için kullanmayınız</translation>
     </message>
     <message>
         <source>Unable to rewind the database to a pre-fork state. You will need to redownload the blockchain</source>
@@ -3313,7 +3313,7 @@
     </message>
     <message>
         <source>The transaction amount is too small to pay the fee</source>
-        <translation>İşlemdeki digibyte tutarı ücreti ödemek için çok düşük</translation>
+        <translation>İşlemdeki argentum tutarı ücreti ödemek için çok düşük</translation>
     </message>
     <message>
         <source>This is experimental software.</source>

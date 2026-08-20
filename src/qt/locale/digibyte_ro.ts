@@ -1224,7 +1224,7 @@
     </message>
     <message>
         <source>Choose the default subdivision unit to show in the interface and when sending coins.</source>
-        <translation>Alegeţi subdiviziunea folosită la afişarea interfeţei şi la trimiterea de digibyte.</translation>
+        <translation>Alegeţi subdiviziunea folosită la afişarea interfeţei şi la trimiterea de argentum.</translation>
     </message>
     <message>
         <source>Whether to show coin control features or not.</source>
@@ -1284,7 +1284,7 @@
     </message>
     <message>
         <source>The supplied proxy address is invalid.</source>
-        <translation>Adresa digibyte pe care aţi specificat-o nu este validă.</translation>
+        <translation>Adresa argentum pe care aţi specificat-o nu este validă.</translation>
     </message>
 </context>
 <context>

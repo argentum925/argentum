@@ -153,7 +153,7 @@
     <message>
         <source>Amount: %1
 </source>
-        <translation type="unfinished">DigiByte amerlassusaa: %1
+        <translation type="unfinished">argentum amerlassusaa: %1
 </translation>
     </message>
     </context>

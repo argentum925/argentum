@@ -47,11 +47,11 @@
     </message>
     <message>
         <source>Choose the address to send coins to</source>
-        <translation>Wählen Sie die Adresse aus, an die Sie DigiBytes senden möchten</translation>
+        <translation>Wählen Sie die Adresse aus, an die Sie argentums senden möchten</translation>
     </message>
     <message>
         <source>Choose the address to receive coins with</source>
-        <translation>Wählen Sie die Adresse aus, mit der Sie DigiBytes empfangen wollen</translation>
+        <translation>Wählen Sie die Adresse aus, mit der Sie argentums empfangen wollen</translation>
     </message>
     <message>
         <source>C&amp;hoose</source>
@@ -1350,7 +1350,7 @@ Das Signieren ist nur mit Adressen vom Typ 'Legacy' möglich.</translation>
     </message>
     <message>
         <source>Choose the default subdivision unit to show in the interface and when sending coins.</source>
-        <translation>Wählen Sie die standardmäßige Untereinheit, die in der Benutzeroberfläche und beim Überweisen von DigiBytes angezeigt werden soll.</translation>
+        <translation>Wählen Sie die standardmäßige Untereinheit, die in der Benutzeroberfläche und beim Überweisen von argentums angezeigt werden soll.</translation>
     </message>
     <message>
         <source>Whether to show coin control features or not.</source>
@@ -2331,7 +2331,7 @@ Das Signieren ist nur mit Adressen vom Typ 'Legacy' möglich.</translation>
     <name>SendCoinsDialog</name>
     <message>
         <source>Send Coins</source>
-        <translation>DigiBytes überweisen</translation>
+        <translation>argentums überweisen</translation>
     </message>
     <message>
         <source>Coin Control Features</source>
@@ -3407,7 +3407,7 @@ Gehen Sie zu Datei &gt; Wallet Öffnen, um eine Wallet zu laden.
     <name>WalletModel</name>
     <message>
         <source>Send Coins</source>
-        <translation>DigiBytes überweisen</translation>
+        <translation>argentums überweisen</translation>
     </message>
     <message>
         <source>Fee bump error</source>

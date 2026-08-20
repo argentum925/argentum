@@ -1438,7 +1438,7 @@
     </message>
     <message>
         <source>Warning: Unknown change address</source>
-        <translation>Alerta: Dirección de DigiByte inválida</translation>
+        <translation>Alerta: Dirección de argentum inválida</translation>
     </message>
     <message>
         <source>(no label)</source>
