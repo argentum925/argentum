@@ -355,9 +355,6 @@ public:
         assert(consensus.hashGenesisBlock == uint256S("0x88c667bc63167685e4e4da058fffdfe8e007e5abffd6855de52ad59df7bb0bb2"));
         assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
-        // Each mainnet seed below names the operator who runs it, so a stale or
-        // misbehaving seed can be traced to someone who can fix it.
-
         // arg: seed domains under argentum.cc, which is active and maintained.
         // dnsseed.argentumcoin.cc is omitted: its ownership is unverified, and a
         // lapsed seed domain is re-registrable by anyone -> a bootstrap/eclipse
