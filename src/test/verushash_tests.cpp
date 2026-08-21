@@ -10,10 +10,10 @@
 //      different CPUs would compute different PoW and split the chain if the two
 //      paths ever disagreed. We force each path via ForceCPUVerusOptimized() +
 //      CVerusHashV2::init() and assert equality over diverse inputs.
-//  (2) KNOWN-ANSWER: fixed 80-byte inputs hash to vectors whose hash math is
-//      byte-identical to VerusCoin's reference implementation (only the unused
-//      native-miner helpers were stripped in the port), guarding against an
-//      accidental algo change.
+//  (2) KNOWN-ANSWER: fixed 80-byte inputs hash to vectors whose hash math is byte-identical
+//      to VerusCoin's reference implementation, guarding against an accidental algo change.
+//      The port compiles out the native miner and adjusts includes, dispatch guards and
+//      compile-time checks; it does not change the hashing.
 // Argentum drives VerusHash statelessly over the 80-byte header (no nSolution).
 
 #include <crypto/verus_hash.h>
@@ -63,16 +63,24 @@ BOOST_AUTO_TEST_CASE(verushash22_optimized_equals_portable)
     }
 }
 
-// (2) known-answer vectors (captured from the hash-identical VerusCoin port).
+// (2) known-answer vectors (captured from the hash-identical VerusCoin port). BOTH dispatch
+// paths are pinned here, explicitly. Do NOT reintroduce IsCPUVerusOptimized() to pick one:
+// __cpuverusoptimized starts at the probe sentinel 0x80, the CPUID probe runs only while
+// that bit is set, and
+// ForceCPUVerusOptimized() clears it for the life of the process -- so after case (1) above
+// it reports whichever path case (1) last forced, not this box's. Measured: asserting the
+// old "this box's real path" comment passed when this case ran alone and FAILED in the full
+// suite, on a box whose CPU does carry AVX+AES+PCLMUL.
 BOOST_AUTO_TEST_CASE(verushash22_known_answer)
 {
-    const bool path = IsCPUVerusOptimized();   // this box's real path
-    BOOST_CHECK_EQUAL(HexStr(verushash22(filled(0x00), path)),
-                      "31b9dc9d3a4ab6fcdc98f19c9ab92e175040857d9193fc7d10a4fffe16454fde");
-    BOOST_CHECK_EQUAL(HexStr(verushash22(filled(0xff), path)),
-                      "274fcc58e9ac414a75daba1cd1beeb9e7f36abf7601dc98603a720df0da98f43");
-    BOOST_CHECK_EQUAL(HexStr(verushash22(patterned(), path)),
-                      "c3c8beb0eecf5068867e9e0a756c5389419e809db1770557a4320c4205eaf624");
+    for (const bool path : {true, false}) {
+        BOOST_CHECK_EQUAL(HexStr(verushash22(filled(0x00), path)),
+                          "31b9dc9d3a4ab6fcdc98f19c9ab92e175040857d9193fc7d10a4fffe16454fde");
+        BOOST_CHECK_EQUAL(HexStr(verushash22(filled(0xff), path)),
+                          "274fcc58e9ac414a75daba1cd1beeb9e7f36abf7601dc98603a720df0da98f43");
+        BOOST_CHECK_EQUAL(HexStr(verushash22(patterned(), path)),
+                          "c3c8beb0eecf5068867e9e0a756c5389419e809db1770557a4320c4205eaf624");
+    }
 }
 
 // (3) GetPoWHash(ALGO_VERUSHASH) dispatch + one-time init wiring: a null header
