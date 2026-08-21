@@ -198,10 +198,19 @@ unsigned int StabilX(const CBlockIndex* pindexLast, const CBlockHeader * /*pbloc
     return bnNew.GetCompact();
 }
 
-// arg: regime 4 -- "DigiShield" (multi-algo, NUM_ALGOS2=6 era). v14 reference tree named
-// this DigiSpeed; it is a customized DigiShield, so we use
-// that name. Ported verbatim from v14 reference tree pow.cpp DigiSpeed (logging dropped;
-// the last-algo lookup uses the cached index -- same block returned, outputs unchanged).
+// arg: regime 4 -- "DigiShield" (multi-algo, NUM_ALGOS2=6 era). v14 named this DigiSpeed;
+// it is a customized DigiShield, so we use that name. Ported from v14 pow.cpp DigiSpeed
+// @ 5758d17458 -- but NOT verbatim, and the difference is consensus-bearing. Divergence,
+// taken from a token-wise comparison forgiving comments, whitespace, NULL->nullptr and
+// logging statements:
+//   - ADDED, no v14 counterpart: a post-swap tier. fPostSwap = height >= nVerusSwapHeight
+//     selects nAlgos = NUM_ALGOS3 (else NUM_ALGOS2) and the V3/V2 adjustment bounds
+//     (nMaxAdjustUpV3/nMaxAdjustDownV2) in place of V2/V1. Below nVerusSwapHeight every
+//     selector takes the v14 branch, so historical replay is unaffected;
+//   - the last-algo lookup uses the cached index (same block returned);
+//   - fDebug/LogPrintf dropped.
+// The retarget arithmetic itself -- the /4 median clamp and the nAdjustments formula --
+// is unchanged from v14.
 unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pblock*/, const Consensus::Params& params, int algo)
 {
     unsigned int npowWorkLimit = UintToArith256(params.powLimit).GetCompact();
