@@ -28,8 +28,11 @@ the first of these (this is the negative control, run separately against a pre-f
 
 Notes
 -----
-* Argentum ships Dandelion++ ENABLED; -dandelion=0 for relay determinism.
-  -rest enables the REST interface for path (4).
+* Argentum ships Dandelion++ ENABLED, but regtest defaults it off (init.cpp parameter
+  interaction): the stem embargo delays a submitted transaction's arrival in its own node's
+  mempool by design, and regtest exists for tests that submit and immediately observe;
+  the tests that need the stem phase turn it on with -dandelion=1. -dandelion=0 here
+  restates the default. -rest enables the REST interface for path (4).
 * Regtest auxpow (kernel/chainparams.cpp REGTEST): nStartAuxPow=1, nAuxpowChainId=0x005A,
   fStrictChainId=false -- auxpow legal from height 1.
 * SHA256D is used so build_auxpow() solves the parent in pure Python AND rehash() of the
@@ -110,7 +113,10 @@ class AuxpowServeTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
         self.setup_clean_chain = True
-        # -dandelion=0: relay determinism; -whitelist: don't throttle the peer;
+        # -dandelion=0: restates the regtest default. Regtest turns dandelion off because
+        # the stem embargo delays a transaction reaching its own node's mempool, and this
+        # test submits and immediately observes; the tests that need the stem phase turn
+        # it on with -dandelion=1. -whitelist: don't throttle the peer;
         # -rest: enable the REST interface for the /headers serve-path check.
         self.extra_args = [["-dandelion=0", "-whitelist=127.0.0.1", "-rest"]]
 
@@ -238,7 +244,8 @@ class AuxpowServeTest(DigiByteTestFramework):
         self.assert_served_header_is_auxpow(rest_hdr, aux_hash)
 
         # ---- (5) ANNOUNCE path: node announces a NEWLY-mined auxpow header to a
-        #          sendheaders peer (net_processing.cpp SendMessages 6027/6034) ----
+        #          sendheaders peer (net_processing.cpp SendMessages, the two
+        #          GetBlockHeader/IsNull guards) ----
         self.log.info("(5) P2P announce: node announces a freshly-mined auxpow header")
         peer.send_and_ping(msg_sendheaders())   # become a headers-announcement peer
         peer.last_headers = None
