@@ -4395,7 +4395,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // fields exist ONLY on equihash blocks (algo-gated serialization); for every other algo they are
     // default-zero and never serialized, so this branch never touches them.
     if (fCheckPOW && nHeight > 0 && algo == ALGO_EQUIHASH) {
-        // nReserved[7] is consensus-required all-zero (BTCGPU spec: "always be zero").
+        // nReserved[7] is consensus-required all-zero. BTG Technical Spec, "Block header": "Always be zero".
+        // BTCGPU only writes zeros and never checks; argentum enforces it so the 28 bytes stay reserved
+        // for a future upgrade.
         if (std::any_of(block.nReserved.begin(), block.nReserved.end(), [](uint32_t r){ return r != 0; }))
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-equihash-reserved", "equihash nReserved must be zero");
         // The header's self-declared nHeight MUST equal the block's actual height (BTG mandate; binds
