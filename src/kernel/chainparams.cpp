@@ -355,12 +355,8 @@ public:
         assert(consensus.hashGenesisBlock == uint256S("0x88c667bc63167685e4e4da058fffdfe8e007e5abffd6855de52ad59df7bb0bb2"));
         assert(genesis.hashMerkleRoot == uint256S("0xc7e4af4190d3eb28d4e61261fb1b47e13d7efd6d7279c75ae6a91c2987d43d53"));
 
-        // arg: seed domains under argentum.cc, which is active and maintained.
-        // dnsseed.argentumcoin.cc is omitted: its ownership is unverified, and a
-        // lapsed seed domain is re-registrable by anyone -> a bootstrap/eclipse
-        // vector. DNS seeds only feed addrman; mainnet also bootstraps from the
-        // hardcoded fixed seeds (chainparams_seed_main) below.
-        vSeeds.emplace_back("seed.argentum.cc"); // @dbkeys
+        // DNS Seeds
+
         vSeeds.emplace_back("dnsseed.argentum.cc"); // @dbkeys
 
         // arg: base58 prefixes traced to v14 reference tree src/chainparams.cpp:173-178.
