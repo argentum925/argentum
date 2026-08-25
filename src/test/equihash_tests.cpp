@@ -3,7 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 //
 // arg: Equihash 144,5 (Bitcoin-Gold-style "2G") port verification — argentum's network upgrade
-// CPU/GPU-memory-hard PoW algo. Four things are proven here:
+// CPU/GPU-memory-hard PoW algo. Five things are proven here:
 //
 //  (1) SOLVER<->VERIFIER ROUND-TRIP (the KAT). Equihash 144,5 is memory-hard by design
 //      (a full solve needs multiple GB), so it cannot be *solved* inside a unit test. But the
@@ -42,10 +42,17 @@
 //      through the production InitialiseState and must be REJECTED, which measures the anti-rental
 //      property against an actual foreign block instead of asserting it.
 //
+//  (5) VERIFIER STRUCTURE RULES, at 144,5. Beyond the XOR collisions, IsValidSolution requires the
+//      two subtrees under every node to be ORDERED (IndicesBefore) and DISTINCT (DistinctIndices).
+//      Nothing in (1)-(4) reaches either rule: a flipped bit fails the collision check first. If
+//      either broke, every permutation of a valid solution, or one built from a repeated subtree,
+//      would verify -- solution malleability. So the real block from (4) is decoded to its 32
+//      indices, restructured, re-encoded, and must be rejected.
+//
 // Static provenance still holds and is still worth stating: IsValidSolution (crypto/equihash.cpp)
 // is the canonical Zcash verifier (soln-size guard -> GetIndicesFromMinimal -> per-round
 // HasCollision -> IndicesBefore ordering -> DistinctIndices -> final IsZero), and the 144,5
-// verification RULES are consensus-frozen. (4) is what turns that from an argument into a run.
+// verification RULES are consensus-frozen. (4) and (5) turn that from an argument into a run.
 
 #include <crypto/common.h>
 #include <crypto/equihash.h>
@@ -58,6 +65,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <set>
@@ -603,6 +611,59 @@ BOOST_AUTO_TEST_CASE(equihash_btg_real_block_144_5_external_kat)
         const std::vector<unsigned char> got(p, p + ss.size());
         BOOST_CHECK_EQUAL(HexStr(got), BTG_144_5_INPUT);
     }
+}
+
+// (5) VERIFIER STRUCTURE RULES at 144,5, on the real block from (4). Every negative here keeps the
+// same 32 indices as the accepted solution (or repeats some of them), so only the per-round ordering
+// and distinctness checks can reject it. The eight restructurings are the ones Bitcoin Gold's
+// equihash_tests.cpp runs at 96,5; here they run at the instance argentum ships.
+BOOST_AUTO_TEST_CASE(equihash_144_5_index_ordering_and_distinctness)
+{
+    Equihash<144, 5> eh;
+    const size_t cBitLen = Equihash<144, 5>::CollisionBitLength;
+    const std::vector<unsigned char> soln{ParseHex(BTG_144_5_SOLUTION)};
+    const std::vector<eh_index> idx = GetIndicesFromMinimal(soln, cBitLen);
+    BOOST_REQUIRE_EQUAL(idx.size(), 32u);
+
+    const auto verify = [&](const std::vector<eh_index>& indices) {
+        eh_HashState state = ForeignState<144, 5>("BgoldPoW");
+        FeedHeader(state, BTG_144_5_INPUT);
+        return eh.IsValidSolution(state, GetMinimalFromIndices(indices, cBitLen));
+    };
+
+    // Control: the index codec round-trips losslessly and the untouched index list verifies, so a
+    // rejection below is caused by the restructuring, not by the re-encoding.
+    BOOST_CHECK(GetMinimalFromIndices(idx, cBitLen) == soln);
+    BOOST_CHECK(verify(idx));
+
+    std::vector<eh_index> m;
+
+    // ORDERING (IndicesBefore). Each subtree is still a valid subtree; only the order of two sibling
+    // subtrees changes. One violation per tree depth: round 1, round 2 at both ends, the final round.
+    m = idx; std::swap(m[0], m[1]);                                        // the first pair reversed
+    BOOST_CHECK(!verify(m));
+    m = idx; std::swap_ranges(m.begin(), m.begin() + 2, m.begin() + 2);    // the first two pairs swapped
+    BOOST_CHECK(!verify(m));
+    m = idx; std::swap_ranges(m.end() - 4, m.end() - 2, m.end() - 2);      // the last two pairs swapped
+    BOOST_CHECK(!verify(m));
+    m = idx; std::swap_ranges(m.begin(), m.begin() + 16, m.begin() + 16);  // the two halves swapped
+    BOOST_CHECK(!verify(m));
+
+    // DISTINCTNESS (DistinctIndices). Identical siblings XOR to zero, so without this rule these
+    // solve trivially: every index doubled fails at round 1, the first half repeated at the final round.
+    m.clear();
+    for (size_t i = 0; i < 16; ++i) { m.push_back(idx[i]); m.push_back(idx[i]); }
+    BOOST_CHECK(!verify(m));
+    m.assign(idx.begin(), idx.begin() + 16);
+    m.insert(m.end(), idx.begin(), idx.begin() + 16);
+    BOOST_CHECK(!verify(m));
+
+    // The remaining two Bitcoin Gold negatives break the collisions themselves: two indices swapped
+    // across subtrees, and the whole list sorted.
+    m = idx; std::swap(m[0], m[12]);
+    BOOST_CHECK(!verify(m));
+    m = idx; std::sort(m.begin(), m.end());
+    BOOST_CHECK(!verify(m));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
