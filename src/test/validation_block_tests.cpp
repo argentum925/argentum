@@ -85,8 +85,8 @@ std::shared_ptr<CBlock> MinerTestingSetup::Block(const uint256& prev_hash)
             
             // Only use multi-algo after the activation height
             if (nHeight >= consensus.nMultiAlgoFork) {
-                // arg: these fixtures build long chains that CROSS nVerusSwapHeight (regtest 250),
-                // where groestl/lyra2re2/argon2d/yescrypt RETIRE (IsAlgoAllowedAtHeight). Rotating
+                // arg: at and above nVerusSwapHeight (a placeholder on every net until the swap is scheduled),
+                // groestl/lyra2re2/argon2d/yescrypt RETIRE (IsAlgoAllowedAtHeight). Rotating
                 // only the two algos active at EVERY height (sha256d + scrypt, both standard 80-byte
                 // header) keeps the block-validation/reorg surface exercised without tripping the
                 // retired-algo gate; alternating never violates the sequential-algo cap either.

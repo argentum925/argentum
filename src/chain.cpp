@@ -166,14 +166,14 @@ int CBlockIndex::GetAlgo() const
 {
     // arg: raw nVersion decode at EVERY height -- deliberately NO pre-fork height override (some
     // multi-algo chains force early blocks to one algo; this chain never did, so an override would
-    // corrupt byte-exact replay). The raw decode reproduces the chain's own history; equihash (bit 12)
-    // and verushash (bit 13) are never set historically, so they stay unambiguous too. This is the chokepoint
+    // corrupt byte-exact replay). The raw decode reproduces the chain's own history; equihash (value 7)
+    // and verushash (value 6) are reserved and not decoded, so they cannot disturb it. This is the chokepoint
     // for every per-algo difficulty / chainwork / sequential-algo lookup that iterates CBlockIndex.
     return ::GetAlgo(nVersion);
 }
 
-// arg: kept for rpc/blockchain.cpp. Raw nVersion decode (equihash bit 12 / verushash bit 13, both
-// unambiguous at every height) so RPC reports the same algo the consensus path sees.
+// arg: kept for rpc/blockchain.cpp. Raw nVersion decode (values 6-7 are reserved and not decoded,
+// so they read as scrypt) so RPC reports the same algo the consensus path sees.
 int GetAlgoForBlockIndex(const CBlockIndex* blockindex, [[maybe_unused]] const Consensus::Params& consensus)
 {
     if (!blockindex)

@@ -285,7 +285,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         # files the INTACT transaction's txid in the reject filter, and the node then treats every
         # txid-form announcement of the real transaction as already-have until the next block
         # clears it. The two sibling reject sites exclude TX_WITNESS_STRIPPED for exactly this
-        # reason (net_processing.cpp:3446, :4798); the stem path did not.
+        # reason (net_processing.cpp:3581, :4963); the stem path did not.
         tx = self.wallet.create_self_transfer(fee=FEE)
         assert tx["tx"].wit.vtxinwit, "MiniWallet tx must carry a witness for this case to mean anything"
 
@@ -304,7 +304,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         # this the case can go red for a broken oracle rather than for the defect.
         control = self.wallet.create_self_transfer(fee=FEE)
         announcer.send_message(msg_inv([CInv(MSG_TX, int(control["txid"], 16))]))
-        # net_processing.cpp:1555 adds TXID_RELAY_DELAY to txid announcements while any
+        # net_processing.cpp:1576 adds TXID_RELAY_DELAY to txid announcements while any
         # wtxid-relay peer is connected, so allow headroom.
         announcer.wait_for_getdata([int(control["txid"], 16)], timeout=30)
 

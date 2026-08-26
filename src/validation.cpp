@@ -900,7 +900,7 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         // being able to broadcast descendants of an unconfirmed transaction
         // to be secure by simply only having two immediately-spendable
         // outputs - one for each counterparty. For more info on the uses for
-        // this, see https://lists.linuxfoundation.org/pipermail/digibyte-dev/2018-November/016518.html
+        // this, see https://lists.linuxfoundation.org/pipermail/bitcoin-dev/2018-November/016518.html
         CTxMemPool::Limits cpfp_carve_out_limits{
             .ancestor_count = 2,
             .ancestor_size_vbytes = limits.ancestor_size_vbytes,
@@ -1799,8 +1799,8 @@ CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusP
     return step < NUM_STEPS ? STEP[step] : FLOOR;                   // step table, then perpetual tail
 }
 
-// arg: Argentum block subsidy (v14 reference tree src/validation.cpp:1103-1143). First
-// nStartAuxPow (1,825,000) blocks: MT-random 1-5 ARG seeded from prevHash, with
+// arg: Argentum block subsidy (v14 reference tree src/validation.cpp:1103-1143). Through
+// height nStartAuxPow (1,825,000) inclusive: MT-random 1-5 ARG seeded from prevHash, with
 // fixed overrides; afterwards a flat 3 ARG. prevHash is the previous block hash.
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash)
 {
@@ -1852,7 +1852,7 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 // this one table, so they cannot disagree at a tier boundary (the pprev-vs-own-height off-by-one
 // trap). On mainnet H is a far-future placeholder (0x7FFFFFFF), so ALL history is < H, the post-swap
 // tier never fires in replay, and this reduces EXACTLY to v14's IsEarlyAlgoViolation (history has
-// no value-6/7 or bit-13 algo blocks, so excluding verushash + equihash below H rejects nothing in replay).
+// no value-6/7 algo blocks, so excluding verushash + equihash below H rejects nothing in replay).
 bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params)
 {
     // post-swap tier (nVerusSwapHeight > nBIP146Height on every net): retire lyra2re2/groestl/
@@ -4291,7 +4291,7 @@ bool IsBlockMutated(const CBlock& block, bool check_witness_root)
     if (block.vtx.empty() || !block.vtx[0]->IsCoinBase()) {
         // Consider the block mutated if any transaction is 64 bytes in size (see 3.1
         // in "Weaknesses in Bitcoin’s Merkle Root Construction":
-        // https://lists.linuxfoundation.org/pipermail/digibyte-dev/attachments/20190225/a27d8837/attachment-0001.pdf).
+        // https://lists.linuxfoundation.org/pipermail/bitcoin-dev/attachments/20190225/a27d8837/attachment-0001.pdf).
         //
         // Note: This is not a consensus change as this only applies to blocks that
         // don't have a coinbase transaction and would therefore already be invalid.
@@ -4821,7 +4821,7 @@ bool ChainstateManager::ProcessNewBlock(const std::shared_ptr<const CBlock>& blo
         // Skipping AcceptBlock() for CheckBlock() failures means that we will never mark a block as invalid if
         // CheckBlock() fails.  This is protective against consensus failure if there are any unknown forms of block
         // malleability that cause CheckBlock() to fail; see e.g. CVE-2012-2459 and
-        // https://lists.linuxfoundation.org/pipermail/digibyte-dev/2019-February/016697.html.  Because CheckBlock() is
+        // https://lists.linuxfoundation.org/pipermail/bitcoin-dev/2019-February/016697.html.  Because CheckBlock() is
         // not very expensive, the anti-DoS benefits of caching failure (of a definitely-invalid block) are not substantial.
         bool ret = CheckBlock(*block, state, GetConsensus());
         if (ret) {

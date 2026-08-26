@@ -379,9 +379,9 @@ public:
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;
 
-        // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:182-205,
-        // then extended toward the tip: the list now runs to height
-        // 7,000,000 at 500k cadence from a fully-synced node. Checkpoints make future
+        // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:187-210,
+        // then extended toward the tip from a fully-synced node: 500k cadence to
+        // 7,000,000, then 7,200,000 (the defaultAssumeValid block). Checkpoints make future
         // IBD fast and are the surviving anti-deep-reorg protection on the v26 base.
         checkpointData = {
             {
@@ -456,7 +456,7 @@ public:
         consensus.BIP34Hash = uint256S("0x4d1ea00598e6ba14db96ca9f26327f2894f68bb78916b1396ce9ae6528727563"); // arg: = testnet genesis hash (BIP34Height 0)
         consensus.BIP65Height = 0;
         consensus.BIP66Height = 0;
-        consensus.CSVHeight = 0;               // TODO: align with BIP9 CSV wiring
+        consensus.CSVHeight = 0;               // arg: buried from genesis, like BIP34/65/66 above
         // arg: no SegwitHeight -- BIP9 miner-signaling deployment, like mainnet (see below).
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = ArithToUint256(~arith_uint256(0) >> 16); // arg: testnet (v14 reference tree)
@@ -735,7 +735,7 @@ public:
             }
         };
 
-        // arg: use the same prefixes as testnet for signet
+        // arg: signet shares testnet's extended-key prefixes and bech32 hrp; its address and WIF prefixes differ
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,126);
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,140);
         base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,254);

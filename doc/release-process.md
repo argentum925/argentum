@@ -56,12 +56,12 @@ Release Process
     - Check that the other variables still look reasonable.
   - Run the script. It works fine in CPython, but PyPy is much faster (seconds instead of minutes): `pypy3 contrib/devtools/headerssync-params.py`.
   - Paste the output defining `HEADER_COMMITMENT_PERIOD` and `REDOWNLOAD_BUFFER_SIZE` into the top of [`src/headerssync.cpp`](/src/headerssync.cpp).
-- Clear the release notes: `cp doc/release-notes-empty-template.md doc/release-notes.md`
+- Clear the release notes: replace `doc/release-notes.md` with an empty skeleton for the new version.
 
 #### After branch-off (on the major release branch)
 
 - Update the versions.
-- Clear the release notes: `cp doc/release-notes-empty-template.md doc/release-notes.md`
+- Clear the release notes: replace `doc/release-notes.md` with an empty skeleton for the new version.
 - Create a pinned meta-issue for testing the release candidate (see [this issue](https://github.com/bitcoin/bitcoin/issues/27621) for an example) and provide a link to it in the release announcements where useful.
 - Prune inputs from the fuzzing seed corpus: **not set up yet** -- argentum has no
   `argentum925/qa-assets`; see [fuzzing.md](fuzzing.md#fuzzing-corpora).

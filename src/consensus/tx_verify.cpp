@@ -216,7 +216,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         // If prev is coinbase, check that it's matured
         // arg: maturity COINBASE_MATURITY(10) -> COINBASE_MATURITY_2(100) at the per-net
         // nCoinbaseMaturityV2Start (mainnet 2,387,838; testnet/regtest 0), v14 reference tree consensus.h:19.
-        // The threshold is threaded in by the caller (was hardcoded 2387838) so the rule is
+        // The threshold is threaded in by the caller so the rule is
         // net-aware: mainnet keeps the by-height 10/100 split -- sub-2,387,838 coinbases genuinely
         // matured at 10, so forcing 100 there would reject historical spends and break IBD -- while
         // testnet/regtest (V2Start=0 => coin.nHeight<0 is never true) mature at 100, matching the

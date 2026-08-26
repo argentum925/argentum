@@ -223,8 +223,8 @@ BOOST_AUTO_TEST_CASE(digibyte_multialgo_test)
 // that the retarget ran). Measured: memory-hard argon2d (~1.9 ms) / yescrypt
 // (~1.2 ms) dominate; the DigiShield walk is ~0.34 us/call (~1/1500th of the avg header
 // hash) -- so the slowdown is PoW-hashing, NOT the difficulty era that starts at the same
-// height. Also a regression guard for algo-hash cost (e.g. the -fno-strict-aliasing /
-// future compiler or algo-param changes).
+// height. The per-algo timings are printed only; a hash-cost regression (e.g. from
+// -fno-strict-aliasing or a compiler/algo-param change) shows in the log, not as a failure.
 // Run: test_argentum --run_test=pow_tests/arg_perheader_cost_bench --log_level=message
 BOOST_AUTO_TEST_CASE(arg_perheader_cost_bench)
 {

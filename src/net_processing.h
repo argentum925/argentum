@@ -33,7 +33,10 @@ static const unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
  *  nVersion >= SIZE_HEADERS_LIMIT_VERSION; bounds very large auxpow headers. A full batch of 20,000
  *  honest auxpow headers can reach ~57 MiB (each merge-mined header carries its CAuxPow), so this hard
  *  cap is set to the 64 MiB MAX_PROTOCOL_MESSAGE_LENGTH wire ceiling -- any headers message that fits
- *  in a protocol message is accepted; a larger one is already rejected at the wire layer. */
+ *  in a protocol message is accepted; a larger one is already rejected at the wire layer. The send
+ *  and receive sums add up the serialized headers only, not the tx count after each header or the
+ *  list's count prefix, so the wire payload exceeds the sum by at least one byte per header plus that
+ *  prefix. */
 static const unsigned int MAX_HEADERS_SIZE = (64 << 20); // 64 MiB = MAX_PROTOCOL_MESSAGE_LENGTH
 /** Soft byte-size "has-more" target: a NEW peer whose served batch reaches this is assumed to have
  *  more headers even with < MAX_HEADERS_RESULTS of them, and the send loop stops here. Must be

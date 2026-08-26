@@ -15,8 +15,9 @@ is deferred to the height-gated contextual path -- a failure there must return
 before any index entry exists, or an attacker could poison a block hash with one
 cheap bad proof.
 
-The invalid auxpow is structurally sound with an UNSOLVED parent (nonce left at
-zero), so the only defect is proof of work: the reject must be high-hash.
+The invalid auxpow is structurally sound with an UNSOLVED parent (nonce ground
+until its hash is above target), so the only defect is proof of work: the
+reject must be high-hash.
 """
 from io import BytesIO
 

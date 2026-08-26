@@ -25,16 +25,16 @@ import time
 
 NODE1_BLOCKS_REQUIRED = 15
 NODE2_BLOCKS_REQUIRED = 2047
-# arg: test-only override of MAX_HEADERS_RESULTS, which is 20,000 here (src/net_processing.h:54)
+# arg: test-only override of MAX_HEADERS_RESULTS, which is 20,000 here (src/net_processing.h:57)
 # for any peer at SIZE_HEADERS_LIMIT_VERSION -- and the test peer is one (P2P_VERSION = 1100000,
-# test_framework/p2p.py:92, == src/version.h:38). Every node below is started with
+# test_framework/p2p.py:92, == src/version.h:41). Every node below is started with
 # -maxheadersresults=HEADERS_BATCH (src/init.cpp:625 -> src/node/peerman_args.cpp:41) so that
 #   (a) the presync batch equals the receiver's cap, which is what makes IsHeadersListMax() true
-#       (src/net_processing.cpp:3034) and starts a HeadersSyncState instead of dropping the chain;
+#       (src/net_processing.cpp:3072) and starts a HeadersSyncState instead of dropping the chain;
 #   (b) the reorg is served in HEADERS_BATCH-sized windows, the window size the locator arithmetic
 #       in test_large_reorgs_can_succeed() assumes.
 # The cap must be the SAME on every node: "peer may have more" is a count compare against the
-# RECEIVER's cap (src/net_processing.h:44-53), so a server capped below its receiver reads as done.
+# RECEIVER's cap (src/net_processing.h:45-56), so a server capped below its receiver reads as done.
 HEADERS_BATCH = 2000
 
 
@@ -153,9 +153,9 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         p2p.send_and_ping(headers_message)
 
         # getpeerinfo should show a sync in progress. The batch is exactly this node's count cap,
-        # so IsHeadersListMax() is true (src/net_processing.cpp:3034) and TryLowWorkHeadersSync()
-        # builds a HeadersSyncState (src/net_processing.cpp:3151-3163) rather than logging
-        # "Ignoring low-work chain" and discarding the headers (src/net_processing.cpp:3170).
+        # so IsHeadersListMax() is true (src/net_processing.cpp:3072) and TryLowWorkHeadersSync()
+        # builds a HeadersSyncState (src/net_processing.cpp:3189-3201) rather than logging
+        # "Ignoring low-work chain" and discarding the headers (src/net_processing.cpp:3208).
         assert_equal(node.getpeerinfo()[0]['presynced_headers'], HEADERS_BATCH)
 
     def test_large_reorgs_can_succeed(self):
@@ -170,7 +170,7 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         # arg: derived from LocatorEntries() (src/chain.cpp:117-134) rather than transcribed --
         # the step doubles only AFTER the 11th entry is pushed, so the doubled offsets are one
         # higher than upstream's comment claims (T-4105, not T-4104).
-        # The sync locator is built from m_best_header->pprev (src/net_processing.cpp:6248-6258),
+        # The sync locator is built from m_best_header->pprev (src/net_processing.cpp:6323-6333),
         # so T = <fork height> + BLOCKS_TO_MINE - 1, and the fork here is the synced tip
         # NODE2_BLOCKS_REQUIRED = 2047. For node1 to answer this locator from GENESIS -- so the
         # first HEADERS_BATCH-sized window of received headers falls strictly between locator
@@ -187,9 +187,9 @@ class RejectLowDifficultyHeadersTest(DigiByteTestFramework):
         # arg: freeze every node's clock while the reorg downloads (upstream
         # fa247e6e8c7fddf9e3461c3e2e6f5fade0fe64cf, scoped to mocktime_all + its two calls). The
         # front-of-queue block-download timeout is nPowTargetSpacing * (BLOCK_DOWNLOAD_TIMEOUT_BASE
-        # + 0.5 * other-downloading-peers) (src/net_processing.cpp:6672); with a single serving peer
+        # + 0.5 * other-downloading-peers) (src/net_processing.cpp:6747); with a single serving peer
         # that is ONE spacing, and argentum regtest spacing is 45 s
-        # (src/kernel/chainparams.cpp:782) where Bitcoin's is 600 s -- so a download gap upstream
+        # (src/kernel/chainparams.cpp:775) where Bitcoin's is 600 s -- so a download gap upstream
         # absorbs disconnects the only peer here. Both sides of that compare read the mockable clock
         # (GetTime<>() -> NodeClock::now(), src/util/time.cpp:69-77), so freezing stops the timer.
         self.mocktime_all(int(time.time()))

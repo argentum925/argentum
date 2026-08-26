@@ -528,8 +528,8 @@ BOOST_AUTO_TEST_CASE(versionbits_argentum_structural_mask)
              0x24A30A04,                              // native yescrypt, standard chain ID
              0x24A30304,                              // auxpow sha256d (bit 8), standard chain ID
              0x23DF0A04,                              // the live anomalous 0x23DF chain-ID stamp
-             0x24A30004 | BLOCK_VERSION_EQUIHASH,     // equihash (bit 12)
-             0x24A30004 | BLOCK_VERSION_VERUSHASH,    // verushash (bit 13)
+             0x24A30004 | BLOCK_VERSION_EQUIHASH,     // equihash (algo value 7)
+             0x24A30004 | BLOCK_VERSION_VERUSHASH,    // verushash (algo value 6)
          }) {
         BOOST_CHECK_EQUAL(v & warnable_or_default, 0x4 /* bit 2 only */);
     }

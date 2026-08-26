@@ -400,10 +400,9 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
 // solution, all committed into GetHash()), and auxpow headers carry a whole parent-block payload.
 // Both are carried by CompressedHeader specifically for this path and neither had a test.
 //
-// This is a unit test rather than a functional one by necessity: presync only engages on a batch at
-// the count cap (20,000) or the THRESHOLD_HEADERS_SIZE byte cap (62 MiB) -- roughly 270,000 equihash
-// headers, i.e. ~a year of regtest mining at ~1-4 min per memory-hard solve. The reconstruction
-// itself is a pure data round-trip, so it is testable directly.
+// This is a unit test because the reconstruction is a pure data round-trip, so it is testable
+// directly. A functional test would need mined equihash headers, which cannot exist while the
+// algo value is reserved (see the skip below).
 BOOST_AUTO_TEST_CASE(compressed_header_equihash_field_roundtrip)
 {
     // arg: the equihash header form is unreachable while the algo value is reserved, so

@@ -215,9 +215,8 @@ class WalletTest(DigiByteTestFramework):
                                                  'untrusted_pending': Decimal('0E-8')}}
             # arg: node 1's transaction spent an unconfirmed (not-from-us) input, so nothing
             # of it is trusted and the whole change output is pending -- the post-#16766
-            # behavior described above. (The DGB-inherited "BUG-008" annotations claimed
-            # DigiByte wrongly trusts this change; argentum's wallet keeps the upstream
-            # taint logic and provably does not -- these asserts pin that.)
+            # behavior described above. The wallet keeps the upstream taint logic and provably
+            # does not trust this change -- these asserts pin that.
             expected_balances_1 = {'mine':      {'immature':          Decimal('0E-8'),
                                                  'trusted':           Decimal('0E-8'),
                                                  'untrusted_pending': START + 40 - 60 - fee_node_1}}

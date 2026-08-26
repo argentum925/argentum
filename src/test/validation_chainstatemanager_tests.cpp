@@ -482,9 +482,6 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_loadblockindex, TestChain100Setup)
         if (i < last_assumed_valid_idx && i >= assumed_valid_start_idx) {
             index->nStatus = BlockStatus::BLOCK_VALID_TREE | BlockStatus::BLOCK_ASSUMED_VALID;
         }
-        
-        // DigiByte: Ensure blocks after the snapshot base (111-120) keep their
-        // VALID_TRANSACTIONS status so they can be added as candidates for cs2
 
         ++num_indexes;
         if (index->IsAssumedValid()) ++num_assumed_valid;

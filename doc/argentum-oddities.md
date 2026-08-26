@@ -69,7 +69,7 @@ census OR was `0x24e30f07` — the delta is the live `0x23DF` chain-ID populatio
 | **5–7** | free (preferred bits for the next BIP9 deployments) | **0 blocks — free** ✓ |
 | 8 | auxpow flag | set |
 | 9,10,11 | historical algo field (`7<<9`) | set (all three) |
-| **12,13** | algo-field extension — equihash bit 12 / verushash bit 13 (upgrade-only) | **0 blocks in history** ✓ |
+| **12,13** | RESERVED for algo-field expansion (the upgrade algos sit on values 6/7 of the 9–11 field) | **0 blocks in history** ✓ |
 | **14,15** | free (but version-roll-exposed) | **0 blocks — free** ✓ |
 | 16,17,21,23,26 | auxpow chain ID (`0x24A3`/`0x23DF`/`0x0062` populations — see #10) | set |
 | 18,19,20,24,25 | chain-ID field | **set since 7,219,232** (the `0x23DF` population) |
@@ -79,8 +79,8 @@ census OR was `0x24e30f07` — the delta is the live `0x23DF` chain-ID populatio
 | **30,31** | BIP9 top region | 0 blocks (top bits, not for deployments) |
 
 Takeaway: the free deployment bits are now **5–7** (preferred) and **14–15** (roll-exposed) — bits 3–4
-were census-clean and are spent on SegWit/Taproot. Bits **12–13** remain empirically never-set and
-are free — bit 12 is additionally BELOW the BIP320 roll range. In the 3-bit value field, values
+were census-clean and are spent on SegWit/Taproot. Bits **12–13** remain empirically never-set but
+are RESERVED for algo-field expansion, not for deployments — bit 12 is additionally BELOW the BIP320 roll range. In the 3-bit value field, values
 **6–7** are RESERVED for the upgrade algos and are not decoded. Re-run this census before
 relying on any "free" bit at a future upgrade.
 
@@ -212,15 +212,15 @@ below the BIP320 roll range. You never need to reuse a populated value.
 **Clean split vs dirty split — never reuse a populated value.** Adding a new algo at a *free* value is a
 "clean split": old clients folded that value into scrypt, but **zero historical blocks** carry it, so the
 gate's "below activation → scrypt" branch is a phantom (no block takes it) and the value has effectively
-one live meaning. That is exactly the equihash/verushash situation — placed on dedicated never-set bits
-(12/13), zero historical blocks carry them, so each value has exactly one live meaning. **Reusing a retired algo's value**
+one live meaning. That is exactly the equihash/verushash situation — reserved at field values
+6/7, which zero historical blocks carry, so each value has exactly one live meaning. **Reusing a retired algo's value**
 (2 lyra2re2 / 4 argon2d / 5 yescrypt) is a "dirty split": those values carry 600k-740k *real* blocks
 each, so a gate there would be load-bearing and the value would mean two live algos (two PoW functions)
 split by height — genuinely ambiguous. Don't. Retired-from-mining ≠ free; assigned values are permanent.
 
 **Prefer a dedicated never-set bit over a height-gated decode.** Two ways to make a new value unambiguous:
-(1) **dedicated never-set bit (preferred — what equihash/verushash do):** place the algo on a bit the
-full-chain census proves is never set (bits 12-13 were used; widen further for more). `GetAlgo(nVersion)`
+(1) **dedicated never-set bit (preferred):** place the algo on a bit the
+full-chain census proves is never set (the 3-bit field is full at values 6-7, so widen into bit 12). `GetAlgo(nVersion)`
 then decodes it correctly at EVERY height with NO height gate — the value simply never appears in history.
 (2) **height-gated decode (only if forced to reuse an ambiguous value):** gate the decode by activation
 height so pre-activation blocks read as scrypt. Whichever decode

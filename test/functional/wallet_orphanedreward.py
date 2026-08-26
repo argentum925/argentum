@@ -51,9 +51,8 @@ class OrphanedBlockRewardTest(DigiByteTestFramework):
         conflict_block = blocks[0]
         reorg_chain_tip = blocks[-1]
         # arg: node 1 is never told to reorg -- it has to follow node 0 over the wire, which is the
-        # property this test exists to check. (The DGB-inherited "BUG-002" annotations forced
-        # nodes[1].invalidateblock here alongside node 0, which deleted that property; argentum
-        # keeps upstream's single-sided invalidate and provably follows -- these asserts pin it.)
+        # property this test exists to check. The test keeps upstream's single-sided invalidate on
+        # node 0, and node 1 provably follows -- these asserts pin it.
         # getchaintips separates the two cases: a branch a node walked off by itself reads
         # "valid-fork", while a branch it was forced off with invalidateblock reads "invalid",
         # because Chainstate::InvalidateBlock stamps BLOCK_FAILED_VALID / BLOCK_FAILED_CHILD on

@@ -372,7 +372,6 @@ static inline bool MayHaveUsefulAddressDB(ServiceFlags services)
     return (services & NODE_NETWORK) || (services & NODE_NETWORK_LIMITED);
 }
 
-/** A CService with information about it as peer */
 /** Thrown when a peers.dat record carries a CAddress disk format this build does not recognise.
  *  Distinct from generic stream corruption so a caller can tell an unreadable-but-intact file
  *  written by an older client apart from a damaged one, which must still be fatal. Mirrors
@@ -383,6 +382,7 @@ public:
     InvalidCAddressVersionError(std::string msg) : std::ios_base::failure(msg) { }
 };
 
+/** A CService with information about it as peer */
 class CAddress : public CService
 {
     static constexpr std::chrono::seconds TIME_INIT{100000000};

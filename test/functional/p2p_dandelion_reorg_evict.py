@@ -28,7 +28,7 @@ constant: the offset names exactly the stem transactions expected to be alive.
 
 Reaching the cap is the expensive part of the setup. A block holds at most 10 MB of
 transactions (MAX_BLOCK_WEIGHT/WITNESS_SCALE_FACTOR), so overflowing a 20 MB pool takes
-more than two full blocks disconnected in ONE reorg -- the pool at validation.cpp:3308 is
+more than two full blocks disconnected in ONE reorg -- the pool ActivateBestChainStep builds is
 shared by every block of the reorg, unlike the per-block pool invalidateblock uses. So the
 test mines three ~9.9 MB blocks of padded transactions, puts the parent transaction alone
 in a fourth block at the tip, and reorgs all four away at once. The tip block is

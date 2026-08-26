@@ -322,7 +322,7 @@ tar -rf digibyte-8.26.tar.gz share/utxo-snapshots/mainnet-21500000.dat
 
 ### 7. Documentation Updates
 
-#### Update `doc/assumeutxo.md`:
+#### Update `doc/design/assumeutxo.md`:
 ```markdown
 ## Automatic Snapshot Loading
 

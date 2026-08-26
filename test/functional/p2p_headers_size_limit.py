@@ -7,8 +7,8 @@
 Background
 ----------
 ARG headers carry an optional auxpow blob (CBlockHeader, keyed on nVersion bit 8), so a
-merge-mined header serializes to far more than 80 bytes. A pure count cap
-(MAX_HEADERS_RESULTS = 8000) bounds COUNT but not BYTES, so a run of large auxpow headers
+merge-mined header serializes to far more than 80 bytes. A pure count cap (20000 new /
+8000 legacy, see below) bounds COUNT but not BYTES, so a run of large auxpow headers
 threatens two different wire ceilings: OUR 64 MiB envelope (new peers) and a v14 peer's own
 32 MiB cap, above which v14 disconnects. This change adds, against peers that advertise
 nVersion >= SIZE_HEADERS_LIMIT_VERSION (1100000 = "new"), a byte-size bound:
@@ -36,9 +36,9 @@ one genuinely means "done" (legs 2 and 3 pin that deliberate asymmetry).
 
 Why the test-only knobs
 -----------------------
-With the flat 8000 count cap, an honest batch maxes at 8000 * ~779 B ~= 6 MiB, BELOW the
-8 MiB soft default, so the size branches never engage on honest traffic and can't be
-exercised with normal headers. The daemon exposes two hidden DEBUG_TEST knobs
+With the count caps (20000 new / 8000 legacy), an honest batch stays BELOW the soft size
+defaults (62 MiB new, 30 MiB legacy; a full 20,000-header auxpow batch is ~57 MiB), so the
+size branches never engage on honest traffic and can't be exercised with normal headers. The daemon exposes two hidden DEBUG_TEST knobs
 (-thresholdheaderssize / -maxheaderssize; node/peerman_args.cpp) that shrink the thresholds
 so a handful of ordinary 80-byte regtest headers trip every size branch -- and let us prove
 new (1100000) behaves differently from legacy (1090000).

@@ -788,8 +788,9 @@ class CBlockHeader:
             self.hash = header.hash
             self.auxpow = getattr(header, "auxpow", None)
             # arg: carry the equihash extension fields on the copy-ctor too. msg_headers wraps each header
-            # in CBlock(header) -> this path; without them, serialize() of an equihash header (algo bit 12)
-            # AttributeErrors on self.nHeight. getattr-defaults keep plain-header sources working.
+            # in CBlock(header) -> this path; without them, serialize() of an equihash header would
+            # AttributeError on self.nHeight. getattr-defaults keep plain-header sources working.
+            # Dormant today: value 7 is reserved and getAlgo() has no case for it.
             self.nHeight = getattr(header, "nHeight", 0)
             self.nReserved = list(getattr(header, "nReserved", [0] * 7))
             self.nNonce256 = getattr(header, "nNonce256", 0)
@@ -807,7 +808,7 @@ class CBlockHeader:
         self.hash = None
         self.powHash = None
         self.auxpow = None
-        # arg: equihash-only extended fields (algo == equihash / bit 12); default/empty for every other algo.
+        # arg: equihash-only extended fields; default/empty for every other algo, and for reserved value 7 today.
         self.nHeight = 0
         self.nReserved = [0] * 7
         self.nNonce256 = 0
@@ -817,10 +818,11 @@ class CBlockHeader:
         self.nVersion = struct.unpack("<i", f.read(4))[0]
         self.hashPrevBlock = deser_uint256(f)
         self.hashMerkleRoot = deser_uint256(f)
-        # arg: equihash (algo bit 12) uses the Equihash-BTG extended header (nHeight + nReserved[7] +
+        # arg: equihash uses the Equihash-BTG extended header (nHeight + nReserved[7] +
         # nTime + nBits + 256-bit nNonce256 + nSolution). NEVER for an auxpow PARENT (pure=True) -- a
         # foreign parent is always the plain 80-byte header whatever its version bits (mirrors
         # src/primitives/pureheader.h SERIALIZE_METHODS + CPureBlockHeader::SerializeBase).
+        # Dormant today: value 7 is reserved and getAlgo() has no case for it, so this branch never runs.
         if (not pure) and self.getAlgo() == "equihash":
             self.nHeight = struct.unpack("<I", f.read(4))[0]
             self.nReserved = [struct.unpack("<I", f.read(4))[0] for _ in range(7)]

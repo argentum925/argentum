@@ -282,7 +282,7 @@ unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pb
 }
 
 // arg: height-dispatched retarget (v14 reference tree pow.cpp:21-36). The min-difficulty /
-// easy-pow short circuit fires only on testnet/regtest (fPowAllowMinDifficultyBlocks
+// easy-pow short circuit fires only on testnet/signet/regtest (fPowAllowMinDifficultyBlocks
 // = true); mainnet has it false and goes straight to the height dispatch.
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params, int algo)
 {
