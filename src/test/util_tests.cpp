@@ -1666,6 +1666,15 @@ BOOST_AUTO_TEST_CASE(message_verify)
             "IIcaIENoYW5jZWxsb3Igb24gYnJpbmsgb2Ygc2Vjb25kIGJhaWxvdXQgZm9yIGJhbmtzIAaHRtbCeDZINyavx14=",
             "Trust me"),
         MessageVerificationResult::ERR_NOT_SIGNED);
+
+    // arg: the success path. Address and signature are the message_sign case above, so a change
+    // to MESSAGE_MAGIC breaks both together instead of leaving OK untested.
+    BOOST_CHECK_EQUAL(
+        MessageVerify(
+            "AKyJbkVbkxvi9UMvgwSd5Nu1CbZ2S7p9Rm",
+            "IFaFQJzk+nHKc7QEO03mYBmaWKo5ZWlLkSXYDAu4StXNFaCy804xGCGGAP4dp6XCjM700GwZUJ4Gqai5hz/Vy1o=",
+            "Trust no one"),
+        MessageVerificationResult::OK);
 }
 
 BOOST_AUTO_TEST_CASE(message_hash)

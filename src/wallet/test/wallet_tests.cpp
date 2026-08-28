@@ -681,11 +681,10 @@ void TestCoinsResult(ListCoinsTest& context, OutputType out_type, CAmount amount
 
 BOOST_FIXTURE_TEST_CASE(BasicOutputTypesTest, ListCoinsTest)
 {
-    // arg: the shipped default address type is LEGACY (SegWit-safe before the network
-    // upgrade), which makes TransactionChangeType send ALL change to legacy. This test
-    // exercises the change-matches-payment-type logic, so give the test wallet a bech32
-    // default (regtest has SegWit/Taproot active) to keep that path covered.
-    wallet->m_default_address_type = OutputType::BECH32;
+    // arg: runs under the SHIPPED default address type (LEGACY). Unlike DigiByte, argentum's
+    // TransactionChangeType has no "default is legacy -> all change is legacy" early return, so
+    // the change-matches-payment-type logic is reached from the shipped default and needs no
+    // override here.
     std::map<OutputType, size_t> expected_coins_sizes;
     for (const auto& out_type : OUTPUT_TYPES) { expected_coins_sizes[out_type] = 0U; }
 

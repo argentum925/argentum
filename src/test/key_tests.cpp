@@ -26,7 +26,7 @@ static const std::string addr2 = "AY2pzFF6DWDoc3yDPDSRM8QyAfcjKCZR81";
 static const std::string addr1C = "Aengsan1bNtWePpUz1GDLCP9W926Pz2Xwu"; 
 static const std::string addr2C = "APM7kKQ9eN6gYVVpHHYMQz4r76YtFT7DEx";
 
-static const std::string strAddressBad = "AceA9vrp861krrYDguhQdR8XYjb29B8qS2";
+static const std::string strAddressBad = "AYG1z6uVhSE7khGZJkKWC29LEnngCs9oJP";
 
 BOOST_FIXTURE_TEST_SUITE(key_tests, BasicTestingSetup)
 
@@ -40,6 +40,10 @@ BOOST_AUTO_TEST_CASE(key_test1)
     BOOST_CHECK(key1C.IsValid() && key1C.IsCompressed());
     CKey key2C = DecodeSecret(strSecret2C);
     BOOST_CHECK(key2C.IsValid() && key2C.IsCompressed());
+    // strAddressBad is a well-formed address, not a key. Pin that first: a corrupt
+    // checksum would make the next check pass without ever reaching the version and
+    // length test it exists to exercise.
+    BOOST_CHECK(IsValidDestination(DecodeDestination(strAddressBad)));
     CKey bad_key = DecodeSecret(strAddressBad);
     BOOST_CHECK(!bad_key.IsValid());
 
