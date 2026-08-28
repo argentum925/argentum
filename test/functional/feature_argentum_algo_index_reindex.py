@@ -15,14 +15,14 @@ equihash block:
   -txindex          maps txid -> (block, offset) using positions recorded while reading blocks.
   -coinstatsindex   accumulates per-block UTXO stats keyed by block.
 
-The suite crossed regtest's nVerusSwapHeight in a dozen tests but never mined the new algos,
+Several tests mined past regtest's former nVerusSwapHeight of 250 but never mined the new algos,
 because generatetoaddress defaults to ALGO_SCRYPT -- so all of the above were only ever
 exercised over scrypt blocks. Crossing the activation height is not the same as mining the new
 algo, which is why the per-block algo guard is the first assertion here.
 
-The test also pins post-swap chainwork: GetGeometricMeanPrevWork3 is recomputed from scratch
-during -reindex, so comparing chainwork across the restart proves that path is deterministic
-over an algo set that includes equihash.
+The test also pins chainwork: GetBlockProof recomputes it from scratch during -reindex, so comparing
+chainwork across the restart proves that path is deterministic. Regtest nVerusSwapHeight is 0x7FFFFFFF,
+so the path exercised today is GetGeometricMeanPrevWork2, not the post-swap GetGeometricMeanPrevWork3.
 
 SCOPE TODAY: the post-swap algos are reserved values this client cannot mine, so the blocks tagged
 below are scrypt. That still exercises all three subsystems above -- the block-index rebuild, the
@@ -30,14 +30,14 @@ txindex offsets and the coinstatsindex accumulation -- across a -reindex, plus t
 determinism check. What is NOT covered until the algo swap lands is the extended 241-byte header
 form; every site that needs it carries a RESTORE-WITH-ALGO-SWAP marker.
 
-Runtime is dominated by the memory-hard equihash solve and varies widely (~1-4 min observed).
+No equihash block is mined until the algo swap is restored, so no memory-hard solve runs today.
 """
 
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import getnewdestination
 
-H = 250                       # regtest nVerusSwapHeight
+H = 250                       # swap height used here; regtest nVerusSwapHeight is 0x7FFFFFFF (not scheduled)
 MAX_TRIES = 100_000_000
 INDEX_ARGS = ["-txindex=1", "-coinstatsindex=1"]
 
@@ -112,7 +112,8 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
         self.wait_until(self.indexes_synced)
         tip_before = node.getbestblockhash()
         height_before = node.getblockcount()
-        # Post-swap chainwork comes from GetGeometricMeanPrevWork3 over the active algo set.
+        # Chainwork of each tagged block. Regtest nVerusSwapHeight is 0x7FFFFFFF and nBIP146Height is 0,
+        # so GetBlockProof takes the work of every block here from GetGeometricMeanPrevWork2.
         work_before = {a: node.getblock(h)["chainwork"] for a, (h, _) in tagged.items()}
 
         self.log.info("txindex and coinstatsindex resolve data inside the new-algo blocks")
@@ -132,8 +133,8 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
             assert_equal(node.getblock(h)["pow_algo"], algo)
 
         self.log.info("Post-swap chainwork is reproduced exactly by the reindex")
-        # GetGeometricMeanPrevWork3 is recomputed from scratch here. A mismatch would mean the
-        # post-swap work path is not deterministic over an algo set containing equihash.
+        # GetBlockProof recomputes the chainwork from scratch here (GetGeometricMeanPrevWork2 for the
+        # scrypt block tagged today). A mismatch would mean that work path is not deterministic.
         for algo, (h, _) in tagged.items():
             assert_equal(node.getblock(h)["chainwork"], work_before[algo])
 

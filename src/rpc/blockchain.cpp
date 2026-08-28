@@ -190,9 +190,10 @@ static UniValue blockheaderToJSON(const CPureBlockHeader& h)
     UniValue result(UniValue::VOBJ);
     // arg: the auxpow parent is ALWAYS a base 80-byte header (an ARG equihash block is
     // native-only, so a parent is never equihash) -- hash it via the base path, NOT the
-    // algo-gated GetHash(), which would fire the equihash layout on a foreign parent whose
-    // (version-rolled) nVersion happens to carry the equihash algo bit. Matches the on-wire
-    // serialization CAuxPow uses for the parent (auxpow.h).
+    // algo-gated GetHash(), which would apply the equihash layout to a foreign parent whose
+    // nVersion carries the reserved equihash algo value (7<<9) if GetAlgo() ever decodes that
+    // value (today it has no case for it). Matches the on-wire serialization CAuxPow uses for
+    // the parent (auxpow.h).
     result.pushKV("hash", h.GetBaseHash().GetHex());
     result.pushKV("version", h.nVersion);
     result.pushKV("versionHex", strprintf("%08x", h.nVersion));

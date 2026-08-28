@@ -1688,8 +1688,8 @@ public:
      *  acquired while holding it. */
     mutable Mutex m_dandelion_embargo_mutex;
     std::map<uint256, std::chrono::microseconds> mDandelionEmbargo GUARDED_BY(m_dandelion_embargo_mutex);
-    /** Transactions this node originated, as opposed to relayed on behalf of an inbound peer,
-     *  each kept with the transaction itself. Lives as long as its embargo entry.
+    /** Embargoed transactions, originated here or relayed on behalf of a peer, each kept
+     *  with the transaction itself. Lives as long as its embargo entry.
      *
      *  BIP 156: "If the timer expires before the Dandelion transaction is observed as a typical
      *  Bitcoin transaction, then the node MUST fluff the Dandelion transaction." The stempool can

@@ -7,11 +7,11 @@ Regression guard for the hoisted algo-timeline gate.
 
 arg: after hoisting IsAlgoAllowedAtHeight above GetNextWorkRequired, a header for a never-mined-below-H algo
 (equihash below nVerusSwapHeight) is rejected with `bad-algo-for-height` -- proving the algo gate now fires
-BEFORE the equihash field/solution checks AND before the uncapped per-algo GetLastBlockIndexForAlgo retarget
-walk (the cs_main DoS). A GARBAGE 100-byte solution suffices: the gate rejects before the solution, nBits,
+BEFORE the equihash field/solution checks AND before GetNextWorkRequired's per-algo retarget lookup.
+A GARBAGE 100-byte solution suffices: the gate rejects before the solution, nBits,
 timestamp or PoW are ever examined. Pre-hoist this same header would have been rejected `bad-equihash-solution`
-(only reached AFTER GetNextWorkRequired's walk); the reject-reason flip to `bad-algo-for-height` is exactly
-the evidence the gate moved ahead of the walk.
+(only reached AFTER GetNextWorkRequired); the reject-reason flip to `bad-algo-for-height` is exactly
+the evidence the gate moved ahead of GetNextWorkRequired.
 """
 
 from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_EQUIHASH
@@ -19,7 +19,7 @@ from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
-H = 250                       # regtest nVerusSwapHeight (equihash NOT allowed below this)
+H = 250                       # swap height used here; equihash NOT allowed below nVerusSwapHeight (regtest: 0x7FFFFFFF)
 MAX_TRIES = 100_000_000
 
 

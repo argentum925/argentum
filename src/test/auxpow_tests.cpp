@@ -11,7 +11,9 @@
 //  * the PoW gate is the auxpow-aware CheckAuxPowProofOfWork(block, params) and
 //    the primitive CheckProofOfWork(hash, nBits, params) is 3-arg (no algo), so
 //    the auxpow_pow case is rewritten (v14 used a 4-arg block-unaware form).
-//  * merge-mining cases use SHA256D (fast, and one of the two allowed algos).
+//  * merge-mining cases use SHA256D (fast, and one of the two allowed algos), except
+//    auxpow_pow_scrypt_parent, which covers SCRYPT (the other allowed algo), and the
+//    GROESTL check in auxpow_pow, which asserts that merge-mining on it is rejected.
 
 #include <auxpow.h>
 
@@ -274,9 +276,11 @@ BOOST_AUTO_TEST_CASE(check_auxpow)
     /* arg: also disallow an over-long PARENT-block merkle branch (vMerkleBranch).
        The cap runs before CheckMerkleBranch hashes the branch, so an oversized
        branch from a hostile peer is rejected cheaply (CPU-DoS defense). 30 is the
-       accepted ceiling; 31 must be refused. (get() here yields a size-0 branch, so
-       the size-30 case still passes the cap and only the merkle-root compare would
-       differ -- we assert the >30 reject, which is the security-relevant edge.) */
+       accepted ceiling; 31 must be refused. (get() here yields a size-1 branch --
+       builder's parent block holds two txs -- and getWithParentBranchLen(n)
+       replaces it with n dummy entries, so a size-30 case would still pass the cap
+       and only the merkle-root compare would differ -- we assert the >30 reject,
+       which is the security-relevant edge.) */
     BOOST_CHECK(builder.get().check(hashAux, ourChainId, params));           // baseline: valid
     BOOST_CHECK(!builder.getWithParentBranchLen(31).check(hashAux, ourChainId, params));
 
@@ -712,9 +716,9 @@ BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_bit_stays_base)
 /**
  * Subclass that opens AuxpowMiner's template cache to the tests (see the friend
  * declaration in rpc/auxpow_miner.h). Both cases below turn on what the cache
- * holds after a rebuild that the clock triggered, and createauxblock cannot
- * hold the clock still across two calls, so neither is reachable from the RPC
- * or functional layer.
+ * holds after a rebuild that the clock triggered. createauxblock itself cannot
+ * hold the clock still across two calls; on regtest the setmocktime RPC can,
+ * since it calls the same SetMockTime these cases use.
  */
 class AuxpowMinerForTest : public AuxpowMiner
 {

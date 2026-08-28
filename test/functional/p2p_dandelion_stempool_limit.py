@@ -27,9 +27,7 @@ MAXMEMPOOL_MB = 5
 # The accept log reports DynamicMemoryUsage() / 1000.
 CAP_KB = MAXMEMPOOL_MB * 1000
 
-# 50k vbytes each. MiniWallet's padding sizes the OP_RETURN before the script's own
-# length prefix grows, so a larger target overshoots its internal tolerance once the
-# prefix needs OP_PUSHDATA4. This is the size mempool_limit.py already relies on.
+# 50k vbytes each. This is the size mempool_limit.py already relies on.
 TX_WEIGHT = 200000
 # Enough transactions to overrun the cap with headroom. The pool is bounded by
 # DynamicMemoryUsage, not by vbytes, and each of these costs about 41 kB of it, so

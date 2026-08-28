@@ -163,9 +163,10 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
 // (headerssync.h). Without that carry, headers released for acceptance keep the auxpow
 // version FLAG but lose their data -- which in production trips CheckAuxPowProofOfWork's
 // "flag set but no auxpow data" rejection, silently breaking a low-work sync of the
-// auxpow-era chain. This is the one carry path that the rest of the unit suite,
-// p2p_auxpow_serve.py (serving), and mining_auxpow.py (acceptance) all leave uncovered, and
-// that the mainnet IBD does not reach (presync is dormant under nMinimumChainWork=0).
+// auxpow-era chain. compressed_header_auxpow_field_roundtrip (below) checks the CompressedHeader
+// round-trip on its own; this case drives the carry through HeadersSyncState end to end, a path
+// that p2p_auxpow_serve.py (serving) and mining_auxpow.py (acceptance) leave uncovered and that
+// the mainnet IBD does not reach (presync is dormant under nMinimumChainWork=0).
 //
 // NEGATIVE CONTROL (manual): comment out `auxpow = header.auxpow;` in CompressedHeader's
 // constructor (headerssync.h) and rebuild -- this case then FAILS at the "lost its auxpow
@@ -398,7 +399,8 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
 // fails to connect, stalling headers sync. Equihash is the only algo with a layout-changing header
 // (241 bytes: self-declared nHeight + nReserved[7] + 256-bit nNonce256 + the 100-byte Wagner
 // solution, all committed into GetHash()), and auxpow headers carry a whole parent-block payload.
-// Both are carried by CompressedHeader specifically for this path and neither had a test.
+// Both are carried by CompressedHeader specifically for this path; headers_sync_auxpow_carry
+// above also covers the auxpow carry, end to end through HeadersSyncState.
 //
 // This is a unit test because the reconstruction is a pure data round-trip, so it is testable
 // directly. A functional test would need mined equihash headers, which cannot exist while the

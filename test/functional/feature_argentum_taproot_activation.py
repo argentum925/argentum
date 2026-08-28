@@ -14,8 +14,8 @@ daemon miner signals BOTH bits by default. This test proves, on a real BIP9 walk
   * Taproot carries its own 95% threshold (137), like SegWit (not the chain-wide 75%);
   * SegWit and Taproot become ACTIVE at the SAME height (co-activation).
 
-The "Taproot never before SegWit" guard (GetBlockScriptFlags gates SCRIPT_VERIFY_TAPROOT
-on SegWit) is defense-in-depth: the interpreter only reaches taproot rules inside
+GetBlockScriptFlags sets SCRIPT_VERIFY_TAPROOT on DEPLOYMENT_TAPROOT alone; it does not gate it on
+SegWit. Taproot still never takes effect before SegWit: the interpreter only reaches taproot rules inside
 VerifyWitnessProgram, which itself requires SCRIPT_VERIFY_WITNESS, so taproot cannot be
 enforced without SegWit regardless. Co-activation is the behavioural change under test.
 """

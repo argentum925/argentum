@@ -257,7 +257,7 @@ public:
         //   bit 2      : set on EVERY block we mine (BLOCK_VERSION_DEFAULT=4 via
         //                ComputeBlockVersion) + historically by LEGBIT -- NEVER reuse
         //   bit 3      : 0.00% before assignment -- SEGWIT deployment bit (armed below)
-        //   bit 4      : 0.00% before assignment -- TAPROOT deployment bit (parked below)
+        //   bit 4      : 0.00% before assignment -- TAPROOT deployment bit (armed below)
         //   bits 5-7   : 0.00% -- FREE for BIP9 deployments (PREFERRED -- see below)
         //   bit 8      : AUXPOW flag (CPureBlockHeader::VERSION_AUXPOW = 1<<8)
         //   bits 9-11  : ALGO selector (BLOCK_VERSION_ALGO = 7<<9) = the 6 algos (values 0-5;
@@ -283,7 +283,7 @@ public:
         //   bits 29-31 : BIP9 top bits (001)
         // => FREE for future deployments: bits 5-7 (PREFERRED -- below the BIP320 roll mask
         // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit), NOT 12-13
-        // (algo-reserved). SegWit signals on bit 3; the parked Taproot uses bit 4.
+        // (algo-reserved). SegWit signals on bit 3; Taproot, co-armed with it, uses bit 4.
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
@@ -651,7 +651,7 @@ public:
         consensus.fEasyPow = false;
         consensus.fPowNoRetargeting = false;
 
-        // arg: difficulty params for signet (mirror testnet; signet is unused by Argentum)
+        // arg: difficulty params for signet (spacing and interval match testnet; the adjustment limits do not; signet is unused by Argentum)
         consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
         consensus.nAveragingInterval = 10; // 10 blocks
         consensus.nMaxAdjustDown = 40; // 40% adjustment down
@@ -780,8 +780,8 @@ public:
         // arg: consensus parameters
         consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)
         consensus.nAveragingInterval = 10; // 10 blocks
-        consensus.nMaxAdjustDown = 4; // arg: 4% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
-        consensus.nMaxAdjustUp = 2; // arg: 2% (v14 reference tree regtest; unread -- fPowNoRetargeting bypasses retarget)
+        consensus.nMaxAdjustDown = 4; // arg: 4% (v14 reference tree regtest; unread -- fEasyPow returns powLimit before any retarget)
+        consensus.nMaxAdjustUp = 2; // arg: 2% (v14 reference tree regtest; unread -- fEasyPow returns powLimit before any retarget)
         consensus.nLocalDifficultyAdjustment = 4; // difficulty adjustment per algo
         
         // arg: hard fork block heights (regtest)

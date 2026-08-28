@@ -46,7 +46,8 @@ util::Result<void> ApplyArgsManOptions(const ArgsManager& argsman, const CChainP
 
     // incremental relay fee sets the amount the mempool min fee increases above the feerate of txs
     // evicted due to mempool limiting (the eviction ratchet step). first-seen-final policy does not
-    // replace mempool txs by fee, so it is used only for that ratchet.
+    // replace mempool txs by fee, so it has no replacement role. It is also the floor of the rolling
+    // mempool min fee, and it raises -minrelaytxfee to match when that option is not set (below).
     if (argsman.IsArgSet("-incrementalrelayfee")) {
         if (std::optional<CAmount> inc_relay_fee = ParseMoney(argsman.GetArg("-incrementalrelayfee", ""))) {
             mempool_opts.incremental_relay_feerate = CFeeRate{inc_relay_fee.value()};

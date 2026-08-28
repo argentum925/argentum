@@ -186,8 +186,8 @@ class EstimateFeeTest(DigiByteTestFramework):
         # produces too small blocks (room for only 55 or so transactions)
 
     def transact_and_mine(self, numblocks, mining_node):
-        # Argentum regtest fees are reverted to the low (pristine Bitcoin) level
-        # (minrelay/dust 1000 sat/kvB), so use Bitcoin's min_fee, not DGB's 100x value.
+        # set_test_params pins the relay and dust floors to 1000 sat/kvB (fee_era_args), so
+        # min_fee is 0.00001, not DGB's 100x value (0.001).
         min_fee = Decimal("0.00001")
         # We will now mine numblocks blocks generating on average 100 transactions between each block
         # We shuffle our confirmed txout set before each set of transactions

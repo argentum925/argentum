@@ -9,7 +9,7 @@
 
 #include <sstream>
 
-// arg: the 80-byte header hashing (GetHash / GetPoWHash) and the algo
+// arg: the header hashing (GetHash / GetPoWHash) and the algo
 // helpers (GetAlgo / GetAlgoName / GetAlgoByName) now live in
 // primitives/pureheader.cpp -- shared by the main header and auxpow parents.
 

@@ -11,10 +11,12 @@ from the relay path alone. Answering one from the stempool hands out a transacti
 node holds but never accepted into its mempool.
 
 The stempool-only state used here is a stem transaction under its embargo, held long
-enough to outlast the test. Neither serve path consults the embargo: the plain path
-answers from the mempool relay record and the most recent block, and the Dandelion path
-answers from the record of what WE advertised to the peer -- so the refusals asserted
-below are properties of the serve paths themselves, not of the embargo timer.
+enough to outlast the test. The plain path does not consult the embargo: it answers from
+the mempool relay record and the most recent block, so its refusal below is a property of
+that serve path, not of the embargo timer. The Dandelion path refuses an embargoed
+transaction before it reads the record of what WE advertised to the peer, so its refusal
+below holds for the embargo as well as for that record; p2p_dandelion_embargo_serve.py
+case 4 checks the advertised-set rule after the embargo lifts.
 
 (An earlier version of this file reached a stronger-looking state -- in the stempool with
 no embargo entry at all -- by arranging a chain whose child fluffed before its parent and

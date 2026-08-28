@@ -16,7 +16,8 @@
 #DIGIBYTED_USER="digibyte"
 #DIGIBYTED_GROUP="digibyte"
 
-# Path to digibyted executable
+# Path to digibyted executable. Ignored: the init script
+# (/etc/init.d/digibyted) always runs command="/usr/bin/digibyted"
 #DIGIBYTED_BIN="/usr/bin/digibyted"
 
 # Nice value to run digibyted under

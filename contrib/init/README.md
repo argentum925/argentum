@@ -5,7 +5,6 @@ Upstart: argentumd.conf
 OpenRC:  argentumd.openrc
          argentumd.openrcconf
 CentOS:  argentumd.init
-macOS:   org.argentum.argentumd.plist
 ```
 have been made available to assist packagers in creating node packages here.
 

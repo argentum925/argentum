@@ -10,16 +10,15 @@ MAX_DISCONNECTED_TX_POOL_SIZE (20,000 kB, kernel/disconnected_transactions.h); p
 cap the oldest entries -- the transactions of the blocks nearest the old tip -- are
 dropped and never resurrected. For each dropped transaction DisconnectTip calls
 m_mempool->removeRecursive(), which also takes out that transaction's in-mempool
-children, since their parent is now gone for good. There is no matching call for the
+children, since their parent is now gone for good. DisconnectTip makes the same call on the
 stempool, the second pool this node keeps for Dandelion stem relay, so the question is
 whether a stem transaction whose parent was dropped is left behind in it.
 
-It is not. The stem child is gone from the stempool by the end of the reorg, reached by a
-different route: the block holding its input has left the chain, so the lockpoints cached
-when it entered the stempool are stale, and they cannot be recomputed with the input gone.
-MaybeUpdateMempoolForReorg runs removeForReorg over the stempool as well as the mempool,
-and that filter drops it. This test pins the behaviour down so a later change to either
-path has to keep it.
+It is not. The stem child is gone from the stempool by the end of the reorg: when the dropped
+transaction is not itself in a pool, removeRecursive() removes that pool's spenders of its
+outputs together with their descendants. After the disconnects, MaybeUpdateMempoolForReorg
+runs removeForReorg over the stempool as well as the mempool. This test pins the behaviour
+down so a later change to either path has to keep it.
 
 An ordinary transaction enters the stempool as well as the mempool, so the stempool count
 is always the mempool count plus the live stem-only transactions. Every count assertion
@@ -35,15 +34,15 @@ in a fourth block at the tip, and reorgs all four away at once. The tip block is
 disconnected first, which puts its transactions at the front of the pool, where the
 dropping starts.
 
-Neither pool has an RPC, so the stempool count is read from the line the embargo pass logs
+The stempool has no RPC, so its count is read from the line the embargo pass logs
 each second under -debug=dandelion, as in p2p_dandelion_stempool_cleanup.py. What makes
 that count mean what it says:
 
   * the parent really was DROPPED, not merely disconnected: after the reorg it is missing
     from the mempool although the deepest disconnected block's transactions are all back,
     and the coin it spends is still unspent, so it would have been re-accepted;
-  * the parent's MEMPOOL child is gone -- removeRecursive doing the job the stempool has
-    no equivalent call for;
+  * the parent's MEMPOOL child is gone -- removeRecursive doing in the mempool the job its
+    stempool call does for the stem child;
   * an unrelated stem transaction is still there, so a count of 1 is not "the stempool was
     emptied", and which one is left is settled by offering each a child: the stempool will
     build on a transaction it still holds.
@@ -244,10 +243,9 @@ class DandelionReorgEvictTest(DigiByteTestFramework):
         assert_equal(mempool_size, len(mempool))
         # An offset of 2 would mean the stem child outlived the parent that was dropped
         # from the disconnect pool. It is 1: only the bystander is left beyond the
-        # mempool's own contents. The stempool has no removeRecursive() call on this
-        # path, but removeForReorg() reaches the same entry -- the block holding its
-        # input left the chain, so its cached lockpoints are stale, and they cannot be
-        # recomputed with the input gone.
+        # mempool's own contents. DisconnectTip calls removeRecursive() on the stempool
+        # for each transaction the disconnect pool drops, and that call takes out the
+        # dropped parent's stem child.
         assert_equal(stempool, mempool_size + 1)
 
         self.log.info("Confirm which one is left, by what the stempool will still build on")

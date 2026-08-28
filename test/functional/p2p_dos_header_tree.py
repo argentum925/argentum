@@ -23,7 +23,7 @@ any chain in that node's index. Without them, a node that rejected every fork he
 unconditionally would pass the first half.
 
 Inherited premise, corrected: this test used to replay data/blockheader_testnet3.hex, which begins
-with the BITCOIN testnet3 genesis 43497fd7f826957108f4a30fd9cec3aeba79972084e90ead01ea3309000000000
+with the BITCOIN testnet3 genesis 43497fd7f826957108f4a30fd9cec3aeba79972084e90ead01ea330900000000
 and therefore cannot connect to argentum's regtest genesis at all. Every header was dropped as
 unconnecting, no tip was ever created, and the test returned early -- the checkpoint arms below it
 were unreachable. The headers are now built on argentum's own regtest chain, so the rules under

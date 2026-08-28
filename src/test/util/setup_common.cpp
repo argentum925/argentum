@@ -302,7 +302,7 @@ TestChain100Setup::TestChain100Setup(
 
     {
         LOCK(::cs_main);
-        // arg: this chain's parameters (scrypt test mining, its own genesis) give a
+        // arg: this chain's parameters (test mining that rotates five algos, its own genesis) give a
         // different block-100 hash than upstream's fixture pins, so assert the height only.
         assert(m_node.chainman->ActiveChain().Height() == 100);
     }

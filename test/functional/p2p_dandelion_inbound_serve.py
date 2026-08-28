@@ -6,10 +6,10 @@
 
 A stem transaction may be handed to a peer this node chose to connect to, never to
 one that dialled in. The serve path checked only whether the transaction had been
-advertised to the requester, and any peer -- inbound included -- puts a hash in its
-own advertised set just by sending a Dandelion inv for it. So an inbound peer could
-send an inv followed by a getdata and be served a stem transaction it was never
-entitled to.
+advertised to the requester, and any peer -- inbound included -- could then put a hash
+in its own advertised set just by sending a Dandelion inv for it (the INV handler now
+records announcements in a separate received set). So an inbound peer could send an
+inv followed by a getdata and be served a stem transaction it was never entitled to.
 
 The embargo covers the rest of this: while a transaction is embargoed the request is
 answered with notfound, on this path and on the plain one alike. The gap is a
@@ -53,7 +53,8 @@ class DandelionPeer(P2PInterface):
         self.send_message(msg)
 
     def advertise(self, txid_int):
-        """Put a hash in this peer's advertised set the way any peer can -- by inv."""
+        """Announce a hash to the node by inv. The node records it as received from this
+        peer; that does not put it in the advertised set its serve rule reads."""
         msg = msg_inv()
         msg.inv.append(CInv(MSG_DANDELION_TX, txid_int))
         self.send_message(msg)

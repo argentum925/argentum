@@ -17,7 +17,7 @@ inline uint256 HashArgon2d(const T1 pbegin, const T1 pend)
 {
     uint32_t t_cost = 1; // 1 iteration
     uint32_t m_cost = 4096; // use 4MB
-    uint32_t parallelism = 1; // 1 thread, 2 lanes
+    uint32_t parallelism = 1; // 1 thread, 1 lane
     
     static unsigned char pblank[1];
     size_t pwdlen = (pend - pbegin) * sizeof(pbegin[0]);

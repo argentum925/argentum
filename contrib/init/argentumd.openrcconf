@@ -16,7 +16,8 @@
 #DIGIBYTED_USER="argentum"
 #DIGIBYTED_GROUP="argentum"
 
-# Path to argentumd executable
+# Path to argentumd executable. Ignored: the init script
+# (/etc/init.d/argentumd) always runs command="/usr/bin/argentumd"
 #DIGIBYTED_BIN="/usr/bin/argentumd"
 
 # Nice value to run argentumd under

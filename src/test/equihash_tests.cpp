@@ -5,7 +5,7 @@
 // arg: Equihash 144,5 (Bitcoin-Gold-style "2G") port verification — argentum's network upgrade
 // CPU/GPU-memory-hard PoW algo. Five things are proven here:
 //
-//  (1) SOLVER<->VERIFIER ROUND-TRIP (the KAT). Equihash 144,5 is memory-hard by design
+//  (1) SOLVER<->VERIFIER ROUND-TRIP. Equihash 144,5 is memory-hard by design
 //      (a full solve needs multiple GB), so it cannot be *solved* inside a unit test. But the
 //      solver, the verifier, and the personalized BLAKE2b state machinery are the SAME code
 //      for every (N,K) — only the template params differ. So we solve on a toy parameter set
@@ -33,14 +33,14 @@
 // solver's output can never validate against a state carrying "argentum", which is the point of
 // the tag. That does not make an external solution KAT impossible -- it changes what one proves.
 //
-//  (4) EXTERNAL SOLUTION KAT, from real Bitcoin Gold blocks. IsValidSolution takes a base state, and
-//      a state can be built under any tag through the same shim. So real BTG blocks -- mined and
-//      accepted by code that shares nothing with this tree -- are verified here under BTG's own
-//      tag, at 144,5 -- the instance argentum ships -- from two sources. That
+//  (4) EXTERNAL SOLUTION KAT, from one real Bitcoin Gold testnet block and Bitcoin Gold's own 144,5
+//      unit-test vector. IsValidSolution takes a base state, and a state can be built under any tag
+//      through the same shim. So both solutions -- produced and accepted outside this tree -- are
+//      verified here under BTG's own tag, at 144,5 -- the instance argentum ships. That
 //      is the solver+verifier CO-regression check the self-consistent round-trip cannot make: an
-//      independent producer's solution accepted by our verifier. The same real blocks are then fed
+//      independent producer's solution accepted by our verifier. The same two vectors are then fed
 //      through the production InitialiseState and must be REJECTED, which measures the anti-rental
-//      property against an actual foreign block instead of asserting it.
+//      property against actual foreign solutions instead of asserting it.
 //
 //  (5) VERIFIER STRUCTURE RULES, at 144,5. Beyond the XOR collisions, IsValidSolution requires the
 //      two subtrees under every node to be ORDERED (IndicesBefore) and DISTINCT (DistinctIndices).
@@ -171,7 +171,7 @@ namespace {
 CBlockHeader MakeEquihashHeader(size_t solutionSize)
 {
     CBlockHeader h;
-    h.nVersion = 4 | BLOCK_VERSION_EQUIHASH; // decodes to ALGO_EQUIHASH
+    h.nVersion = 4 | BLOCK_VERSION_EQUIHASH; // reserved value, decoded as ALGO_SCRYPT (every caller below is skipped)
     h.hashPrevBlock = uint256S("0x1111111111111111111111111111111111111111111111111111111111111111");
     h.hashMerkleRoot = uint256S("0x2222222222222222222222222222222222222222222222222222222222222222");
     h.nHeight = 123456;         // BTG-style self-declared height
@@ -438,8 +438,8 @@ BOOST_AUTO_TEST_CASE(equihash_blake2b_shim_matches_libsodium)
                       "ff6cdd6ee053de3d750492eef850e5053e7ae6bae997c15c31e4da32");
 
     // V6 -- salt AND personalization both populated. equihash passes no salt, so this is the one
-    // case that pins salt at byte 32 and personal at byte 48: transpose them and V2..V5 still
-    // pass (their salt block is zero) while this vector changes.
+    // case that pins salt at byte 32: a defect that touches only the salt bytes leaves V2..V5
+    // passing (they pass no salt, so their salt bytes stay zero) while this vector changes.
     std::vector<unsigned char> salt(16), pers(16), in6(32);
     for (size_t i = 0; i < 16; ++i) {
         salt[i] = static_cast<unsigned char>(0xA0 + i);
@@ -480,7 +480,7 @@ BOOST_AUTO_TEST_CASE(equihash_initialisestate_is_canonical_blake2b)
                       "ff6cdd6ee053de3d750492eef850e5053e7ae6bae997c15c31e4da32");
 }
 
-// (4) EXTERNAL CROSS-IMPLEMENTATION KNOWN-ANSWER TEST — real Bitcoin Gold blocks.
+// (4) EXTERNAL CROSS-IMPLEMENTATION KNOWN-ANSWER TEST — a real Bitcoin Gold testnet block and BTCGPU's unit-test vector.
 //
 // Bitcoin Gold ships Equihash 144,5 in the same 241-byte extended header argentum adopted (nHeight +
 // nReserved[7] in the 32-byte reserved slot, nTime, nBits, a 256-bit nonce, a committed 100-byte
@@ -493,7 +493,7 @@ BOOST_AUTO_TEST_CASE(equihash_initialisestate_is_canonical_blake2b)
 // (libb2, the BLAKE2 reference library, in BTCGPU; the blake2b npm package in equihashjs-verify).
 // BTCGPU's verifier shares the Zcash lineage with ours; equihashjs-verify shares no code at all.
 //
-// So the two things the file header above says can only be established statically are measured
+// So two things that would otherwise rest on a static argument are measured
 // here instead: (a) our vendored IsValidSolution accepts a real foreign 144,5 solution when the
 // state carries BTG's personalization -- the solver+verifier co-regression check, against an
 // external oracle, at the (N,K) argentum ships; (b) the production InitialiseState ("argentum")
@@ -617,9 +617,10 @@ BOOST_AUTO_TEST_CASE(equihash_btg_real_block_144_5_external_kat)
 }
 
 // (5) VERIFIER STRUCTURE RULES at 144,5, on the real block from (4). Every negative here keeps the
-// same 32 indices as the accepted solution (or repeats some of them), so only the per-round ordering
-// and distinctness checks can reject it. The eight restructurings are the ones Bitcoin Gold's
-// equihash_tests.cpp runs at 96,5; here they run at the instance argentum ships.
+// same 32 indices as the accepted solution (or repeats some of them). Only the per-round ordering
+// and distinctness checks can reject the first six; the last two break the collisions, which the
+// verifier checks first. The eight restructurings are the ones Bitcoin Gold's equihash_tests.cpp
+// runs at 96,5; here they run at the instance argentum ships.
 BOOST_AUTO_TEST_CASE(equihash_144_5_index_ordering_and_distinctness)
 {
     Equihash<144, 5> eh;

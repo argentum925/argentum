@@ -218,8 +218,9 @@ endif # ENABLE_WALLET
 
 test_test_argentum_SOURCES = $(DIGIBYTE_TEST_SUITE) $(DIGIBYTE_TESTS) $(JSON_TEST_FILES) $(RAW_TEST_FILES)
 # arg: -DENABLE_MINING exposes Equihash<>::BasicSolve so equihash_tests can run a real
-# solver->verifier round-trip (the KAT). ENABLE_MINING is referenced only by crypto/equihash.h
-# in this tree, so defining it for the test binary is otherwise inert.
+# solver->verifier round-trip (the KAT). ENABLE_MINING guards code only in crypto/equihash.h and
+# crypto/equihash.cpp in this tree, and equihash.cpp is compiled into the equihash crypto lib, not
+# the test binary, so defining it for the test binary is otherwise inert.
 test_test_argentum_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) $(TESTDEFS) $(BOOST_CPPFLAGS) $(EVENT_CFLAGS) -DENABLE_MINING
 test_test_argentum_LDADD = $(LIBTEST_UTIL)
 if ENABLE_WALLET

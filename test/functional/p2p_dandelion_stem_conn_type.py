@@ -17,8 +17,8 @@ printed for the feeler at all.
 
 Such a peer in the pool is not merely a wasted entry. The pool is what the periodic shuffle draws
 the destination slots from, and there are only two; when every slot is held by a peer that cannot
-be pushed to, the origination path treats it as "no destination available" and broadcasts the
-transaction in the clear, discarding its embargo and naming this node as the source. A slot is held
+be pushed to, the origination path finds no stem destination, so the transaction gets no stem
+phase at all: it stays embargoed and fluffs from this node when its timer expires. A slot is held
 for a whole shuffle epoch.
 
 The node logs the size of the pool whenever it looks for a destination, so this test asserts on

@@ -189,8 +189,8 @@ std::string GetAlgoName(int Algo)
     return std::string("unknown");
 }
 
-// arg: name->algo parse for mining RPC (-miningalgo / getblocktemplate). v26
-// helper (no equivalent in v14 reference tree); rewritten to Argentum's 6 algos.
+// arg: name->algo parse for -algo and the mining/auxpow RPCs. v26
+// helper (no equivalent in v14 reference tree); rewritten to Argentum's 8 algo IDs (0-7).
 int GetAlgoByName(std::string strAlgo, int fallback)
 {
     std::transform(strAlgo.begin(), strAlgo.end(), strAlgo.begin(), ::tolower);

@@ -11,21 +11,20 @@ that same hash, and cfheaders/cfcheckpt carry it over the wire. So the per-algo 
 reaches the filter path even though filter content does not depend on it.
 
 Nothing in the suite crossed filters with any algo but scrypt before this test.
-p2p_blockfilters.py mines ~1000 blocks, far past regtest's nVerusSwapHeight of 250, but
+p2p_blockfilters.py mines ~1000 blocks, far past regtest's former nVerusSwapHeight of 250, but
 generatetoaddress defaults to scrypt, so every block it produces is scrypt; and no algo test
 enables -blockfilterindex. Crossing the activation height is not the same as mining the new
 algos, which is why the per-block algo guard below is the first assertion.
 
-Coverage, from IsAlgoAllowedAtHeight (regtest nMultiAlgoFork = nBIP146Height = 0,
-nVerusSwapHeight = 250):
+Coverage, from IsAlgoAllowedAtHeight (regtest nMultiAlgoFork = nBIP146Height = 0). Regtest's
+nVerusSwapHeight is 0x7FFFFFFF, so every height mined here allows the six historical algos, and
+the test mines one block of each below H = 250:
 
   below 250   sha256d, scrypt, lyra2re2, groestl, argon2d, yescrypt
-  at/above    sha256d, scrypt, verushash, equihash
 
-which is all eight algorithms the chain defines.
-
-Runtime is dominated by the single memory-hard equihash solve and varies widely with it --
-70 s and 200+ s have both been observed on the same machine.
+RESTORE-WITH-ALGO-SWAP: with a swap at H = 250, the restored loop adds blocks at/above it in
+sha256d, scrypt, verushash and equihash, which covers all eight algorithms the chain defines.
+Runtime is then dominated by the single memory-hard equihash solve.
 """
 
 from test_framework.address import ADDRESS_BCRT1_UNSPENDABLE_DESCRIPTOR
@@ -48,10 +47,10 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import getnewdestination
 
-H = 250                       # regtest nVerusSwapHeight
+H = 250                       # swap height used here; regtest nVerusSwapHeight is 0x7FFFFFFF (not scheduled)
 MAX_TRIES = 100_000_000
 
-# Retired at H, so these are only mineable below it.
+# The six algos allowed below a swap at H; one block of each is mined below H.
 PRE_ALGOS = ["sha256d", "scrypt", "lyra2re2", "groestl", "argon2d", "yescrypt"]
 # RESTORE-WITH-ALGO-SWAP: admitted at H; unused while those values are reserved.
 # equihash 144,5 is a memory-hard ~1 min solve; the rest are quick.
@@ -85,7 +84,8 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
         self.num_nodes = 1
         self.setup_clean_chain = True
         # One equihash generatetoaddress call blocks for the whole memory-hard solve, so raise
-        # the RPC client timeout well above it.
+        # the RPC client timeout well above it. RESTORE-WITH-ALGO-SWAP: no equihash block is
+        # mined until the post-swap loop is restored.
         self.rpc_timeout = 1200
         self.extra_args = [["-blockfilterindex=1", "-peerblockfilters=1", "-dandelion=0"]]
 
@@ -100,7 +100,7 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
         # One payout address per algo, so each algo's block carries a scriptPubKey no other
         # block has. That is what makes the scanblocks checks below discriminating.
         addrs = {}
-        tagged = {}     # algo -> (block hash, height); post-swap entries overwrite pre-swap
+        tagged = {}     # tag -> (block hash, height); the restore loop tags post-swap blocks "post-<algo>"
 
         def mine_tagged(tag, algo, want_post):
             """Mine one block with `algo`, and prove it really used it before going further.
@@ -132,8 +132,8 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
         self.mine(pad_addr, "scrypt", pad)
         assert_equal(node.getblockcount(), H - 1)
 
-        # RESTORE-WITH-ALGO-SWAP: the post-swap algos are reserved values this client does not
-        # decode, so nothing can be mined at/above H. Restore the loop below with the algo swap:
+        # RESTORE-WITH-ALGO-SWAP: verushash and equihash are reserved values this client does not
+        # decode, so no block of either can be mined. Restore the loop below with the algo swap:
         #     for algo in POST_ALGOS:
         #         mine_tagged(f"post-{algo}", algo, want_post=True)
 

@@ -32,7 +32,8 @@ from test_framework.wallet import MiniWallet
 class MempoolFirstSeenDandelionTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
-        # Dandelion ON: this is the default, and the configuration the stem path needs.
+        # Dandelion ON: regtest defaults it off (init.cpp InitParameterInteraction), so it is set
+        # explicitly; it is the configuration the stem path needs.
         # arg: a short embargo because the first-seen transaction below is originated locally, so
         # it now waits out its embargo in the stempool before it reaches the mempool this test
         # needs it in. The conflict's own embargo is waited on explicitly further down.
@@ -71,7 +72,7 @@ class MempoolFirstSeenDandelionTest(DigiByteTestFramework):
 
         if stem_accepted:
             self.log.info("Wait out the embargo so the stem transaction is fluffed")
-            # DANDELION_EMBARGO_MINIMUM (10s) + PoissonNextSend(DANDELION_EMBARGO_AVG_ADD 20s).
+            # The fixed -dandelionembargo=2 set above (DandelionEmbargoDeadline, src/dandelion.cpp).
             self.wait_until(lambda: log_has("{} embargo expired".format(tx_conflict["txid"])),
                             timeout=90)
 

@@ -13,8 +13,15 @@ A first-seen transaction can only leave the mempool by being:
 1. **mined** into a block,
 2. **evicted by a block-conflict** — a block containing a *different* spend of
    one of its inputs is connected (`MemPoolRemovalReason::CONFLICT`),
-3. **expired** (default 336 hours), or
-4. **evicted by mempool size limiting** (lowest descendant-feerate first).
+3. **expired** (default 336 hours),
+4. **evicted by mempool size limiting** (lowest descendant-feerate first), or
+5. **removed during a reorg** — after blocks are disconnected, a transaction is
+   removed with its descendants if it is no longer final, its sequence locks are
+   not met, it spends a coinbase output that is now immature (or, as a coinbase
+   spender, an output that is now spent), or it depends on a disconnected-block
+   transaction that is not re-added (`MemPoolRemovalReason::REORG`); a
+   transaction whose ancestor count or size now exceeds the limits is removed
+   too (`MemPoolRemovalReason::SIZELIMIT`).
 
 *Rationale*: replace-by-fee is what destroyed the usability of 0-conf payments
 on Bitcoin. argentum's block capacity (10 MB base) and low uniform relay floor

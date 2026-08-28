@@ -85,9 +85,9 @@ class Argentum64ByteTxP2PTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # The framework's deterministic coinbase WIF uses DigiByte's key prefix (rejected by
-        # ARG), so make fresh descriptor wallets: the rogue mines, the honest node needs a
-        # payout address for its own generateblock probe.
+        # Make fresh descriptor wallets instead of the framework default, which also imports the
+        # node's deterministic coinbase key (test_framework.py init_wallet): the rogue mines, the
+        # honest node needs a payout address for its own generateblock probe.
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,
@@ -112,7 +112,7 @@ class Argentum64ByteTxP2PTest(DigiByteTestFramework):
         self.log.info(f"rogue (-consensuscleanupheight={ROGUE_H}): mine funding chain to 149")
         self.mine(149)
 
-        # Block 150: tx1 fans a wallet coin out into 6 x 1-ARG anyone-can-spend (OP_TRUE) outputs
+        # Block 150: tx1 fans a wallet coin out into 7 x 1-ARG anyone-can-spend (OP_TRUE) outputs
         # (nonstandard for relay, so it is mined directly via generateblock; the remainder is fee).
         utxo = max(rogue.listunspent(), key=lambda u: u["amount"])   # the height-1 premine coinbase
         addrs = {rogue.getnewaddress(): Decimal("1") for _ in range(7)}

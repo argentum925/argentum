@@ -225,8 +225,9 @@ public:
     // equihash). SerializeBase (write-only) backs GetBaseHash/GetBasePoWHash; CAuxPow (de)serializes
     // the parent's base fields field-by-field in the SAME order (auxpow.h), so the parent bypasses the
     // algo-gated SERIALIZE_METHODS above -- whose equihash branch would otherwise fire on a foreign
-    // parent whose (uncontrolled, BIP320 version-rolled) version happens to carry the equihash algo
-    // bit. Field order is byte-identical to the else-branch of SERIALIZE_METHODS, so it reproduces the
+    // parent whose (uncontrolled) version carries the reserved equihash algo value, if GetAlgo() ever
+    // decodes that value (today it has no case for it). Field order is byte-identical to the
+    // else-branch of SERIALIZE_METHODS, so it reproduces the
     // pre-equihash parent serialization + PoW EXACTLY (replay-safe). ARG's OWN headers never use these.
     template <typename Stream>
     void SerializeBase(Stream& s) const

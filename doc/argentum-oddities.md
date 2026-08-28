@@ -18,7 +18,7 @@ DigiByte Core v8.26.2 (the base), and Namecoin (auxpow authority).
 ## <a name="algo-field-reuse"></a>1. The algo field (nVersion bits 9-11) was REUSED across codebases
 
 > **Algo-height acceptance is window-only — keep it that way.** `IsAlgoAllowedAtHeight` restricts algos
-> only inside the `(nMultiAlgoFork, nBIP146Height)` window (matching v14's `IsEarlyAlgoViolation`); below
+> only inside the `(nMultiAlgoFork, nBIP146Height)` window (matching v14's inline early-algo check); below
 > `nMultiAlgoFork` it stays permissive. This is load-bearing: some early sub-fork blocks are sha256d blocks
 > whose `nVersion` algo field was mis-stamped at production, so they decode as value 2 or value 0 while
 > carrying real sha256d work; v14 accepts them. A stricter below-fork rule would reject that valid history
@@ -90,7 +90,7 @@ replay accepts these legacy version-signal patterns exactly as v14 did.
 **The two traps this creates (both handled):**
 
 - **Don't restrict algos below `nMultiAlgoFork`.** `IsAlgoAllowedAtHeight` (validation.cpp) replicates
-  v14's `IsEarlyAlgoViolation` exactly: ONLY the window `(nMultiAlgoFork, nBIP146Height)` is
+  v14's inline early-algo check exactly: ONLY the window `(nMultiAlgoFork, nBIP146Height)` is
   restricted (to sha256d+scrypt); outside it, any historical algo is valid. A stricter below-fork rule rejects early value-2
   blocks and breaks replay, and regtest cannot catch it (`nMultiAlgoFork=0` there) so it surfaces only
   on a full mainnet reindex.
@@ -310,7 +310,7 @@ length (§8): its ceiling must clear 64 MiB, not just the block.
 
 **20,000 headers is version-gated for v14 compatibility.** Header-batch caps are per peer: new peers
 (`nVersion >= SIZE_HEADERS_LIMIT_VERSION`) use **20,000**, live v14 mainnet peers keep **8,000**.
-`HeadersCountCap()` selects the cap and `IsHeadersListMax()` / `ProcessGetHeaders()` compare against
+`HeadersCountCap()` selects the cap and `IsHeadersListMax()` / the `GETHEADERS` handler compare against
 the *peer's own* cap — so an 8,000 batch from a v14 peer is not misread as "peer done," and sync does
 not stall. The receive-side reject accepts up to 20,000 from any peer. The per-peer split exists only
 to stay compatible with live v14 nodes; it is reverted at the algo fork (legacy sunset), leaving a

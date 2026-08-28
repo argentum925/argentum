@@ -415,7 +415,7 @@ class ImportDescriptorsTest(DigiByteTestFramework):
                      address,
                      solvable=True,
                      ismine=True)
-        txid = w0.sendtoaddress(address, 10)  # arg amount (small; node0 cache balance is modest)
+        txid = w0.sendtoaddress(address, 10)  # arg amount
         vout = find_vout_for_address(self.nodes[0], txid, address)
         self.generatetoaddress(self.nodes[0], 6, w0.getnewaddress())
         tx = wpriv.createrawtransaction([{"txid": txid, "vout": vout}], {w0.getnewaddress(): 9.999})

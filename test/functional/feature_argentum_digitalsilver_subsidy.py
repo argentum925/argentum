@@ -10,7 +10,7 @@ bootstrap, 4 explicit steps, then a perpetual 0.25 floor. On regtest the economi
 fork is PARKED (0x7FFFFFFF) by default; this test activates it low via -digitalsilverheight and relies on
 the tiny regtest regime lengths (nDsBootstrapBlocks=4, nDsStepBlocks=2, src/kernel/chainparams.cpp) so
 a few blocks walk the whole curve. Mining is daemon-side (the coinbase carries GetBlockSubsidy) and below
-nVerusSwapHeight (250) so the algo-swap is inert -- every block is mined with scrypt.
+nVerusSwapHeight (0x7FFFFFFF on regtest) so the algo-swap is inert -- every block is mined with scrypt.
 
 What this exercises end-to-end: GetBlockSubsidy's gate -> GetDigitalSilverSubsidy across the fork
 (continuity with the legacy flat-3, each of the 4 steps, the perpetual floor), the miner using the new
@@ -47,8 +47,8 @@ class DigitalSilverSubsidyTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # Fresh descriptor wallet (valid agrt1... regtest keys); the inherited deterministic coinbase WIF
-        # uses DigiByte's prefix, which Argentum rejects.
+        # Fresh descriptor wallet (valid agrt1... regtest keys), without the deterministic coinbase key
+        # import that the framework's default init_wallet adds.
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

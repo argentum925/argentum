@@ -221,7 +221,7 @@ Then, if `nVersion` bit 8 (auxpow) is set (scrypt/sha256d only), the AuxPoW blob
 
 **AuxPoW PARENT header — ALWAYS the base 80-byte format, regardless of its version bits.** The parent is a
 FOREIGN chain header (Bitcoin for sha256d, Litecoin for scrypt); its `nVersion` is outside argentum's control
-(BIP320 version-rolling sets bits 13–28, which overlap the algo field). A parser MUST read the parent as the
+(BIP320 version-rolling sets bits 13–28, above the algo field at bits 9–11). A parser MUST read the parent as the
 plain 80-byte header and MUST NOT apply argentum's algo-gating to it — exactly as Namecoin/DigiByte do.
 (`src/auxpow.h` `CAuxPow` serializes the parent's base fields directly; a bug where the parent went through
 the algo-gated path — so a version-rolled parent mis-decoded as the equihash layout — was fixed.)

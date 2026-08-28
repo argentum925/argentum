@@ -24,7 +24,7 @@ from test_framework.util import assert_equal
 
 # net.h: DANDELION_DISCOVERYHASH is all bits set.
 DANDELION_DISCOVERYHASH = 2**256 - 1
-# net_processing.cpp: m_dandelion_inv_received holds 50000 entries; two full
+# net_processing.cpp: setDandelionInventoryReceived holds 50000 entries; two full
 # generations beyond that guarantees the oldest entry has rolled off.
 FILTER_SIZE = 50000
 SENTINEL = 1
@@ -64,8 +64,9 @@ class DandelionInvBoundTest(DigiByteTestFramework):
         self.generate(node, 1)
 
         peer = node.add_p2p_connection(StemSource())
-        # Only a dandelion-inbound peer's announcements are fetched; probing discovery
-        # is what records this connection as one.
+        # Only a dandelion-inbound peer's announcements are fetched. With -dandelion=1
+        # every accepted inbound connection is recorded as one (net.cpp), so the
+        # discovery probe is not what records this connection.
         peer.become_dandelion_inbound()
         peer.sync_with_ping()
 

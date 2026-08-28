@@ -14,7 +14,7 @@ so a confirmed transaction lingered in the stempool as a phantom ancestor. Its
 descendants' ancestor counts kept climbing until a fresh stem transaction tripped
 the ancestor limit and was rejected, silently stalling the stem path.
 
-Neither pool has an RPC, so the stempool count is read from the line the embargo
+The stempool has no RPC, so its count is read from the line the embargo
 pass logs each second under -debug=dandelion. The oracle:
 
   * a promoted-but-unmined stem transaction STAYS in the stempool (it is not evicted
@@ -40,7 +40,7 @@ class DandelionStempoolCleanupTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
         # Fixed embargo, no fluff dice: pool counts are exact and a stem transaction
-        # stays in the stempool for precisely its embargo, not a tick longer.
+        # stays out of the mempool for precisely its embargo, not a tick longer.
         self.extra_args = [[
             "-dandelion=1",
             "-dandelionembargo={}".format(EMBARGO_SECONDS),

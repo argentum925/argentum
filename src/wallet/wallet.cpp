@@ -2013,7 +2013,7 @@ bool CWallet::SubmitTxMemoryPoolAndRelay(CWalletTx& wtx, std::string& err_string
             // Only refresh status for Dandelion mode where stempool/mempool transitions occur
             RefreshMempoolStatus(wtx, chain());
             // arg: this names a transaction the stem phase is still hiding, so it logs only
-            // under the dandelion category -- at default level the wallet file would record
+            // under the dandelion category -- at default level the debug log would record
             // the origination moment the whole protocol exists to conceal.
             if (LogAcceptCategory(BCLog::DANDELION, BCLog::Level::Debug)) {
                 WalletLogPrintf("SubmitTxMemoryPoolAndRelay: Transaction %s submitted for Dandelion routing, state=%s\n",

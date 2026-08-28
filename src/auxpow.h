@@ -110,11 +110,12 @@ public:
         /* Additional data for the auxpow itself. arg: the parent header is a FOREIGN chain header
            (Bitcoin for sha256d, Litecoin for scrypt) whose version bits are outside our control --
            it is ALWAYS the base 80-byte header, never an ARG equihash block (equihash is native-only),
-           so (de)serialize it via SerializeBase/UnserializeBase, NOT the algo-gated
+           so (de)serialize its base fields one by one in SerializeBase's order, NOT the algo-gated
            CPureBlockHeader::SERIALIZE_METHODS. Otherwise its equihash branch would fire on a parent
-           whose (uncontrolled, BIP320 version-rolled) version happens to carry the equihash algo bit,
-           reading the extended layout out of a plain 80-byte header -> deserialize throw + wrong parent
-           PoW. Byte-identical on the wire to the historical 80-byte parent, so replay-safe. */
+           whose (uncontrolled) version carries the reserved equihash algo value, if GetAlgo() ever
+           decodes that value (today it has no case for it), reading the extended layout out of a plain
+           80-byte header -> deserialize throw + wrong parent PoW. Byte-identical on the wire to the
+           historical 80-byte parent, so replay-safe. */
         READWRITE(obj.vChainMerkleBranch, obj.nChainIndex);
         /* arg: the parent's base 80-byte fields, in the SAME order as CPureBlockHeader::SerializeBase.
            READWRITE is bidirectional (works for every stream type incl. size/hash writers), so the

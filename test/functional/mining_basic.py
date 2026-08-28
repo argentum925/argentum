@@ -158,8 +158,9 @@ class MiningTest(DigiByteTestFramework):
         assert 'currentblocktx' not in mining_info
         assert 'currentblockweight' not in mining_info
         assert_equal(mining_info['difficulty'], Decimal('4.656542373906925E-10'))
-        # arg: consistent with the difficulty above over the 120-block/15s-mocktime window
-        # (120 * difficulty * 2**32 / 1800s); the prior 459.68 was a stale pre-adaptation value.
+        # arg: consistent with the difficulty above over the 120-block/15s-mocktime window: the tip
+        # plus the 120-block lookup is 121 blocks of work 2 each (the regtest powLimit target), so
+        # 242 / 1800s; the prior 459.68 was a stale pre-adaptation value.
         assert_equal(mining_info['networkhashps'], Decimal('0.1344444444444444'))
         assert_equal(mining_info['pooledtx'], 0)
         

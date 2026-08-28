@@ -63,12 +63,11 @@ EMBARGO_SECONDS = 25
 class CountingDandelionPeer(P2PInterface):
     """A Dandelion-capable peer that counts every stem transaction pushed to it.
 
-    The node forwards a stem transaction by pushing the full DANDELIONTX and also
-    announcing it with an inv. A real peer already holds the pushed transaction in its
-    stempool, so it never requests it back; the base P2PInterface would auto-getdata
-    the announcement and be served a redundant second copy. Modelling the real peer --
-    dropping the dandelion announcement instead of re-requesting it -- makes the count
-    the number of UNSOLICITED stem forwards, which is what the relay-once fix bounds.
+    The node forwards a stem transaction by pushing the full DANDELIONTX and nothing
+    else; it sends no inv for it. The only dandelion inv it sends is the discovery hash,
+    which request_dandelion_discovery already answers, so the mock drops dandelion
+    announcements instead of requesting them. The count is therefore the number of
+    UNSOLICITED stem forwards, which is what the relay-once fix bounds.
     """
 
     def __init__(self):
@@ -81,9 +80,9 @@ class CountingDandelionPeer(P2PInterface):
         self.send_message(msg)
 
     def on_inv(self, message):
-        # Base P2PInterface auto-getdata's every announcement. Drop the dandelion ones so
-        # the mock does not re-request a stem transaction it was already pushed; request
-        # anything else exactly as the base class would.
+        # Base P2PInterface auto-getdata's every announcement. Drop the dandelion ones -- the
+        # node's only one is the discovery hash, which request_dandelion_discovery already
+        # answers; request anything else exactly as the base class would.
         want = msg_getdata()
         for i in message.inv:
             if i.type != 0 and (i.type & ~MSG_WITNESS_FLAG) != MSG_DANDELION_TX:
@@ -105,7 +104,7 @@ class CountingDandelionPeer(P2PInterface):
 class P2PDandelionDoSTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 2
-        # Dandelion is on by default; the stem path is how transactions really arrive.
+        # Dandelion is on by default outside regtest; the stem path is how transactions really arrive.
         # The fixed embargo and disabled fluff dice make the relay-count cases exact
         # instead of probabilistic; the rejection cases are indifferent to both.
         self.extra_args = [[
@@ -165,7 +164,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         peer.send_and_ping(msg_dandeliontx(tx["tx"]))
         self.wait_until(lambda: self.log_has(node0, "accepted {}".format(tx["txid"])), timeout=30)
 
-        # The embargo is DANDELION_EMBARGO_MINIMUM plus a Poisson delay, so allow
+        # The embargo is the fixed -dandelionembargo (EMBARGO_SECONDS), so allow
         # generous headroom before the transaction is fluffed into the mempool.
         self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=120)
         # ...and from there it must reach the second node over the wire.
@@ -321,22 +320,18 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.log.info("An embargoed stem transaction is not served over a plain TX getdata")
         # BIP 156 gives exactly one serve rule: "Receive GETDATA for Dandelion TX: If the peer is
         # not inbound and the Dandelion transaction has been advertised to this peer, then reply
-        # with the Dandelion transaction." ProcessGetData has a SECOND stempool serve on the plain
-        # MSG_TX path, inherited verbatim from the 2018 reference, whose conditions are
-        # !fSupportsDandelion && !isDandelionInbound && setDandelionInventoryKnown.count(hash)
-        # -- and which, unlike the dandelion branch, performs NO embargo check.
+        # with the Dandelion transaction." ProcessGetData answers a plain MSG_TX getdata from the
+        # relay path alone (FindTxForGetData: the mempool and the most recent block), never from
+        # the stempool, so an embargoed transaction -- in the stempool, not yet in the mempool --
+        # is not reachable on that path.
         #
-        # The known-set half is indeed peer-controllable: the INV handler inserts into
-        # setDandelionInventoryKnown before testing who the peer is, so a peer seeds its own entry
-        # simply by announcing the hash (measured: known=1). What closes the branch is the peer
-        # test, and for an inbound peer it is not close-run -- net.cpp adds EVERY inbound
-        # connection to vDandelionInbound while dandelion is enabled, so isDandelionInbound() is
-        # true for any of them and the stempool is never consulted on this path.
+        # A peer cannot make itself "advertised" either: the INV handler records a hash the peer
+        # announces in setDandelionInventoryReceived, and only the send path writes
+        # setDandelionInventoryKnown, the set the dandelion serve rule reads.
         #
-        # So the property holds for the reason the branch exists, not by accident of the embargo,
-        # and this case pins it: if that peer test is ever relaxed, an embargoed transaction
-        # becomes readable by the peer that asks for it, which is the association the stem phase
-        # exists to hide. Watched fail: with the peer test removed, the assertion below fires.
+        # This case pins the property: if a plain TX getdata ever reaches the stempool, an
+        # embargoed transaction becomes readable by the peer that asks for it, which is the
+        # association the stem phase exists to hide.
         stem = self.wallet.create_self_transfer(fee=FEE)
         sender = node0.add_p2p_connection(P2PInterface())
         sender.send_and_ping(msg_dandeliontx(stem["tx"]))
@@ -361,7 +356,7 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         prober.send_and_ping(msg_getdata([CInv(MSG_TX, int(control["txid"], 16))]))
         prober.wait_for_tx(control["txid"], timeout=30)
 
-        # Seed its own known-set entry by announcing the hash as a dandelion inv.
+        # Announce the hash as a dandelion inv; the node records it as received, not as advertised.
         prober.send_and_ping(msg_inv([CInv(MSG_DANDELION_TX, int(stem["txid"], 16))]))
         # Then ask for it as an ordinary transaction, over the path just proven to work.
         prober.send_and_ping(msg_getdata([CInv(MSG_TX, int(stem["txid"], 16))]))
@@ -496,11 +491,11 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         local_dest, other = (dest_a, dest_b) if dest_a.dandelion_count(local["txid"]) else (dest_b, dest_a)
         before = other.dandelion_count(relayed["txid"])
 
-        # Losing our origination destination triggers the global clear.
+        # Losing our origination destination replaces localDandelionDestination; nothing is re-sent.
         local_dest.peer_disconnect()
         time.sleep(8)
 
-        # The relayed transaction must NOT gain a second edge as collateral of that clear.
+        # The relayed transaction must NOT gain a second edge as collateral of that replacement.
         assert_equal(other.dandelion_count(relayed["txid"]), before)
 
         # ...and it is still delivered, by fluffing at embargo expiry.

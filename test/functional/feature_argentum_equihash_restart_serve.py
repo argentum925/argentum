@@ -16,7 +16,7 @@ relay from the restarted node0 must also be accepted. Without the fix, node1 nev
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
-H = 250                       # regtest nVerusSwapHeight
+H = 250                       # swap height used here; regtest nVerusSwapHeight is 0x7FFFFFFF (not scheduled)
 MAX_TRIES = 100_000_000
 
 

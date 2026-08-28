@@ -9,7 +9,7 @@ subsidy schedule ITSELF. This proves the receive half: a SECOND node accepts blo
 DigitalSilver subsidy RECEIVED from a peer -- both the headers-first IBD path and live relay. The subsidy
 is a BLOCK-acceptance check (ConnectBlock bad-cb-amount), distinct from local production: a node trusts
 its own coinbase differently than a peer's. Both nodes run -digitalsilverheight=20 (regtest boot=4,
-halving=2), below nVerusSwapHeight (250) so the algo-swap is inert and every block is scrypt.
+halving=2), below nVerusSwapHeight (0x7FFFFFFF on regtest) so the algo-swap is inert and every block is scrypt.
 """
 
 from decimal import Decimal

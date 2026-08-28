@@ -166,9 +166,9 @@ struct Params {
                                         // rule: doc/argentum-pow-verification.md.
     std::map<int, uint256> mapPowPinnedBlocks; // arg: the work-less residual of the window (main: 59
                                         // blocks in [1,801,975..1,802,065]) with no reconstructable PoW
-                                        // under any algo -- accepted iff (height,hash) matches exactly, so a
-                                        // forgery at the height (a different hash) is rejected. Empty on
-                                        // fresh nets.
+                                        // under any algo. A block at one of these heights that meets
+                                        // target under neither its declared algo nor sha256d is accepted
+                                        // iff (height,hash) matches exactly. Empty on fresh nets.
     int64_t nPowTargetSpacingV2;        // StabilX/DigiShield spacing (45s main)
     int nBlockDiffAdjustV2;             // DarkGravityWave3 dispatch height (1,635,000)
     int nMultiAlgoFork;                 // StabilX dispatch + spacing V1->V2 switch (1,930,000)
@@ -198,8 +198,8 @@ struct Params {
                                         // rentals / coin-hopping (sharpest on sha256d/scrypt).
     int64_t nMaxAdjustDownV2;           // arg: DigiShield down-clamp >= nVerusSwapHeight (35); pre-swap
                                         // heights keep nMaxAdjustDown (22) for replay.
-    int nAuxpowChainId;                 // auxpow chain ID (set now; logic follows)
-    bool fStrictChainId;                // auxpow strict chain-ID (set now; logic follows)
+    int nAuxpowChainId;                 // auxpow chain ID (read in CheckAuxPowProofOfWork and the miner)
+    bool fStrictChainId;                // auxpow strict chain-ID (read in CheckAuxPowProofOfWork / CAuxPow::check)
 
     /** The best chain should have at least this much work */
     uint256 nMinimumChainWork;

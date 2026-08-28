@@ -291,9 +291,9 @@ BOOST_AUTO_TEST_CASE(arg_perheader_cost_bench)
 
 
 // arg: KAT for the ARG-specific difficulty retargets. The existing
-// digibyte_multialgo_test / digibyte_difficulty_versions_test run on REGTEST, where
+// digibyte_multialgo_test runs on REGTEST, where
 // fEasyPow short-circuits GetNextWorkRequired to PowLimit BEFORE any era function runs,
-// so they never exercise DGW3/StabilX/DigiShield. This replays contiguous runs of REAL
+// so it never exercises DGW3/StabilX/DigiShield. This replays contiguous runs of REAL
 // mainnet headers (extracted from a synced node at tip 7,209,038) and asserts
 // GetNextWorkRequired reproduces each block's actual nBits -- the same computation
 // full-IBD validates, isolated here as a fast regression guard. Vectors hold

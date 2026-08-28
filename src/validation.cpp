@@ -756,7 +756,8 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     // arg: first-seen-final — replace-by-fee is removed from argentum. A transaction
     // that spends any input already spent by a mempool transaction is rejected
     // outright, regardless of fees or nSequence values. The first-seen transaction
-    // can only leave the mempool by being mined, expiring, or being evicted when a
+    // can only leave the mempool by being mined, expiring, being evicted by mempool
+    // size limiting, being removed during a reorg, or being evicted when a
     // conflicting transaction is included in a block.
     for (const CTxIn &txin : tx.vin)
     {
@@ -1801,7 +1802,8 @@ CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusP
 
 // arg: Argentum block subsidy (v14 reference tree src/validation.cpp:1103-1143). Through
 // height nStartAuxPow (1,825,000) inclusive: MT-random 1-5 ARG seeded from prevHash, with
-// fixed overrides; afterwards a flat 3 ARG. prevHash is the previous block hash.
+// fixed overrides; afterwards a flat 3 ARG. At or above nDigitalSilverHeight the DigitalSilver
+// schedule (GetDigitalSilverSubsidy) applies instead. prevHash is the previous block hash.
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash)
 {
     // arg: DigitalSilver economics fork — at/above nDigitalSilverHeight the new schedule applies. Below H
@@ -1838,8 +1840,9 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 }
 
 // arg: SINGLE source-of-truth algo-timeline predicate (the block's OWN height). Byte-faithful to
-// v14's consensus rule (v14 reference tree IsEarlyAlgoViolation) below nVerusSwapHeight, plus the algo-swap
-// tier above it. The ONLY historical algo restriction v14 imposed was the "early-algo" WINDOW
+// v14's consensus rule (the inline early-algo check, v14 reference tree validation.cpp:2922-2924) below
+// nVerusSwapHeight, plus the algo-swap tier above it. The ONLY historical algo restriction v14 imposed
+// was the "early-algo" WINDOW
 // (nMultiAlgoFork, nBIP146Height) = SHA256D + SCRYPT only (the 2-algo StabilX era). OUTSIDE that
 // window v14 allowed ANY algo -- so the extended algos legitimately appear BELOW nMultiAlgoFork
 // (e.g. lyra2re2 at mainnet height 1,796,711) and must NOT be rejected there. (An earlier draft that
@@ -1851,7 +1854,7 @@ CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, u
 // BOTH the consensus rule (ContextualCheckBlockHeader) and the mining/RPC guide (IsAlgoActive) read
 // this one table, so they cannot disagree at a tier boundary (the pprev-vs-own-height off-by-one
 // trap). On mainnet H is a far-future placeholder (0x7FFFFFFF), so ALL history is < H, the post-swap
-// tier never fires in replay, and this reduces EXACTLY to v14's IsEarlyAlgoViolation (history has
+// tier never fires in replay, and this reduces EXACTLY to v14's early-algo check (history has
 // no value-6/7 algo blocks, so excluding verushash + equihash below H rejects nothing in replay).
 bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& params)
 {
@@ -1886,10 +1889,11 @@ bool IsAlgoActive(const CBlockIndex* pindexPrev, const Consensus::Params& consen
     return IsAlgoAllowedAtHeight(algo, pindexPrev->nHeight + 1, consensus);
 }
 
-// arg: early-algo consensus rule (v14 reference tree validation.cpp:2922), extracted as a pure predicate so
-// the rejection logic is unit-testable (it cannot be provoked on regtest -- the window is empty).
-// The 4 extended algos are not valid until nBIP146Height; only SHA256D/SCRYPT are allowed in the
-// window (nMultiAlgoFork, nBIP146Height). Block's OWN height. Behavior identical to the prior inline
+// arg: early-algo consensus rule (v14 reference tree validation.cpp:2922), extracted as a pure predicate.
+// ContextualCheckBlockHeader no longer calls it -- it rejects through IsAlgoAllowedAtHeight -- so only
+// unit tests do. The window is empty under default regtest params; -bip146height can open it.
+// The 4 extended algos are not valid inside the window (nMultiAlgoFork, nBIP146Height); only
+// SHA256D/SCRYPT are allowed there. Block's OWN height. Behavior identical to the prior inline
 // check in ContextualCheckBlockHeader.
 bool IsEarlyAlgoViolation(int algo, int nHeight, const Consensus::Params& params)
 {
@@ -2386,7 +2390,7 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     // blocks would diverge from how the real chain validated them. WITNESS and TAPROOT are
     // therefore gated on their deployments below (upstream Bitcoin behaviour): off through the
     // historical/replay phase, and they switch on automatically once BIP9 miner signaling
-    // activates them (segwit armed; taproot parked until segwit). (No script_flag_exceptions
+    // activates them (segwit and taproot both armed). (No script_flag_exceptions
     // on Argentum.)
     uint32_t flags{SCRIPT_VERIFY_P2SH};
     const auto it{consensusparams.script_flag_exceptions.find(*Assert(block_index.phashBlock))};
@@ -2417,7 +2421,7 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_VERIFY_NULLDUMMY;
     }
 
-    // arg: TAPROOT (BIP340-342) gated on DEPLOYMENT_TAPROOT (versionbits, future placeholder)
+    // arg: TAPROOT (BIP340-342) gated on DEPLOYMENT_TAPROOT (versionbits, armed with segwit)
     // -> OFF until activated. Taproot requires segwit, so activate segwit at/before taproot.
     if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_TAPROOT)) {
         flags |= SCRIPT_VERIFY_TAPROOT;
@@ -3268,8 +3272,9 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
     // Without this they linger as phantom ancestors: their descendants' ancestor counts keep
     // climbing until a new stem transaction trips the ancestor limit and is rejected
     // ("too-long-mempool-chain"), so the stem path silently stops accepting. removeForBlock removes
-    // only the transactions actually in the block, so a stem child still under its own embargo is
-    // left to be mined in its own turn; the BLOCK reason fires no removal signal, which is correct
+    // the transactions in the block and the pool transactions that conflict with them, but not the
+    // descendants of a mined transaction, so a stem child still under its own embargo is left to be
+    // mined in its own turn; the BLOCK reason fires no removal signal, which is correct
     // here -- a wallet learns of the confirmation from BlockConnected, not from a stempool eviction.
     if (m_stempool) {
         m_stempool->removeForBlock(blockConnecting.vtx, pindexNew->nHeight);
@@ -4352,9 +4357,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // chainwork but NOT acceptance).
     //   MUST run BEFORE the retarget: for an algo with ZERO blocks below H (equihash/verushash below
     // nVerusSwapHeight -- the first "declared-but-never-mined" algos) a remote below-H header would reach
-    // GetNextWorkRequired under cs_main; the pre-swap StabilX regime still uses the UNCAPPED linear
-    // GetLastBlockIndexForAlgo pprev walk (DigiShield now uses the cached O(1) lookup, but the ordering
-    // stays as defense-in-depth). Rejecting a not-allowed algo here, before any retarget work,
+    // GetNextWorkRequired under cs_main. StabilX and DigiShield both use the cached GetLastBlockIndexForAlgoFast
+    // lookup, not the UNCAPPED linear GetLastBlockIndexForAlgo pprev walk, so the ordering stays as
+    // defense-in-depth. Rejecting a not-allowed algo here, before any retarget work,
     // closes that. ACCEPTANCE-NEUTRAL: an allowed algo passes unchanged; only an already-rejected not-allowed
     // algo changes its reject order. INERT in mainnet replay (nVerusSwapHeight = far-future placeholder
     // 0x7FFFFFFF, so all history is < H and the post-swap tier never fires). `algo` is the raw nVersion
@@ -4435,7 +4440,7 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
 
     // arg: the algo-timeline gate (IsAlgoAllowedAtHeight -> bad-algo-for-height) was HOISTED to run BEFORE
     // GetNextWorkRequired near the top of this function, so a not-allowed / never-mined-below-H algo is
-    // rejected before the uncapped per-algo retarget walk (avoids a remote cs_main DoS). See the comment
+    // rejected before any per-algo retarget lookup (defense-in-depth against a remote cs_main DoS). See the comment
     // there. Replay-safety + the DGB-Groestl-revival defense rationale live at the hoisted site.
 
     // arg: the checkpoint test (-> bad-fork-prior-to-checkpoint) was HOISTED to run BEFORE

@@ -135,7 +135,7 @@ class MempoolFeeFloorTest(DigiByteTestFramework):
         self.log.info("7) Eviction ratchet at the SHIPPED defaults: rolling minfee climbs above the floor")
         self.restart_node(0, extra_args=["-dandelion=0", "-maxmempool=5", "-datacarriersize=100000"])  # datacarrier = OP_RETURN-size knob for the padded txs, NOT a fee floor
         self.generate(self.wallet, 200)  # mature enough coinbases to fund ~80 big-tx fees
-        self.wallet.rescan_utxos()  # sections 4-5 sent raw txs the wallet's tracker never scanned
+        self.wallet.rescan_utxos()  # redundant: self.generate(self.wallet, 200) above already rescans
         # Gather MATURE utxos largest-first until the fee budget is covered (shape-agnostic:
         # works from a premine lineage or a pile of 3-ARG coinbases alike).
         tip = node.getblockcount()

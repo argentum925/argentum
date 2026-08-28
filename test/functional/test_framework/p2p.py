@@ -148,7 +148,7 @@ MAGIC_BYTES = {
     "mainnet": b"\xfb\xc1\xb8\xdc",   # arg: Argentum mainnet pchMessageStart
     "testnet3": b"\xfc\xc1\xb7\xdc",  # arg: Argentum testnet
     "regtest": b"\xfa\xbf\xb5\xdb",   # arg: Argentum regtest
-    "signet": b"\xfa\xbf\xb5\xdb",    # arg: matches chainparams (signet==regtest there; verify)
+    "signet": b"\xfa\xbf\xb5\xdb",    # arg: regtest magic, NOT chainparams (signet magic = challenge hash; default 0a03cf40)
 }
 
 

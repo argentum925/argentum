@@ -74,7 +74,7 @@ class CreateTxWalletTest(DigiByteTestFramework):
 
         self.log.info('Check maxtxfee in combination with settxfee')
         self.restart_node(0)
-        self.nodes[0].settxfee(0.01)  # arg: 0.01 ARG/kvB cap; 0.14 ARG on this tx > maxtxfee
+        self.nodes[0].settxfee(0.01)  # arg: 0.01 ARG/kvB x ~62 kvB = ~0.62 ARG fee > maxtxfee (0.5 ARG)
         assert_raises_rpc_error(
             -6,
             "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)",

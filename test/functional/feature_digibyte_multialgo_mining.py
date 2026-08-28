@@ -63,10 +63,10 @@ class MultiAlgoMiningTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # The inherited framework imports a deterministic coinbase WIF with
-        # DigiByte's key prefix, which Argentum's chainparams reject. We only need a
-        # wallet to hold a payout address, so create a fresh descriptor wallet (it
-        # generates its own valid keys -> agrt1... regtest addresses).
+        # The inherited framework imports a deterministic coinbase key into the default
+        # wallet. We only need a wallet to hold a payout address, so create a fresh
+        # wallet instead (it generates its own keys; getnewaddress returns a legacy
+        # regtest address by default).
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

@@ -253,8 +253,8 @@ public:
         return ret;
     }
 
-    //! In-memory pure 80-byte header (NO auxpow). For PoW hashing, the version-bit
-    //! check, and chain continuity. NEVER serialize this to a peer -- an auxpow
+    //! In-memory pure header (NO auxpow; 80 bytes except equihash). For PoW hashing,
+    //! the version-bit check, and chain continuity. NEVER serialize this to a peer -- an auxpow
     //! block's wire header must carry its auxpow, which the index does not hold; use
     //! GetBlockHeader(blockman) for any serve path. (Matches Namecoin's GetPureHeader.)
     CPureBlockHeader GetPureHeader() const

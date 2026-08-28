@@ -29,7 +29,11 @@ is deliberately left on so you can run `make check` against the binary you just
 built; add `--disable-tests` as well if you do not want that.
 
 Note that **this is not a debug build either way** — `--enable-debug` is off by
-default, so there are no assertions and no `-O0`. The default `CXXFLAGS` of `-g -O2`
+default, so there is no `-O0`/`-g3` and none of the debug defines it adds
+(`-DDEBUG_LOCKORDER`, `-DABORT_ON_FAILED_ASSUME` and others): `AssertLockHeld` and
+the lock-order checks compile to nothing, and a failed `Assume()` does not abort.
+`assert()` and `Assert()` stay on: `src/util/check.h` refuses to compile with
+`NDEBUG`. The default `CXXFLAGS` of `-g -O2`
 is optimized code carrying a symbol table, which is what makes the binaries large;
 `strip` removes it, or see [Memory Requirements](#memory-requirements) to build
 without it.

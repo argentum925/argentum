@@ -159,11 +159,11 @@ size_t m_dandelion_retained_bytes;                          // capped by DANDELI
 ```cpp
 // Both guarded by m_tx_inventory_mutex
 std::set<uint256> setDandelionInventoryKnown;     // what WE advertised to this peer
-std::set<uint256> setDandelionInventoryReceived;  // what this peer announced to US
+CRollingBloomFilter setDandelionInventoryReceived;  // what this peer announced to US (bounded)
 std::vector<uint256> vInventoryDandelionTxToSend;
 ```
 
-**The two sets are distinct on purpose.** Only the first authorises a serve — see §10.
+**The two records are distinct on purpose.** Only the first authorises a serve — see §10.
 
 ### Stempool (node/context.h, txmempool.h)
 
@@ -467,7 +467,7 @@ Both conditions are enforced, and the second is narrower than it looks:
   records only what we sent; `setDandelionInventoryReceived` records what a peer announced and
   answers the INV rule's "has not been received from this peer". Recording both in one set
   lets a peer authorise its own fetch — announce a transaction, then ask for it back. Either
-  set means the peer holds it, so inventory de-duplication consults both; only the first
+  record means the peer holds it, so inventory de-duplication consults both; only the first
   authorises a serve.
 - **The embargo is checked first**, resolved to the txid.
 
@@ -542,8 +542,7 @@ by wtxid, and recording one form leaves the other unguarded.
 ## Testing
 
 `test/functional/p2p_dandelion*.py` and `rpc_submitpackage_dandelion.py`, plus the
-`dandelion_tests` unit suite. Each test states its controls in its docstring. The properties
-they pin:
+`dandelion_tests` unit suite. The properties they pin:
 
 - a stem transaction is embargoed, stemmed onward, and fluffs at expiry
 - it is served to no peer it was not advertised to, over either message type, and never from
@@ -565,7 +564,7 @@ decisions and which would be bugs. Each gives the reason, not just the differenc
 **1. The advertised-set is split in two.**
 *Reference:* one `setDandelionInventoryKnown`, written both when we advertise to a peer and
 when a peer announces to us, and read by the serve gate as "advertised to this peer".
-*Here:* two sets — what we sent, and what they announced.
+*Here:* two records — a set of what we sent, and a rolling filter of what they announced.
 *Why:* the BIP authorises a serve when "the Dandelion transaction has been advertised to this
 peer", meaning by us. Conflating the directions lets a peer satisfy that condition itself —
 announce a transaction, then ask for it back — and read any stempool transaction it can name.

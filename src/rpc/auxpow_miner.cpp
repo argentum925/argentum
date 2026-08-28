@@ -148,7 +148,7 @@ AuxpowMiner::lookupSavedBlock(const std::string& hashHex) const
     // arg: validate the hash hex with ParseHashStr (checks IsHex + exact
     // 64-char length) instead of the permissive uint256::SetHex -- a non-canonical
     // or short string must be a clean RPC error, never a parse that later trips
-    // submitAuxBlock's GetHex()==hashHex assert (node abort). Namecoin uses
+    // submitAuxBlock's fParsed && GetHash() == hashExpected assert (node abort). Namecoin uses
     // uint256::FromHex; this v26 base predates it, and ParseHashStr gives the same
     // hex+length guarantee (core_read.cpp).
     uint256 hash;

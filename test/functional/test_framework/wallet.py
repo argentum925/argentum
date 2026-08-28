@@ -459,14 +459,15 @@ class TestFrameworkWallet(unittest.TestCase):
         own tolerance -- which made target_weight unusable anywhere near
         MAX_STANDARD_TX_WEIGHT and forced callers down to artificially small sizes.
 
-        The targets below straddle every one of those boundaries.
+        The targets below straddle each of those boundaries except the step from one length
+        byte to OP_PUSHDATA1: the smallest target already needs OP_PUSHDATA1 in the old code.
         """
         for target_weight in [
-            1000, 1004, 1300,          # single-byte push
-            250 * 4, 253 * 4, 260 * 4, # compact-size length 1 -> 3 bytes
-            4000, 5000,                # OP_PUSHDATA2 range
-            65535 * 4, 65536 * 4,      # OP_PUSHDATA2 -> 4, compact-size 3 -> 5 bytes
-            262144, 300000, 390000,    # where the old code broke
+            1000, 1004, 1300,          # old: OP_PUSHDATA1; 1300: compact-size length 1 -> 3 bytes
+            250 * 4, 253 * 4, 260 * 4, # old: OP_PUSHDATA1; compact-size length 1 byte
+            4000, 5000,                # old: OP_PUSHDATA2 range
+            65535 * 4, 65536 * 4,      # below OP_PUSHDATA2 -> 4 and compact-size 3 -> 5 bytes
+            262144, 300000, 390000,    # 300000, 390000: past both, where the old code broke
             400000,                    # MAX_STANDARD_TX_WEIGHT
         ]:
             tx = CTransaction()

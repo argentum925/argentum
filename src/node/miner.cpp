@@ -191,9 +191,10 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     // arg: GetBlockSubsidy's optional prevHash seeds the random-subsidy era
     // (height <= nStartAuxPow). Left omitted here (defaults to a null hash) on
     // purpose: the miner only builds at the tip, far above mainnet
-    // nStartAuxPow=1,825,000, so it always lands in the flat 3-COIN branch that
-    // never reads prevHash (testnet/regtest nStartAuxPow=1 => only the h1 premine
-    // enters the branch, and that special case ignores the seed). v14 passed
+    // nStartAuxPow=1,825,000, so it lands in the flat 3-COIN branch or, at or
+    // above nDigitalSilverHeight, in GetDigitalSilverSubsidy; neither reads
+    // prevHash (testnet/regtest nStartAuxPow=1 => only the h1 premine enters the
+    // random-subsidy branch, and that special case ignores the seed). v14 passed
     // pindexPrev->GetBlockHash() here; restoring it would be pure fidelity /
     // defense-in-depth -- deferred, not needed for any reachable mining height.
     coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());

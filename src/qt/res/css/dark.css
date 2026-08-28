@@ -3489,7 +3489,7 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
     min-width: 80px;
 }
 
-/* Specifically style the Amount label to ensure it's brand-red */
+/* Specifically style the Message label to ensure it's brand-red */
 #ReceiveCoinsDialog QLabel#label_3 {
     background-color: #9e141a !important;
     color: #ffffff !important;

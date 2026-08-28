@@ -29,8 +29,8 @@ from test_framework.util import assert_equal
 
 EMBARGO_SECONDS = 600
 
-# The embargo scheduler reports both pool sizes on every tick. It is the only
-# view of the stempool from outside the node.
+# The embargo scheduler reports both pool sizes on every tick while any
+# transaction is embargoed. This test reads the stempool size from it.
 EMBARGO_LINE = re.compile(
     r"Checking (\d+) embargoed transactions \(stempool=(\d+), mempool=(\d+)\)")
 

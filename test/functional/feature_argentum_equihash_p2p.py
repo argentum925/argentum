@@ -27,7 +27,7 @@ of real equihash blocks: one in the IBD chain + one relayed.
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
-H = 250                       # regtest nVerusSwapHeight (equihash activates at/above H)
+H = 250                       # swap height used here; equihash is gated on nVerusSwapHeight (regtest: 0x7FFFFFFF)
 MAX_TRIES = 100_000_000
 
 
@@ -46,9 +46,9 @@ class EquihashP2PAcceptTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # Only node0 mines / needs a payout address; node1 is a pure receiver. The framework's
-        # deterministic coinbase WIF uses DigiByte's key prefix (rejected by ARG), so make a fresh
-        # descriptor wallet on the miner.
+        # Only node0 mines / needs a payout address; node1 is a pure receiver. Instead of the
+        # framework's default init_wallet, which also imports the deterministic coinbase key, make a
+        # fresh descriptor wallet on the miner.
         if node == 0:
             self.nodes[node].createwallet(
                 wallet_name=self.default_wallet_name,

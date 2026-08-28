@@ -916,7 +916,7 @@ class PSBTTest(DigiByteTestFramework):
             # the sig but the actual spend also carries the 34-byte leaf script + 33-byte
             # control block, ~17 vB), dropping the realized feerate below the floor so
             # the tx is rejected. 200*163/146 ~= 223 sat/vB is the break-even; 300 clears
-            # the floor with margin (and stays well under the 10000 sat/vB
+            # the floor with margin (and stays well under the 50000 sat/vB default
             # sendrawtransaction maxfeerate cap).
             psbt = watchonly.sendall([wallet.getnewaddress(), addr], fee_rate=300)["psbt"]
             processed_psbt = self.nodes[0].walletprocesspsbt(psbt)

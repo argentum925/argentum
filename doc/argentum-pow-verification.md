@@ -38,8 +38,8 @@ accept them. A block in this height range is valid if **any** of the following h
 3. **Exact pin** — the block's `(height, hash)` matches one of a small fixed set of pinned blocks that
    carry no reconstructable proof-of-work under any algorithm. These are listed as
    `mapPowPinnedBlocks` in `src/kernel/chainparams.cpp` (mainnet: 59 blocks in the sub-range
-   [1,801,975 … 1,802,065]). A block at one of these heights is accepted **only** if its hash matches
-   the pinned hash exactly; any other block at that height is rejected.
+   [1,801,975 … 1,802,065]). A block at one of these heights that meets target under neither its
+   declared algorithm nor sha256d is accepted **only** if its hash matches the pinned hash exactly.
 
 Outside the window (below 1,796,711 or above 2,387,742) rules 2 and 3 do **not** apply — only the
 normal declared-algo check.

@@ -75,7 +75,8 @@ class SilentPeer(P2PInterface):
         self.notfound_hashes = []
 
     def advertise(self, txid_int, kind):
-        """Put a hash in this peer's advertised set the way any peer can -- by inv."""
+        """Announce a hash to the node by inv. The node records it as received from this
+        peer; that does not put it in the advertised set its serve rule reads."""
         msg = msg_inv()
         msg.inv.append(CInv(kind, txid_int))
         self.send_message(msg)

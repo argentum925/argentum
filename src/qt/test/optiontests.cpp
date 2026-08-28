@@ -25,8 +25,8 @@ void OptionTests::init()
     // reset args
     // arg: drop the one-time migration gate ("gui_migrated") explicitly, then
     // sync the file. The app-level suite runs (and migrates) before this one,
-    // so the gate is in this object's construction-time snapshot AND persists
-    // in settings.json, which Init() re-reads; restoring the snapshot alone
+    // so the gate is in this object's construction-time snapshot (and is also
+    // written to settings.json on disk); restoring the snapshot alone
     // leaks a closed gate into every case here.
     gArgs.LockSettings([&](common::Settings& s) {
         s = m_previous_settings;

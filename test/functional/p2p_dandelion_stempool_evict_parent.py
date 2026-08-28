@@ -33,11 +33,9 @@ from test_framework.util import assert_equal
 
 EMBARGO_SECONDS = 600
 MAX_MEMPOOL_MB = 5
-# Just under the standard transaction weight limit, so few transactions are
-# needed to reach the cap.
-# The padding helper measures the transaction with a placeholder script and then
-# swaps in the real one, so above a certain size the push-length prefix grows
-# past its tolerance. This is the size the existing pool-limit tests use.
+# Half the standard transaction weight limit (MAX_STANDARD_TX_WEIGHT, 400000), so
+# few transactions are needed to reach the cap. This is the size the existing
+# pool-limit tests use.
 BIG_WEIGHT = 200000
 # Both are far above the relay minimum; the victim is simply the cheapest entry
 # in the pool, so a trim takes it first.

@@ -29,7 +29,7 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
 
-# protocol.h: MSG_WTX
+# protocol.h: MSG_WITNESS_TX (MSG_TX | MSG_WITNESS_FLAG); protocol.h MSG_WTX is 5
 MSG_WTX = 0x40000001
 # Long enough that the stem transaction stays in the stempool for the whole test.
 EMBARGO_SECONDS = 600

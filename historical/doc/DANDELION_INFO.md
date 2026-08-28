@@ -73,7 +73,7 @@ Network protocol definitions:
 extern const char *DANDELIONTX;
 
 // Inventory types
-MSG_DANDELION_TX = 6
+MSG_DANDELION_TX = 5
 MSG_DANDELION_WITNESS_TX = MSG_DANDELION_TX | MSG_WITNESS_FLAG
 
 // In protocol.cpp
@@ -162,9 +162,6 @@ CNode* localDandelionDestination = nullptr;  // Our own stem destination
 
 // Embargo Management
 std::map<uint256, std::chrono::microseconds> mDandelionEmbargo;
-// Ours, not relayed -- kept with the transaction so the embargo pass can still
-// fluff it if the stempool evicted the entry.
-std::map<uint256, CTransactionRef> m_dandelion_originated;
 
 // Thread Management
 std::thread threadDandelionShuffle;
@@ -608,7 +605,7 @@ localDandelionDestination: 4
    - `dandeliontx` - Stem phase transaction message
 
 2. **Inventory Types**:
-   - `MSG_DANDELION_TX = 6`
+   - `MSG_DANDELION_TX = 5`
    - `MSG_DANDELION_WITNESS_TX = MSG_DANDELION_TX | MSG_WITNESS_FLAG`
 
 3. **Discovery Hash**:
@@ -730,7 +727,7 @@ When porting to v8.26, ensure:
 - [ ] PeerManager constructor accepts stempool
 - [ ] CChainState constructor accepts stempool
 - [ ] Network message handlers for DANDELIONTX
-- [ ] Protocol constants (MSG_DANDELION_TX = 6)
+- [ ] Protocol constants (MSG_DANDELION_TX = 5)
 - [ ] Thread management in CConnman
 - [ ] Wallet integration for stem transactions
 - [ ] Embargo system fully implemented

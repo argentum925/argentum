@@ -51,8 +51,8 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # The inherited framework imports a DigiByte-prefixed deterministic WIF
-        # that Argentum rejects; we only need a wallet, so just create one.
+        # The inherited init_wallet also imports the deterministic coinbase privkey;
+        # we only need a wallet, so just create one.
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

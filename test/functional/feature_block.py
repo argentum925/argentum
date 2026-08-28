@@ -516,7 +516,7 @@ class FullBlockTest(DigiByteTestFramework):
         # arg: cap the number of P2SH outputs instead of filling to MAX_BLOCK_WEIGHT. Upstream fills
         # the whole block only to create plenty of P2SH outputs, but ARG's 40 MB weight cap turns that
         # into ~100k+ chained 1-sat txs -- a >10 MB block the Python test peer cannot serialise and
-        # deliver inside the node's block-download timeout (nPowTargetSpacing = 60 s on regtest, see
+        # deliver inside the node's block-download timeout (nPowTargetSpacing = 45 s on regtest, see
         # net_processing.cpp). The node then DISCONNECTS the peer mid-download (not a consensus reject),
         # which is what broke b39. b39 only needs enough 50-sigop P2SH outputs for b40 to exceed the
         # block sigop limit: b40 spends numTxes = (MAX_BLOCK_SIGOPS - sigops)//50 of them and asserts

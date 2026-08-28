@@ -45,8 +45,8 @@ class WalletCrossChain(DigiByteTestFramework):
     def repoint_datadir_at_chain(self, node, conf_arg, conf_section):
         """Re-point an already-initialised datadir at another chain.
 
-        Kept local to this test on purpose: the shared framework has no
-        replace_in_config() helper.
+        Unlike TestNode.replace_in_config() (test_framework/test_node.py), it
+        asserts that both regtest markers are present before replacing them.
         """
         conf = node.datadir_path / 'argentum.conf'
         text = conf.read_text(encoding='utf8')
@@ -83,9 +83,9 @@ class WalletCrossChain(DigiByteTestFramework):
 
         self.log.info("Creating wallets")
 
-        # createwallet defaults to descriptors=true (src/wallet/rpc/wallet.cpp), so the
-        # type has to be named explicitly or --legacy-wallet would silently test the
-        # descriptor path.
+        # node.createwallet goes through the framework's RPCOverloadWrapper, which already
+        # fills an omitted descriptors argument from self.options.descriptors
+        # (test_framework/test_node.py); here it is passed explicitly.
         node0_wallet = node0.datadir_path / 'node0_wallet'
         node0_wallet_backup = node0.datadir_path / 'node0_wallet.bak'
         node0.createwallet(wallet_name=str(node0_wallet), descriptors=self.options.descriptors)

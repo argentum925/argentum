@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The argentum developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""submitpackage must succeed on a default (-dandelion=1) node.
+"""submitpackage must succeed on a -dandelion=1 node (the default outside regtest).
 
 submitpackage accepts the package into the mempool via ProcessNewPackage, then
 reannounces each transaction through BroadcastTransaction. With Dandelion on (the
@@ -13,8 +13,8 @@ successful submission was reported to the caller as a failure (RPC -26). A
 transaction already in the mempool is public and must be reannounced, not
 re-embargoed.
 
-1. DEFAULT CONFIG -- submitpackage of a parent+child package succeeds with
-   -dandelion=1 and both transactions are in the mempool.
+1. DANDELION ON (the default outside regtest) -- submitpackage of a parent+child
+   package succeeds with -dandelion=1 and both transactions are in the mempool.
 2. CONTROL -- the same package shape succeeds with -dandelion=0. If this failed
    too, case 1 would not show the failure was Dandelion-specific.
 """
@@ -28,8 +28,9 @@ class SubmitPackageDandelionTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
         self.setup_clean_chain = True
-        # Dandelion ON is the default every node runs; no peers, so no stem
-        # destination -- exactly the state that took the failing fallback.
+        # Dandelion is ON by default outside regtest, but regtest defaults it off, so it
+        # is enabled explicitly. No peers, so no stem destination -- exactly the state
+        # that took the failing fallback.
         self.extra_args = [["-dandelion=1"]]
 
     def submit_and_check(self, node, label):

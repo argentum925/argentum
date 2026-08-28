@@ -36,8 +36,9 @@ static const int BIP0031_VERSION = 60000;
 // MAX_HEADERS_RESULTS_LEGACY = 8,000 count cap (v14's own value) and, on the SERVE side only,
 // their own byte bounds sized to v14's 32 MiB wire cap (LEGACY_THRESHOLD/MAX_HEADERS_SIZE) so an
 // auxpow-heavy batch can never wedge a v14 peer; legacy RECEIVE handling stays count-only, since
-// a real v14 sender has no size-stop. Wired in net_processing.cpp (HeadersCountCap + the size
-// guards in ProcessGetHeaders/IsHeadersListMax).
+// a real v14 sender has no size-stop. Wired in net_processing.cpp (HeadersCountCap, the size
+// checks in IsHeadersListMax and the GETHEADERS handler, and the receive-side size reject in
+// ProcessHeadersMessage).
 static const int SIZE_HEADERS_LIMIT_VERSION = 1100000;
 
 //! "sendheaders" command and announcing blocks with headers starts with this version

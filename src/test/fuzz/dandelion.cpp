@@ -5,8 +5,9 @@
 // arg: fuzz coverage for the dandelion routing and embargo state. These reach code the functional
 // suite drives only through well-formed sequences: arbitrary interleavings of embargo insert,
 // query, release and retention, and shuffles run against peer sets that appear and vanish. The
-// invariants asserted below are the ones the stem phase depends on -- an embargo that answers
-// consistently, a retained-byte accounting that returns to zero, and a destination that is never
+// invariants checked are the ones the stem phase depends on -- an embargo that answers
+// consistently, a retained-byte accounting that never underflows (the assert in
+// CConnman::releaseDandelionTx, which every embargo removal runs), and a destination that is never
 // handed out when dandelion is not routing.
 
 #include <chainparams.h>
@@ -93,7 +94,7 @@ FUZZ_TARGET(dandelion_embargo, .init = initialize_dandelion)
                 (void)connman.removeDandelionEmbargo(ConsumeHash(fdp));
             },
             [&] {
-                // Retention: originated transactions are kept so an evicted stem entry can still
+                // Retention: embargoed transactions are kept so an evicted stem entry can still
                 // fluff. The byte accounting is capped and must stay consistent with the map.
                 if (inserted.empty()) return;
                 const auto& hash = inserted[fdp.ConsumeIntegralInRange<size_t>(0, inserted.size() - 1)];
@@ -106,8 +107,8 @@ FUZZ_TARGET(dandelion_embargo, .init = initialize_dandelion)
             });
     }
 
-    // Draining every embargo must leave no retention behind: the retained copy of a transaction
-    // lives exactly as long as its embargo entry.
+    // Draining every embargo must leave no embargo behind; each removal also releases that
+    // transaction's retained copy, if one exists.
     for (const auto& hash : inserted) {
         (void)connman.removeDandelionEmbargo(hash);
         assert(!connman.isTxDandelionEmbargoed(hash));

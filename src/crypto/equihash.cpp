@@ -850,8 +850,10 @@ template bool Equihash<48,5>::OptimisedSolve(const eh_HashState& base_state,
 template bool Equihash<48,5>::IsValidSolution(const eh_HashState& base_state, std::vector<unsigned char> soln);
 
 // arg: Explicit instantiation for Equihash<144,5> -- the Bitcoin-Gold-style "2G" params, argentum's
-// upgrade equihash algo (personalization "argentum"). This is the ONLY instance argentum uses; the
-// Zcash instances above are kept verbatim from the vendored reference (unused but harmless).
+// upgrade equihash algo (personalization "argentum"). This is the only instance consensus and the
+// miner use. Of the Zcash instances above, <48,5> is the toy set the unit suite
+// (test/equihash_tests.cpp) solves and verifies against; <96,3>, <200,9> and <96,5> are referenced
+// only by the Eh* dispatch helpers in equihash.h, which nothing calls.
 template int Equihash<144,5>::InitialiseState(eh_HashState& base_state);
 #ifdef ENABLE_MINING
 template bool Equihash<144,5>::BasicSolve(const eh_HashState& base_state,

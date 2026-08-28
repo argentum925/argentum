@@ -17,12 +17,12 @@ the write and read directions breaks the proof for those blocks.
 
 These are NOT BIP37: they are plain RPCs available on any node -- `-peerbloomfilters` defaults to
 false and does not gate them. No existing test combines a merkle proof with either header form:
-rpc_txoutproof.py mines a handful of blocks, never reaching regtest's nVerusSwapHeight of 250 and
+rpc_txoutproof.py mines a handful of blocks, never reaching regtest's former nVerusSwapHeight of 250 and
 never merge-mining. This family has already produced one serving bug (GetBlockHeader with a
 null auxpow -> crash), which is why the serialize/deserialize pair is worth pinning rather than
 assumed.
 
-Runtime is dominated by the single memory-hard equihash solve and varies widely (~1-4 min observed).
+No equihash block is mined until the algo swap is restored, so no memory-hard solve runs today.
 """
 
 from mining_auxpow import build_auxpow
@@ -31,7 +31,7 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal, assert_raises_rpc_error
 from test_framework.wallet import getnewdestination
 
-H = 250                       # regtest nVerusSwapHeight
+H = 250                       # swap height used here; regtest nVerusSwapHeight is 0x7FFFFFFF (not scheduled)
 MAX_TRIES = 100_000_000
 VERSION_AUXPOW = 1 << 8       # primitives/pureheader.h CPureBlockHeader::VERSION_AUXPOW
 
@@ -40,7 +40,8 @@ class AlgoTxoutProofTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
         self.setup_clean_chain = True
-        # One equihash generatetoaddress call blocks for the whole solve.
+        # One equihash generatetoaddress call blocks for the whole solve. RESTORE-WITH-ALGO-SWAP:
+        # no equihash block is mined here until then.
         self.rpc_timeout = 1200
         self.extra_args = [["-dandelion=0"]]
 

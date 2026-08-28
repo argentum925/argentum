@@ -18,8 +18,9 @@ typedef unsigned long long u64;
 #else
 typedef unsigned long u64;
 #endif
-/* arg: same 64-bit requirement as the optimized path (haraka.h) — a 32-bit u64
-   corrupts the portable VerusHash digest -> consensus split. Guard from-source i686. */
+/* arg: mirrors the 64-bit u64 guard in the optimized path (haraka.h). The portable code does
+   not read or write through u64 (it truncates with byte memcpy), so this guard is defensive:
+   it keeps u64 64-bit in both headers. Guard from-source i686. */
 #if defined(__cplusplus)
 static_assert(sizeof(u64) == 8, "VerusHash requires a 64-bit u64; build a 64-bit target");
 #else

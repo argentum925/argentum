@@ -112,11 +112,11 @@ BASE_SCRIPTS = [
     'feature_argentum_equihash_field_reject.py',
     'feature_argentum_equihash_restart_serve.py',
     'feature_argentum_equihash_premature_reject.py',
-    # arg: BIP157/158 compact filters over every algo, both sides of the swap height. Runtime is
-    # dominated by one memory-hard equihash solve, which varies widely (~1-4 min observed).
+    # arg: BIP157/158 compact filters over the six pre-swap algos; the post-swap algos wait for
+    # the algo swap (RESTORE-WITH-ALGO-SWAP), and no equihash solve runs until then.
     'feature_argentum_algo_blockfilters.py',
-    # arg: -reindex, -txindex, -coinstatsindex and post-swap chainwork over verushash/equihash
-    # blocks. Same equihash-solve runtime characteristic as the line above.
+    # arg: -reindex, -txindex, -coinstatsindex and chainwork over a scrypt block; the
+    # verushash/equihash blocks wait for the algo swap (RESTORE-WITH-ALGO-SWAP).
     'feature_argentum_algo_index_reindex.py',
     # arg: merkle proofs (gettxoutproof/verifytxoutproof) over the equihash and auxpow header forms.
     'feature_argentum_algo_txoutproof.py',

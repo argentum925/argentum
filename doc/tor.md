@@ -5,9 +5,8 @@ It is possible to run argentum as a Tor onion service, and connect to such servi
 The following directions assume you have a Tor proxy running on port 9050. Many distributions default to having a SOCKS proxy listening on port 9050, but others may not. In particular, the Tor Browser Bundle defaults to listening on port 9150.
 ## Compatibility
 
-- Starting with version 22.0, argentum only supports Tor version 3 hidden
-  services (Tor v3). Tor v2 addresses are ignored by argentum and neither
-  relayed nor stored.
+- argentum only supports Tor version 3 hidden services (Tor v3). Tor v2
+  addresses are ignored by argentum and neither relayed nor stored.
 
 - Tor removed v2 support beginning with version 0.4.6.
 
@@ -156,11 +155,11 @@ You can also manually configure your node to be reachable from the Tor network.
 Add these lines to your `/etc/tor/torrc` (or equivalent config file):
 
     HiddenServiceDir /var/lib/tor/argentum-service/
-    HiddenServicePort 8333 127.0.0.1:8334
+    HiddenServicePort 13580 127.0.0.1:13681
 
 The directory can be different of course, but virtual port numbers should be equal to
-your argentumd's P2P listen port (8333 by default), and target addresses and ports
-should be equal to binding address and port for inbound Tor connections (127.0.0.1:8334 by default).
+your argentumd's P2P listen port (13580 by default), and target addresses and ports
+should be equal to binding address and port for inbound Tor connections (127.0.0.1:13681 by default).
 
     -externalip=X   You can tell argentum about its publicly reachable addresses using
                     this option, and this can be an onion address. Given the above
@@ -200,7 +199,7 @@ as well, use `discover` instead:
 
     ./argentumd ... -discover
 
-and open port 8333 on your firewall (or use port mapping, i.e., `-upnp` or `-natpmp`).
+and open port 13580 on your firewall (or use port mapping, i.e., `-upnp` or `-natpmp`).
 
 If you only want to use Tor to reach .onion addresses, but not use it as a proxy
 for normal IPv4/IPv6 communication, use:

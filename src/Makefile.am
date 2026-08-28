@@ -77,7 +77,7 @@ LIBARGENTUM_CRYPTO_VERUS_PORT = crypto/libargentum_crypto_verus_port.la
 LIBDIGIBYTE_CRYPTO += $(LIBARGENTUM_CRYPTO_VERUS_PORT)
 # arg: Equihash 144,5 solver+verifier (Zcash-derived, "argentum" personalization). A
 # separate convenience lib because it needs -DENABLE_MINING (exposes the solver for regtest
-# mining + the round-trip KAT) and -fno-strict-aliasing (heavy step-row byte/word punning,
+# mining + the round-trip test) and -fno-strict-aliasing (heavy step-row byte/word punning,
 # same UB class as lyra2re2). Pure BLAKE2b via argon2's in-tree impl (symbols resolve at
 # final link from the consensus lib), so no opt/port runtime split like VerusHash.
 LIBARGENTUM_CRYPTO_EQUIHASH = crypto/libargentum_crypto_equihash.la
@@ -677,10 +677,11 @@ crypto_libargentum_crypto_verus_port_la_SOURCES = \
   crypto/verus_clhash_portable.cpp
 
 # arg: Equihash 144,5. -fno-strict-aliasing (step-row byte<->word punning UB, same class as
-# lyra2re2). -DENABLE_MINING compiles the solver (EhBasicSolve) used by regtest mining and the
-# round-trip KAT; the verifier (IsValidSolution) is always built. DIGIBYTE_INCLUDES pulls
-# uint256.h / util/strencodings.h; the equihash_blake2b.h shim maps the libsodium generichash
-# names onto argon2's in-tree BLAKE2b (symbols resolve from the consensus lib at final link).
+# lyra2re2). -DENABLE_MINING compiles the solvers (Equihash<>::BasicSolve / OptimisedSolve) used
+# by regtest mining and the round-trip KAT; the verifier (IsValidSolution) is always built.
+# DIGIBYTE_INCLUDES pulls uint256.h / util/strencodings.h; the equihash_blake2b.h shim maps the
+# libsodium generichash names onto argon2's in-tree BLAKE2b (symbols resolve from the consensus lib
+# at final link).
 crypto_libargentum_crypto_equihash_la_LDFLAGS = $(AM_LDFLAGS) -static
 crypto_libargentum_crypto_equihash_la_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES) -DENABLE_MINING
 crypto_libargentum_crypto_equihash_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -static -fno-strict-aliasing

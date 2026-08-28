@@ -38,7 +38,7 @@ class WalletChangeAddressTest(DigiByteTestFramework):
         point of the loop is that the wallet walks its internal chain one index at a time. A
         wallet that burned change indices, reused one, or silently made a changeless tx would
         have passed. Nothing about argentum's fee schedule makes change optional here -- each
-        wallet holds 4.5 coin across 6 outputs and sends 0.1, so change is unavoidable.
+        wallet holds 45 coin across 6 outputs and sends 0.1, so change is unavoidable.
         """
         change_index = None
         for vout in tx["vout"]:

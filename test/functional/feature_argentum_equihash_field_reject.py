@@ -21,7 +21,7 @@ from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
-H = 250                       # regtest nVerusSwapHeight (equihash activates at/above H)
+H = 250                       # swap height used here; equihash is gated on nVerusSwapHeight (regtest: 0x7FFFFFFF)
 MAX_TRIES = 100_000_000
 
 

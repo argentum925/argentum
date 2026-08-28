@@ -42,8 +42,8 @@ class PowHeightGateTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # Fresh descriptor wallet: the inherited deterministic coinbase WIF uses
-        # DigiByte's key prefix (Argentum rejects it); we only need a payout address.
+        # Fresh wallet instead of importing the inherited deterministic coinbase key;
+        # we only need a payout address.
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors, load_on_startup=True)

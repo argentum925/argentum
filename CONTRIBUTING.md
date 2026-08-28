@@ -153,7 +153,7 @@ Examples:
 The body of the pull request should contain sufficient description of *what* the
 patch does, and even more importantly, *why*, with justification and reasoning.
 You should include references to any discussions (for example, other issues or
-mailing list discussions).
+pull requests).
 
 The description for a new pull request should not contain any `@` mentions. The
 PR description will be included in the commit message when the PR is merged and
@@ -299,7 +299,7 @@ In general, all pull requests must:
 
 Patches that change argentum consensus rules are considerably more involved than
 normal because they affect the entire ecosystem and so must be preceded by
-extensive mailing list discussions and have a numbered DIP. While each case will
+extensive discussion in a GitHub issue and have a numbered DIP. While each case will
 be different, one should be prepared to expend more time and effort than for
 other kinds of patches because of increased peer review and consensus building
 requirements.
@@ -311,7 +311,7 @@ request. Typically reviewers will review the code for obvious errors, as well as
 test out the patch set and opine on the technical merits of the patch. Project
 maintainers take into account the peer review when determining if there is
 consensus to merge a pull request (remember that discussions may have been
-spread out over GitHub, Gitter, Telegram, and mailing lists).
+spread out over several GitHub issues and pull requests).
 
 Code review is a burdensome but important part of the development process, and
 as such, certain types of pull requests are rejected. In general, if the
@@ -358,7 +358,7 @@ mistakes could be very costly to the wider community. This includes refactoring
 of consensus-critical code.
 
 Where a patch set proposes to change the argentum consensus, it must have been
-discussed extensively on the mailing list and IRC, be accompanied by a widely
+discussed extensively in GitHub issues, be accompanied by a widely
 discussed DIP and have a generally widely perceived technical consensus of being
 a worthwhile change based on the judgement of the maintainers.
 
@@ -380,7 +380,7 @@ about:
     that personally, though! Instead, take another critical look at what you are suggesting
     and see if it: changes too much, is too broad, doesn't adhere to the
     [developer notes](doc/developer-notes.md), is dangerous or insecure, is messily written, etc.
-    Identify and address any of the issues you find. Then ask e.g. on IRC if someone could give
+    Identify and address any of the issues you find. Then ask e.g. on GitHub if someone could give
     their opinion on the concept itself.
   - It may be because your code is too complex for all but a few people, and those people
     may not have realized your pull request even exists. A great way to find people who
@@ -388,7 +388,7 @@ about:
     [Git Blame feature](https://docs.github.com/en/github/managing-files-in-a-repository/managing-files-on-github/tracking-changes-in-a-file). Simply
     look up who last modified the code you are changing and see if you can find
     them and give them a nudge. Don't be incessant about the nudging, though.
-  - Finally, if all else fails, ask on IRC or elsewhere for someone to give your pull request
+  - Finally, if all else fails, ask on GitHub or elsewhere for someone to give your pull request
     a look. If you think you've been waiting for an unreasonably long time (say,
     more than a month) for no particular reason (a few lines changed, etc.),
     this is totally fine. Try to return the favor when someone else is asking

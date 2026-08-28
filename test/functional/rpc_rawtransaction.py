@@ -412,7 +412,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.nodes[2].sendrawtransaction(hexstring=tx['hex'])
 
         # Test a transaction with a large fee.
-        # Fee rate is 150.00000000 ARG/kvB (above Argentum's 100 ARG/kvB default limit).
+        # Fee rate is 150.00000000 ARG/kvB (above Argentum's 0.5 ARG/kvB default limit).
         # Argentum coinbase outputs are small (3 ARG), so consolidate a subset of the
         # wallet's UTXOs into a single output large enough to afford the high fee rate
         # (leaving the remaining UTXOs for later subtests).

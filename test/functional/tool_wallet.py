@@ -193,11 +193,9 @@ class ToolWalletTest(DigiByteTestFramework):
         locked_dir = self.nodes[0].wallets_path
         error = 'Error initializing wallet database environment "{}"!'.format(locked_dir)
         if self.options.descriptors:
-            # Argentum: the daemon's wallet-tool/sqlite branding is intentionally still
-            # DigiByte (deferred internal-rename pass; DGB upstream hardcodes "DigiByte Core"
-            # in wallet/sqlite.cpp, not a client-name macro), matching the other hardcoded
-            # "DigiByte" strings this test asserts (DIGIBYTE_CORE_WALLET_DUMP, "safety of
-            # your argentum", "argentum-wallet"). Match the daemon's actual output.
+            # Argentum: wallet/sqlite.cpp builds this message from PACKAGE_NAME (AC_INIT
+            # [argentum] in configure.ac), where DGB upstream hardcodes "DigiByte Core".
+            # Match the daemon's actual output.
             error = "SQLiteDatabase: Unable to obtain an exclusive lock on the database, is it being used by another instance of argentum?"
         self.assert_raises_tool_error(
             error,

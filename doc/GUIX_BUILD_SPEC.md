@@ -476,7 +476,7 @@ This significantly speeds up subsequent builds.
    - Check `SDK_PATH` environment variable
 
 3. **Build failures**
-   - Check the console output of `./contrib/guix/guix-build`; failed Guix build trees are kept automatically (guix-build passes `--keep-failed`, contrib/guix/guix-build:448) and intermediate build directories live under `guix-build-*/distsrc-*`
+   - Check the console output of `./contrib/guix/guix-build`; failed Guix build trees are kept automatically (guix-build passes `--keep-failed`, contrib/guix/guix-build:454) and intermediate build directories live under `guix-build-*/distsrc-*`
    - Ensure all environment variables are set correctly
 
 ### Debug Build

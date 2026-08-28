@@ -17,9 +17,8 @@ checks therefore all PASS on the honest node; it is the height-gated algo rule (
 that rejects it -- proving equihash's timeline gate on the RECEIVE side.
 
 (The equihash-specific field rejects -- bad-equihash-reserved / bad-equihash-height / bad-equihash-solution
--- are proven at the consensus level via submitblock on a real mined block; that path is ProcessNewBlock,
-identical to P2P block reception. A mininode that hand-crafts a field-tampered block over the wire needs a
-Python equihash-header serializer and is left as a follow-up.)
+-- over the P2P receive path, via Python-crafted field-tampered blocks, are in
+feature_argentum_equihash_field_reject.py; like this file, its body is parked (RESTORE-WITH-ALGO-SWAP).)
 
 Setup: rogue `-verusswapheight=5` (equihash active from 5), honest `-verusswapheight=20` (equihash NOT
 active until 20). The rogue mines scrypt to 9, then a real equihash block at height 10 -- valid for IT.

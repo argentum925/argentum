@@ -84,10 +84,12 @@ Consensus and proof of work — active now
   merge-mined. The auxpow implementation is a faithful port of Namecoin's
   modern codebase.
 - **Proof-of-work enforced at every height** (ARG): the client validates
-  `hash <= target` for every block in the chain, including the historical
-  window in which a bounded defect in pre-v14 code mis-stamped the
-  algorithm field of ~32,000 blocks — those are validated under their real
-  work. Details: `doc/argentum-pow-verification.md`.
+  `hash <= target` for every block in the chain except 59 historical
+  mainnet blocks that carry no reconstructable proof-of-work, which are
+  accepted only by an exact (height, hash) pin. In the historical window,
+  where a bounded defect in pre-v14 code left `hash <= target` unenforced,
+  ~32,029 blocks whose algorithm field was mis-set are validated under their
+  real sha256d work. Details: `doc/argentum-pow-verification.md`.
 - **Algorithm timeline enforcement** (ARG): a block whose algorithm is not
   permitted at its height is rejected outright (`bad-algo-for-height`),
   including over the P2P network — retired algorithms cannot be revived by

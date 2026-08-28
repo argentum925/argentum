@@ -68,7 +68,7 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
     pixPaint.fillRect(rGradient, gradient);
 
     // arg: draw the argentum roundel fully on-canvas, left side (text sits on the right).
-    // Source PNG 1024x1024, rendered at 220x220 within the 480x320 splash.
+    // Source PNG 256x256, requested at 1024x1024, rendered at 220x220 within the 480x320 splash.
     QRect rectIcon(QPoint(30,50), QSize(220,220));
 
     const QSize requiredSize(1024,1024);

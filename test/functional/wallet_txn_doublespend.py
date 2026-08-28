@@ -142,10 +142,11 @@ class TxnMallTest(DigiByteTestFramework):
         assert_equal(tx1["confirmations"], -2)
         assert_equal(tx2["confirmations"], -2)
 
-        # Node0's total balance after the double-spend confirms. arg: with maturity 100 the
-        # two blocks node2 mines do not mature any node0 coinbase, so DGB's +142760 (2*72000
-        # of matured rewards minus the 1240 double-spend) becomes a net -1234 (the 1240 sent
-        # to node1 less the reclaimed change), empirically verified against the daemon.
+        # Node0's total balance after the double-spend confirms. arg: the two blocks node2
+        # mines leave the tip at 202, which matures node0's cache coinbases at heights 101
+        # and 102 (2*3), so DGB's +142760 (2*72000 of matured rewards minus the 1240
+        # double-spend) becomes 6 - 1240 = -1234. The double-spend's fee enters as
+        # doublespend_fee, because its change output is 1248 - 1240 + doublespend_fee.
         expected = starting_balance - 1234 + fund_foo_tx["fee"] + fund_bar_tx["fee"] + doublespend_fee
         assert_equal(self.nodes[0].getbalance(), expected)
 

@@ -99,9 +99,10 @@ class DandelionReorgEvictOverflowTest(DigiByteTestFramework):
         # resurrection burst can push the mempool over its size limit, and the resulting trim
         # removes low-fee entries whether or not the disconnect pool ever overflowed -- measured
         # on an earlier version of this arm, which passed identically with the overflow disabled.
-        # The trim takes the LOWEST feerate first and the padding is all zero-fee, so a small
-        # high-fee transaction confirmed beside the parent survives any trim; only front-eviction
-        # from the overflowing disconnect pool explains its absence after the reorg.
+        # The trim takes the LOWEST feerate first and the padding pays only MiniWallet's default
+        # fee_rate of 0.03 ARG/kvB, so a small transaction at a higher feerate confirmed beside the
+        # parent survives any trim; only front-eviction from the overflowing disconnect pool
+        # explains its absence after the reorg.
         sentinel = self.wallet.send_self_transfer(
             from_node=node, fee_rate=100 * node.getnetworkinfo()["relayfee"] + 1, confirmed_only=True)
         self.generate(self.wallet, 1, sync_fun=self.no_op)

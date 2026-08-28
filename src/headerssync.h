@@ -260,8 +260,9 @@ private:
     uint64_t m_max_commitments{0};
 
     /** Store the latest header received while in PRESYNC (initialized to m_chain_start).
-     *  arg/auxpow: pure 80-byte header -- only GetHash()/nBits/nTime are read here, never
-     *  the auxpow, so this avoids dragging the (index-less) auxpow through presync. */
+     *  arg/auxpow: pure header (no auxpow; 80 bytes for every algo except equihash) -- only
+     *  GetHash()/nBits/nTime are read here, never the auxpow, so this avoids dragging the
+     *  (index-less) auxpow through presync. */
     CPureBlockHeader m_last_header_received;
 
     /** Height of m_last_header_received */

@@ -7,18 +7,19 @@ Regression guard for the hoisted algo-timeline gate, verushash arm.
 
 arg: verushash is a "declared-but-never-mined-below-H" algo (valid only >= nVerusSwapHeight). The gate
 hoist moved IsAlgoAllowedAtHeight to run right after the algo decode -- BEFORE GetNextWorkRequired. GetNextWorkRequired
--> GetLastBlockIndexForAlgo is an UNCAPPED pprev walk; for an algo with ZERO blocks below H it would
-traverse the whole chain to genesis under cs_main (a remote-triggerable cs_main DoS). Rejecting a
-not-allowed algo before any retarget work closes that.
+-> StabilX/DigiShield now use the cached GetLastBlockIndexForAlgoFast lookup, not the UNCAPPED
+GetLastBlockIndexForAlgo pprev walk, which for an algo with ZERO blocks below H would traverse the whole
+chain to genesis under cs_main (a remote-triggerable cs_main DoS). Rejecting a not-allowed algo before
+any retarget work keeps such a header out of GetNextWorkRequired entirely.
 
 Verushash is nVersion algo value 6 (BLOCK_VERSION_VERUSHASH = 6<<9) and is
 LAYOUT-NEUTRAL (base 80-byte header), so a below-H verushash header, connecting to the tip, must be
 rejected `bad-algo-for-height`, the peer marked misbehaving + disconnected, and never adopted. The
-companion feature_argentum_equihash_premature_reject.py proves the same hoist for the equihash arm (bit
-12); this one covers verushash. Post-hoist the gate sits ahead of GetNextWorkRequired AND the PoW leaf, so
-the reject is the algo gate regardless of nBits/hash. (Regtest sets fPowNoRetargeting, so the uncapped
-walk itself is bypassed here -- the DoS is a mainnet property argued from the loop; regtest locks the
-release-line behavior: verushash below H is gate-rejected, acceptance-neutral.)
+companion feature_argentum_equihash_premature_reject.py proves the same hoist for the equihash arm (value
+7); this one covers verushash. Post-hoist the gate sits ahead of GetNextWorkRequired AND the PoW leaf, so
+the reject is the algo gate regardless of nBits/hash. (Regtest sets fEasyPow, so GetNextWorkRequired
+returns powLimit before any per-algo lookup here; regtest locks the release-line behavior: verushash
+below H is gate-rejected, acceptance-neutral.)
 """
 
 from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_VERUSHASH
@@ -26,7 +27,7 @@ from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
-H = 250                       # regtest nVerusSwapHeight (verushash NOT allowed below this)
+H = 250                       # swap height used here; verushash NOT allowed below nVerusSwapHeight (regtest: 0x7FFFFFFF)
 MAX_TRIES = 100_000_000
 
 
@@ -67,7 +68,7 @@ class VerusPrematureRejectTest(DigiByteTestFramework):
         peer = node.add_p2p_connection(P2PInterface())
 
         # Craft a below-H verushash header connecting to the tip. The hoisted gate must reject it
-        # bad-algo-for-height before GetNextWorkRequired's uncapped per-algo walk (and the PoW leaf).
+        # bad-algo-for-height before GetNextWorkRequired's per-algo retarget lookup (and the PoW leaf).
         h = CBlockHeader()
         h.nVersion = 4 | BLOCK_VERSION_VERUSHASH         # bit 2 default + algo value 6
         h.hashPrevBlock = int(tip, 16)

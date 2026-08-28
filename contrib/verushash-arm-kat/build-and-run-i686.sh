@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# arg: build + run the VerusHash 2.2 known-answer cross-check as a NATIVE 32-bit (i686/-m32)
-# binary.
+# arg: try to build the VerusHash 2.2 known-answer cross-check as a NATIVE 32-bit (i686/-m32)
+# binary, to show that the build is refused.
 #
-# Companion to build-and-run.sh (which targets aarch64 under qemu). This one runs on the x86
-# host itself in 32-bit mode -- no emulator, real i686 codegen -- because the pure-C PORTABLE
-# path has miscompiled on 32-bit x86 before (see crypto/haraka_portable.h: the i686
-# from-source guard), which would corrupt the VerusHash digest and split the chain when
-# verushash activates. This proves the 32-bit optimized (AES/CLMUL) path, the 32-bit portable
-# path, and the reference vectors all agree bit-for-bit.
+# Companion to build-and-run.sh (which targets aarch64 under qemu). This one compiles on the x86
+# host itself in 32-bit mode -- no emulator. A 32-bit u64 corrupts the VerusHash digest and splits
+# consensus from 64-bit peers, so crypto/haraka.h (optimized path) and crypto/haraka_portable.h
+# (portable path) each static_assert sizeof(u64) == 8; outside _WIN32, u64 is `unsigned long`,
+# which is 32-bit on i686. Expected result: the first compile (crypto/haraka.c, which includes
+# crypto/haraka.h) fails on that assert, and set -e stops the script there, so no binary is
+# linked or run.
 #
 # Reuses the shared, architecture-neutral KAT driver verus_kat_arm.cpp (it forces both the opt
 # and port paths via ForceCPUVerusOptimized and compares to the vectors from

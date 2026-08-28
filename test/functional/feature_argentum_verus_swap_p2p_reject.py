@@ -18,12 +18,10 @@ RETIRED from 5). The rogue mines scrypt to 9, then a real lyra2re2 block at heig
 The honest node accepts the scrypt prefix but REJECTS the lyra2re2 header at height 10 with
 `bad-algo-for-height` (BLOCK_INVALID_HEADER, validation.cpp), keeping only the valid prefix.
 
-This path is DETERMINISTIC: lyra2re2 (value 2) decodes the same at every height (only value-6/verushash
-is height-gated), the rogue's lyra2re2 PoW is valid (so the PoW check, which runs first, passes), and the
-height-gated algo rule then rejects it -- no dependence on the easy regtest target. (The "early"
-premature-verushash case is also rejected, but via the height-gated decode -> scrypt-PoW-mismatch path,
-which is reliable only under a tight target; not asserted here to avoid regtest
-flakiness.)
+This path is DETERMINISTIC: lyra2re2 (value 2) decodes the same at every height (GetAlgo takes no height),
+the rogue's lyra2re2 PoW is valid, and the height-gated algo rule rejects the header before the PoW hash
+check runs -- no dependence on the easy regtest target. (Verushash, value 6, is reserved: GetAlgo has no
+case for it and decodes it as scrypt, so there is no premature-verushash decode path to assert here.)
 """
 
 from test_framework.test_framework import DigiByteTestFramework

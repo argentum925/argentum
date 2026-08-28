@@ -152,7 +152,7 @@ class RPCPackagesTest(DigiByteTestFramework):
         self.wallet.send_self_transfer_multi(from_node=node, utxos_to_spend=consolidate_utxos, num_outputs=1)
         self.generate(node, 1)
         big_utxo = self.wallet.get_utxo()
-        tx_high_fee = self.wallet.create_self_transfer(fee=Decimal("99.999"), utxo_to_spend=big_utxo)  # High fee to exceed DEFAULT_MAX_RAW_TX_FEE_RATE (100 ARG/kB)
+        tx_high_fee = self.wallet.create_self_transfer(fee=Decimal("99.999"), utxo_to_spend=big_utxo)  # High fee to exceed DEFAULT_MAX_RAW_TX_FEE_RATE (0.5 ARG/kvB)
         testres_high_fee = node.testmempoolaccept([tx_high_fee["hex"]])
         assert_equal(testres_high_fee, [
             {"txid": tx_high_fee["txid"], "wtxid": tx_high_fee["wtxid"], "allowed": False, "reject-reason": "max-fee-exceeded"}

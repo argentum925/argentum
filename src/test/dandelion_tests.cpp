@@ -9,9 +9,9 @@
 //   * a stem transaction that gets mined is removed from the stempool;
 //   * a stem transaction that has not been mined stays in the stempool, even after other blocks
 //     connect -- it is not evicted early;
-//   * mining a stem parent removes only the parent, because removeForBlock removes exactly the
-//     transactions in the block; a stem child still under its own embargo stays and is mined in
-//     turn;
+//   * mining a stem parent removes only the parent, because removeForBlock removes the block's
+//     transactions and the pool transactions that conflict with them, but not the descendants of a
+//     mined transaction; a stem child still under its own embargo stays and is mined in turn;
 //   * a policy removal from the stempool (eviction, expiry, a reorg mirror) fires no
 //     TransactionRemovedFromMempool signal, while the same removal from the mempool does.
 //
@@ -40,8 +40,9 @@
 #include <vector>
 
 namespace {
-/** Records TransactionRemovedFromMempool so a case can assert a stem transaction left silently
- *  (via the BLOCK reason, which fires no signal) rather than through a policy removal. */
+/** Records TransactionRemovedFromMempool so a case can assert whether a removal was announced.
+ *  The stempool announces none of its removals, whatever the reason; the mempool announces every
+ *  removal except one for the BLOCK reason. */
 struct RemovalTracker final : public CValidationInterface {
     void TransactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRemovalReason reason, uint64_t /*mempool_sequence*/) override
         EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
@@ -135,8 +136,9 @@ BOOST_AUTO_TEST_CASE(unmined_stem_tx_stays_in_the_stempool)
 }
 
 // Mining a stem parent removes only the parent; a stem child still under its own embargo stays in
-// the stempool and is mined in turn. removeForBlock removes exactly the block's transactions, so it
-// can never strand an unconfirmed child.
+// the stempool and is mined in turn. removeForBlock removes the block's transactions and the pool
+// transactions that conflict with them, but not the descendants of a mined transaction, so it can
+// never strand an unconfirmed child.
 BOOST_AUTO_TEST_CASE(mining_a_stem_parent_keeps_the_unmined_child)
 {
     CTxMemPool& stempool = *m_node.stempool;

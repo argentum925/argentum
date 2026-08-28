@@ -102,9 +102,10 @@ void StartScriptCheckWorkerThreads(int threads_num);
 /** Stop all of the script checking worker threads */
 void StopScriptCheckWorkerThreads();
 
-// arg: prevHash seeds the historical random subsidy (<= nStartAuxPow). Defaulted so
-// informational callers (miner/rpc/index) compile; the consensus path (ConnectBlock)
-// passes the real previous block hash. Mining is above the boundary, so unaffected.
+// arg: prevHash seeds the historical random subsidy (<= nStartAuxPow). Defaulted for the
+// callers that omit it (node/miner.cpp, bench, some tests); the consensus path (ConnectBlock),
+// the rpc callers and coinstatsindex pass the real previous block hash. Mining is above the
+// boundary, so unaffected.
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams, uint256 prevHash = uint256());
 
 // arg: DigitalSilver economics forward schedule (height >= nDigitalSilverHeight); GetBlockSubsidy
@@ -125,9 +126,9 @@ bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& param
 
 /** arg: true if a block of `algo` at height nHeight violates the early-algo rule -- the 4 extended
  *  algos (Lyra2RE2/Groestl/Argon2d/Yescrypt) are invalid in the window (nMultiAlgoFork, nBIP146Height);
- *  only SHA256D/SCRYPT are allowed there. Block's OWN height. Pure predicate extracted from
- *  ContextualCheckBlockHeader so the rejection logic is unit-testable (the rule cannot be provoked on
- *  regtest -- its window is empty). */
+ *  only SHA256D/SCRYPT are allowed there. Block's OWN height. Pure predicate first extracted from
+ *  ContextualCheckBlockHeader; that function now rejects through IsAlgoAllowedAtHeight, so only unit
+ *  tests call this one. The window is empty under default regtest params; -bip146height can open it. */
 bool IsEarlyAlgoViolation(int algo, int nHeight, const Consensus::Params& params);
 
 /** arg: true if a block of `algo` at height nHeight on top of pindexPrev would be the (max+1)th

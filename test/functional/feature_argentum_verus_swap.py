@@ -5,7 +5,8 @@
 """Argentum VerusHash algo-swap boundary (regtest).
 
 arg: the algo-swap fork (verushash branch) retires lyra2re2/groestl/argon2d/yescrypt and admits
-verushash at nVerusSwapHeight. On regtest H = 250 (src/kernel/chainparams.cpp), and with
+verushash at nVerusSwapHeight. This test uses H = 250, but regtest's nVerusSwapHeight is
+0x7FFFFFFF (not scheduled, src/kernel/chainparams.cpp) and run_test skips before it mines. With
 regtest's nMultiAlgoFork = nBIP146Height = 0 the timeline is simply:
 
   * height  < 250 (pre-swap):  the 6 historical algos mine; a verushash block is refused as
@@ -37,7 +38,7 @@ from test_framework.util import (
 )
 from test_framework.messages import BLOCK_VERSION_ALGO
 
-H = 250                          # regtest nVerusSwapHeight (src/kernel/chainparams.cpp)
+H = 250                          # swap height used here; regtest nVerusSwapHeight is 0x7FFFFFFF (src/kernel/chainparams.cpp)
 ALGO_ID_VERUSHASH = 6            # ALGO_VERUSHASH (src/primitives/pureheader.h)
 BLOCK_VERSION_VERUSHASH = 6 << 9  # nVersion algo value 6 for verushash
 
@@ -61,9 +62,9 @@ class VerusSwapBoundaryTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # The inherited framework imports a deterministic coinbase WIF with DigiByte's key
-        # prefix, which Argentum's chainparams reject; we only need a payout address, so make
-        # a fresh descriptor wallet (it generates valid agrt1... regtest keys).
+        # The inherited framework's default init_wallet also imports a deterministic coinbase key;
+        # we only need a payout address, so make a fresh descriptor wallet (it generates valid
+        # agrt1... regtest keys).
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

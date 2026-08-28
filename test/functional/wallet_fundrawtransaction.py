@@ -97,9 +97,9 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.min_relay_tx_fee = self.nodes[0].getnetworkinfo()['relayfee']
         # This test is not meant to test fee estimation and we'd like
         # to be sure all txs are sent at a consistent desired feerate
-        # arg: Argentum reverted the wallet min fee back to the Bitcoin-low value, so use the
-        # min relay fee as the consistent settxfee (the DGB 0.1 override is no longer needed and
-        # made the fee-comparison tests non-deterministic).
+        # arg: use the min relay fee as the consistent settxfee. settxfee refuses a rate below the
+        # wallet min fee, and DEFAULT_TRANSACTION_MINFEE equals the min relay fee, so no higher
+        # override is needed.
         for node in self.nodes:
             node.settxfee(self.min_relay_tx_fee)
 
@@ -842,7 +842,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         for param, zero_value in product(["fee_rate", "feeRate"], [0, 0.000, 0.00000000, "0", "0.000", "0.00000000"]):
             assert_equal(self.nodes[3].fundrawtransaction(rawtx, {param: zero_value})["fee"], 0)
 
-        # arg: no arguments -> the min relay rate (200 sat/vB = 0.002 DGB/kvB, 100x DGB) for a
+        # arg: no arguments -> the min relay rate (200 sat/vB = 0.002 ARG/kvB) for a
         # ~225-vbyte legacy 1-in/2-out tx (node3's default is legacy p2pkh, not bech32) ->
         # 225 x 200 sat = 45000 sat = 0.00045 ARG.
         assert_approx(node.fundrawtransaction(rawtx)["fee"], vexp=0.00045, vspan=0.00001)
@@ -878,12 +878,12 @@ class RawTransactionsTest(DigiByteTestFramework):
         # Note: We added extra funds to node 3, so it now has multiple UTXOs
         # The subsequent test checks will need to account for this
         
-        # arg: this node runs -maxtxfee=10.0 and its default wallet holds ~20 ARG
-        # (watchonly_amount/10, funded above), so the rate must produce a fee that EXCEEDS
-        # 10 ARG yet is affordable (fee + the 1-ARG output < balance), or coin selection
-        # fails with "Insufficient funds" before the maxtxfee guard is reached. A ~225-vbyte
-        # legacy tx at 6,000,000 sat/vB (= 60 ARG/kvB) pays ~13.5 ARG: over the 10-ARG cap,
-        # under the ~20-ARG balance.
+        # arg: this node runs -maxtxfee=10.0 and its default wallet holds ~220 ARG
+        # (watchonly_amount/10 = 20, funded above, plus the 200 sent just above), so the rate
+        # must produce a fee that EXCEEDS 10 ARG yet is affordable (fee + the 1-ARG output <
+        # balance), or coin selection fails with "Insufficient funds" before the maxtxfee guard
+        # is reached. A ~225-vbyte legacy tx at 6,000,000 sat/vB (= 60 ARG/kvB) pays ~13.5 ARG:
+        # over the 10-ARG cap, under the ~220-ARG balance.
         for param, value in {("fee_rate", 6000000), ("feeRate", 60.0)}:
             assert_raises_rpc_error(-4, "Fee exceeds maximum configured by user (e.g. -maxtxfee, maxfeerate)",
                 node.fundrawtransaction, rawtx, add_inputs=True, **{param: value})
@@ -1415,7 +1415,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # Make sure the default wallet will not be loaded when restarted with a high minrelaytxfee
         self.nodes[0].unloadwallet(self.default_wallet_name, False)
         feerate = Decimal("0.1")
-        self.restart_node(0, [f"-minrelaytxfee={feerate}", "-discardfee=0", "-maxtxfee=10.0"]) # Set high minrelayfee, set discardfee to 0 for easier calculation; keep maxtxfee high (arg default cap is only 0.01 COIN)
+        self.restart_node(0, [f"-minrelaytxfee={feerate}", "-discardfee=0", "-maxtxfee=10.0"]) # Set high minrelayfee, set discardfee to 0 for easier calculation; keep maxtxfee high (arg default cap is only 0.5 COIN)
 
         self.nodes[0].loadwallet(self.default_wallet_name, True)
         funds = self.nodes[0].get_wallet_rpc(self.default_wallet_name)

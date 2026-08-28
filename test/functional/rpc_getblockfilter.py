@@ -15,9 +15,9 @@ The filter header is likewise recomputed from the filter bytes and the parent's 
 (src/index/blockfilterindex.cpp CustomAppend: prev_header is null for height 0), which pins
 the chaining the BIP157 cfheaders/cfcheckpt messages depend on.
 
-The stale-chain half of the test is what makes the SipHash key load-bearing: both nodes mine
-to the same deterministic address, so a stale block and the active block at the same height
-carry the *same* filter element, and only the block hash -- the SipHash key -- differs. A node
+The stale-chain half of the test is what makes the block lookup load-bearing: each node mines
+to its own deterministic address, so a stale block and the active block at the same height
+differ in their coinbase output script as well as in the block hash -- the SipHash key. A node
 that answered with the active chain's filter for a stale hash would still return valid hex.
 """
 
@@ -161,9 +161,9 @@ class GetBlockFilterTest(DigiByteTestFramework):
         self.log.info("Filters and filter headers on the stale chain are the stale blocks' own")
         self.check_chain(chain0_hashes)
 
-        # Same coinbase destination on both chains, so the element sets are identical and only
-        # the SipHash key (the block hash) differs. The filters must still differ, block by
-        # block: that is the property a wrong-block lookup would violate.
+        # Each node mines to its own address, so the coinbase output script differs between
+        # the chains as well as the SipHash key (the block hash). The filters must differ, block
+        # by block: that is the property a wrong-block lookup would violate.
         for stale_hash, active_hash in zip(chain0_hashes[1:], chain1_hashes[1:]):
             stale = node.getblockfilter(stale_hash, "basic")
             active = node.getblockfilter(active_hash, "basic")

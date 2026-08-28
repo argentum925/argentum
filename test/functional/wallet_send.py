@@ -371,7 +371,7 @@ class WalletSendTest(DigiByteTestFramework):
                 self.test_send(from_wallet=w0, to_wallet=w1, amount=1, conf_target=v, estimate_mode=mode,
                     expect_error=(-3, f"JSON value of type {k} for field conf_target is not of expected type number"))
 
-        # Test setting explicit fee rate just below the minimum of 1 sat/vB.
+        # Test setting explicit fee rate below the minimum of 200 sat/vB.
         self.log.info("Explicit fee rate raises RPC error 'fee rate too low' if fee_rate of 0.999 is passed")
         # arg: the argentum minimum relay fee rate is 200 sat/vB
         msg = "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)"

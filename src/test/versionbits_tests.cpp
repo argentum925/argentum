@@ -476,8 +476,8 @@ BOOST_AUTO_TEST_CASE(versionbits_argentum_per_deployment_threshold)
         BOOST_CHECK_EQUAL(segwit.period, 144);
         BOOST_CHECK_EQUAL(segwit.threshold, 137);
 
-        // taproot is parked NEVER_ACTIVE, but its threshold is pre-set to the same 95%
-        // so a future arming cannot silently inherit the 75% default
+        // taproot is ALWAYS_ACTIVE on regtest, but its threshold is pre-set to the same 95%
+        // so a staged activation (-vbparams=taproot:...) cannot silently inherit the 75% default
         const BIP9Stats taproot{VersionBitsCache::Statistics(nullptr, params, Consensus::DEPLOYMENT_TAPROOT)};
         BOOST_CHECK_EQUAL(taproot.threshold, 137);
 

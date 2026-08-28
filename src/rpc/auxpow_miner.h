@@ -74,10 +74,10 @@ private:
     const CBlock* lookupSavedBlock(const std::string& hashHex) const
         EXCLUSIVE_LOCKS_REQUIRED(cs);
 
-    /* The unit tests drive getCurrentBlock directly: the 60s mempool-refresh
-       rebuild and the cache overwrite that follows it are both unreachable
-       through the RPC layer, which cannot hold the clock still. Defined in
-       src/test/auxpow_tests.cpp; test-only, not built into the node. */
+    /* The unit tests drive getCurrentBlock directly, stepping the mock clock
+       between calls, to pin the 60s mempool-refresh rebuild and the cache
+       overwrite that follows it. Defined in src/test/auxpow_tests.cpp;
+       test-only, not built into the node. */
     friend class auxpow_tests::AuxpowMinerForTest;
 
 public:

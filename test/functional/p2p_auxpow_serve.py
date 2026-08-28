@@ -124,8 +124,8 @@ class AuxpowServeTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # The inherited deterministic coinbase WIF carries DigiByte's key prefix,
-        # which Argentum rejects; we only need a payout address, so make a fresh wallet.
+        # We only need a payout address, so make a fresh wallet instead of importing
+        # the inherited deterministic coinbase key.
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

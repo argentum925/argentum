@@ -14,8 +14,9 @@ self-consistent enough to be checked -- CTxMemPool::check() resolves each
 entry's inputs against the UTXO set plus that pool's own entries, so a stem
 child whose parent lives only in the mempool has no resolvable parent at all.
 
-Observation note: the stempool has no RPC view; its size is only reported by
-the embargo scheduler, which logs nothing while no transaction is embargoed.
+Observation note: the stempool has no RPC view; this test reads its size from
+the line the embargo scheduler logs, and the scheduler logs nothing while no
+transaction is embargoed.
 So one stem transaction is parked under a long embargo to keep that heartbeat
 running, and it is accounted for in the expected counts. This checks pool
 sizes, not membership -- a unit test is the right place to assert identity.

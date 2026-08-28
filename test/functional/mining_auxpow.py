@@ -99,10 +99,9 @@ class AuxpowMiningTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # The inherited framework imports a deterministic coinbase WIF whose key
-        # prefix is DigiByte's, which Argentum's chainparams reject. We only need
-        # a wallet to hold a payout address, so just create one (a descriptor
-        # wallet generates its own valid keys).
+        # The inherited framework's default init_wallet also imports a deterministic
+        # coinbase key. We only need a wallet to hold a payout address, so just
+        # create one (a descriptor wallet generates its own valid keys).
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,
@@ -151,7 +150,7 @@ class AuxpowMiningTest(DigiByteTestFramework):
                                 build_auxpow(aux["hash"], aux["target"]))
         # arg: a malformed hash (non-hex, or valid hex but not 64 chars) must be a
         # clean ParseHashStr RPC error -- never a permissive SetHex parse that reaches
-        # submitAuxBlock's GetHash().GetHex()==hashHex assert and aborts the node.
+        # submitAuxBlock's fParsed && GetHash() == hashExpected assert and aborts the node.
         # Regression for the FromHex/SetHex hardening (auxpow_miner.cpp lookupSavedBlock).
         for bad in ("not-a-hex-string!", "abcd", "00" * 31):
             assert_raises_rpc_error(-8, "invalid block hash hex",

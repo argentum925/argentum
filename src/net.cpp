@@ -2907,8 +2907,8 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
         // transactions is the point of it -- and a feeler disconnects as soon as it has tested
         // reachability. Either one in this pool is a candidate for a destination slot, of which
         // there are two, held for a whole shuffle epoch; a node whose slots are all filled by
-        // peers that cannot be pushed to falls back to broadcasting its own transactions in the
-        // clear, which discards the embargo and names it as the source.
+        // peers that cannot be pushed to has nowhere to stem its own transactions, so they stay
+        // embargoed and fluff only when the embargo timer expires.
         if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && pnode->IsManualOrFullOutboundConn()) {
             vDandelionOutbound.push_back(pnode);
             LogPrint(BCLog::DANDELION, "Added outbound Dandelion connection: peer=%d\n", pnode->GetId());

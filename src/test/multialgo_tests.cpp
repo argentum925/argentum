@@ -4,17 +4,19 @@
 //
 // arg: multi-algo PoW coverage. Argentum mines with six interchangeable PoW
 // algorithms; each must produce a block that the node accepts, and the block's
-// nVersion must round-trip the algo id, name and chain id. This is the unit-level
+// nVersion must round-trip the algo id and name. This is the unit-level
 // guard that catches algo-specific PoW regressions -- e.g. the lyra2re2
 // strict-aliasing miscompile (non-deterministic BMW finalisation) that made every
 // lyra2re2 block fail validation; with that bug present, all_algos_accepted fails
 // on the LYRA2RE2 iteration.
 //
 // Also covered here (positive-rejection, via the extracted pure predicates): the sequential-algo
-// "algo-toomany" rule and the "early-algo" rule -- both live in ContextualCheckBlockHeader but cannot
-// be provoked from a regtest accept path (MineBlocksOnDemand swallows the seq-algo reject; the
-// early-algo window is empty on regtest), so they are exercised through IsSequentialAlgoViolation /
-// IsEarlyAlgoViolation with synthetic params + a synthetic block-index chain.
+// "algo-toomany" rule and the "early-algo" rule -- both are enforced in ContextualCheckBlockHeader but
+// cannot be provoked from a default regtest accept path (MineBlocksOnDemand swallows the seq-algo
+// reject; the early-algo window is empty under default regtest params), so they are exercised through
+// IsSequentialAlgoViolation / IsEarlyAlgoViolation with synthetic params + a synthetic block-index
+// chain. ContextualCheckBlockHeader calls IsSequentialAlgoViolation, but enforces the early-algo
+// window through IsAlgoAllowedAtHeight, not IsEarlyAlgoViolation.
 //
 // arg: the algo-swap fork (verushash branch) is covered the same way -- IsAlgoAllowedAtHeight (the
 // single source-of-truth timeline) + its IsAlgoActive mirror + the NUM_ALGOS3 retarget/chainwork
@@ -55,7 +57,7 @@ static std::shared_ptr<const CBlock> MineAlgoBlock(ChainstateManager& chainman, 
         BlockAssembler{chainman.ActiveChainstate(), nullptr}.CreateNewBlock(script, algo);
     auto block = std::make_shared<CBlock>(tmpl->block);
     // CreateNewBlock leaves the merkle root for the miner to finalise (see
-    // node::GenerateBlock in rpc/mining.cpp); do the same before grinding.
+    // GenerateBlock in rpc/mining.cpp); do the same before grinding.
     block->hashMerkleRoot = BlockMerkleRoot(*block);
     while (!CheckProofOfWork(GetPoWAlgoHash(*block), block->nBits, chainman.GetConsensus())) {
         ++block->nNonce;
@@ -138,11 +140,12 @@ BOOST_AUTO_TEST_CASE(algo_version_roundtrip)
 }
 
 // arg: positive-rejection coverage for the two ARG-specific algo consensus rules in
-// ContextualCheckBlockHeader that CANNOT be provoked from a regtest accept path -- early-algo's
-// window is empty on regtest (nMultiAlgoFork==nBIP146Height==0) and the sequential-algo reject is
+// ContextualCheckBlockHeader that a default regtest accept path does not provoke -- early-algo's
+// window is empty on default regtest (nMultiAlgoFork==nBIP146Height==0) and the sequential-algo reject is
 // swallowed by MineBlocksOnDemand(). The rules are extracted as pure predicates
 // (IsEarlyAlgoViolation / IsSequentialAlgoViolation), unit-tested here with synthetic consensus
-// params + a synthetic block-index chain so the rejection logic itself is exercised.
+// params + a synthetic block-index chain. Consensus calls IsSequentialAlgoViolation directly but
+// enforces the early-algo window through IsAlgoAllowedAtHeight, not IsEarlyAlgoViolation.
 
 BOOST_AUTO_TEST_CASE(early_algo_rule_rejects_extended_algos_in_window)
 {
@@ -209,7 +212,7 @@ BOOST_AUTO_TEST_CASE(sequential_algo_rule_rejects_excess_consecutive)
 
 // arg: the algo-swap timeline (IsAlgoAllowedAtHeight) -- the SINGLE source-of-truth predicate that
 // both the consensus reject (ContextualCheckBlockHeader) and the mining/RPC guide (IsAlgoActive)
-// read. It is byte-faithful to v14's consensus rule (IsEarlyAlgoViolation): the ONLY historical
+// read. It is byte-faithful to v14's consensus rule (the inline early-algo check): the ONLY historical
 // restriction is the early-algo WINDOW (nMultiAlgoFork, nBIP146Height) = SHA256D + SCRYPT; OUTSIDE
 // that window any (historical) algo is allowed -- extended algos legitimately appear BELOW the fork
 // (mainnet block 1,796,711 is lyra2re2). The post-swap tier (>= nVerusSwapHeight) RETIRES
@@ -276,7 +279,7 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 3000, p)); // H:   admitted
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  3000, p)); // H:   equihash admitted
 
-    // Mainnet placeholder (H = 0x7FFFFFFF): reduces EXACTLY to v14's IsEarlyAlgoViolation. The
+    // Mainnet placeholder (H = 0x7FFFFFFF): reduces EXACTLY to v14's early-algo check. The
     // sub-fork extended-algo block that the reindex flagged (lyra2re2 @ 1,796,711, below nMultiAlgoFork
     // 1,930,000) MUST be allowed; the early-algo window stays SHA256D+SCRYPT; verushash never admitted.
     Consensus::Params mp = Params().GetConsensus();
@@ -354,9 +357,8 @@ BOOST_AUTO_TEST_CASE(verus_swap_num_algos3)
     BOOST_CHECK(b >= 31 && b <= 34);
 }
 
-// arg: equihash + verushash each use a DEDICATED never-set bit, so their decode is unambiguous at
-// every height. The algo field is bits 9-11 (7<<9); values 6-7 are reserved for the upgrade algos
-// and are not decoded. See doc/argentum-version-bits.md.
+// arg: the algo field is bits 9-11 (7<<9); values 6-7 are reserved for the upgrade algos
+// (verushash, equihash) and are not decoded. See doc/argentum-version-bits.md.
 BOOST_AUTO_TEST_CASE(reserved_algo_values_are_not_decoded)
 {
     // The algo field is bits 9-11 only; values 6-7 are reserved for the upgrade algos and have
@@ -566,8 +568,8 @@ BOOST_AUTO_TEST_CASE(verus_swap_digishield_clamp_era)
 
 BOOST_AUTO_TEST_CASE(last_algo_lookup_fast_matches_linear)
 {
-    // GetLastBlockIndexForAlgoFast (cached lastAlgoBlocks hops; used by the DigiShield retarget and
-    // the difficulty RPCs) must return EXACTLY the block the linear pprev walk returns -- for every
+    // GetLastBlockIndexForAlgoFast (cached lastAlgoBlocks hops; used by the StabilX and DigiShield retargets
+    // and the difficulty RPCs) must return EXACTLY the block the linear pprev walk returns -- for every
     // suffix of the chain and every algo, including algos with no block on the chain (verushash/
     // equihash pre-swap) and blocks skipped by the min-difficulty testnet clause. Any divergence
     // silently changes retarget outputs, so the equivalence is consensus-load-bearing.
@@ -626,10 +628,10 @@ BOOST_AUTO_TEST_CASE(last_algo_lookup_genesis_reload_slot)
     // after a restart, so GetLastBlockIndexForAlgoFast would diverge fresh-vs-restart. The shipped fix
     // (own-slot write outside the `if (pprev)` guard, both sites) closes it.
     //
-    // Consensus-INERT on every real net -- no stronger guard warranted. The only CONSENSUS reader of the
-    // Fast lookup is DigiShield, which on mainnet first runs at height >= nBIP146Height (2,977,000) --
-    // millions of SCRYPT blocks past genesis, min-diff off -- and on regtest is short-circuited by fEasyPow;
-    // only on the fresh testnet/signet (nBIP146Height 100 / 0, fEasyPow off) is it live from low heights. A
+    // Consensus-INERT on every real net -- no stronger guard warranted. The CONSENSUS readers of the
+    // Fast lookup are StabilX and DigiShield, which on mainnet first run at height >= nMultiAlgoFork
+    // (1,930,000) -- far past genesis, min-diff off -- and on regtest are short-circuited by fEasyPow;
+    // only on the fresh testnet/signet (nMultiAlgoFork 0, fEasyPow off) are they live from low heights. A
     // display-only RPC (GetDifficulty, via getdifficulty / getblockchaininfo / getmininginfo) also reads the
     // Fast lookup on any net. So the genesis-seeded SCRYPT slot CAN be read on the fresh dev nets (not only
     // under a synthetic chain); the shipped writer fix keeps that read consistent fresh-vs-restart, and the
@@ -664,7 +666,7 @@ BOOST_AUTO_TEST_CASE(last_algo_lookup_genesis_reload_slot)
         }
     };
 
-    // Linear walk (StabilX path) returns genesis for SCRYPT from the tip regardless of cache state.
+    // Linear walk (GetLastBlockIndexForAlgo) returns genesis for SCRYPT from the tip regardless of cache state.
     std::vector<CBlockIndex> ref(n);
     build(ref, /*fixGenesis=*/true);
     BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgo(&ref.back(), p, ALGO_SCRYPT), &ref[0]);

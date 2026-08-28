@@ -20,8 +20,8 @@ This test supplies the missing behavioural half:
     must lock in.
   * SegWit (bit 3) is read in the SAME run as the bit-independence control: the
     crafted blocks never set bit 3, so SegWit must sit at count 0 and stay STARTED
-    while Taproot advances. The two deployments are independent state machines even
-    though GetBlockScriptFlags gates taproot SCRIPT_VERIFY on segwit.
+    while Taproot advances. The two deployments are independent state machines, and
+    GetBlockScriptFlags sets SCRIPT_VERIFY_TAPROOT from DEPLOYMENT_TAPROOT alone.
   * testdummy (regtest bit 6, no override) is the inheritance control: its
     statistics.threshold must resolve to the chain-wide 108.
 

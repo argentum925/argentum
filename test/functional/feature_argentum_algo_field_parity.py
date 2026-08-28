@@ -13,8 +13,8 @@ intent -- this is live behaviour, not a future concern.
 This proves it end-to-end on the wire rather than at the unit level: such a block is not merely
 *decoded* as scrypt, it is ACCEPTED, extends the chain, and the RPC reports it as scrypt.
 
-Each block is crafted deterministically (submitblock, coinbase-only, solved as scrypt -- the
-algo with a pure-Python PoW) so the nVersion under test is exact.
+Each block is crafted deterministically (submitblock, coinbase-only, solved as scrypt through the
+framework's digibyte_scrypt PoW binding) so the nVersion under test is exact.
 
 Non-vacuity: a negative control first submits a block that is definitely invalid and asserts the
 node REJECTS it. Without that, "accepted" below could mean the node waves everything through.

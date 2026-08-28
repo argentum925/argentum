@@ -649,9 +649,10 @@ class SegWitTest(DigiByteTestFramework):
             # in-mempool `tx` with a witness-less variant (which also evicts the
             # witness-carrying descendant tx2). argentum keeps the inherited
             # no-replacement mempool policy -- ANY conflict fails
-            # txn-mempool-conflict -- so replacement is impossible, and the miner
-            # refuses to select witness-carrying txs pre-activation, which would
-            # strand tx2 in the mempools. Instead confirm tx and tx2 ourselves in
+            # txn-mempool-conflict -- so replacement is impossible, and pre-activation
+            # a block template that includes the witness-carrying tx2 fails
+            # TestBlockValidity (unexpected-witness), which would strand tx2 in the
+            # mempools. Instead confirm tx and tx2 ourselves in
             # a crafted block serialized WITHOUT witness: pre-activation the
             # witness-stripped tx2 is consensus-valid (witness programs are
             # anyone-can-spend until the deployment activates) and txids are
@@ -856,8 +857,8 @@ class SegWitTest(DigiByteTestFramework):
         # arg: upstream pads the coinbase witness past MAX_BLOCK_WEIGHT (4M there).
         # argentum's cap is 40M weight, and a block made overweight by witness bytes
         # alone serializes to ~38 MiB (~76 MiB as submitblock hex) -- beyond the
-        # 64 MiB RPC/P2P transport cap, so an overweight-by-witness block is
-        # untransportable here. The malleated coinbase witness still fails
+        # 64 MiB RPC request-body cap (MAX_SIZE, httpserver.cpp), so submitblock cannot
+        # carry such a block here. The malleated coinbase witness still fails
         # bad-witness-nonce-size (witness stack size != 1), which carries the
         # property under test: the block hash must not be permanently marked bad.
         assert block.get_weight() < MAX_BLOCK_WEIGHT

@@ -2879,13 +2879,15 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
             }
 
             // arg: BIP156 -- a stem transaction is served only to a peer that is NOT inbound and was
-            // advertised it. The direction half was missing, and the advertised set is no substitute:
-            // the INV handler records a hash for whichever peer sent the announcement, so an inbound
-            // peer puts a transaction in its own set merely by announcing it to us and then asking for
-            // it back. Stem transactions travel to peers we chose to connect to; a peer that dialled
-            // in is a source to route from, never a destination to serve. The embargo already refuses
-            // the request while it is running, so this closes the window after the embargo lifts but
-            // before the transaction is mined. The sibling plain-TX serve below always had the check.
+            // advertised it. The direction half was missing, and the advertised set was no substitute:
+            // the INV handler recorded a hash in that set for whichever peer sent the announcement, so
+            // an inbound peer put a transaction in its own set merely by announcing it to us and then
+            // asking for it back (announcements now go to setDandelionInventoryReceived instead). Stem
+            // transactions travel to peers we chose to connect to; a peer that dialled in is a source
+            // to route from, never a destination to serve. The embargo already refuses the request
+            // while it is running, so this closes the window after the embargo lifts but before the
+            // transaction is mined. The sibling plain-TX serve below has no direction check: it never
+            // reads the stempool.
             // arg: setDandelionInventoryKnown is guarded by m_tx_inventory_mutex. Today every
             // writer happens to share this reader's thread, so the unlocked read was not an
             // observable race -- but that held by thread-schedule coincidence, not by design,
@@ -3184,8 +3186,8 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
         // Only try to sync with this peer if their headers message was full;
         // otherwise they don't have more headers after this so no point in
         // trying to sync their too-little-work chain.
-        // arg: size-aware -- a new peer's batch can hit the byte cap below 8000 headers; that still
-        // means "may have more", so use IsHeadersListMax, not an exact 8000-count compare.
+        // arg: size-aware -- a new peer's batch can hit the byte cap below 20,000 headers; that still
+        // means "may have more", so use IsHeadersListMax, not an exact count compare.
         if (IsHeadersListMax(pfrom, headers)) {
             // Note: we could advance to the last header in this set that is
             // known to us, rather than starting at the first header (which we
@@ -3526,7 +3528,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     }
 
     // arg: size-aware "may have more headers" -- matches the IsHeadersListMax check at the
-    // MaybeSendGetHeaders sibling above. A byte-capped (sub-8000) batch from a new peer must not read
+    // MaybeSendGetHeaders sibling above. A byte-capped (sub-20,000) batch from a new peer must not read
     // as "peer reached its tip", or it feeds a spurious no-more-headers signal to the anti-DoS path.
     UpdatePeerStateForReceivedHeaders(pfrom, peer, *pindexLast, received_new_header, IsHeadersListMax(pfrom, headers));
 

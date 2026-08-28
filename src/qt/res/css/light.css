@@ -554,7 +554,7 @@ background-color:rgba(255, 255, 255, 0.15);
 
     QScrollBar::handle:vertical:hover,
     QScrollBar::handle:horizontal:hover {
-    background-color: #1a1a1a; /* darker on hover */
+    background-color: #1a1a1a; /* same dark slider on hover */
     }
 
     QScrollBar::add-page, QScrollBar::sub-page { /* Scroll Bar Background */
@@ -3674,7 +3674,7 @@ SendCoinsEntry QPushButton#useAvailableBalanceButton:hover {
     min-width: 80px;
 }
 
-/* Specifically style the Amount label to ensure it's brand-red */
+/* Specifically style the Message label to ensure it's brand-red */
 #ReceiveCoinsDialog QLabel#label_3 {
     background-color: #9e141a !important;
     color: #1a1a1a !important;

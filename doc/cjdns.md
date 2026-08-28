@@ -93,8 +93,9 @@ Make automatic outbound connections only to CJDNS addresses. Inbound and manual
 connections are not affected by this option. It can be specified multiple times
 to allow multiple networks, e.g. onlynet=cjdns, onlynet=i2p, onlynet=onion.
 
-CJDNS support was added to argentum in version 23.0 and there may be fewer
-CJDNS peers than Tor or IP ones. You can use `argentum-cli -addrinfo` to see the
+argentum inherits CJDNS support from Bitcoin Core, which added it in version 23.0.
+It is new in argentum v5.26.2; v14 (4.14.x) nodes do not support CJDNS. There may be
+fewer CJDNS peers than Tor or IP ones. You can use `argentum-cli -addrinfo` to see the
 number of CJDNS addresses known to your node.
 
 In general, a node can be run with both an onion service and CJDNS (or any/all

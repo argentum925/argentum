@@ -11,7 +11,7 @@ mempool.dat reload both reach. It fed the mempool alone, so a submitpackage tran
 missing from the stempool and a stem transaction spending it could only be resolved through
 the secondary-pool lookup rather than from the stempool itself.
 
-Neither pool has an RPC, so the stempool count is read from the line the embargo pass logs
+The stempool has no RPC, so its count is read from the line the embargo pass logs
 each second; a transaction is parked under a long embargo to keep that heartbeat running and
 is counted in the expected totals.
 

@@ -29,7 +29,7 @@ path. A presync-specific exercise across the swap would need a longer chain (a t
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
 from test_framework.util import assert_equal
 
-H = 250                                  # regtest nVerusSwapHeight (src/kernel/chainparams.cpp)
+H = 250                                  # swap height used here; regtest nVerusSwapHeight is 0x7FFFFFFF (src/kernel/chainparams.cpp)
 MAX_TRIES = 100_000_000
 POST_SWAP = ("scrypt", "sha256d", "verushash")  # active at/above H (+ equihash, solver-mined)
 
@@ -46,9 +46,9 @@ class VerusSwapP2PAcceptTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # Only node0 mines / needs a payout address; node1 is a pure receiver. The inherited
-        # framework's deterministic coinbase WIF uses DigiByte's key prefix (rejected by ARG
-        # chainparams), so make a fresh descriptor wallet on the miner.
+        # Only node0 mines / needs a payout address; node1 is a pure receiver. Instead of the
+        # inherited framework's default init_wallet, which also imports a deterministic coinbase
+        # key, make a fresh descriptor wallet on the miner.
         if node == 0:
             self.nodes[node].createwallet(
                 wallet_name=self.default_wallet_name,

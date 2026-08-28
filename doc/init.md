@@ -15,7 +15,6 @@ Service User
 
 All three Linux startup configurations assume the existence of a "argentum" user
 and group.  They must be created before attempting to use these scripts.
-The macOS configuration assumes argentumd will be set up for the current user.
 
 Configuration
 ---------------------------------
@@ -79,7 +78,7 @@ files out-of-the-box. This is because the command line options specified in the
 init files take precedence over the configurations in
 `/etc/argentum/argentum.conf`. However, some init systems have their own
 configuration mechanisms that would allow for overriding the command line
-options specified in the init files (e.g. setting `ARGENTUMD_DATADIR` for
+options specified in the init files (e.g. setting `DIGIBYTED_DATADIR` for
 OpenRC).
 
 ### macOS
@@ -125,19 +124,8 @@ use old versions of Upstart and do not supply the start-stop-daemon utility.
 Copy argentumd.init to /etc/init.d/argentumd. Test by running `service argentumd start`.
 
 Using this script, you can adjust the path and flags to the argentumd program by
-setting the ARGENTUMD and FLAGS environment variables in the file
+setting the DIGIBYTED_BIN and DIGIBYTED_OPTS environment variables in the file
 /etc/sysconfig/argentumd. You can also use the DAEMONOPTS environment variable here.
-
-### macOS
-
-Copy org.argentum.argentumd.plist into ~/Library/LaunchAgents. Load the launch agent by
-running `launchctl load ~/Library/LaunchAgents/org.argentum.argentumd.plist`.
-
-This Launch Agent will cause argentumd to start whenever the user logs in.
-
-NOTE: This approach is intended for those wanting to run argentumd as the current user.
-You will need to modify org.argentum.argentumd.plist if you intend to use it as a
-Launch Daemon with a dedicated argentum user.
 
 Auto-respawn
 -----------------------------------

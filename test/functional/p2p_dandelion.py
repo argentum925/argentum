@@ -112,10 +112,10 @@ class DandelionTest(DigiByteTestFramework):
         # Generate funds for node0
         self.generate(node0, COINBASE_MATURITY_2 + 1)
 
-        # arg: a transaction can only be embargoed if a stem destination already exists.
-        # BroadcastTransaction falls back to an immediate regular broadcast when there is none
-        # ("DANDELION FALLBACK"), which would fluff the transaction at once and make tests 1-2 fail
-        # for a reason that has nothing to do with the embargo. The destination is only set when a
+        # arg: with no stem destination BroadcastTransaction still embargoes the transaction but
+        # pushes it to no peer; it stays in the stempool and fluffs when its embargo timer expires
+        # (node/transaction.cpp). test_relay_is_bounded() needs node0's own stem send to have
+        # happened, and that needs a destination. The destination is only set when a
         # peer answers the discovery probe, so wait for that to have happened.
         self.log.info('Waiting for node0 to establish a Dandelion stem destination...')
         def has_stem_destination():

@@ -1000,7 +1000,8 @@ static RPCHelpMan getblocktemplate()
     // arg: SegWit is now a BIP9 versionbits deployment (DeploymentPos), so the ACTIVE
     // branch of the versionbits loop below emits its "!segwit" rule via gbt_vb_name().
     // The buried-era hardcoded push was removed to avoid emitting "!segwit" twice
-    // post-activation. fPreSegWit is still used for fIncludeWitness below.
+    // post-activation. fPreSegWit is still used below: it scales sigoplimit and
+    // sizelimit, and it omits weightlimit before activation.
     if (consensusParams.signet_blocks) {
         // indicate to miner that they must understand signet rules
         // when attempting to mine with this template

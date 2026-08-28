@@ -61,7 +61,8 @@ BLOCK_VERSION_EQUIHASH  = (7 << 9)   # reserved, not decoded
 # CPureBlockHeader::VERSION_AUXPOW (src/primitives/pureheader.h) and the bit-8-keyed
 # (de)serialization in CBlockHeader (src/primitives/block.h). When set, a CAuxPow blob
 # follows the 80-byte header on the wire. Bits 16+ are the auxpow chain ID (regtest
-# 0x005A), set daemon-side; the test never builds the chain ID in Python.
+# 0x005A; modern blocks read 0x205A with the BIP9 top bit folded in), set daemon-side in
+# block templates and also built in Python by p2p_auxpow_invalidpow.py.
 BLOCK_VERSION_AUXPOW = (1 << 8)
 
 MAX_LOCATOR_SZ = 101
@@ -723,8 +724,9 @@ class CAuxPow:
         nChainIndex         (int32 LE)
         parentBlock         (80-byte CPureBlockHeader -- bit 8 NEVER set)
 
-    Only used to PARSE what a serving node emits and assert it is non-empty; the test
-    mines via the daemon (createauxblock/submitauxblock), so Python never BUILDs an auxpow.
+    PARSEs what a serving node emits (p2p_auxpow_serve.py asserts it is present), and
+    p2p_auxpow_zerohash.py, p2p_auxpow_invalidpow.py and p2p_auxpow_branch_cap.py BUILD
+    crafted auxpows with it in Python.
     """
     __slots__ = ("coinbaseTx", "hashBlock", "vMerkleBranch", "nIndex",
                  "vChainMerkleBranch", "nChainIndex", "parentBlock")

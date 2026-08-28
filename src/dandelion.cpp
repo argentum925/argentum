@@ -124,7 +124,7 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
         }
     }
     
-    // If we have no Dandelion-capable peers, return false to trigger fallback to regular broadcast
+    // If we have no Dandelion-capable peers, return false; the caller leaves the transaction embargoed
     if (!hasDandelionPeers) {
         LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No Dandelion-capable peers available, will fallback to regular broadcast\n");
     } else {

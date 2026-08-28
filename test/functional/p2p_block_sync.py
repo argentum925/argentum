@@ -47,8 +47,8 @@ class BlockSyncTest(DigiByteTestFramework):
         # non-preferred (inbound) peer to be used for headers/blocks when
         # m_num_preferred_download_peers == 0 || mapBlocksInFlight.empty(), and that
         # restriction only bites while IsInitialBlockDownload() is true
-        # (src/validation.cpp: the getdata gate is
-        # `sync_blocks_and_headers_from_peer || !IsInitialBlockDownload()`).
+        # (src/net_processing.cpp SendMessages: the getdata gate is
+        # `(sync_blocks_and_headers_from_peer && !IsLimitedPeer(*peer)) || !IsInitialBlockDownload()`).
         # Each node's tip here is the regtest genesis block, whose nTime (1519460922,
         # src/kernel/chainparams.cpp) is far older than max_tip_age (24h), and regtest
         # nMinimumChainWork is zero -- so IsInitialBlockDownload() must be true.

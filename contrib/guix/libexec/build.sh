@@ -269,11 +269,10 @@ mkdir -p "$DISTSRC"
     sed -i.old 's/-lstdc++ //g' config.status libtool
 
     # Every legacy argentum wallet.dat is a Berkeley DB 5.1.29 file, so a release binary
-    # that cannot open one is not shippable. Nothing above asks for BDB explicitly: it is
-    # enabled because depends builds bdb (NO_BDB is empty) and configure's --with-bdb
-    # defaults to auto. That is silent if it ever stops holding -- a depends sync that
-    # dropped bdb.mk would produce binaries with no legacy-wallet support and no error.
-    # Assert it instead.
+    # that cannot open one is not shippable. CONFIGFLAGS above passes --with-bdb, but the
+    # flag alone is silent if BDB goes missing: build-aux/m4/argentum_find_bdb51.m4 only
+    # warns -- a depends sync that dropped bdb.mk would produce binaries with no
+    # legacy-wallet support and no error. Assert it instead.
     if ! grep -q "^#define USE_BDB 1" src/config/argentum-config.h; then
         echo "ERROR: BDB support is not enabled -- this build cannot open legacy wallets." >&2
         echo "       Expected USE_BDB in src/config/argentum-config.h. Check that depends" >&2
@@ -366,8 +365,8 @@ mkdir -p "$DISTSRC"
                 ;;
         esac
 
-        # copy over the example argentum.conf file. if contrib/devtools/gen-argentum-conf.sh
-        # has not been run before buildling, this file will be a stub
+        # copy over the example argentum.conf file: the committed output of
+        # contrib/devtools/gen-argentum-conf.sh, which this build does not run
         cp "${DISTSRC}/share/examples/argentum.conf" "${DISTNAME}/"
 
         cp -r "${DISTSRC}/share/rpcauth" "${DISTNAME}/share/"
