@@ -44,10 +44,13 @@
 //
 //  (5) VERIFIER STRUCTURE RULES, at 144,5. Beyond the XOR collisions, IsValidSolution requires the
 //      two subtrees under every node to be ORDERED (IndicesBefore) and DISTINCT (DistinctIndices).
-//      Nothing in (1)-(4) reaches either rule: a flipped bit fails the collision check first. If
-//      either broke, every permutation of a valid solution, or one built from a repeated subtree,
-//      would verify -- solution malleability. So the real block from (4) is decoded to its 32
-//      indices, restructured, re-encoded, and must be rejected.
+//      Both run on every surviving pair, but nothing in (1)-(4) would CATCH the ordering rule
+//      breaking: a flipped bit fails the collision check first. Distinctness is already caught
+//      there, though only degenerately -- the all-zero and all-0xFF vectors decode to 32 equal
+//      indices (every index field uniform), whose rows match in every byte the verifier compares,
+//      so they trip it at round 1. If either rule broke, every permutation of a valid solution, or
+//      one built from a repeated subtree, would verify -- solution malleability. So the real block
+//      from (4) is decoded to its 32 indices, restructured, re-encoded, and must be rejected.
 //
 // Static provenance still holds and is still worth stating: IsValidSolution (crypto/equihash.cpp)
 // is the canonical Zcash verifier (soln-size guard -> GetIndicesFromMinimal -> per-round
