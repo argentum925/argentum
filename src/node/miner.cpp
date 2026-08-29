@@ -97,6 +97,7 @@ void BlockAssembler::resetBlock()
     // Reserve space for coinbase tx
     nBlockWeight = 4000;
     nBlockSigOpsCost = 400;
+    fIncludeWitness = false;
 
     // These counters do not include coinbase tx
     nBlockTx = 0;
@@ -169,6 +170,14 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
 
     pblock->nTime = TicksSinceEpoch<std::chrono::seconds>(GetAdjustedTime());
     m_lock_time_cutoff = pindexPrev->GetMedianTimePast();
+
+    // arg: decide whether to include witness transactions. SegWit is a BIP9 deployment on
+    // argentum, not a buried one, and the mempool accepts witness transactions before it is
+    // active; a block built under pre-activation rules must leave them out, or TestBlockValidity
+    // fails the whole template (unexpected-witness). Bitcoin Core added this check in 8b49040854
+    // and 6dd4bc289c, and removed it in 40e871d9b4 once a reorg back below its activation was no
+    // longer a concern; remove it here on the same condition, after argentum's SegWit activates.
+    fIncludeWitness = DeploymentActiveAfter(pindexPrev, m_chainstate.m_chainman, Consensus::DEPLOYMENT_SEGWIT);
 
     int nPackagesSelected = 0;
     int nDescendantsUpdated = 0;
@@ -253,10 +262,15 @@ bool BlockAssembler::TestPackage(uint64_t packageSize, int64_t packageSigOpsCost
 
 // Perform transaction-level checks before adding to block:
 // - transaction finality (locktime)
+// - premature witness (in case segwit transactions are added to mempool before
+//   segwit activation)
 bool BlockAssembler::TestPackageTransactions(const CTxMemPool::setEntries& package) const
 {
     for (CTxMemPool::txiter it : package) {
         if (!IsFinalTx(it->GetTx(), nHeight, m_lock_time_cutoff)) {
+            return false;
+        }
+        if (!fIncludeWitness && it->GetTx().HasWitness()) {
             return false;
         }
     }

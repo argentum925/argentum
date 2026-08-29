@@ -135,6 +135,7 @@ BASE_SCRIPTS = [
     'feature_argentum_64byte_tx_p2p.py',
     'feature_argentum_tx_sigop_limit.py',
     'feature_argentum_segwit_threshold.py',
+    'feature_argentum_segwit_premature_witness.py',  # a pre-activation witness spend in the mempool must not break block creation
     'feature_argentum_taproot_activation.py',
     'feature_argentum_taproot_threshold.py',
     'feature_argentum_algo_field_parity.py',

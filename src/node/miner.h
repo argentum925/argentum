@@ -147,6 +147,8 @@ private:
     // Chain context for the block
     int nHeight;
     int64_t m_lock_time_cutoff;
+    // arg: whether the block being built may carry witness data (SegWit is a BIP9 deployment here)
+    bool fIncludeWitness;
 
     const CChainParams& chainparams;
     const CTxMemPool* const m_mempool;
@@ -192,8 +194,10 @@ private:
     bool TestPackage(uint64_t packageSize, int64_t packageSigOpsCost) const;
     /** Perform checks on each transaction in a package:
       * locktime, premature-witness, serialized size (if necessary)
-      * These checks should always succeed, and they're here
-      * only as an extra check in case of suboptimal node configuration */
+      * The locktime check should always succeed, and is here only as an extra check
+      * in case of suboptimal node configuration. The premature-witness check can fail
+      * until SegWit is active: the mempool accepts witness transactions before
+      * activation, and a block may not carry them until then. */
     bool TestPackageTransactions(const CTxMemPool::setEntries& package) const;
     /** Sort the package in an order that is valid to appear in a block */
     void SortForBlock(const CTxMemPool::setEntries& package, std::vector<CTxMemPool::txiter>& sortedEntries);

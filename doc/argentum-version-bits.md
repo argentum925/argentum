@@ -173,6 +173,16 @@ enforced where it matters — via the merkle position (`getExpectedIndex`), inde
   activated both; that hardcode was removed for argentum. SegWit and Taproot are co-armed and
   activate together; even so, the interpreter's witness gating keeps taproot rules inert until
   SegWit is active. Validate end-to-end in the full block-connect IBD.
+- **The block assembler's premature-witness check serves only the pre-activation window.** Until
+  SegWit is active for the block being built, the assembler leaves witness transactions out of the
+  template (`src/node/miner.cpp`, `fIncludeWitness`). Mempool policy accepts them before
+  activation, and a block that carries witness data is invalid until then, so the check keeps a
+  witness transaction in the mempool from making `getblocktemplate`, `generatetoaddress`,
+  `generatetodescriptor`, `createauxblock` or `getauxblock` fail. Bitcoin Core carried the same
+  check from 0.13.0 (`8b49040854`, `6dd4bc289c`) and removed it in 24.0 (`40e871d9b4`), once a
+  reorg back below its SegWit activation was no longer a concern. Remove it on the same condition
+  after argentum's SegWit activates. The other `DEPLOYMENT_SEGWIT` gates stay: Bitcoin Core 26
+  still has them.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
   **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,
   which is lyra2re2 in argentum's algo enum). The per-algo `difficulties{}` object is unchanged.
