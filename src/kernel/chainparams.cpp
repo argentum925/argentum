@@ -775,7 +775,7 @@ public:
         consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2 (regtest matches the real chain)
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = true; // arg: allow easy pow for regtest
-        consensus.fPowNoRetargeting = true; // No retargeting in regtest for faster mining
+        consensus.fPowNoRetargeting = true; // arg: drives MineBlocksOnDemand(), not the retarget -- fEasyPow returns powLimit before any retarget
         
         // arg: consensus parameters
         consensus.nTargetSpacing = 45; // arg: 45s V2 spacing (matches nPowTargetSpacingV2)

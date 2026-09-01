@@ -1871,11 +1871,12 @@ std::optional<MigrationData> LegacyScriptPubKeyMan::MigrateToDescriptor(bilingua
                 size_t erased = spks.erase(spk);
                 // arg: A combo() descriptor regenerates this wallet's scriptPubKeys up to the
                 // node's keypool size. If the legacy wallet holds fewer derived keys than that --
-                // e.g. an original Argentum wallet whose keypool predates v26's larger default,
-                // especially one still locked so it never topped up -- the surplus scriptPubKeys
-                // are absent from the legacy set. Rather than assert and abort the whole node,
-                // fail the migration cleanly so the caller restores the backup. Loading +
-                // unlocking the wallet first tops the keypool up and lets migration succeed.
+                // e.g. an original argentum wallet whose keypool default was 100, against this
+                // tree's DEFAULT_KEYPOOL_SIZE of 1000, especially one still locked so it never
+                // topped up -- the surplus scriptPubKeys are absent from the legacy set. Rather
+                // than assert and abort the whole node, fail the migration cleanly so the caller
+                // restores the backup. Loading + unlocking the wallet first tops the keypool up
+                // and lets migration succeed.
                 if (erased != 1) {
                     error_out = _("This wallet has fewer derived keys than the current keypool size, so it cannot "
                                   "be migrated as-is. Load the wallet and, if it is encrypted, unlock it with "
@@ -2292,7 +2293,8 @@ bool DescriptorScriptPubKeyMan::SetupDescriptorGeneration(const CExtKey& master_
     } // no default case, so the compiler can warn about missing cases
     assert(!desc_prefix.empty());
 
-    // arg: mainnet derives at Argentum's SLIP-0044 coin type 45'; testnet+regtest at 1'
+    // arg: mainnet derives at argentum's SLIP-0044 coin type 45'; every test chain (testnet,
+    // signet, regtest) at 1'
     if (Params().IsTestChain()) {
         desc_prefix += "/1h";
     } else {

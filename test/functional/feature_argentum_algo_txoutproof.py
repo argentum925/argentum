@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The argentum developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Merkle proofs (gettxoutproof / verifytxoutproof) over every header form.
+"""Merkle proofs (gettxoutproof / verifytxoutproof) over the auxpow and 80-byte header forms.
 
 CMerkleBlock serializes a FULL block header -- `SERIALIZE_METHODS(CMerkleBlock, obj)
 { READWRITE(obj.header, obj.txn); }` -- so a merkle proof inherits whichever algo-gated form the

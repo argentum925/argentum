@@ -69,7 +69,7 @@ class WitnessChangeGuardTest(DigiByteTestFramework):
         # wallet's RPC routing the other phases rely on). createmultisig is a util RPC (no wallet).
         k1 = node.getaddressinfo(node.getnewaddress("", "legacy"))["pubkey"]
         k2 = node.getaddressinfo(node.getnewaddress("", "legacy"))["pubkey"]
-        BECH32_HRP = "agrt1"  # regtest bech32 HRP
+        BECH32_HRP = "agrt1"  # regtest bech32 HRP "agrt" + the '1' separator
         if self.is_bdb_compiled():  # arg: addmultisigaddress needs a legacy (BDB) wallet; sqlite-only builds cannot create one, making that path unreachable in them
             node.createwallet(wallet_name="legms_p1", descriptors=False)
             legms = node.get_wallet_rpc("legms_p1")

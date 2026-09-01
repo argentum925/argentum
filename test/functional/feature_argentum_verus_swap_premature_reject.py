@@ -20,6 +20,10 @@ companion feature_argentum_equihash_premature_reject.py proves the same hoist fo
 the reject is the algo gate regardless of nBits/hash. (Regtest sets fEasyPow, so GetNextWorkRequired
 returns powLimit before any per-algo lookup here; regtest locks the release-line behavior: verushash
 below H is gate-rejected, acceptance-neutral.)
+
+PARKED: GetAlgo (primitives/pureheader.cpp) has no case for the reserved nVersion values 6 and 7, so
+a value-6 header decodes as scrypt today and run_test raises SkipTest; this file proves the above
+once the algo swap decodes them.
 """
 
 from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_VERUSHASH

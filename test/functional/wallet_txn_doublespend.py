@@ -74,7 +74,7 @@ class TxnMallTest(DigiByteTestFramework):
         # Coins are sent to node1_address
         node1_address = self.nodes[1].getnewaddress()
 
-        # First: use raw transaction API to send 1240 DGB to node1_address,
+        # First: use raw transaction API to send 1240 ARG to node1_address,
         # but don't broadcast:
         doublespend_fee = Decimal('-.02')
         rawtx_input_0 = {}
@@ -92,7 +92,8 @@ class TxnMallTest(DigiByteTestFramework):
         doublespend = self.nodes[0].signrawtransactionwithwallet(rawtx)
         assert_equal(doublespend["complete"], True)
 
-        # Create two spends using 1 50 DGB coin each
+        # Create two spends, one on each funding output: 40 ARG out of the 1219,
+        # and 20 ARG out of the 29
         txid1 = self.spend_txid(fund_foo_txid, find_vout_for_address(self.nodes[0], fund_foo_txid, node0_address_foo), {node1_address: 40})
         txid2 = self.spend_txid(fund_bar_txid, find_vout_for_address(self.nodes[0], fund_bar_txid, node0_address_bar), {node1_address: 20})
 
@@ -103,11 +104,13 @@ class TxnMallTest(DigiByteTestFramework):
         tx1 = self.nodes[0].gettransaction(txid1)
         tx2 = self.nodes[0].gettransaction(txid2)
 
-        # Node0's balance should be starting balance, plus 50DGB for another
+        # Node0's balance should be starting balance, plus 3 ARG for another
         # matured block, minus 40, minus 20, and minus transaction fees:
         expected = starting_balance + fund_foo_tx["fee"] + fund_bar_tx["fee"]
         if self.options.mine_block:
-            # arg: node0 mines one block, gaining the flat regtest reward (3 ARG).
+            # arg: the block node0 just mined is immature -- the wallet counts a coinbase
+            # only at depth COINBASE_MATURITY_2+1 = 101. It moves the tip from 200 to 201,
+            # which matures node0's cache coinbase at height 101 (3 ARG).
             expected += 3
         expected += tx1["amount"] + tx1["fee"]
         expected += tx2["amount"] + tx2["fee"]

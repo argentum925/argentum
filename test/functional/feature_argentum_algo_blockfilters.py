@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The argentum developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""BIP157/158 compact block filters over every mining algorithm.
+"""BIP157/158 compact block filters over the six pre-swap mining algorithms.
 
 A basic filter's contents come from block data rather than the header, but BIP158 keys its
 SipHash on the BLOCK HASH -- and the block hash is computed over the header in whatever form
@@ -109,7 +109,8 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
             getting it. If a block silently fell back to scrypt, every assertion below would be
             exercising scrypt again and passing for the wrong reason. Checking here rather than
             after all mining also means a fallback fails in seconds instead of after the
-            memory-hard equihash solve.
+            memory-hard equihash solve. RESTORE-WITH-ALGO-SWAP: no equihash block is mined until
+            the post-swap loop is restored, so today every block this mines is a pre-swap algo.
             """
             _, _, addrs[tag] = getnewdestination('legacy')
             h = self.mine(addrs[tag], algo)[0]

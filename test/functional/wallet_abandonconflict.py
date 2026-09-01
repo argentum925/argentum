@@ -117,7 +117,7 @@ class AbandonConflictTest(DigiByteTestFramework):
 
         # Restart the node with a higher min relay fee so the parent tx is no longer in mempool
         # TODO: redo with eviction
-        # DigiByte: Need much higher fee threshold since default is 0.1 DGB/kB
+        # argentum: Need much higher fee threshold since the default is 0.002 ARG/kvB
         self.restart_node(0, extra_args=["-minrelaytxfee=1.0", "-dandelion=0", "-persistmempool=0"])
         alice = self.nodes[0].get_wallet_rpc(self.default_wallet_name)
         assert self.nodes[0].getmempoolinfo()['loaded']
@@ -178,7 +178,7 @@ class AbandonConflictTest(DigiByteTestFramework):
         balance = newbalance
 
         # Remove using high relay fee again  
-        # DigiByte: Need much higher fee threshold since default is 0.1 DGB/kB
+        # argentum: Need much higher fee threshold since the default is 0.002 ARG/kvB
         self.restart_node(0, extra_args=["-minrelaytxfee=1.0", "-dandelion=0", "-persistmempool=0"])
         alice = self.nodes[0].get_wallet_rpc(self.default_wallet_name)
         assert self.nodes[0].getmempoolinfo()['loaded']

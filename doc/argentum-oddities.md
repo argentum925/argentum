@@ -313,8 +313,9 @@ length (§8): its ceiling must clear 64 MiB, not just the block.
 `HeadersCountCap()` selects the cap and `IsHeadersListMax()` / the `GETHEADERS` handler compare against
 the *peer's own* cap — so an 8,000 batch from a v14 peer is not misread as "peer done," and sync does
 not stall. The receive-side reject accepts up to 20,000 from any peer. The per-peer split exists only
-to stay compatible with live v14 nodes; it is reverted at the algo fork (legacy sunset), leaving a
-flat 20,000.
+to stay compatible with live v14 nodes. Nothing retires it automatically: `HeadersCountCap()` keys
+on the peer's `nVersion`, with no height or fork gate. The plan is to remove the legacy cap in code
+at the algo fork (legacy sunset), leaving a flat 20,000.
 
 **Serving a v14 peer is ALSO byte-bounded, at v14's own cap.** v14's wire cap is 32 MiB and it
 disconnects on anything larger, so an 8,000-batch of auxpow headers averaging over 4 KiB would

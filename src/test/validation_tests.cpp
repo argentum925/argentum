@@ -62,7 +62,7 @@ static void TestBlockSubsidyArgentum(const Consensus::Params& consensusParams)
         }
     }
 
-    // Post-auxpow: flat 3 ARG forever.
+    // Post-auxpow, below nDigitalSilverHeight: flat 3 ARG.
     BOOST_CHECK_EQUAL(GetBlockSubsidy(nStartAuxPow + 1, consensusParams), 3 * COIN);
     BOOST_CHECK_EQUAL(GetBlockSubsidy(nStartAuxPow + 1000000, consensusParams), 3 * COIN);
 }

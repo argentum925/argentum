@@ -8,10 +8,11 @@ arg: the acceptance test (feature_argentum_verus_swap_p2p.py) proves a peer ACCE
 proves the adversarial half: an honest node REJECTS an INVALID block received from a ROGUE peer over P2P
 and does not extend its chain onto it (marking the peer misbehaving).
 
-An honest miner cannot be made to PRODUCE a wrong-for-height block (its own IsAlgoActive refuses), and
-ARG regtest has no Python PoW to hand-craft one. So the rogue is a node whose OWN consensus considers the
-block valid: it runs with a regtest-only `-verusswapheight` override that is HIGHER than the honest node's,
-so it still mines a now-retired algo past the height the honest node retired it.
+An honest miner cannot be made to PRODUCE a wrong-for-height block (its own IsAlgoActive refuses), and the
+Python framework has no lyra2re2 PoW port (test_framework/messages.py calcPowHash), so a hand-crafted block
+would carry a placeholder hash instead of real lyra2re2 work. The rogue is therefore a node whose OWN
+consensus considers the block valid: it runs with a regtest-only `-verusswapheight` override that is HIGHER
+than the honest node's, so it still mines a now-retired algo past the height the honest node retired it.
 
 Setup: rogue `-verusswapheight=20` (lyra2re2 still active to 20), honest `-verusswapheight=5` (lyra2re2
 RETIRED from 5). The rogue mines scrypt to 9, then a real lyra2re2 block at height 10 -- valid for IT.

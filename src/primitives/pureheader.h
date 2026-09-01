@@ -54,8 +54,8 @@ enum {
     // reused for version-signal bits, so legacy blocks carry arbitrary patterns there, handled
     // exactly as v14 handles them. Values 6-7 are RESERVED and NOT decoded -- see below. NB the
     // auxpow PARENT header (a FOREIGN chain header with arbitrary/version-rolled bits) is ALWAYS
-    // serialized + hashed as the base 80-byte header
-    // via SerializeBase/GetBase* -- GetAlgo is NEVER applied to a parent (see auxpow.h) -- so a
+    // the base 80-byte header: SerializeBase/GetBase* hash it, CAuxPow (de)serializes its base
+    // fields in that order (auxpow.h) -- GetAlgo is NEVER applied to a parent -- so a
     // foreign parent's version bits can never influence this decode. Assigned values can NEVER be
     // reclaimed -- history carries 100,000s of blocks at values 1-5, so GetAlgo must keep decoding
     // them. NB: this nVersion algo VALUE differs from the ALGO_* enum above -- here

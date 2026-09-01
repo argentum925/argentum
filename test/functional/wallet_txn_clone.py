@@ -105,12 +105,12 @@ class TxnMallTest(DigiByteTestFramework):
         tx1 = self.nodes[0].gettransaction(txid1)
         tx2 = self.nodes[0].gettransaction(txid2)
 
-        # Node0's balance should be starting balance, plus 50DGB for another
+        # Node0's balance should be starting balance, plus 3 ARG for another
         # matured block, minus tx1 and tx2 amounts, and minus transaction fees:
         if self.options.mine_block:
             # Initialize expected variable
             expected = starting_balance + node0_tx1["fee"] + node0_tx2["fee"]
-            expected += 3  # arg: flat regtest block reward (height>=2 is 3 ARG)
+            expected += 3  # arg: tip 200 -> 201 matures node0's cache coinbase 101 (3 ARG)
         else:
             # Initialize expected variable for the case when mine_block is not set
             expected = starting_balance + node0_tx1["fee"] + node0_tx2["fee"]
@@ -153,13 +153,13 @@ class TxnMallTest(DigiByteTestFramework):
         assert_equal(tx2["confirmations"], 1)
 
         # arg: node2 mines 2 blocks; node0 reclaims tx1's input (tx1 conflicted) while
-        # tx1_clone/tx2 confirm. Net effect on node0's balance is +6 (= 3 * 2 flat rewards
-        # worth of reorg accounting), empirically verified against the daemon.
+        # tx1_clone/tx2 confirm. Those 2 blocks leave the tip at 202, which matures
+        # node0's cache coinbases at heights 101 and 102 (2 * 3), the +6 here.
         expected += 3 * 2
 
         if (self.options.mine_block):
-            # arg: with mine_block, node0 had already counted a mined block above; the
-            # reorg nets out one flat reward.
+            # arg: with mine_block the +3 above already counted height 101 maturing at
+            # tip 201, and it is inside the 2 * 3 here, so take it out once.
             expected += -3
         assert_equal(self.nodes[0].getbalance(), expected)
 

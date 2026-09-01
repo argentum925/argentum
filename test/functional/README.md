@@ -70,8 +70,9 @@ don't have test cases for.
   load a premined blockchain from cache with the default value of `False`. The
   cached data directories contain a 200-block pre-mined blockchain with the
   spendable mining rewards being split between four nodes. Each node has 25
-  mature block subsidies (25x50=1250 DGB) in its wallet. Using them is much more
-  efficient than mining blocks in your test.
+  mature block subsidies in its wallet: 75 ARG for nodes 1 and 2 (25 flat
+  3-ARG rewards), and 200072 ARG for node 0, whose block 1 is the 200000-ARG
+  premine. Using them is much more efficient than mining blocks in your test.
 - When calling RPCs with lots of arguments, consider using named keyword
   arguments instead of positional arguments to make the intent of the call
   clear to readers.

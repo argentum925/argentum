@@ -12,6 +12,10 @@ A GARBAGE 100-byte solution suffices: the gate rejects before the solution, nBit
 timestamp or PoW are ever examined. Pre-hoist this same header would have been rejected `bad-equihash-solution`
 (only reached AFTER GetNextWorkRequired); the reject-reason flip to `bad-algo-for-height` is exactly
 the evidence the gate moved ahead of GetNextWorkRequired.
+
+PARKED: GetAlgo (primitives/pureheader.cpp) has no case for the reserved nVersion values 6 and 7, so
+a value-7 header decodes as scrypt today and run_test raises SkipTest; this file proves the above
+once the algo swap decodes them.
 """
 
 from test_framework.messages import CBlockHeader, msg_headers, BLOCK_VERSION_EQUIHASH

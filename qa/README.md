@@ -76,7 +76,8 @@ output (example: `PYTHON_DEBUG=1 qa/pull-tester/rpc-tests.py wallet`).
 A 200-block -regtest blockchain and wallets for four nodes
 is created the first time a regression test is run and
 is stored in the cache/ directory. Each node has 25 mature
-blocks (25*50=1250 DGB) in its wallet.
+blocks in its wallet. The regtest subsidy is 200000 ARG
+for block 1 and a flat 3 ARG for every block after it.
 
 After the first run, the cache/ blockchain and wallets are
 copied into a temporary directory and used as the initial

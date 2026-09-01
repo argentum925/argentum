@@ -4,9 +4,10 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """An equihash block that actually CONTAINS transactions.
 
-Every equihash block the suite has ever produced -- in all eight existing equihash/verus tests and
-in the three added later -- is coinbase-only. That leaves a real hole, because the merkle root
-is committed INTO the Equihash solution input: SerializeEquihashInput() writes
+No other functional test puts a transaction in an equihash block: none of the equihash or verus
+tests builds one, so the equihash blocks they mine are coinbase-only -- and today none is mined
+at all, because this client does not decode the upgrade algos. That leaves a real hole, because
+the merkle root is committed INTO the Equihash solution input: SerializeEquihashInput() writes
 nVersion|prevhash|hashMerkleRoot|nHeight|nReserved[7]|nTime|nBits, and the Wagner solution is bound
 to that 108-byte blob. A coinbase-only block has a degenerate merkle tree (root == coinbase txid),
 so the binding is never exercised against a tree that has actual branches.

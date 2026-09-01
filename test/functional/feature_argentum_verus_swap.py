@@ -63,8 +63,8 @@ class VerusSwapBoundaryTest(DigiByteTestFramework):
 
     def init_wallet(self, *, node):
         # The inherited framework's default init_wallet also imports a deterministic coinbase key;
-        # we only need a payout address, so make a fresh descriptor wallet (it generates valid
-        # agrt1... regtest keys).
+        # we only need a payout address, so make a fresh descriptor wallet (it generates its own
+        # keys; getnewaddress returns a legacy regtest address by default).
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

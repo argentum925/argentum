@@ -1870,7 +1870,7 @@ bool IsAlgoAllowedAtHeight(int algo, int nHeight, const Consensus::Params& param
         return algo == ALGO_SHA256D || algo == ALGO_SCRYPT;
     // everywhere else below H (<= nMultiAlgoFork, or [nBIP146Height, nVerusSwapHeight)): the 6
     // historical algos. v14 allowed ANY algo outside the window, so extended algos below the
-    // fork are valid; verushash stays excluded until H (0 divergence on real history).
+    // fork are valid; verushash + equihash stay excluded until H (0 divergence on real history).
     return algo == ALGO_SHA256D
         || algo == ALGO_SCRYPT
         || algo == ALGO_LYRA2RE2
@@ -4355,12 +4355,14 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // argon2d/yescrypt retired). Uses the block's OWN height; IsAlgoActive mirrors it for mining/RPC. This
     // is also argentum's defense against the DGB Groestl-revival bug (DGB gated retired algos for mining/
     // chainwork but NOT acceptance).
-    //   MUST run BEFORE the retarget: for an algo with ZERO blocks below H (equihash/verushash below
-    // nVerusSwapHeight -- the first "declared-but-never-mined" algos) a remote below-H header would reach
-    // GetNextWorkRequired under cs_main. StabilX and DigiShield both use the cached GetLastBlockIndexForAlgoFast
-    // lookup, not the UNCAPPED linear GetLastBlockIndexForAlgo pprev walk, so the ordering stays as
-    // defense-in-depth. Rejecting a not-allowed algo here, before any retarget work,
-    // closes that. ACCEPTANCE-NEUTRAL: an allowed algo passes unchanged; only an already-rejected not-allowed
+    //   Runs BEFORE the retarget: for an algo with ZERO blocks below H (equihash/verushash below
+    // nVerusSwapHeight -- the first "declared-but-never-mined" algos, once GetAlgo decodes the
+    // reserved nVersion values 6 and 7; today it has no case for either) a remote below-H header
+    // would reach GetNextWorkRequired under cs_main. StabilX and DigiShield both use the cached
+    // GetLastBlockIndexForAlgoFast lookup, not the UNCAPPED linear GetLastBlockIndexForAlgo pprev
+    // walk, so the ordering stays as defense-in-depth. Rejecting a not-allowed algo here, before any
+    // retarget work, keeps such a header out of GetNextWorkRequired entirely.
+    // ACCEPTANCE-NEUTRAL: an allowed algo passes unchanged; only an already-rejected not-allowed
     // algo changes its reject order. INERT in mainnet replay (nVerusSwapHeight = far-future placeholder
     // 0x7FFFFFFF, so all history is < H and the post-swap tier never fires). `algo` is the raw nVersion
     // decode over bits 9-11, so no legacy block

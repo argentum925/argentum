@@ -9,7 +9,7 @@ Tests:
 1. Resistance to active probing:
     Stem:    0 --> 1 --> 2 --> 0 where each node has argument "-dandelion=1"
     Probe: TestNode --> 0
-    Node 0 generates a Dandelion transaction "tx": 1.0 BTC from Node 0 to Node 2
+    Node 0 generates a Dandelion transaction "tx": 1.0 ARG from Node 0 to Node 2
     TestNode immediately sends getdata for tx to Node 0
     Assert that Node 0 does not reply with tx
 
@@ -22,8 +22,8 @@ Tests:
 3. Resistance to black holes:
     Stem:    0 --> 1 --> 2 --> 0 where each node has argument "-dandelion=1"
     Probe: TestNode --> 0
-    Wait ~45 seconds after Test 2, then TestNode sends getdata for tx to Node 0
-    Assert that Node 0 replies with tx
+    Wait for the pinned embargo (EMBARGO_SECONDS) to lift: tx fluffs into Node 0's mempool
+    Assert that Node 0 relays tx to TestNode as an ordinary transaction
 """
 
 from test_framework.p2p import P2PInterface

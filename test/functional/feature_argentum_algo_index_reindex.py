@@ -2,7 +2,7 @@
 # Copyright (c) 2026 The argentum developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Indexes, -reindex and post-swap chainwork over verushash and equihash blocks.
+"""Indexes, -reindex and chainwork over a scrypt block; the post-swap algos wait for the algo swap.
 
 An equihash block serializes a 241-byte header (nHeight + nReserved[7] + nNonce256 + nSolution)
 rather than the 80-byte one, and its hash is taken over that extended form. Three subsystems
@@ -11,7 +11,7 @@ equihash block:
 
   -reindex          rebuilds the block index and re-validates every block from the block files,
                     a different code path from the LoadBlockIndexGuts reload that
-                    feature_argentum_equihash_restart_serve.py already covers.
+                    feature_argentum_equihash_restart_serve.py covers (parked until the swap).
   -txindex          maps txid -> (block, offset) using positions recorded while reading blocks.
   -coinstatsindex   accumulates per-block UTXO stats keyed by block.
 
@@ -79,7 +79,8 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
             Asking for an algo is not the same as getting it; if a block silently fell back to
             scrypt the rest of the test would exercise scrypt again and pass for the wrong
             reason. Checking here also means a fallback fails in seconds rather than after the
-            memory-hard solve.
+            memory-hard solve. RESTORE-WITH-ALGO-SWAP: no equihash block is mined until the
+            post-swap algos are added below, so today the only block this tags is scrypt.
             """
             _, _, addr = getnewdestination('legacy')
             h = self.mine(addr, algo)[0]

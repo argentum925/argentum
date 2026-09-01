@@ -118,7 +118,8 @@ BASE_SCRIPTS = [
     # arg: -reindex, -txindex, -coinstatsindex and chainwork over a scrypt block; the
     # verushash/equihash blocks wait for the algo swap (RESTORE-WITH-ALGO-SWAP).
     'feature_argentum_algo_index_reindex.py',
-    # arg: merkle proofs (gettxoutproof/verifytxoutproof) over the equihash and auxpow header forms.
+    # arg: merkle proofs (gettxoutproof/verifytxoutproof) over a scrypt block and the auxpow
+    # header form; the equihash header form waits for the algo swap (RESTORE-WITH-ALGO-SWAP).
     'feature_argentum_algo_txoutproof.py',
     # arg: an equihash block that CONTAINS transactions -- non-degenerate merkle tree, real proof
     # branches, filter elements from spent prevouts. Every other equihash block in the suite is
@@ -634,11 +635,11 @@ def main():
 def run_tests(*, test_list, src_dir, build_dir, tmpdir, jobs=1, enable_coverage=False, args=None, combined_logs_len=0, failfast=False, use_term_control):
     args = args or []
 
-    # Warn if digibyted is already running
+    # Warn if argentumd is already running
     try:
         # pgrep exits with code zero when one or more matching processes found
-        if subprocess.run(["pgrep", "-x", "digibyted"], stdout=subprocess.DEVNULL).returncode == 0:
-            print("%sWARNING!%s There is already a digibyted process running on this system. Tests may fail unexpectedly due to resource contention!" % (BOLD[1], BOLD[0]))
+        if subprocess.run(["pgrep", "-x", "argentumd"], stdout=subprocess.DEVNULL).returncode == 0:
+            print("%sWARNING!%s There is already an argentumd process running on this system. Tests may fail unexpectedly due to resource contention!" % (BOLD[1], BOLD[0]))
     except OSError:
         # pgrep not supported
         pass

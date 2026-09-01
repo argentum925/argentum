@@ -4,13 +4,14 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Argentum Equihash-BTG (144,5) — over-the-wire FIELD reject (regtest, mininode).
 
-arg: the submitblock tests prove the three equihash header field rejects (bad-equihash-reserved /
--height / -solution) on the RPC ProcessNewBlock path; the p2p accept/reject tests prove peer accept +
-a premature-algo reject. This closes the last gap: the SAME three field rejects over the real P2P
-block-RECEIVE path, via a Python-CRAFTED equihash block (exercising the messages.py equihash header
-(de)serializer). A valid equihash block is mined once; each field is tampered and the block is pushed
-over P2P; the honest node must reject it with the exact reason -- in BTG order (structural nReserved /
-nHeight BEFORE the Wagner solution) -- and disconnect the misbehaving peer.
+arg: the three equihash header field rejects (bad-equihash-reserved / -height / -solution) are
+raised in ContextualCheckBlockHeader and asserted by no other test; the p2p accept/reject tests
+cover peer accept + a premature-algo reject, and are parked like this one. This test covers the
+SAME three field rejects over the real P2P block-RECEIVE path, via a Python-CRAFTED equihash block
+(exercising the messages.py equihash header (de)serializer). A valid equihash block is mined once;
+each field is tampered and the block is pushed over P2P; the honest node must reject it with the
+exact reason -- in BTG order (structural nReserved / nHeight BEFORE the Wagner solution) -- and
+disconnect the misbehaving peer.
 """
 
 import copy

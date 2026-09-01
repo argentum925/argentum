@@ -51,7 +51,8 @@ class PowHeightGateTest(DigiByteTestFramework):
     def _sha256d_block(self, node):
         # Build on the current tip from a real template (correct coinbase value).
         # Force the sha256d algo (bits 9-11) via the version arg so create_block's
-        # internal PoW hashing is pure-Python (scrypt has no Python binding here).
+        # internal PoW hashing is pure-Python: sha256d is hashlib only, while scrypt
+        # goes through the optional digibyte_scrypt extension.
         tmpl = node.getblocktemplate({"rules": ["segwit"]})
         version = (tmpl["version"] & ~BLOCK_VERSION_ALGO) | BLOCK_VERSION_SHA256D
         return create_block(tmpl=tmpl, version=version)

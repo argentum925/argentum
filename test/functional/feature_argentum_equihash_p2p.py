@@ -4,10 +4,9 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Argentum Equihash-BTG (144,5) — PEER ACCEPTANCE over P2P (regtest, 2 nodes).
 
-arg: the single-node path (mine an equihash block via generatetoaddress -> ProcessNewBlock, and the
-submitblock reject tests) proves a node accepts/rejects equihash blocks it evaluates ITSELF. This test
-proves the other half: a SECOND node accepts equihash blocks RECEIVED FROM A PEER over the real P2P
-stack -- both
+arg: the single-node path (mine an equihash block via generatetoaddress -> ProcessNewBlock) proves
+a node accepts equihash blocks it evaluates ITSELF. This test proves the other half: a SECOND node
+accepts equihash blocks RECEIVED FROM A PEER over the real P2P stack -- both
 
   * the headers-first IBD path: node1 (fresh, at genesis) downloads an equihash-containing chain from
     node0 and must accept every block (ProcessHeadersMessage -> AcceptBlockHeader ->

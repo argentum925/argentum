@@ -1721,9 +1721,9 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 if (!ptx) {
                     // arg: BIP 156 requires the transaction to fluff once its timer expires, and
                     // the stempool can evict a stem entry before then -- it shares the mempool's
-                    // size limit and stem-only entries are the ones eviction may take. For a
-                    // transaction this node originated the retained copy is all that is left, so
-                    // fluff from it instead of losing what the RPC already accepted.
+                    // size limit and stem-only entries are the ones eviction may take. A copy is
+                    // retained for transactions this node originated and for ones relayed on a
+                    // peer's behalf, so fluff from it instead of losing the transaction.
                     auto retained = m_connman.m_dandelion_retained.find(iter->first);
                     if (retained != m_connman.m_dandelion_retained.end()) {
                         ptx = retained->second;
@@ -1839,7 +1839,7 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
     }
     for (const auto& [txid, ptx] : deferred) {
         // Pass 1 released the retained copy when it handed the transaction over; re-retain it
-        // so a stempool eviction while it waits cannot lose an originated transaction.
+        // so a stempool eviction while it waits cannot lose the transaction, ours or relayed.
         m_connman.retainDandelionTx(txid, ptx);
         LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s spends a still-embargoed parent; deferring its fluff until after the parent's\n",
                  txid.ToString());
@@ -6600,7 +6600,7 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                                     // arg: send the transaction and NOTHING else. Announcing it as
                                     // well made the peer ask for what it had just been given: the
                                     // receiving side treats a Dandelion inv as new whenever the hash
-                                    // is absent from that peer's own setDandelionInventoryKnown --
+                                    // is absent from that peer's own setDandelionInventoryReceived --
                                     // it never consults its stempool -- so it answers with a getdata,
                                     // and serving that sent the whole transaction a second time on
                                     // every hop. The embargo did not stop it, because mDandelionEmbargo

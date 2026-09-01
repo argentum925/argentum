@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
 
     // BELOW / AT the fork (<= nMultiAlgoFork, OUTSIDE the early-algo window): v14 allowed ANY
     // algo, so all 6 historical are valid here (this is the sub-fork extended-algo case the mainnet
-    // reindex caught -- lyra2re2 below the fork must NOT be rejected). verushash stays excluded < H.
+    // reindex caught -- lyra2re2 below the fork must NOT be rejected). verushash + equihash excluded < H.
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SCRYPT,    500,  p));
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SHA256D,   500,  p)); // <-- allowed (was the regression)
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  500,  p)); // <-- extended algo, below fork: OK
@@ -245,7 +245,7 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 1999, p));
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SHA256D,   1999, p));
 
-    // [nBIP146Height, nVerusSwapHeight): the 6 historical algos; verushash NOT yet admitted.
+    // [nBIP146Height, nVerusSwapHeight): the 6 historical algos; verushash + equihash NOT yet admitted.
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SHA256D,   2000, p)); // == nBIP146Height (window is open-ended)
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SCRYPT,    2000, p));
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  2000, p)); // extended algos valid again
@@ -281,7 +281,8 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
 
     // Mainnet placeholder (H = 0x7FFFFFFF): reduces EXACTLY to v14's early-algo check. The
     // sub-fork extended-algo block that the reindex flagged (lyra2re2 @ 1,796,711, below nMultiAlgoFork
-    // 1,930,000) MUST be allowed; the early-algo window stays SHA256D+SCRYPT; verushash never admitted.
+    // 1,930,000) MUST be allowed; the early-algo window stays SHA256D+SCRYPT; verushash + equihash
+    // never admitted.
     Consensus::Params mp = Params().GetConsensus();
     mp.nMultiAlgoFork   = 1930000;
     mp.nBIP146Height    = 2977000;

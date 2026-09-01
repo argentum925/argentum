@@ -407,8 +407,8 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
 // algo value is reserved (see the skip below).
 BOOST_AUTO_TEST_CASE(compressed_header_equihash_field_roundtrip)
 {
-    // arg: the equihash header form is unreachable while the algo value is reserved, so
-    // CompressedHeader has no equihash fields to carry. Reported at run time, not fenced out.
+    // arg: the equihash header form is unreachable while the algo value is reserved, so nothing
+    // exercises CompressedHeader's equihash carry. Reported at run time, not fenced out.
     BOOST_TEST_MESSAGE("SKIPPED (algo values reserved): equihash header form unreachable");
     return;
     // --- equihash: the layout-changing algo ---

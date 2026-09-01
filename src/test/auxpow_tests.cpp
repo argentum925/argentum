@@ -679,11 +679,12 @@ BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_bit_stays_base)
     return;
     /* arg: regression for the equihash x auxpow-parent-header collision -- the bug that stalled the
        mainnet network IBD at height 3,328,000. An auxpow PARENT is a FOREIGN chain header whose version
-       bits are outside our control (BIP320 version-rolling sets bits 13-28, and the equihash algo bit
-       can land in a parent's version). The parent MUST always (de)serialize + hash as the base 80-byte
-       header, NEVER the equihash extended layout. Pre-fix the parent went through the algo-gated
-       CPureBlockHeader::SERIALIZE_METHODS, so a parent whose version carried the equihash bit was read
-       as the extended layout -> 'bad equihash solution size' throw + wrong parent PoW. */
+       bits are outside our control (BIP320 version-rolling sets bits 13-28, above the algo field at bits
+       9-11, and the reserved equihash algo value can land in a parent's version). The parent MUST always
+       (de)serialize + hash as the base 80-byte header, NEVER the equihash extended layout. Pre-fix the
+       parent went through the algo-gated CPureBlockHeader::SERIALIZE_METHODS, so a parent whose version
+       carried the reserved equihash algo value was read as the extended layout -> 'bad equihash solution
+       size' throw + wrong parent PoW. */
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
     const Consensus::Params& params = chainParams->GetConsensus();
 

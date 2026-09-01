@@ -47,8 +47,9 @@ class DigitalSilverSubsidyTest(DigiByteTestFramework):
         self.skip_if_no_wallet()
 
     def init_wallet(self, *, node):
-        # Fresh descriptor wallet (valid agrt1... regtest keys), without the deterministic coinbase key
-        # import that the framework's default init_wallet adds.
+        # Fresh descriptor wallet (it generates its own keys; getnewaddress returns a legacy
+        # regtest address by default), without the deterministic coinbase key import that the
+        # framework's default init_wallet adds.
         self.nodes[node].createwallet(
             wallet_name=self.default_wallet_name,
             descriptors=self.options.descriptors,

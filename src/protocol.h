@@ -303,8 +303,8 @@ enum ServiceFlags : uint64_t {
     NODE_P2P_V2 = (1 << 11),
 
     // Bits 24-31 are reserved for temporary experiments. Just pick a bit that
-    // isn't getting used, or one not being used much, and notify the
-    // digibyte-development mailing list. Remember that service bits are just
+    // isn't getting used, or one not being used much, and open an issue on
+    // the argentum GitHub repository. Remember that service bits are just
     // unauthenticated advertisements, so your code must be robust against
     // collisions and other cases where nodes may be advertising a service they
     // do not actually support. Other service bits should be allocated via the

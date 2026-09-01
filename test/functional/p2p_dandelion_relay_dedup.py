@@ -7,8 +7,8 @@
 The stem send path announced a transaction twice: it pushed the full DANDELIONTX
 and also queued an inventory entry for the same transaction. The receiving peer
 treats a Dandelion inv as new whenever the hash is absent from that peer's own
-setDandelionInventoryKnown -- it does not consult its stempool -- so it answers
-with a getdata even though the full transaction has already arrived.
+setDandelionInventoryReceived -- it does not consult its stempool -- so it
+answers with a getdata even though the full transaction has already arrived.
 
 Serving that getdata sends the transaction a second time. The embargo is meant to
 refuse it, but mDandelionEmbargo is keyed by txid while a wtxid-relay peer asks by

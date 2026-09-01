@@ -338,10 +338,13 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.wait_until(lambda: self.log_has(node0, "accepted {}".format(stem["txid"])), timeout=30)
         assert stem["txid"] not in node0.getrawmempool(), "must still be embargoed, not yet fluffed"
 
-        # A peer that never answers the discovery probe: not fSupportsDandelion, not in
-        # vDandelionInbound. It asks by txid, so it must not negotiate wtxid relay -- the node
-        # would otherwise announce with MSG_WTX and the control below would never be requested
-        # through the path under test.
+        # A separate peer for the plain-TX path. Its Dandelion state is not what makes this case
+        # work: with -dandelion=1 every accepted inbound connection lands in vDandelionInbound
+        # (net.cpp), and the framework answers the node's discovery inv automatically, which sets
+        # fSupportsDandelion. What holds is that a plain TX getdata is served from FindTxForGetData
+        # (the mempool and the most recent block), never from the stempool. It asks by txid, so it
+        # must not negotiate wtxid relay -- the node would otherwise announce with MSG_WTX and the
+        # control below would never be requested through the path under test.
         prober = node0.add_p2p_connection(P2PInterface(wtxidrelay=False))
 
         # CONTROL: this peer's plain-TX getdata path must be answered for a transaction the node

@@ -539,8 +539,10 @@ class SegWitTest(DigiByteTestFramework):
     def test_witness_tx_relay_before_segwit_activation(self):
 
         # Generate a transaction that doesn't require a witness, but send it
-        # with a witness.  Should be rejected for premature-witness, but should
-        # not be added to recently rejected list.
+        # with a witness.  Should be rejected because we can't use a witness
+        # when spending a non-witness output -- mempool policy verifies scripts
+        # with the witness flags whatever the deployment state -- but should not
+        # be added to recently rejected list.
         tx = CTransaction()
         tx.vin.append(CTxIn(COutPoint(self.utxo[0].sha256, self.utxo[0].n), b""))
         tx.vout.append(CTxOut(self.utxo[0].nValue - 100000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))

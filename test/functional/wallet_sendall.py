@@ -36,7 +36,7 @@ class SendallTest(DigiByteTestFramework):
         getcontext().prec=10
         self.num_nodes = 1
         self.setup_clean_chain = True
-        # Disable Dandelion++ and set higher max fee for DigiByte
+        # argentum: disable Dandelion++ (relay-only) and raise -maxtxfee for argentum's fee rates
         self.extra_args = [["-dandelion=0", "-maxtxfee=1"]]
 
         # arg: launch fee floors -- this test's fee arithmetic is written for Bitcoin-era
@@ -183,13 +183,16 @@ class SendallTest(DigiByteTestFramework):
         self.nodes[0].createwallet("dustwallet")
         dust_wallet = self.nodes[0].get_wallet_rpc("dustwallet")
 
-        # DigiByte: Use higher amounts above minimum transaction thresholds
+        # argentum: 0.001 ARG each -- above the dust floor this test pins, yet small enough to be
+        # uneconomic at the fee rate asserted below.
         self.def_wallet.sendtoaddress(dust_wallet.getnewaddress(), 0.001)
         self.def_wallet.sendtoaddress(dust_wallet.getnewaddress(), 0.001)
         self.generate(self.nodes[0], 1)
         assert_greater_than(dust_wallet.getbalances()["mine"]["trusted"], 0)
 
-        # DigiByte: Use minimum fee rate (10000 sat/vB) instead of 300
+        # arg: the rate has to be high enough that the fee for the whole pool exceeds the pool's
+        # 0.002 ARG, leaving a non-positive effective value -- the condition this error reports.
+        # This test pins -mintxfee to 1 sat/vB, so 10000 sat/vB is far above it.
         assert_raises_rpc_error(-6, "Total value of UTXO pool too low to pay for transaction."
                 + " Try using lower feerate or excluding uneconomic UTXOs with 'send_max' option.",
                 dust_wallet.sendall, recipients=[self.remainder_target], fee_rate=10000)
@@ -199,17 +202,19 @@ class SendallTest(DigiByteTestFramework):
     @cleanup
     def sendall_with_send_max(self):
         self.log.info("Check that `send_max` option causes negative value UTXOs to be left behind")
-        # DigiByte: Use higher minimum amounts above transaction thresholds
+        # argentum: 0.001 ARG inputs are above the pinned dust floor but uneconomic to spend.
         self.add_utxos([0.001, 0.001, 1])
 
         # sendall with send_max
-        # DigiByte: Use minimum fee rate (10000 sat/vB) instead of 300
+        # arg: the rate has to be high enough that spending a 0.001-ARG input costs more than the
+        # input holds, so send_max skips both of them and only the 1-ARG utxo is spent. This test
+        # pins -mintxfee to 1 sat/vB, so 10000 sat/vB is far above it.
         sendall_tx_receipt = self.wallet.sendall(recipients=[self.remainder_target], fee_rate=10000, send_max=True)
         tx_from_wallet = self.wallet.gettransaction(txid = sendall_tx_receipt["txid"], verbose = True)
 
         assert_equal(len(tx_from_wallet["decoded"]["vin"]), 1)
         self.assert_tx_has_outputs(tx_from_wallet, [{"address": self.remainder_target, "value": 1 + tx_from_wallet["fee"]}])
-        # DigiByte: Update expected balance for higher dust amounts (0.001 + 0.001 = 0.002)
+        # argentum: both 0.001 utxos are left behind, so 0.001 + 0.001 = 0.002 remains
         assert_equal(self.wallet.getbalances()["mine"]["trusted"], Decimal("0.002"))
 
         self.def_wallet.sendtoaddress(self.wallet.getnewaddress(), 1)
@@ -297,7 +302,7 @@ class SendallTest(DigiByteTestFramework):
                 "Fee exceeds maximum configured by user",
                 self.wallet.sendall,
                 recipients=[self.remainder_target],
-                fee_rate=5000000)  # 5M sat/vB to trigger maxtxfee=1 DGB limit
+                fee_rate=5000000)  # 5M sat/vB to trigger maxtxfee=1 ARG limit
 
     @cleanup
     def sendall_fails_on_low_fee(self):
@@ -365,13 +370,13 @@ class SendallTest(DigiByteTestFramework):
             options={"minconf": 7})
 
         self.log.info("Test sendall only spends utxos with a specified number of confirmations when minconf is used")
-        self.wallet.sendall(recipients=[self.remainder_target], fee_rate=15000, options={"minconf": 6})  # DigiByte: Higher minimum fee rate
+        self.wallet.sendall(recipients=[self.remainder_target], fee_rate=15000, options={"minconf": 6})  # arg: 15000 sat/vB, not a minimum (-mintxfee pinned to 1 sat/vB)
 
         assert_equal(len(self.wallet.listunspent()), 1)
         assert_equal(self.wallet.listunspent()[0]['confirmations'], 3)
 
         # decrease minconf and show the remaining utxo is picked up
-        self.wallet.sendall(recipients=[self.remainder_target], fee_rate=15000, options={"minconf": 3})  # DigiByte: Higher minimum fee rate
+        self.wallet.sendall(recipients=[self.remainder_target], fee_rate=15000, options={"minconf": 3})  # arg: 15000 sat/vB, not a minimum (-mintxfee pinned to 1 sat/vB)
         assert_equal(self.wallet.getbalance(), 0)
 
     @cleanup
@@ -390,7 +395,7 @@ class SendallTest(DigiByteTestFramework):
             options={"maxconf": 1})
 
         self.log.info("Test sendall only spends utxos with a specified number of confirmations when maxconf is used")
-        self.wallet.sendall(recipients=[self.remainder_target], fee_rate=15000, options={"maxconf":4})  # DigiByte: Higher minimum fee rate
+        self.wallet.sendall(recipients=[self.remainder_target], fee_rate=15000, options={"maxconf":4})  # arg: 15000 sat/vB, not a minimum (-mintxfee pinned to 1 sat/vB)
         assert_equal(len(self.wallet.listunspent()), 1)
         assert_equal(self.wallet.listunspent()[0]['confirmations'], 6)
 

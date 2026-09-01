@@ -167,8 +167,8 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.log.info("Test fundrawtxn changePosition option")
         rawmatch = self.nodes[2].createrawtransaction([], {self.nodes[2].getnewaddress():50})
         rawmatch = self.nodes[2].fundrawtransaction(rawmatch, changePosition=1, subtractFeeFromOutputs=[0])
-        # DigiByte: Due to higher fee structure, change output may be created even with subtractFeeFromOutputs
-        # Bitcoin expects -1 (no change), DigiByte creates change at position 1
+        # argentum: the fee is large enough that an exact-match fund still leaves change, so
+        # changePosition 1 is honoured. Upstream Bitcoin expects -1 (no change) here.
         assert_equal(rawmatch["changepos"], 1)
 
         self.nodes[3].createwallet(wallet_name="wwatch", disable_private_keys=True)
@@ -423,7 +423,7 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_fee_p2pkh(self):
         """Compare fee of a standard pubkeyhash transaction."""
         self.log.info("Test fundrawtxn p2pkh fee")
-        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable -- DGB's node0 is bech32 and excludes p2pkh here
+        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable
         self.lock_outputs_type(self.nodes[0], "bech32")
         inputs = []
         outputs = {self.nodes[1].getnewaddress():1.1}
@@ -443,7 +443,7 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_fee_p2pkh_multi_out(self):
         """Compare fee of a standard pubkeyhash transaction with multiple outputs."""
         self.log.info("Test fundrawtxn p2pkh fee with multiple outputs")
-        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable -- DGB's node0 is bech32 and excludes p2pkh here
+        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable
         self.lock_outputs_type(self.nodes[0], "bech32")
         inputs = []
         outputs = {
@@ -469,7 +469,7 @@ class RawTransactionsTest(DigiByteTestFramework):
 
     def test_fee_p2sh(self):
         """Compare fee of a 2-of-2 multisig p2sh transaction."""
-        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable -- DGB's node0 is bech32 and excludes p2pkh here
+        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable
         self.lock_outputs_type(self.nodes[0], "bech32")
         # Create 2-of-2 addr.
         addr1 = self.nodes[1].getnewaddress()
@@ -498,7 +498,7 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_fee_4of5(self):
         """Compare fee of a standard pubkeyhash transaction."""
         self.log.info("Test fundrawtxn fee with 4-of-5 addresses")
-        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable -- DGB's node0 is bech32 and excludes p2pkh here
+        # arg: node0 holds only legacy p2pkh utxos (argentum default); exclude the absent bech32 type (no-op) so the p2pkh pool stays selectable
         self.lock_outputs_type(self.nodes[0], "bech32")
 
         # Create 4-of-5 addr.
@@ -564,7 +564,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         if not self.options.descriptors:
             wmulti.importaddress(mSigObj)
 
-        # Send 1.2 DGB to msig addr.
+        # Send 1.2 ARG to msig addr.
         self.nodes[0].sendtoaddress(mSigObj, 1.2)
         self.generate(self.nodes[0], 1)
 
@@ -574,7 +574,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         funded_psbt = wmulti.walletcreatefundedpsbt(inputs=inputs, outputs=outputs, changeAddress=w2.getrawchangeaddress())['psbt']
 
         signed_psbt = w2.walletprocesspsbt(funded_psbt)
-        self.nodes[2].sendrawtransaction(signed_psbt['hex'], 0)  # maxfeerate=0 for DigiByte high fees
+        self.nodes[2].sendrawtransaction(signed_psbt['hex'], 0)  # maxfeerate=0: argentum's fee rates exceed the default cap
         self.generate(self.nodes[2], 1)
 
         # Make sure funds are received at node1.
@@ -589,7 +589,8 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.nodes[1].createwallet(wallet_name="locked_wallet", descriptors=self.options.descriptors)
         wallet = self.nodes[1].get_wallet_rpc("locked_wallet")
         # This test is not meant to exercise fee estimation. Making sure all txs are sent at a consistent fee rate.
-        # DigiByte: Use minimum wallet fee (0.1 DGB/kB) instead of min relay fee
+        # argentum: pin 0.1 ARG/kvB instead of the min relay fee (0.002 ARG/kvB); the fee
+        # calculation below uses the same rate
         wallet.settxfee(Decimal('0.1'))
 
         # Add some balance to the wallet (this will be reverted at the end of the test)
@@ -634,7 +635,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # yet < fee + dust (argentum dust ~= 0.00182 for a p2pkh output at 1000 sat/vB), so
         # fundrawtransaction can neither underpay nor justify a change output.
         tx_size = 200  # p2pkh -> p2pkh: input ~148 vB + output 34 vB + overhead 10 vB, rounded up for sig-length slack
-        # DigiByte: Use wallet fee (0.1 DGB/kB) for fee calculation instead of min relay fee
+        # argentum: Use wallet fee (0.1 ARG/kvB) for fee calculation instead of min relay fee
         value = inputs[0]["amount"] - get_fee(tx_size, Decimal('0.1'))
 
         outputs = {self.nodes[0].getnewaddress():value}
@@ -813,7 +814,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         wwatch.unloadwallet()
 
     def test_option_feerate(self):
-        self.log.info("Test fundrawtxn with explicit fee rates (fee_rate sat/vB and feeRate DGB/kvB)")
+        self.log.info("Test fundrawtxn with explicit fee rates (fee_rate sat/vB and feeRate ARG/kvB)")
         node = self.nodes[3]
         # Make sure there is at least one input so coin selection can work  
         # (Originally expected exactly 1, but we added funds for the fee test)
@@ -869,9 +870,9 @@ class RawTransactionsTest(DigiByteTestFramework):
                     node.fundrawtransaction, rawtx, estimate_mode=mode, conf_target=n, add_inputs=True)
 
         self.log.info("Test invalid fee rate settings")
-        # DigiByte: First ensure node 3 has enough balance for the high fee test
+        # argentum: first ensure node 3 has enough balance for the high fee test
         # Give node 3 additional funds to cover high fees
-        self.nodes[0].sendtoaddress(self.nodes[3].getnewaddress(), 200)  # Add 200 DGB
+        self.nodes[0].sendtoaddress(self.nodes[3].getnewaddress(), 200)  # Add 200 ARG
         self.generate(self.nodes[0], 1)
         self.sync_all()
         
@@ -948,8 +949,8 @@ class RawTransactionsTest(DigiByteTestFramework):
         outputs = {self.nodes[2].getnewaddress(): 1}
         rawtx = self.nodes[3].createrawtransaction(inputs, outputs)
 
-        # Test subtract fee from outputs with feeRate (DGB/kvB)
-        baseline_fee_rate = Decimal('0.1')  # DGB/kvB to match settxfee
+        # Test subtract fee from outputs with feeRate (ARG/kvB)
+        baseline_fee_rate = Decimal('0.1')  # ARG/kvB, above the settxfee rate (the min relay fee)
         result = [self.nodes[3].fundrawtransaction(rawtx),  # uses self.min_relay_tx_fee (set by settxfee)
             self.nodes[3].fundrawtransaction(rawtx, subtractFeeFromOutputs=[]),  # empty subtraction list
             self.nodes[3].fundrawtransaction(rawtx, subtractFeeFromOutputs=[0]),  # uses self.min_relay_tx_fee (set by settxfee)
@@ -970,7 +971,7 @@ class RawTransactionsTest(DigiByteTestFramework):
 
         # Test subtract fee from outputs with fee_rate (sat/vB)
         dgb_kvb_to_sat_vb = 100000  # (1e5)
-        baseline_fee_rate = Decimal('0.1')  # DGB/kvB to match settxfee
+        baseline_fee_rate = Decimal('0.1')  # ARG/kvB, above the settxfee rate (the min relay fee)
         result = [self.nodes[3].fundrawtransaction(rawtx),  # uses self.min_relay_tx_fee (set by settxfee)
             self.nodes[3].fundrawtransaction(rawtx, subtractFeeFromOutputs=[]),  # empty subtraction list
             self.nodes[3].fundrawtransaction(rawtx, subtractFeeFromOutputs=[0]),  # uses self.min_relay_tx_fee (set by settxfee)
@@ -1049,7 +1050,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         outputs = {}
         rawtx = recipient.createrawtransaction([], {wallet.getnewaddress(): 147.99899260})
 
-        # Make 3000 0.1 DGB outputs (matching working v8.22.2 values). The amount that we target for funding is in
+        # Make 3000 0.1 ARG outputs (matching working v8.22.2 values). The amount that we target for funding is in
         # the BnB range when these outputs are used.  However if these outputs
         # are selected, the transaction will end up being too large, so it
         # shouldn't use BnB and instead fall back to Knapsack but that behavior
@@ -1133,7 +1134,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         high_input_weight = input_weight * 2
 
         # Funding should also work if the input weight is provided
-        # DigiByte: Use higher fee rate (2 sat/vB too low, use 200 sat/vB = 20000 sat/kB)
+        # argentum: Use higher fee rate (2 sat/vB too low, use 200 sat/vB = 200000 sat/kvB)
         funded_tx = wallet.fundrawtransaction(raw_tx, input_weights=[{"txid": ext_utxo["txid"], "vout": ext_utxo["vout"], "weight": input_weight}], fee_rate=200)
         signed_tx = wallet.signrawtransactionwithwallet(funded_tx["hex"])
         signed_tx = default_wallet.signrawtransactionwithwallet(signed_tx["hex"])
@@ -1153,7 +1154,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         input_add_weight = high_input_weight - (41 * 4)
         tx4_weight = wallet.decoderawtransaction(funded_tx4["hex"])["weight"] + input_add_weight
         tx4_vsize = int(ceil(tx4_weight / 4))
-        # DigiByte: Updated expected fee rate: 1000 sat/vB = 0.01 DGB/vB
+        # argentum: Updated expected fee rate: 1000 sat/vB = 0.01 ARG/kvB
         assert_fee_amount(funded_tx4["fee"], tx4_vsize, Decimal(0.01))
 
         # Funding with weight at csuint boundaries should not cause problems
@@ -1165,7 +1166,7 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_add_inputs_default_value(self):
         self.log.info("Test 'add_inputs' default value")
 
-        # Create and fund the wallet with 5 DGB
+        # Create and fund the wallet with 5 ARG
         self.nodes[2].createwallet("test_preset_inputs")
         wallet = self.nodes[2].get_wallet_rpc("test_preset_inputs")
         addr1 = wallet.getnewaddress(address_type="bech32")
@@ -1196,7 +1197,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # Select an input manually, which doesn't cover the entire output amount and
         # verify that the dynamically set 'add_inputs=false' value works.
 
-        # Fund wallet with 2 outputs, 5 DGB each.
+        # Fund wallet with 2 outputs, 5 ARG each.
         addr2 = wallet.getnewaddress(address_type="bech32")
         source_tx = self.nodes[0].send(outputs=[{addr1: 5}, {addr2: 5}], change_position=0)
         self.generate(self.nodes[0], 1)
@@ -1289,7 +1290,7 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_preset_inputs_selection(self):
         self.log.info('Test wallet preset inputs are not double-counted or reused in coin selection')
 
-        # Create and fund the wallet with 4 UTXO of 5 DGB each (20 DGB total)
+        # Create and fund the wallet with 4 UTXO of 5 ARG each (20 ARG total)
         self.nodes[2].createwallet("test_preset_inputs_selection")
         wallet = self.nodes[2].get_wallet_rpc("test_preset_inputs_selection")
         outputs = {}
@@ -1310,16 +1311,16 @@ class RawTransactionsTest(DigiByteTestFramework):
             "add_to_wallet": False
         }
 
-        # Attempt to send 29 DGB from a wallet that only has 20 DGB. The wallet should exclude
+        # Attempt to send 29 ARG from a wallet that only has 20 ARG. The wallet should exclude
         # the preset inputs from the pool of available coins, realize that there is not enough
-        # money to fund the 29 DGB payment, and fail with "Insufficient funds".
+        # money to fund the 29 ARG payment, and fail with "Insufficient funds".
         #
-        # Even with SFFO, the wallet can only afford to send 20 DGB.
+        # Even with SFFO, the wallet can only afford to send 20 ARG.
         # If the wallet does not properly exclude preset inputs from the pool of available coins
         # prior to coin selection, it may create a transaction that does not fund the full payment
         # amount or, through SFFO, incorrectly reduce the recipient's amount by the difference
-        # between the original target and the wrongly counted inputs (in this case 9 DGB)
-        # so that the recipient's amount is no longer equal to the user's selected target of 29 DGB.
+        # between the original target and the wrongly counted inputs (in this case 9 ARG)
+        # so that the recipient's amount is no longer equal to the user's selected target of 29 ARG.
 
         # First case, use 'subtract_fee_from_outputs = true'
         assert_raises_rpc_error(-4, "Insufficient funds", wallet.send, outputs=[{wallet.getnewaddress(address_type="bech32"): 29}], options=options)
@@ -1408,9 +1409,9 @@ class RawTransactionsTest(DigiByteTestFramework):
         # choose enough value to cover the target amount but not enough to cover the transaction fees.
         # This leads to a transaction whose actual transaction feerate is lower than expected.
         # However at normal feerates, the difference between the effective value and the real value
-        # that this bug is not detected because the transaction fee must be at least 0.01 DGB (the minimum change value).
+        # that this bug is not detected because the transaction fee must be at least 0.01 ARG (the minimum change value).
         # Otherwise the targeted minimum change value will be enough to cover the transaction fees that were not
-        # being accounted for. So the minimum relay fee is set to 0.1 DGB/kvB in this test.
+        # being accounted for. So the minimum relay fee is set to 0.1 ARG/kvB in this test.
         self.log.info("Test issue 22670 ApproximateBestSubset bug")
         # Make sure the default wallet will not be loaded when restarted with a high minrelaytxfee
         self.nodes[0].unloadwallet(self.default_wallet_name, False)
@@ -1481,7 +1482,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # If rounding up, then the calculated fee will be 126 + 78 = 204.
         # In the former case, the calculated needed fee is higher than the actual fee being paid, so an assertion is reached
         # To test this does not happen, we subtract 202 sats from the input value. If working correctly, this should
-        # fail with insufficient funds rather than digibyted asserting.
+        # fail with insufficient funds rather than argentumd asserting.
         rawtx = w.createrawtransaction(inputs=[], outputs=[{self.nodes[0].getnewaddress(address_type="bech32"): 1 - 0.00000202}])
         assert_raises_rpc_error(-4, "Insufficient funds", w.fundrawtransaction, rawtx, fee_rate=1850)
 
@@ -1499,7 +1500,8 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.log.info("Crafting TX using an unconfirmed input")
         target_address = self.nodes[2].getnewaddress()
         raw_tx1 = wallet.createrawtransaction([], {target_address: 0.1}, 0)  # arg: no BIP125 replaceable arg -- first-seen mempool removed replacement
-        # DigiByte: Use much higher fee rate (1 sat/vB too low for DigiByte relay fee)
+        # argentum: upstream's 1 sat/vB is below the 200 sat/vB relay floor
+        # (DEFAULT_MIN_RELAY_TX_FEE 200000 sat/kvB), so this funds at 1000 sat/vB.
         funded_tx1 = wallet.fundrawtransaction(raw_tx1, {'fee_rate': 1000, 'maxconf': 0})['hex']
 
         # Make sure we only had the one input
@@ -1516,13 +1518,13 @@ class RawTransactionsTest(DigiByteTestFramework):
         assert txid1 in mempool
 
         self.log.info("Fail to craft a new TX with minconf above highest one")
-        # Create a replacement tx to 'final_tx1' that has 1 DGB target instead of 0.1.
+        # Create a replacement tx to 'final_tx1' that has 1 ARG target instead of 0.1.
         raw_tx2 = wallet.createrawtransaction([{'txid': utxo1['txid'], 'vout': utxo1['vout']}], {target_address: 1})
         assert_raises_rpc_error(-4, "Insufficient funds", wallet.fundrawtransaction, raw_tx2, {'add_inputs': True, 'minconf': 3, 'fee_rate': 1000})
 
         self.log.info("Fail to broadcast a conflicting TX with maxconf 0 (first-seen-final) to verify it actually chose unconfirmed outputs")
-        # Now fund 'raw_tx2' to fulfill the total target (1 DGB) by using all the wallet unconfirmed outputs.
-        # As it was created with the first unconfirmed output, 'raw_tx2' only has 0.1 DGB covered (need to fund 0.9 DGB more).
+        # Now fund 'raw_tx2' to fulfill the total target (1 ARG) by using all the wallet unconfirmed outputs.
+        # As it was created with the first unconfirmed output, 'raw_tx2' only has 0.1 ARG covered (need to fund 0.9 ARG more).
         # So, the selection process, to cover the amount, will pick up the 'final_tx1' output as well, which is an output of the tx that this
         # new tx conflicts with!. Sending it to the mempool returns "txn-mempool-conflict"
         # (first-seen-final: a conflicting spend is rejected outright).
