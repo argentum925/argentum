@@ -7,8 +7,11 @@
 // AES-NI/CLMUL "optimized" path == the pure-C "portable" path, and (2) fixed inputs hash to
 // fixed vectors -- but with no boost/chainparams so it cross-compiles and runs under
 // qemu-aarch64. On ARM the optimized path's x86 AES/CLMUL intrinsics are retargeted to NEON
-// by crypto/sse2neon.h; this proves that translation is byte-exact, i.e. an ARM node computes
-// the same PoW as an x86 node (no architecture split when verushash activates). See
+// by crypto/sse2neon.h, which has two modes: hardware AESE/AESMC + PMULL when compiled with
+// ARMv8 crypto (-march=armv8-a+crypto), and a table AES + 8-bit-polynomial CLMUL fallback
+// otherwise -- the mode a release aarch64 build gets. The banner reports which mode this binary
+// was compiled in; build-and-run.sh builds and checks both, so a PASS from each means an ARM node
+// computes the same PoW as an x86 node whichever way it was built. See
 // contrib/verushash-arm-kat/README.md and build-and-run.sh.
 #include <crypto/verus_hash.h>
 #include <crypto/verus_clhash.h>
@@ -35,6 +38,16 @@ static std::vector<unsigned char> verushash22(const std::vector<unsigned char>& 
     vh.Finalize2b(out.data());
     return out;
 }
+#if defined(__aarch64__) && defined(__ARM_FEATURE_CRYPTO)
+static const char* const OPT_MODE = "yes";
+static const char* const OPT_LABEL = "opt (NEON hw-AES)";
+#elif defined(__aarch64__)
+static const char* const OPT_MODE = "no";
+static const char* const OPT_LABEL = "opt (sse2neon sw-AES)";
+#else
+static const char* const OPT_MODE = "n/a (not aarch64)";
+static const char* const OPT_LABEL = "opt (AES-NI/CLMUL)";
+#endif
 static std::vector<unsigned char> filled(unsigned char b) { return std::vector<unsigned char>(80, b); }
 static std::vector<unsigned char> patterned() {
     std::vector<unsigned char> v(80);
@@ -53,7 +66,8 @@ int main() {
     std::vector<std::vector<unsigned char>> inputs = { filled(0x00), filled(0xff), patterned() };
 
     std::printf("=== VerusHash 2.2 aarch64 known-answer cross-check ===\n");
-    std::printf("IsCPUVerusOptimized() on this host = %d\n\n", (int)IsCPUVerusOptimized());
+    std::printf("IsCPUVerusOptimized() on this host = %d\n", (int)IsCPUVerusOptimized());
+    std::printf("compiled with ARMv8 crypto: %s\n\n", OPT_MODE);
 
     int fails = 0;
     for (int i = 0; i < 3; i++) {
@@ -63,8 +77,8 @@ int main() {
         const bool eq_op = (opt == port);
         const bool eq_ko = (ho == kat[i]);
         const bool eq_kp = (hp == kat[i]);
-        std::printf("[%s]\n  opt (NEON-AES): %s\n  port (pure-C) : %s\n  ref KAT       : %s\n",
-                    names[i], ho.c_str(), hp.c_str(), kat[i]);
+        std::printf("[%s]\n  %-21s: %s\n  %-21s: %s\n  %-21s: %s\n",
+                    names[i], OPT_LABEL, ho.c_str(), "port (pure-C)", hp.c_str(), "ref KAT", kat[i]);
         std::printf("  opt==port: %s | opt==KAT: %s | port==KAT: %s\n\n",
                     eq_op ? "YES" : "NO!!", eq_ko ? "YES" : "NO!!", eq_kp ? "YES" : "NO!!");
         if (!(eq_op && eq_ko && eq_kp)) fails++;
