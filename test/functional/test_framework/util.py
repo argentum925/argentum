@@ -388,7 +388,11 @@ def write_config(config_path, *, n, chain, extra_config="", disable_autoconnect=
         # Disable server-side timeouts to avoid intermittent issues
         f.write("rpcservertimeout=99000\n")
         f.write("rpcdoccheck=1\n")
-        f.write("fallbackfee=0.0002\n")
+        # arg: the shipped DEFAULT_FALLBACK_FEE (wallet/wallet.h). Upstream writes 0.0002 here
+        # because Bitcoin ships the fallback DISABLED and its tests need it switched on; argentum
+        # enables it by default, so pinning upstream's number made every test run at a tenth of
+        # the rate a real node uses.
+        f.write("fallbackfee=0.002\n")
         f.write("server=1\n")
         f.write("keypool=1\n")
         f.write("discover=0\n")

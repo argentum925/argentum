@@ -408,8 +408,11 @@ class SendallTest(DigiByteTestFramework):
 
         # create many inputs (each amply funded so the failure is the tx size, not an
         # insufficient-funds error) until the resulting sweep tx exceeds the standard
-        # max tx weight; arg fees are low enough that 1600 inputs is affordable.
-        outputs = {self.wallet.getnewaddress(): 0.0001 for _ in range(1600)}
+        # max tx weight. 1600 legacy inputs is ~237 kvB, so at the shipped fallback rate
+        # (0.002 ARG/kvB) the sweep costs ~0.47 ARG; 0.001 each funds it to 1.6 ARG, and
+        # each input is worth more than the ~0.0003 ARG it costs to spend, so send_max
+        # keeps them all.
+        outputs = {self.wallet.getnewaddress(): 0.001 for _ in range(1600)}
         self.def_wallet.sendmany(amounts=outputs)
         self.generate(self.nodes[0], 1)
 

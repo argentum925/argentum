@@ -710,15 +710,14 @@ class WalletTest(DigiByteTestFramework):
 
         self.log.info("Test send* RPCs with verbose=True")
         address = self.nodes[0].getnewaddress("test")
-        # argentum: the harness conf pins fallbackfee=0.0002 (test_framework/util.py writes it
-        # into the node's config file, so it survives every restart_node) and the estimator is
-        # empty here -> the wallet's candidate rate is 0.0002, below the compiled wallet minimum
-        # (DEFAULT_TRANSACTION_MINFEE 0.002, launch floor), so it clamps up and reports the
-        # minimum as the binding fee reason.
+        # argentum: the estimator is empty here, so the wallet falls back. The harness writes the
+        # shipped fallbackfee (0.002), which EQUALS the wallet minimum and the relay floor, so
+        # nothing clamps it and the fallback itself is the binding reason -- which is what a real
+        # node reports on a chain with no fee history.
         txid_feeReason_one = self.nodes[2].sendtoaddress(address=address, amount=5, verbose=True)
-        assert_equal(txid_feeReason_one["fee_reason"], "Minimum Required Fee")
+        assert_equal(txid_feeReason_one["fee_reason"], "Fallback fee")
         txid_feeReason_two = self.nodes[2].sendmany(dummy='', amounts={address: 5}, verbose=True)
-        assert_equal(txid_feeReason_two["fee_reason"], "Minimum Required Fee")
+        assert_equal(txid_feeReason_two["fee_reason"], "Fallback fee")
         self.log.info("Test send* RPCs with verbose=False")
         txid_feeReason_three = self.nodes[2].sendtoaddress(address=address, amount=5, verbose=False)
         assert_equal(self.nodes[2].gettransaction(txid_feeReason_three)['txid'], txid_feeReason_three)

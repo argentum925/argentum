@@ -110,6 +110,40 @@ per-recipient amount, and the only real limit is the dust threshold setting a se
 minimum payout — all of which loosens further whenever the launch-protective values are
 lowered.
 
+## How these values are tested
+
+Two functional tests exercise the shipped values above:
+
+- `test/functional/mempool_fee_floor.py` — rejection and acceptance at the relay
+  floor, the P2PKH dust boundary (181,999 sat rejected, 182,000 accepted), the
+  broadcast ceiling, runtime overrides, the eviction ratchet, the wallet paying
+  the fallback rate, and the wallet guard that refuses a rate below the floor.
+- `test/functional/mempool_dust.py` — sweeps the dust rate across 0, 3,000,
+  5,000,000 and the shipped 1,000,000 sat/kvB, with the shipped value run last
+  and unoverridden, so a wrong default cannot hide behind a configured one.
+
+`src/test/transaction_tests.cpp` checks the dust thresholds at the shipped dust
+rate.
+
+**Most other tests deliberately do not use these values.** Of the 310
+functional tests, 38 override a shipped floor through `extra_args`: 36 pin one
+BELOW its shipped value, 5 pin one above, and three do both. Their fee
+arithmetic was written upstream, against far lower floors, and rewriting every
+amount and expected value would be a large change with no gain — the shipped
+values are covered by the tests above. A few pin low for a reason of their
+own: `mempool_limit.py` needs a large low-fee pool to exercise mempool
+trimming.
+
+The functional harness writes `fallbackfee` into every node's config
+(`test/functional/test_framework/util.py`). It used to write upstream's
+`0.0002` — a tenth of the shipped value — so every test ran at a fallback rate
+no real node uses. Upstream needs that line because Bitcoin ships the fallback
+DISABLED (`DEFAULT_FALLBACK_FEE = 0`) and its tests must switch it on; argentum
+enables it by default, so the line now writes argentum's own `0.002`.
+
+When you change a value in the table above, the tests above are what must be
+re-run. A test that pins its own floors will not notice.
+
 ## Forward note — Sterling stablecoin
 
 These parameters cover ordinary argentum (ARG) transactions only. When the

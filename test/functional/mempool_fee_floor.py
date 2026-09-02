@@ -176,8 +176,9 @@ class MempoolFeeFloorTest(DigiByteTestFramework):
             self.log.info("   (skipped: wallet not compiled)")
             return
         # Simulate a fresh network: no fee estimates on disk, fallback explicitly at the SHIPPED
-        # default (the harness conf pins fallbackfee=0.0002, which would mask this bug class —
-        # the adversarial review caught fallback 10x floor x >25kvB > maxtxfee 0.5).
+        # default. The harness now writes that same 0.002, but pin it here anyway so this section
+        # still proves the shipped rate if the harness default ever moves again — the adversarial
+        # review caught fallback 10x floor x >25kvB > maxtxfee 0.5.
         self.stop_node(0)
         (node.chain_path / "fee_estimates.dat").unlink(missing_ok=True)
         self.start_node(0, extra_args=["-dandelion=0", "-fallbackfee=0.002"])
@@ -199,6 +200,17 @@ class MempoolFeeFloorTest(DigiByteTestFramework):
         expected = Decimal(vsize) * Decimal("0.002") / 1000  # fallback rate = the floor
         assert Decimal("0.9") * expected <= fee <= Decimal("1.1") * expected, \
             "fee %s not at the fallback rate (expected ~%s)" % (fee, expected)
+
+        # 9) The WALLET side of the floor. settxfee refuses a rate below the shipped relay
+        # floor and names it, and accepts the floor exactly. Nothing else asserts this: the
+        # other sections come at the floor from the mempool side (RPC/P2P submission), while
+        # the wallet path has its own guard in settxfee plus a final lift in
+        # GetMinimumFeeRate. A wallet that silently paid below the floor would build
+        # transactions its own node will not relay.
+        self.log.info("9) Wallet: settxfee below the shipped floor is refused, the floor itself is accepted")
+        assert_raises_rpc_error(-8, "txfee cannot be less than min relay tx fee (%s ARG/kvB)" % FLOOR,
+                                w.settxfee, FLOOR - Decimal("0.00000001"))
+        assert_equal(w.settxfee(FLOOR), True)
 
 
 if __name__ == '__main__':
