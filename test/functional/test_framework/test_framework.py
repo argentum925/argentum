@@ -158,9 +158,9 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
         previous_releases_path = os.getenv("PREVIOUS_RELEASES_DIR") or os.getcwd() + "/releases"
         parser = argparse.ArgumentParser(usage="%(prog)s [options]")
         parser.add_argument("--nocleanup", dest="nocleanup", default=False, action="store_true",
-                            help="Leave digibyteds and test.* datadir on exit or error")
+                            help="Leave argentumd processes and test.* datadir on exit or error")
         parser.add_argument("--noshutdown", dest="noshutdown", default=False, action="store_true",
-                            help="Don't stop digibyteds after the test execution")
+                            help="Don't stop argentumd processes after the test execution")
         parser.add_argument("--cachedir", dest="cachedir", default=os.path.abspath(os.path.dirname(os.path.realpath(__file__)) + "/../../cache"),
                             help="Directory for caching pregenerated datadirs (default: %(default)s)")
         parser.add_argument("--tmpdir", dest="tmpdir", help="Root directory for datadirs")
@@ -316,7 +316,7 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
         else:
             for node in self.nodes:
                 node.cleanup_on_exit = False
-            self.log.info("Note: digibyteds were not stopped and may still be running")
+            self.log.info("Note: argentumd processes were not stopped and may still be running")
 
         should_clean_up = (
             not self.options.nocleanup and
@@ -887,7 +887,7 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
     def skip_if_no_digibyted_tracepoints(self):
         """Skip the running test if digibyted has not been compiled with USDT tracepoint support."""
         if not self.is_usdt_compiled():
-            raise SkipTest("digibyted has not been built with USDT tracepoints enabled.")
+            raise SkipTest("argentumd has not been built with USDT tracepoints enabled.")
 
     def skip_if_no_bpf_permissions(self):
         """Skip the running test if we don't have permissions to do BPF syscalls and load BPF maps."""
@@ -908,7 +908,7 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
     def skip_if_no_digibyted_zmq(self):
         """Skip the running test if digibyted has not been compiled with zmq support."""
         if not self.is_zmq_compiled():
-            raise SkipTest("digibyted has not been built with zmq enabled.")
+            raise SkipTest("argentumd has not been built with zmq enabled.")
 
     def skip_if_no_wallet(self):
         """Skip the running test if wallet has not been compiled."""
@@ -943,7 +943,7 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
     def skip_if_no_cli(self):
         """Skip the running test if digibyte-cli has not been compiled."""
         if not self.is_cli_compiled():
-            raise SkipTest("digibyte-cli has not been compiled.")
+            raise SkipTest("argentum-cli has not been compiled.")
 
     def skip_if_no_previous_releases(self):
         """Skip the running test if previous releases are not available."""
@@ -964,7 +964,7 @@ class DigiByteTestFramework(metaclass=DigiByteTestMetaClass):
             raise SkipTest("external signer support has not been compiled.")
 
     def is_cli_compiled(self):
-        """Checks whether digibyte-cli was compiled."""
+        """Checks whether argentum-cli was compiled."""
         return self.config["components"].getboolean("ENABLE_CLI")
 
     def is_external_signer_compiled(self):

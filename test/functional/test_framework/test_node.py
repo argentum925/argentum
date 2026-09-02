@@ -2,7 +2,7 @@
 # Copyright (c) 2017-2022 The DigiByte Core developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Class for digibyted node under test"""
+"""Class for argentumd node under test"""
 
 import contextlib
 import decimal
@@ -54,7 +54,7 @@ class ErrorMatch(Enum):
 
 
 class TestNode():
-    """A class for representing a digibyted node under test.
+    """A class for representing an argentumd node under test.
 
     This class contains:
 
@@ -225,13 +225,13 @@ class TestNode():
         self.process = subprocess.Popen(self.args + extra_args, env=subp_env, stdout=stdout, stderr=stderr, cwd=cwd, **kwargs)
 
         self.running = True
-        self.log.debug("digibyted started, waiting for RPC to come up")
+        self.log.debug("argentumd started, waiting for RPC to come up")
 
         if self.start_perf:
             self._start_perf()
 
     def wait_for_rpc_connection(self):
-        """Sets up an RPC connection to the digibyted process. Returns False if unable to connect."""
+        """Sets up an RPC connection to the argentumd process. Returns False if unable to connect."""
         # Poll at a rate of four times per second
         poll_per_s = 4
         for _ in range(poll_per_s * self.rpc_timeout):
@@ -242,7 +242,7 @@ class TestNode():
                 str_error += "************************\n" if str_error else ''
 
                 raise FailedToStartError(self._node_msg(
-                    f'digibyted exited with status {self.process.returncode} during initialization. {str_error}'))
+                    f'argentumd exited with status {self.process.returncode} during initialization. {str_error}'))
             try:
                 rpc = get_rpc_proxy(
                     rpc_url(self.datadir_path, self.index, self.chain, self.rpchost),
@@ -300,7 +300,7 @@ class TestNode():
                 if "No RPC credentials" not in str(e):
                     raise
             time.sleep(1.0 / poll_per_s)
-        self._raise_assertion_error("Unable to connect to digibyted after {}s".format(self.rpc_timeout))
+        self._raise_assertion_error("Unable to connect to argentumd after {}s".format(self.rpc_timeout))
 
     def wait_for_cookie_credentials(self):
         """Ensures auth cookie credentials can be read, e.g. for testing CLI with -rpcwait before RPC connection is up."""
@@ -565,7 +565,7 @@ class TestNode():
 
         if not test_success('readelf -S {} | grep .debug_str'.format(shlex.quote(self.binary))):
             self.log.warning(
-                "perf output won't be very useful without debug symbols compiled into digibyted")
+                "perf output won't be very useful without debug symbols compiled into argentumd")
 
         output_path = tempfile.NamedTemporaryFile(
             dir=self.datadir_path,
@@ -617,7 +617,7 @@ class TestNode():
             try:
                 self.start(extra_args, stdout=log_stdout, stderr=log_stderr, *args, **kwargs)
                 ret = self.process.wait(timeout=self.rpc_timeout)
-                self.log.debug(self._node_msg(f'digibyted exited with status {ret} during initialization'))
+                self.log.debug(self._node_msg(f'argentumd exited with status {ret} during initialization'))
                 assert ret != 0  # Exit code must indicate failure
                 self.running = False
                 self.process = None
@@ -641,7 +641,7 @@ class TestNode():
                 self.process.kill()
                 self.running = False
                 self.process = None
-                assert_msg = f'digibyted should have exited within {self.rpc_timeout}s '
+                assert_msg = f'argentumd should have exited within {self.rpc_timeout}s '
                 if expected_msg is None:
                     assert_msg += "with an error"
                 else:
@@ -764,7 +764,7 @@ def arg_to_cli(arg):
 
 
 class TestNodeCLI():
-    """Interface to digibyte-cli for an individual node"""
+    """Interface to argentum-cli for an individual node"""
     def __init__(self, binary, datadir):
         self.options = []
         self.binary = binary
@@ -792,7 +792,7 @@ class TestNodeCLI():
         return results
 
     def send_cli(self, command=None, *args, **kwargs):
-        """Run digibyte-cli command. Deserializes returned string as python object."""
+        """Run argentum-cli command. Deserializes returned string as python object."""
         pos_args = [arg_to_cli(arg) for arg in args]
         named_args = [str(key) + "=" + arg_to_cli(value) for (key, value) in kwargs.items()]
         p_args = [self.binary, f"-datadir={self.datadir}"] + self.options
@@ -801,7 +801,7 @@ class TestNodeCLI():
         if command is not None:
             p_args += [command]
         p_args += pos_args + named_args
-        self.log.debug("Running digibyte-cli {}".format(p_args[2:]))
+        self.log.debug("Running argentum-cli {}".format(p_args[2:]))
         process = subprocess.Popen(p_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         cli_stdout, cli_stderr = process.communicate(input=self.input)
         returncode = process.poll()
