@@ -35,7 +35,7 @@ class StemSource(P2PInterface):
         super().__init__()
         self.sentinel_getdatas = 0
 
-    def become_dandelion_inbound(self):
+    def request_dandelion_discovery(self):
         msg = msg_getdata()
         msg.inv.append(CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH))
         self.send_message(msg)
@@ -67,7 +67,7 @@ class DandelionInvBoundTest(DigiByteTestFramework):
         # Only a dandelion-inbound peer's announcements are fetched. With -dandelion=1
         # every accepted inbound connection is recorded as one (net.cpp), so the
         # discovery probe is not what records this connection.
-        peer.become_dandelion_inbound()
+        peer.request_dandelion_discovery()
         peer.sync_with_ping()
 
         self.log.info("A first announcement is fetched, an immediate duplicate is not")
