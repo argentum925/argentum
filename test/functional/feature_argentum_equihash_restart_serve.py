@@ -11,6 +11,8 @@ nNonce256/nSolution, so a restarted node served an EMPTY-solution header that mi
 IBD/relay FROM the restarted node broke). node0 mines an equihash-crossing chain, is RESTARTED (which
 exercises LoadBlockIndexGuts), then node1 (fresh) headers-first-IBDs it and must reach node0's tip; a live
 relay from the restarted node0 must also be accepted. Without the fix, node1 never reaches the tip.
+
+PARKED: GetAlgo (primitives/pureheader.cpp) decodes value 7 as scrypt, so run_test skips.
 """
 
 from test_framework.test_framework import DigiByteTestFramework, SkipTest

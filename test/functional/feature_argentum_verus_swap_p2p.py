@@ -24,6 +24,8 @@ one arriving from a peer.
 NB: on a short regtest chain the anti-DoS header *presync* optimisation (HeadersSyncState)
 generally does not engage; this test exercises the ordinary headers-sync + relay receive
 path. A presync-specific exercise across the swap would need a longer chain (a testnet run).
+
+PARKED: GetAlgo (primitives/pureheader.cpp) decodes value 6 as scrypt, so run_test skips.
 """
 
 from test_framework.test_framework import DigiByteTestFramework, SkipTest

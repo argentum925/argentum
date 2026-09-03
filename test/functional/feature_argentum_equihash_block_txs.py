@@ -20,7 +20,9 @@ Three paths only a multi-transaction equihash block reaches:
   * a BIP158 filter whose elements include a SPENT prevout, not just coinbase outputs -- the basic
     filter's prevout half is otherwise never populated for an equihash block.
 
-Runtime is dominated by the single memory-hard equihash solve and varies widely (~1-4 min observed).
+Once the algo swap restores the body, the equihash solve dominates its runtime (~1-4 min observed).
+
+PARKED: GetAlgo (primitives/pureheader.cpp) decodes value 7 as scrypt, so run_test skips.
 """
 
 from test_framework.blocktools import COINBASE_MATURITY_2

@@ -19,8 +19,10 @@ If the equihash RECEIVE path (the algo-gated header deserialize, nHeight/nReserv
 the reconstructed-block serve) were mis-wired, node1 would reject the block and fail to reach node0's
 tip. A node trusts its own freshly-mined block differently than one arriving from a peer.
 
-Equihash 144,5 is memory-hard (~2.5 GB, ~tens of seconds per block), so this mines the MINIMUM number
+Equihash 144,5 is memory-hard (~2.5 GB, ~tens of seconds per block), so the body mines the MINIMUM number
 of real equihash blocks: one in the IBD chain + one relayed.
+
+PARKED: GetAlgo (primitives/pureheader.cpp) decodes value 7 as scrypt, so run_test skips.
 """
 
 from test_framework.test_framework import DigiByteTestFramework, SkipTest
