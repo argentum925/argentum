@@ -28,8 +28,36 @@ Run under --enable-debug to additionally assert the locking is correct.
 import time
 from decimal import Decimal
 
+from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
+from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal, assert_greater_than
+
+# net.h: DANDELION_DISCOVERYHASH is all bits set.
+DANDELION_DISCOVERYHASH = 2**256 - 1
+
+
+class StemDestination(P2PInterface):
+    """Answers the discovery probe and records the stem transactions it is given."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen = set()
+
+    def request_dandelion_discovery(self):
+        msg = msg_getdata()
+        msg.inv.append(CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH))
+        self.send_message(msg)
+
+    def on_dandeliontx(self, message):
+        self.seen.add(message.tx.rehash())
+
+    def on_inv(self, message):
+        pass
+
+    def got(self, txid):
+        with p2p_lock:
+            return txid in self.seen
 
 
 class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
@@ -142,6 +170,38 @@ class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
         # Both arrive: the parent on its (renewed) timer, the child on the round after it.
         self.wait_until(lambda: parent_txid in node.getrawmempool(), timeout=90)
         self.wait_until(lambda: child_txid in node.getrawmempool(), timeout=90)
+
+        self.generate(node, 1, sync_fun=self.no_op)
+        assert_equal(node.getrawmempool(), [])
+
+        # The wallet's own resubmit takes the relay=false branch of BroadcastTransaction, which
+        # CWallet::postInitProcess reaches when a wallet holding an unconfirmed transaction is
+        # loaded. With no stem destination that branch leaves the transaction embargoed too, and
+        # the embargo timer is what delivers it.
+        self.log.info("The wallet's no-relay resubmit leaves the transaction embargoed")
+        self.restart_node(0, extra_args=["-dandelion=1", "-dandelionembargo=30",
+                                         "-debug=dandelion"])
+        held = node.sendtoaddress(addr, Decimal("0.1"))
+        assert held not in node.getrawmempool(), "transaction was not embargoed"
+        with node.assert_debug_log(
+                expected_msgs=["stays embargoed and fluffs when its timer expires (relay=false)"],
+                unexpected_msgs=["remains in stempool awaiting Dandelion peers"],
+                timeout=30):
+            node.unloadwallet(self.default_wallet_name)
+            node.loadwallet(self.default_wallet_name)
+
+        # What that line says is testable: give the node the stem destination it never had, and
+        # the embargoed transaction is still not handed to it. Nothing re-routes a transaction
+        # once it is embargoed, so its timer stays the only delivery.
+        self.log.info("A destination arriving mid-embargo is not given the embargoed transaction")
+        dest = node.add_outbound_p2p_connection(StemDestination(), p2p_idx=0)
+        dest.request_dandelion_discovery()
+        dest.sync_with_ping()
+        self.wait_until(lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
+        assert held not in node.getrawmempool(), "the embargo expired before the destination arrived"
+        assert not dest.got(held), "an embargoed transaction was re-routed to a new destination"
+        self.wait_until(lambda: held in node.getrawmempool(), timeout=120)
+        assert not dest.got(held), "the transaction was stemmed instead of fluffing on its timer"
 
         self.generate(node, 1, sync_fun=self.no_op)
         assert_equal(node.getrawmempool(), [])

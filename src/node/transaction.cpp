@@ -235,8 +235,8 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         if (!pushed) {
             // No Dandelion destination available for wallet rebroadcast
             LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION DEFERRED - No viable destinations for %s (relay=false)\n", txid.ToString());
-            LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s remains in stempool awaiting Dandelion peers\n", txid.ToString());
-            // Transaction stays in stempool and will be handled when Dandelion peers become available
+            LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s stays embargoed and fluffs when its timer expires (relay=false)\n", txid.ToString());
+            // Nothing re-routes it if a destination appears later; the embargo timer fluffs it.
         } else {
             LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION QUEUED - Transaction %s scheduled for stem routing (relay=false)\n", txid.ToString());
             node.peerman->PushDandelionTransaction(txid);

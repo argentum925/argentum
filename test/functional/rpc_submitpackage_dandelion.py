@@ -49,8 +49,8 @@ class SubmitPackageDandelionTest(DigiByteTestFramework):
 
     def run_test(self):
         node = self.nodes[0]
-        self.log.info("Case 1: submitpackage on the default -dandelion=1 node")
-        self.submit_and_check(node, "dandelion=1 (default)")
+        self.log.info("Case 1: submitpackage on the -dandelion=1 node, the default outside regtest")
+        self.submit_and_check(node, "dandelion=1")
 
         self.log.info("Control: submitpackage on -dandelion=0")
         self.restart_node(0, extra_args=["-dandelion=0"])

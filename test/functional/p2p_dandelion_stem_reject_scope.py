@@ -23,14 +23,12 @@ it must be accepted, or the peer's relay path is broken and case 1 proves nothin
 
 from decimal import Decimal
 
-from test_framework.messages import CInv, msg_inv, msg_tx, msg_dandeliontx
+from test_framework.messages import CInv, MSG_WITNESS_TX, msg_inv, msg_tx, msg_dandeliontx
 from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
 
-# protocol.h: MSG_WITNESS_TX (MSG_TX | MSG_WITNESS_FLAG); protocol.h MSG_WTX is 5
-MSG_WTX = 0x40000001
 # Long enough that the stem transaction stays in the stempool for the whole test.
 EMBARGO_SECONDS = 600
 
@@ -72,7 +70,7 @@ class DandelionStemRejectScopeTest(DigiByteTestFramework):
         # draw that call now. Otherwise the check under test performs the reset itself and
         # reads an empty filter, which would pass whatever the code did.
         warmup = msg_inv()
-        warmup.inv.append(CInv(MSG_WTX, 1))
+        warmup.inv.append(CInv(MSG_WITNESS_TX, 1))
         relay_peer.send_and_ping(warmup)
 
         # X and Y spend the same output, so Y conflicts with X wherever X is held.
