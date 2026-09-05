@@ -193,7 +193,7 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
             assert_equal(uint256_from_str(bytes.fromhex(h)[::-1]), msg.block_hash)
             assert_equal(msg.filter_data.hex(), node.getblockfilter(h, "basic")["filter"])
 
-        self.log.info("P2P: getcfheaders spanning both algo eras")
+        self.log.info("P2P: getcfheaders from height 1 to the chain tip")
         peer.send_and_ping(msg_getcfheaders(
             filter_type=FILTER_TYPE_BASIC,
             start_height=1,
@@ -206,7 +206,7 @@ class AlgoBlockFiltersTest(DigiByteTestFramework):
             int(node.getblockfilter(tip_hash, "basic")["header"], 16),
         )
 
-        self.log.info("P2P: getcfcheckpt reaching past the activation height")
+        self.log.info("P2P: getcfcheckpt to the chain tip")
         peer.send_and_ping(msg_getcfcheckpt(
             filter_type=FILTER_TYPE_BASIC,
             stop_hash=int(tip_hash, 16),

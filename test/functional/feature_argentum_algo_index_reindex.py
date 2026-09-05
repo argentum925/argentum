@@ -117,7 +117,7 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
         # so GetBlockProof takes the work of every block here from GetGeometricMeanPrevWork2.
         work_before = {a: node.getblock(h)["chainwork"] for a, (h, _) in tagged.items()}
 
-        self.log.info("txindex and coinstatsindex resolve data inside the new-algo blocks")
+        self.log.info("txindex and coinstatsindex resolve data inside the tagged blocks")
         before = {}
         for algo, (h, height) in tagged.items():
             before[algo] = self.check_indexes_over(algo, height, h)
@@ -133,7 +133,7 @@ class AlgoIndexReindexTest(DigiByteTestFramework):
             assert_equal(node.getblockhash(height), h)
             assert_equal(node.getblock(h)["pow_algo"], algo)
 
-        self.log.info("Post-swap chainwork is reproduced exactly by the reindex")
+        self.log.info("Chainwork is reproduced exactly by the reindex")
         # GetBlockProof recomputes the chainwork from scratch here (GetGeometricMeanPrevWork2 for the
         # scrypt block tagged today). A mismatch would mean that work path is not deterministic.
         for algo, (h, _) in tagged.items():

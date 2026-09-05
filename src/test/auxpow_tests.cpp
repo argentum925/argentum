@@ -669,7 +669,7 @@ BOOST_AUTO_TEST_CASE(auxpow_serialization)
 
 /* ************************************************************************** */
 
-BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_bit_stays_base)
+BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_algo_stays_base)
 {
     // arg: RESTORE-WITH-ALGO-SWAP -- HIGH PRIORITY. This guards a real regression that stalled
     // mainnet IBD at height 3,328,000. It cannot run while no algo changes the header layout

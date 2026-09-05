@@ -87,7 +87,7 @@ class AlgoTxoutProofTest(DigiByteTestFramework):
         # arg: the 241-byte header form belongs to a reserved algo value this client does not
         # decode, so no such block can be mined here. Restore with the algo swap.
 
-        self.log.info("Merkle proof round-trips for every header form")
+        self.log.info("Merkle proof round-trips for each header form mined here")
         proofs = {}
         for tag, blockhash in blocks.items():
             proofs[tag] = self.prove_roundtrip(tag, blockhash)

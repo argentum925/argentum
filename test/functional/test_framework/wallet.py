@@ -126,13 +126,20 @@ class MiniWallet:
         # compact-size length. Technique taken from upstream's bulk_vout().
         dummy_bytes = (target_weight - tx.get_weight() + 3) // 4
         # Compensate for the growth of the compact-size scriptPubKey length prefix; the
-        # unpadded script's length already needs one byte.
-        dummy_bytes -= len(ser_compact_size(dummy_bytes)) - 1
+        # unpadded script's length already needs one byte. The prefix measures the script,
+        # which is one byte longer than the padding.
+        dummy_bytes -= len(ser_compact_size(dummy_bytes + 1)) - 1
         tx.vout[-1].scriptPubKey = CScript([OP_RETURN] + [OP_1] * dummy_bytes)
-        # A padding byte is non-witness, so it moves the weight in steps of 4: the target can
-        # be overshot by at most 3, and by nothing else.
+        # The correction can drop the script back below the prefix size it assumed, so grow
+        # the padding until the weight is reached instead of trusting the estimate.
+        while tx.get_weight() < target_weight:
+            dummy_bytes += 1
+            tx.vout[-1].scriptPubKey = CScript([OP_RETURN] + [OP_1] * dummy_bytes)
+        # A padding byte is non-witness, so it moves the weight in steps of 4. At the two
+        # script lengths where the compact-size prefix grows, 253 and 65536, two prefix bytes
+        # arrive with the padding byte, so the step is 12 and the overshoot reaches 11.
         assert_greater_than_or_equal(tx.get_weight(), target_weight)
-        assert_greater_than_or_equal(target_weight + 3, tx.get_weight())
+        assert_greater_than_or_equal(target_weight + 11, tx.get_weight())
 
     def get_balance(self):
         return sum(u['value'] for u in self._utxos)
@@ -461,13 +468,20 @@ class TestFrameworkWallet(unittest.TestCase):
 
         The targets below straddle each of those boundaries except the step from one length
         byte to OP_PUSHDATA1: the smallest target already needs OP_PUSHDATA1 in the old code.
+
+        At the two script lengths where the compact-size prefix grows -- 253 and 65536 -- the
+        weight steps by 12 rather than 4. Two weights in each step are unreachable, and the
+        smallest script that reaches a target inside one overshoots it by up to 11.
         """
         for target_weight in [
             1000, 1004, 1300,          # old: OP_PUSHDATA1; 1300: compact-size length 1 -> 3 bytes
-            250 * 4, 253 * 4, 260 * 4, # old: OP_PUSHDATA1; compact-size length 1 byte
+            1289, 1292, 1293, 1296,    # inside the 1288 -> 1300 step
+            253 * 4, 260 * 4, 1288,    # old: OP_PUSHDATA1; 1288: last weight with a 1-byte length
             4000, 5000,                # old: OP_PUSHDATA2 range
             65535 * 4, 65536 * 4,      # below OP_PUSHDATA2 -> 4 and compact-size 3 -> 5 bytes
-            262144, 300000, 390000,    # 300000, 390000: past both, where the old code broke
+            262425, 262429, 262436,    # inside the 262428 -> 262440 step
+            262440,                    # the first weight with a 5-byte compact-size length
+            300000, 390000,            # 300000, 390000: past both, where the old code broke
             400000,                    # MAX_STANDARD_TX_WEIGHT
         ]:
             tx = CTransaction()
@@ -477,6 +491,10 @@ class TestFrameworkWallet(unittest.TestCase):
             MiniWallet._bulk_tx(None, tx, target_weight)
             weight = tx.get_weight()
             self.assertGreaterEqual(weight, target_weight)
-            # A padding byte is non-witness, so weight moves in steps of 4 and nothing may
-            # overshoot by more than that granularity.
-            self.assertLessEqual(weight, target_weight + 3)
+            # A padding byte is non-witness, so weight moves in steps of 4, except at the two
+            # script lengths where the compact-size prefix grows with it and the step is 12.
+            self.assertLessEqual(weight, target_weight + 11)
+            # Nothing overshoots needlessly: one padding byte less must fall short.
+            padding = len(tx.vout[-1].scriptPubKey) - 1
+            tx.vout[-1].scriptPubKey = CScript([OP_RETURN] + [OP_1] * (padding - 1))
+            self.assertLess(tx.get_weight(), target_weight)

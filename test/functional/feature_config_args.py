@@ -368,6 +368,27 @@ class ConfArgsTest(DigiByteTestFramework):
             f'is being used instead.') + r"[\s\S]*", env=env, match=ErrorMatch.FULL_REGEX)
         node.args = node_args
 
+    def test_default_datadir_name(self):
+        self.log.info('Test that the framework default datadir names match GetDefaultDataDir()')
+
+        # arg: get_temp_default_datadir() mirrors the per-platform names in
+        # src/common/args.cpp. Only the Unix branch is reachable here, so read all three names
+        # back out of the source and check each one.
+        args_cpp = Path(self.config["environment"]["SRCDIR"], "src", "common", "args.cpp").read_text(encoding="utf8")
+        body = args_cpp.split("fs::path GetDefaultDataDir()", 1)[1].split("\n}\n", 1)[0]
+        names = re.findall(r'return [^;\n]*/ "([^"]+)";', body)
+        util.assert_equal(len(names), 3)
+
+        temp_dir = Path(self.options.tmpdir, "default_datadir_name")
+        for platform, name in zip(("win32", "darwin", "linux"), names):
+            real_platform = sys.platform
+            sys.platform = platform
+            try:
+                _, datadir = util.get_temp_default_datadir(temp_dir)
+            finally:
+                sys.platform = real_platform
+            util.assert_equal(str(datadir.relative_to(temp_dir)), name)
+
     def test_acceptstalefeeestimates_arg_support(self):
         self.log.info("Test -acceptstalefeeestimates option support")
         conf_file = self.nodes[0].datadir_path / "argentum.conf"
@@ -388,6 +409,7 @@ class ConfArgsTest(DigiByteTestFramework):
         self.test_invalid_command_line_options()
         self.test_ignored_conf()
         self.test_ignored_default_conf()
+        self.test_default_datadir_name()
         self.test_acceptstalefeeestimates_arg_support()
 
         # Remove the -datadir argument so it doesn't override the config file

@@ -426,11 +426,11 @@ def get_temp_default_datadir(temp_dir: pathlib.Path) -> Tuple[dict, pathlib.Path
     temp_dir, as well as the complete path it would return."""
     if sys.platform == "win32":
         env = dict(APPDATA=str(temp_dir))
-        datadir = temp_dir / "Argentum"  # arg: matches src/common/args.cpp GetDefaultDataDir()
+        datadir = temp_dir / "argentum"  # arg: matches src/common/args.cpp GetDefaultDataDir()
     else:
         env = dict(HOME=str(temp_dir))
         if sys.platform == "darwin":
-            datadir = temp_dir / "Library/Application Support/Argentum"  # arg
+            datadir = temp_dir / "Library/Application Support/argentum"  # arg
         else:
             datadir = temp_dir / ".argentum"  # arg: Unix-like default datadir
     return env, datadir

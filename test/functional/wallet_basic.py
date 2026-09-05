@@ -313,7 +313,7 @@ class WalletTest(DigiByteTestFramework):
         assert_raises_rpc_error(-8, "Unknown named parameter feeRate", self.nodes[2].sendtoaddress, address=address, amount=1, fee_rate=1, feeRate=1)
 
         # Test setting explicit fee rate below the minimum of 200 sat/vB.
-        self.log.info("Test sendmany raises 'fee rate too low' if fee_rate of 0.99999999 is passed")
+        self.log.info("Test sendmany raises 'fee rate too low' if fee_rate of 0.999 is passed")
         assert_raises_rpc_error(-6, "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)",
             self.nodes[2].sendmany, amounts={address: 10}, fee_rate=0.999)
 
@@ -510,7 +510,7 @@ class WalletTest(DigiByteTestFramework):
             assert_fee_amount(fee, tx_size, Decimal(fee_rate_dgb_kvb))
 
             # Test setting explicit fee rate below the minimum of 200 sat/vB.
-            self.log.info("Test sendtoaddress raises 'fee rate too low' if fee_rate of 0.99999999 is passed")
+            self.log.info("Test sendtoaddress raises 'fee rate too low' if fee_rate of 0.999 is passed")
             assert_raises_rpc_error(-6, "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)",
                 self.nodes[2].sendtoaddress, address=address, amount=1, fee_rate=0.999)
 
