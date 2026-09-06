@@ -1,5 +1,5 @@
 ### QoS (Quality of service) ###
 
-This is a Linux bash script that will set up tc to limit the outgoing bandwidth for connections to the DigiByte network. It limits outbound TCP traffic with a source or destination port of 8333, but not if the destination IP is within a LAN.
+This is a Linux bash script that will set up tc to limit the outgoing bandwidth for connections to the argentum network. It limits outbound TCP traffic with a source or destination port of 13580, but not if the destination IP is within a LAN.
 
-This means one can have an always-on digibyted instance running, and another local digibyted/digibyte-qt instance which connects to this node and receives blocks from it.
+This means one can have an always-on argentumd instance running, and another local argentumd/argentum-qt instance which connects to this node and receives blocks from it.

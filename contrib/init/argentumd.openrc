@@ -19,7 +19,7 @@ DIGIBYTED_NICE=${DIGIBYTED_NICE:-${NICELEVEL:-0}}
 DIGIBYTED_OPTS="${DIGIBYTED_OPTS:-${DIGIBYTE_OPTS}}"
 
 name="argentum Daemon"
-description="Bitcoin cryptocurrency P2P network daemon"
+description="argentum cryptocurrency P2P network daemon"
 
 command="/usr/bin/argentumd"
 command_args="-pid=\"${DIGIBYTED_PIDFILE}\" \
@@ -85,7 +85,7 @@ checkconfig()
 		eerror "It is recommended that you also set alertnotify so you are "
 		eerror "notified of problems:"
 		eerror ""
-		eerror "ie: alertnotify=echo %%s | mail -s \"Bitcoin Alert\"" \
+		eerror "ie: alertnotify=echo %%s | mail -s \"argentum Alert\"" \
 			"admin@foo.com"
 		eerror ""
 		return 1
