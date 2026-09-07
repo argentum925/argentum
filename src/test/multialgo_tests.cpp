@@ -167,6 +167,18 @@ BOOST_AUTO_TEST_CASE(early_algo_rule_rejects_extended_algos_in_window)
     BOOST_CHECK(!IsEarlyAlgoViolation(ALGO_LYRA2RE2, 2000, p)); // == nBIP146Height -> all 6 active
     BOOST_CHECK(!IsEarlyAlgoViolation(ALGO_LYRA2RE2, 2500, p)); // above -> all 6 active
 
+    // arg: the window rule is written twice -- IsAlgoAllowedAtHeight enforces it, this is the v14
+    // reference form. Inside the window and below the swap height they are exact complements, so
+    // they must agree for every algo. Scoped to inside: outside the window they are not
+    // complements, because verushash and equihash are disallowed below the swap height while this
+    // rule reports no violation.
+    for (int h : {1001, 1500, 1999}) {
+        for (int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL,
+                         ALGO_ARGON2D, ALGO_YESCRYPT, ALGO_VERUSHASH, ALGO_EQUIHASH}) {
+            BOOST_CHECK_EQUAL(IsEarlyAlgoViolation(algo, h, p), !IsAlgoAllowedAtHeight(algo, h, p));
+        }
+    }
+
     // Regtest/signet: empty window (both 0) -> rule never fires for any algo/height.
     Consensus::Params rp = Params().GetConsensus();
     rp.nMultiAlgoFork = 0;
@@ -400,12 +412,16 @@ BOOST_AUTO_TEST_CASE(reserved_algo_values_are_not_decoded)
 // changes when the gate flips 6 -> 4. regtest can't show this either (fEasyPow / fPowAllowMinDiff
 // make GetNextWorkRequired early-return powLimit, bypassing DigiShield entirely). Here we drive the
 // REAL DigiShield on a synthetic chain with retargeting forced on (fPowAllowMinDifficultyBlocks =
-// false), flipping ONLY nVerusSwapHeight between two calls -- nVerusSwapHeight is read NOWHERE else in
-// DigiShield, so the same chain/tip/nBits yields two targets that differ solely because nAlgos = 6 vs 4.
+// false), flipping ONLY nVerusSwapHeight between two calls. That height is read once in DigiShield,
+// at the fPostSwap gate, which selects BOTH the algo count and the clamp pair -- so the two targets
+// differ by nAlgos = 6 vs 4 alone only while the clamps stay off the result. The spacings used below
+// keep them off: the damped timespan lands inside both eras' bounds. verus_swap_digishield_clamp_era
+// is the case that drives the clamp half of the same gate.
 BOOST_AUTO_TEST_CASE(verus_swap_digishield_retarget_math)
 {
     // Mainnet retarget constants (the consensus-load-bearing net the swap math runs on), retargeting
-    // forced ON. powLimit set to 2^256-1 so the up-clamp never binds and the algebra below is exact.
+    // forced ON. powLimit set to 2^256-1 so the final powLimit ceiling never caps the target and the
+    // algebra below is exact. (Distinct from the nMaxAdjustUp/Down timespan clamps used below.)
     Consensus::Params p = Params().GetConsensus(); // mutable regtest copy
     p.fPowAllowMinDifficultyBlocks = false;
     p.fEasyPow                     = false;
