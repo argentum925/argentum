@@ -14,11 +14,23 @@ children, since their parent is now gone for good. DisconnectTip makes the same 
 stempool, the second pool this node keeps for Dandelion stem relay, so the question is
 whether a stem transaction whose parent was dropped is left behind in it.
 
-It is not. The stem child is gone from the stempool by the end of the reorg: when the dropped
+It is not, and the two stem children below are gone by different routes. When the dropped
 transaction is not itself in a pool, removeRecursive() removes that pool's spenders of its
 outputs together with their descendants. After the disconnects, MaybeUpdateMempoolForReorg
-runs removeForReorg over the stempool as well as the mempool. This test pins the behaviour
-down so a later change to either path has to keep it.
+runs removeForReorg over the stempool as well as the mempool, dropping the entries the new
+chain would not accept. Which route reaches a stem child is decided by the lockpoints it
+cached when it was accepted:
+
+  * stemmed while its parent was still UNCONFIRMED, it has no confirmed input to anchor
+    relative locks to, so its lockpoints point at the genesis block. That block survives
+    every reorg, so removeForReorg takes its fast path, never re-resolves the inputs, and
+    keeps the entry. Only DisconnectTip's removeRecursive removes it.
+  * stemmed after its parent was CONFIRMED, its lockpoints name the block the reorg takes
+    away. removeForReorg recomputes them, cannot find the parent's output in either pool or
+    in the UTXO set, and drops the entry -- so either route reaches this one.
+
+The test carries both, so each route is pinned by a child only it can remove. Measured with
+the second child alone, deleting either call left the test green.
 
 An ordinary transaction enters the stempool as well as the mempool, so the stempool count
 is always the mempool count plus the live stem-only transactions. Every count assertion
@@ -171,21 +183,37 @@ class DandelionReorgEvictTest(DigiByteTestFramework):
                           i, block["height"], len(block["tx"]), block["size"])
             fat_txids.append(in_block)
 
+        self.log.info("Restart the subject with Dandelion on and attach a peer")
+        self.restart_node(0, extra_args=WATCH_ARGS)
+        node = self.nodes[0]
+        peer = node.add_p2p_connection(QuietPeer())
+
+        self.log.info("Send the parent and stem a child of it while it is still unconfirmed")
+        # An ordinary P2P transaction goes to the mempool, so the parent can still be mined
+        # into the tip block below; sendrawtransaction would route it through the stempool
+        # now that Dandelion is on.
+        parent = self.wallet.create_self_transfer_multi(num_outputs=3, fee_per_output=1_000_000)
+        peer.send_and_ping(msg_tx(parent["tx"]))
+        assert parent["txid"] in node.getrawmempool(), "the parent was not accepted"
+        early_child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxos"][2])
+        offset = self.log_size()
+        peer.send_and_ping(msg_dandeliontx(early_child["tx"]))
+        # Every input it has is in a pool, so it has no confirmed input to anchor relative
+        # locks to and its lockpoints are left pointing at genesis. That is what makes
+        # removeForReorg keep it later, leaving only removeRecursive to remove it.
+        self.wait_until(lambda: any(s == m + 1 for _, s, m in self.embargo_lines(offset)),
+                        timeout=30)
+        assert early_child["txid"] not in node.getrawmempool(), \
+            "the early child must be stemmed, not fluffed"
+
         self.log.info("Put the parent transaction alone in the block at the tip")
-        parent = self.wallet.create_self_transfer_multi(num_outputs=2, fee_per_output=1_000_000)
-        node.sendrawtransaction(hexstring=parent["hex"], maxfeerate=0)
         tip_hash = self.generate(node, 1, sync_fun=self.no_op)[0]
         tip_txs = node.getblock(tip_hash)["tx"]
         assert_equal(len(tip_txs), 2)
         assert_equal(tip_txs[1], parent["txid"])
         assert_equal(node.getmempoolinfo()["size"], 0)
 
-        self.log.info("Restart the subject with Dandelion on and attach a peer")
-        self.restart_node(0, extra_args=WATCH_ARGS)
-        node = self.nodes[0]
-        peer = node.add_p2p_connection(QuietPeer())
-
-        self.log.info("Give the parent one mempool child and one stempool child")
+        self.log.info("Give the confirmed parent one mempool child and one stempool child")
         pool_child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxos"][0])
         stem_child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxos"][1])
         # An unrelated stem transaction: it keeps an embargo (and so the stempool log line)
@@ -197,8 +225,8 @@ class DandelionReorgEvictTest(DigiByteTestFramework):
         offset = self.log_size()
         peer.send_and_ping(msg_dandeliontx(stem_child["tx"]))
         peer.send_and_ping(msg_dandeliontx(bystander["tx"]))
-        # Both stem transactions alive: stempool = mempool + 2.
-        self.wait_until(lambda: any(s == m + 2 for _, s, m in self.embargo_lines(offset)),
+        # All three stem transactions alive: stempool = mempool + 3.
+        self.wait_until(lambda: any(s == m + 3 for _, s, m in self.embargo_lines(offset)),
                         timeout=30)
         assert stem_child["txid"] not in node.getrawmempool(), "stem child must not be in the mempool"
         assert bystander["txid"] not in node.getrawmempool(), "bystander must not be in the mempool"
@@ -207,7 +235,7 @@ class DandelionReorgEvictTest(DigiByteTestFramework):
         offset = self.log_size()
         peer.send_and_ping(msg_dandeliontx(parent["tx"]))
         _, s, m = self.next_embargo_line(offset)
-        assert_equal(s, m + 2)
+        assert_equal(s, m + 3)
 
         self.log.info("Reorg all %d blocks away with a longer chain from the helper", FAT_BLOCKS + 1)
         self.generate(helper, FAT_BLOCKS + 2, sync_fun=self.no_op)
@@ -241,22 +269,29 @@ class DandelionReorgEvictTest(DigiByteTestFramework):
         self.log.info("  after the reorg: embargoed=%d stempool=%d mempool=%d",
                       embargoed, stempool, mempool_size)
         assert_equal(mempool_size, len(mempool))
-        # An offset of 2 would mean the stem child outlived the parent that was dropped
-        # from the disconnect pool. It is 1: only the bystander is left beyond the
-        # mempool's own contents. DisconnectTip calls removeRecursive() on the stempool
-        # for each transaction the disconnect pool drops, and that call takes out the
-        # dropped parent's stem child.
+        # An offset of 3 would mean both stem children outlived the parent that was
+        # dropped from the disconnect pool. It is 1: only the bystander is left beyond the
+        # mempool's own contents. Each child is removed by a different route -- the early
+        # one only by DisconnectTip's removeRecursive on the stempool, the late one by
+        # either that or removeForReorg (see the module docstring).
+        #
+        # Losing the early child's removal does not show up here as an offset of 2: the
+        # stempool would carry an entry whose parent is in neither pool nor the UTXO set
+        # into the consistency check ActivateBestChainStep runs right after the reorg,
+        # which asserts on exactly that state, and the node would not survive the reorg.
         assert_equal(stempool, mempool_size + 1)
 
         self.log.info("Confirm which one is left, by what the stempool will still build on")
         # A stem transaction resolves its inputs against both pools, so acceptance of a
         # child is a direct read of whether the parent is still held in either -- and
-        # both probed parents are in the mempool in neither case.
-        orphan_probe = self.wallet.create_self_transfer(utxo_to_spend=stem_child["new_utxo"])
-        offset = self.log_size()
-        peer.send_and_ping(msg_dandeliontx(orphan_probe["tx"]))
-        _, s, m = self.next_embargo_line(offset)
-        assert_equal(s, m + 1)
+        # none of the probed parents is in the mempool.
+        for gone, name in ((early_child, "early"), (stem_child, "late")):
+            orphan_probe = self.wallet.create_self_transfer(utxo_to_spend=gone["new_utxo"])
+            offset = self.log_size()
+            peer.send_and_ping(msg_dandeliontx(orphan_probe["tx"]))
+            _, s, m = self.next_embargo_line(offset)
+            assert_equal(s, m + 1)
+            self.log.info("  the %s child is gone: its own child is not accepted", name)
 
         bystander_probe = self.wallet.create_self_transfer(utxo_to_spend=bystander["new_utxo"])
         offset = self.log_size()

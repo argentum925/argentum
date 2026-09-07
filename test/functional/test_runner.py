@@ -329,6 +329,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_mempool_flow.py',
     'p2p_dandelion_stempool_evict_parent.py',
     'p2p_dandelion_reorg_evict.py',
+    'p2p_dandelion_reorg_immature.py',
     'p2p_dandelion_embargo_chain.py',
     'p2p_dandelion_discovery_gate.py',
     'p2p_dandelion_destination_conn_type.py',
