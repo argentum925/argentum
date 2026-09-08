@@ -5637,6 +5637,16 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 return;
             }
             if (!m_stempool.exists(inv.hash)) {
+                // arg: the same tip-change reset AlreadyHaveTx performs. That reset runs only when
+                // ordinary transaction relay calls AlreadyHaveTx, and a DANDELIONTX never does, so
+                // without it here a refusal the last block made obsolete (a timelock that has matured)
+                // keeps the stem path silent until ordinary relay next calls it -- which on a quiet
+                // network can be long after the block. Both filters share the one tip marker.
+                if (m_chainman.ActiveChain().Tip()->GetBlockHash() != hashRecentRejectsChainTip) {
+                    hashRecentRejectsChainTip = m_chainman.ActiveChain().Tip()->GetBlockHash();
+                    m_recent_rejects.reset();
+                    m_recent_rejects_stem.reset();
+                }
                 // arg: a transaction we have already rejected must not be revalidated every
                 // time a peer resends it; stem transactions are unsolicited and validation
                 // runs script checks.

@@ -16,6 +16,9 @@ which needs no attacker to happen and censors an ordinary payment when it does.
    conflict: it never saw the stem transaction.
 2. STILL DEDUPLICATED -- the stem path must not revalidate what it has already rejected,
    so re-sending the same transaction on the stem path is answered with silence.
+3. CLEARED BY A BLOCK -- a stem refusal the next block makes obsolete is revalidated when the
+   transaction is stemmed again, even if no ordinary transaction relay happened in between.
+   The reject filters are otherwise reset only when ordinary transaction relay next runs.
 
 The control for case 1 is Z, an unrelated transaction sent by the same peer the same way:
 it must be accepted, or the peer's relay path is broken and case 1 proves nothing.
@@ -110,6 +113,27 @@ class DandelionStemRejectScopeTest(DigiByteTestFramework):
         stem_peer.send_and_ping(msg_dandeliontx(w["tx"]))
         assert "already rejected; not revalidating" in self.log_since(offset), \
             "a repeated stem transaction must not be validated again"
+
+        self.log.info("Case 3: a block clears a stem refusal, with no ordinary relay in between")
+        # T's locktime is the next block's height, so the stempool refuses it as non-final now and
+        # the verdict is filed. Once that block exists T is final. From here on nothing sends an
+        # inv or a tx, so ordinary relay cannot reset the filters for the stem path.
+        t = self.wallet.create_self_transfer(locktime=node.getblockcount() + 1)
+        offset = self.log_size()
+        stem_peer.send_and_ping(msg_dandeliontx(t["tx"]))
+        assert "non-final" in self.log_since(offset), "T must be refused as non-final before the block"
+        offset = self.log_size()
+        stem_peer.send_and_ping(msg_dandeliontx(t["tx"]))
+        assert "already rejected; not revalidating" in self.log_since(offset), \
+            "control: T's refusal must be on file, or the check below proves nothing"
+
+        self.generate(self.wallet, 1, sync_fun=self.no_op)
+        offset = self.log_size()
+        stem_peer.send_and_ping(msg_dandeliontx(t["tx"]))
+        log = self.log_since(offset)
+        assert "already rejected; not revalidating" not in log, \
+            "a block must clear a stem refusal even with no ordinary relay since"
+        assert "accepted {}".format(t["txid"]) in log, "T is final now and must enter the stempool"
 
 
 if __name__ == '__main__':
