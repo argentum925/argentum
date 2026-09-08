@@ -442,12 +442,17 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         assert_equal(dest_a.dandelion_count(tx["txid"]) + dest_b.dandelion_count(tx["txid"]), 1)
 
         holder, other = (dest_a, dest_b) if dest_a.dandelion_count(tx["txid"]) else (dest_b, dest_a)
+        peers_before = len(node0.getpeerinfo())
         holder.peer_disconnect()
+        # Count from node0 dropping the peer, not from the test closing its socket: a re-route
+        # would be triggered by node0 finalizing the departed destination.
+        self.wait_until(lambda: len(node0.getpeerinfo()) == peers_before - 1, timeout=10)
 
         # Nothing re-sends the transaction after a destination change: the surviving
         # destination never sees it. Several scheduler ticks pass here, so a re-route
         # would have happened by the time this is read.
         time.sleep(8)
+        other.sync_with_ping()
         assert_equal(other.dandelion_count(tx["txid"]), 0)
 
         # It still gets out, by the route the spec provides.
