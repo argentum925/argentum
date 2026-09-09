@@ -26,7 +26,7 @@ BOOST_AUTO_TEST_CASE(validation_chainstate_resize_caches)
 {
     ChainstateManager& manager = *Assert(m_node.chainman);
     CTxMemPool& mempool = *Assert(m_node.mempool);
-    Chainstate& c1 = WITH_LOCK(cs_main, return manager.InitializeChainstate(&mempool, nullptr));
+    Chainstate& c1 = WITH_LOCK(cs_main, return manager.InitializeChainstate(&mempool, m_node.stempool.get()));
     c1.InitCoinsDB(
         /*cache_size_bytes=*/1 << 23, /*in_memory=*/true, /*should_wipe=*/false);
     WITH_LOCK(::cs_main, c1.InitCoinsCache(1 << 23));
@@ -92,6 +92,11 @@ BOOST_FIXTURE_TEST_CASE(chainstate_update_tip, TestChain100Setup)
 
     // Ensure our active chain is the snapshot chainstate.
     BOOST_CHECK(WITH_LOCK(::cs_main, return chainman.IsSnapshotActive()));
+    // arg: the reset above rebuilds the chainstate the way node::LoadChainstate does, so the pools
+    // it hands to the snapshot chainstate are both present: a chainstate never holds a mempool
+    // without its stempool.
+    BOOST_CHECK(chainman.ActiveChainstate().GetMempool() != nullptr);
+    BOOST_CHECK(chainman.ActiveChainstate().GetStempool() != nullptr);
 
     curr_tip = ::g_best_block;
 
