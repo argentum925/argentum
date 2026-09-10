@@ -315,6 +315,8 @@ public:
         virtual ~Notifications() {}
         virtual void transactionAddedToMempool(const CTransactionRef& tx) {}
         virtual void transactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRemovalReason reason) {}
+        //! arg: the transaction left the Dandelion stempool (see CValidationInterface::TransactionRemovedFromStempool).
+        virtual void transactionRemovedFromStempool(const CTransactionRef& tx) {}
         virtual void blockConnected(ChainstateRole role, const BlockInfo& block) {}
         virtual void blockDisconnected(const BlockInfo& block) {}
         virtual void updatedBlockTip() {}

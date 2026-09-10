@@ -1478,6 +1478,23 @@ void CWallet::transactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRe
     }
 }
 
+void CWallet::transactionRemovedFromStempool(const CTransactionRef& tx) {
+    // arg: state only, whatever the removal reason. RefreshMempoolStatus re-reads both pools and
+    // writes nothing else. Going through SyncTransaction/AddToWallet, as the CONFLICT branch above
+    // does, would run -walletnotify, signal the GUI and log the txid at default level for a
+    // transaction the stem phase may still be hiding. A conflict confirmed in a block still reaches
+    // the wallet through blockConnected, which marks the transaction conflicted.
+    // Once the transaction is in neither pool it can be abandoned, as after an eviction in
+    // Bitcoin -- only by this wallet's user, through abandontransaction or the GUI.
+    // doc/DANDELION_INFO.md (divergence 8) records the privacy cost of abandoning it and spending
+    // its inputs again.
+    LOCK(cs_wallet);
+    auto it = mapWallet.find(tx->GetHash());
+    if (it != mapWallet.end()) {
+        RefreshMempoolStatus(it->second, chain());
+    }
+}
+
 void CWallet::blockConnected(ChainstateRole role, const interfaces::BlockInfo& block)
 {
     if (role == ChainstateRole::BACKGROUND) {

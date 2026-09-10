@@ -433,6 +433,10 @@ public:
     {
         m_notifications->transactionRemovedFromMempool(tx, reason);
     }
+    void TransactionRemovedFromStempool(const CTransactionRef& tx) override
+    {
+        m_notifications->transactionRemovedFromStempool(tx);
+    }
     void BlockConnected(ChainstateRole role, const std::shared_ptr<const CBlock>& block, const CBlockIndex* index) override
     {
         m_notifications->blockConnected(role, kernel::MakeBlockInfo(index, block.get()));

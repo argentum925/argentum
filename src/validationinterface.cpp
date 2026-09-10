@@ -224,6 +224,15 @@ void CMainSignals::TransactionRemovedFromMempool(const CTransactionRef& tx, MemP
                           RemovalReasonToString(reason));
 }
 
+void CMainSignals::TransactionRemovedFromStempool(const CTransactionRef& tx) {
+    auto event = [tx, this] {
+        m_internals->Iterate([&](CValidationInterface& callbacks) { callbacks.TransactionRemovedFromStempool(tx); });
+    };
+    // arg: queued without ENQUEUE_AND_LOG_EVENT. Its log line names the txid under the validation
+    // category, and this transaction may still be embargoed.
+    m_internals->m_schedulerClient.AddToProcessQueue(std::move(event));
+}
+
 void CMainSignals::BlockConnected(ChainstateRole role, const std::shared_ptr<const CBlock> &pblock, const CBlockIndex *pindex) {
     auto event = [role, pblock, pindex, this] {
         m_internals->Iterate([&](CValidationInterface& callbacks) { callbacks.BlockConnected(role, pblock, pindex); });

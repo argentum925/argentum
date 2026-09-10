@@ -66,6 +66,7 @@ argentum was ported *from*, kept for provenance, not an authority.
 13. [Testing](#testing)
 14. [Divergences from the Reference Implementation](#divergences-from-the-reference-implementation)
 15. [Critical Implementation Notes](#critical-implementation-notes)
+16. [Actions That Can Expose the Sender](#actions-that-can-expose-the-sender)
 
 ## Protocol Summary
 
@@ -633,6 +634,24 @@ announced when its embargo expires and it enters the mempool, which is the point
 becomes public. The removal side matters for a second reason as well: each pool numbers its own
 events, so stempool removals would interleave a foreign sequence into the stream ZMQ consumers use
 to mirror the mempool, desynchronising them even where no privacy is at stake.
+*The wallet's view:* the wallet counts a stempool transaction as pending, so silence on removal left
+a transaction the node had dropped shown as pending and trusted — its change counted in the balance
+and offered for spending, and the transaction impossible to abandon — until a resend or a restart.
+The stempool therefore raises one notice of its own, `TransactionRemovedFromStempool`, for the
+removals the mempool would announce. Only the wallet subscribes to it, and all the wallet does is
+re-read the transaction's pool status: no `-walletnotify` call, GUI signal or default-level log line
+follows, and the notice carries no sequence number and is queued without a log line naming the
+transaction. ZMQ does not subscribe to it. The reference's wallet is never told of a stempool
+removal; the ported base raises the ordinary removal signal for both pools, which reaches ZMQ.
+*Side effect:* a transaction the node has dropped can now be abandoned, as a Bitcoin wallet allows
+for a transaction evicted from its mempool. Only the wallet's user can do that, through
+`abandontransaction` or the GUI; nothing does it automatically and no peer can cause it. For the
+sender, abandoning it and spending the same coins again carries a privacy cost the stem phase
+cannot hide: if the original is already public elsewhere — another node on its stem path fluffed
+it — nodes holding the original refuse the replacement as a conflict, so this node may be the only
+one announcing the replacement, at a moment the user chose. Leaving the retry to the wallet's own
+resend, at a random time 12 to 36 hours later, keeps that moment random. A recipient who abandons
+an incoming payment only hides it in their own wallet.
 
 **9. The expiry pass fluffs chains in dependency order, and an early child waits.**
 *Reference:* fluffs expired transactions in map order and leaves one that fails acceptance in the
@@ -693,3 +712,21 @@ Stem transactions are unsolicited and fully validated, so the handler carries th
 protections the ordinary path has: a rejection cache, misbehaviour scoring for
 consensus-invalid transactions, and relay-once to prevent a routing cycle amplifying one
 transaction indefinitely.
+
+## Actions That Can Expose the Sender
+
+The stem phase hides who sent a transaction. The actions below can undo that for the sender, so
+a user should know them before taking them.
+
+- **Restarting the node while your own transactions are unconfirmed.** At startup the wallet
+  submits them again through the stem path. The stempool is not saved across a restart, so one
+  that was still in the stem phase, or had been dropped, is not back in the mempool; if the node
+  has no stem destination at that moment, as right after a start before its outbound peers have
+  answered the Dandelion probe, it publishes that transaction itself when the new embargo
+  expires, about half a minute later. Bitcoin Core publishes nothing at startup.
+- **A resend while the stem destination has not changed.** If a transaction of yours was dropped
+  (divergence 8) and the wallet resends it while the node still uses the same stem destination,
+  that destination already holds it, so no new stem copy is sent and this node publishes the
+  transaction itself when the new embargo expires.
+- **Abandoning a dropped transaction and spending the same coins again.** This node may then be
+  the only one announcing the replacement, at a moment you chose (divergence 8).

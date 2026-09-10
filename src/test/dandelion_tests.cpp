@@ -13,7 +13,9 @@
 //     transactions and the pool transactions that conflict with them, but not the descendants of a
 //     mined transaction; a stem child still under its own embargo stays and is mined in turn;
 //   * a policy removal from the stempool (eviction, expiry, a reorg mirror) fires no
-//     TransactionRemovedFromMempool signal, while the same removal from the mempool does.
+//     TransactionRemovedFromMempool signal, while the same removal from the mempool does;
+//   * the same removal raises the wallet-only TransactionRemovedFromStempool, once per removed
+//     entry, and a mempool removal never raises it.
 //
 // Removal on block connection uses the BLOCK reason, which fires no TransactionRemovedFromMempool
 // signal -- correct here, because a wallet learns of the confirmation from BlockConnected, not from
@@ -37,18 +39,26 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <vector>
 
 namespace {
 /** Records TransactionRemovedFromMempool so a case can assert whether a removal was announced.
- *  The stempool announces none of its removals, whatever the reason; the mempool announces every
- *  removal except one for the BLOCK reason. */
+ *  The stempool announces none of its removals through it, whatever the reason; the mempool
+ *  announces every removal except one for the BLOCK reason. The wallet-only
+ *  TransactionRemovedFromStempool is recorded separately. */
 struct RemovalTracker final : public CValidationInterface {
     void TransactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRemovalReason reason, uint64_t /*mempool_sequence*/) override
         EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
     {
         LOCK(m_mutex);
         m_removals.emplace_back(tx->GetHash(), reason);
+    }
+
+    void TransactionRemovedFromStempool(const CTransactionRef& tx) override EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
+    {
+        LOCK(m_mutex);
+        m_stempool_removals.push_back(tx->GetHash());
     }
 
     int Count(const uint256& txid) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
@@ -61,8 +71,15 @@ struct RemovalTracker final : public CValidationInterface {
         return count;
     }
 
+    int StempoolCount(const uint256& txid) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
+    {
+        LOCK(m_mutex);
+        return std::count(m_stempool_removals.begin(), m_stempool_removals.end(), txid);
+    }
+
     Mutex m_mutex;
     std::vector<std::pair<uint256, MemPoolRemovalReason>> m_removals GUARDED_BY(m_mutex);
+    std::vector<uint256> m_stempool_removals GUARDED_BY(m_mutex);
 };
 
 CMutableTransaction StemSpend(TestChain100Setup& t, const CTransactionRef& input, int input_vout,
@@ -229,11 +246,75 @@ BOOST_AUTO_TEST_CASE(stempool_policy_removal_is_silent)
     SyncWithValidationInterfaceQueue();
 }
 
+// The wallet-only notice. Every policy removal from the stempool raises
+// TransactionRemovedFromStempool, once per removed entry -- so a stem child taken out with its
+// parent is covered too -- and never TransactionRemovedFromMempool. The mempool twin is the
+// control in both directions: it raises TransactionRemovedFromMempool and never the stempool
+// notice. A BLOCK removal raises neither, as for the mempool: the wallet learns of a confirmation
+// from the block.
+BOOST_AUTO_TEST_CASE(stempool_removal_notifies_the_wallet_only)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+
+    CKey key;
+    key.MakeNewKey(true);
+    CKey child_key;
+    child_key.MakeNewKey(true);
+
+    auto tracker = std::make_shared<RemovalTracker>();
+    RegisterSharedValidationInterface(tracker);
+
+    // addUnchecked does not validate, so the amounts and the coinbases' maturity do not matter.
+    int coin{0};
+    for (const MemPoolRemovalReason reason : {MemPoolRemovalReason::EXPIRY, MemPoolRemovalReason::SIZELIMIT,
+                                              MemPoolRemovalReason::REORG, MemPoolRemovalReason::CONFLICT,
+                                              MemPoolRemovalReason::BLOCK}) {
+        const CTransactionRef stem_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[coin], 0, coin, coinbaseKey, key, CAmount(1 * COIN)));
+        const CTransactionRef stem_child = MakeTransactionRef(StemSpend(*this, stem_tx, 0, coin, key, child_key, CAmount(COIN / 2)));
+        ++coin;
+        const CTransactionRef public_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[coin], 0, coin, coinbaseKey, key, CAmount(1 * COIN)));
+        ++coin;
+
+        AddToStempool(stempool, stem_tx);
+        AddToStempool(stempool, stem_child);
+        {
+            TestMemPoolEntryHelper entry;
+            LOCK2(cs_main, mempool.cs);
+            mempool.addUnchecked(entry.FromTx(public_tx));
+        }
+        {
+            LOCK2(cs_main, stempool.cs);
+            stempool.removeRecursive(*stem_tx, reason);
+        }
+        {
+            LOCK2(cs_main, mempool.cs);
+            mempool.removeRecursive(*public_tx, reason);
+        }
+        SyncWithValidationInterfaceQueue();
+
+        BOOST_CHECK(!stempool.exists(stem_tx->GetHash()));
+        BOOST_CHECK(!stempool.exists(stem_child->GetHash()));
+        BOOST_CHECK(!mempool.exists(public_tx->GetHash()));
+        const int announced{reason == MemPoolRemovalReason::BLOCK ? 0 : 1};
+        BOOST_CHECK_EQUAL(tracker->StempoolCount(stem_tx->GetHash()), announced);
+        BOOST_CHECK_EQUAL(tracker->StempoolCount(stem_child->GetHash()), announced);
+        BOOST_CHECK_EQUAL(tracker->Count(stem_tx->GetHash()), 0);
+        BOOST_CHECK_EQUAL(tracker->Count(stem_child->GetHash()), 0);
+        BOOST_CHECK_EQUAL(tracker->Count(public_tx->GetHash()), announced);
+        BOOST_CHECK_EQUAL(tracker->StempoolCount(public_tx->GetHash()), 0);
+    }
+
+    UnregisterSharedValidationInterface(tracker);
+    SyncWithValidationInterfaceQueue();
+}
+
 // A stem transaction whose embargo expires but whose mempool acceptance FAILS is dropped from the
 // stempool. Its embargo entry is consumed, so it can never fluff again; keeping it would only let
-// it answer dandelion getdata and admit stem children that can never be accepted themselves. The
-// drop is silent, like every stempool removal. The valid twin is the control: its fluff succeeds,
-// it enters the mempool, and it STAYS in the stempool -- the superset is preserved.
+// it answer dandelion getdata and admit stem children that can never be accepted themselves. Like
+// every stempool removal the drop raises no public notification, only the wallet's own notice. The
+// valid twin is the control: its fluff succeeds, it enters the mempool, and it STAYS in the
+// stempool -- the superset is preserved.
 BOOST_AUTO_TEST_CASE(rejected_fluff_is_dropped_from_the_stempool)
 {
     CTxMemPool& mempool = *m_node.mempool;
@@ -272,10 +353,13 @@ BOOST_AUTO_TEST_CASE(rejected_fluff_is_dropped_from_the_stempool)
     // Control: the valid transaction fluffed into the mempool and remains a stempool member.
     BOOST_CHECK(mempool.exists(good_tx->GetHash()));
     BOOST_CHECK(stempool.exists(good_tx->GetHash()));
-    // The rejected transaction is dropped from the stempool, silently.
+    // The rejected transaction is dropped from the stempool: no public notification, and the
+    // wallet's own notice once. The twin that fluffed stays in the stempool, so it raises neither.
     BOOST_CHECK(!mempool.exists(bad_tx->GetHash()));
     BOOST_CHECK(!stempool.exists(bad_tx->GetHash()));
     BOOST_CHECK_EQUAL(tracker->Count(bad_tx->GetHash()), 0);
+    BOOST_CHECK_EQUAL(tracker->StempoolCount(bad_tx->GetHash()), 1);
+    BOOST_CHECK_EQUAL(tracker->StempoolCount(good_tx->GetHash()), 0);
     // Both embargo entries were consumed.
     {
         LOCK(connman.m_dandelion_embargo_mutex);

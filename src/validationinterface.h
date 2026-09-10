@@ -131,6 +131,21 @@ protected:
      */
     virtual void TransactionRemovedFromMempool(const CTransactionRef& tx, MemPoolRemovalReason reason, uint64_t mempool_sequence) {}
     /**
+     * arg: Notifies listeners of a transaction leaving the Dandelion stempool, for the same reasons
+     * as TransactionRemovedFromMempool (not for inclusion in a block).
+     *
+     * This exists for the wallet alone. The stempool announces nothing through the mempool
+     * notifications, because every subscriber of those -- ZMQ included -- would learn of a
+     * transaction the stem phase may still be hiding (see CTxMemPool::removeUnchecked). But the
+     * wallet counts a stempool transaction as in the mempool, so without a notice it keeps showing
+     * a dropped transaction as pending. Only the wallet's notification proxy overrides this; a
+     * subscriber that publishes outside the process (ZMQ) must never override it. It carries no
+     * mempool sequence number, so it cannot enter the sequence stream mempool mirrors rely on.
+     *
+     * Called on a background thread.
+     */
+    virtual void TransactionRemovedFromStempool(const CTransactionRef& tx) {}
+    /**
      * Notifies listeners of a block being connected.
      * Provides a vector of transactions evicted from the mempool as a result.
      *
@@ -201,6 +216,7 @@ public:
     void UpdatedBlockTip(const CBlockIndex *, const CBlockIndex *, bool fInitialDownload);
     void TransactionAddedToMempool(const CTransactionRef&, uint64_t mempool_sequence);
     void TransactionRemovedFromMempool(const CTransactionRef&, MemPoolRemovalReason, uint64_t mempool_sequence);
+    void TransactionRemovedFromStempool(const CTransactionRef&);
     void BlockConnected(ChainstateRole, const std::shared_ptr<const CBlock> &, const CBlockIndex *pindex);
     void BlockDisconnected(const std::shared_ptr<const CBlock> &, const CBlockIndex* pindex);
     void ChainStateFlushed(ChainstateRole, const CBlockLocator &);

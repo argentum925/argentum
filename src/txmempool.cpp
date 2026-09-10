@@ -510,8 +510,14 @@ void CTxMemPool::removeUnchecked(txiter it, MemPoolRemovalReason reason)
         // embargoed, and naming it to the wallet and the ZMQ subscribers reveals what the stem
         // phase exists to hide. The removal events would also interleave a second pool's sequence
         // numbers into the stream ZMQ consumers use to mirror the mempool.
+        //
+        // The wallet alone is told, through its own notice (TransactionRemovedFromStempool, see
+        // validationinterface.h): it counts a stempool transaction as pending, and without the
+        // notice it went on showing a dropped one as pending until a resend or a restart.
         if (!isStempool()) {
             GetMainSignals().TransactionRemovedFromMempool(it->GetSharedTx(), reason, mempool_sequence);
+        } else {
+            GetMainSignals().TransactionRemovedFromStempool(it->GetSharedTx());
         }
     }
     TRACE5(mempool, removed,
