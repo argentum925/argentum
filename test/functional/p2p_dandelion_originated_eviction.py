@@ -24,17 +24,20 @@ its limit and trims the stem-only entries.
 
 from decimal import Decimal
 
+from test_framework.authproxy import JSONRPCException
 from test_framework.messages import CInv, msg_getdata
 from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
-from test_framework.util import assert_greater_than
+from test_framework.util import assert_equal, assert_greater_than
 from test_framework.wallet import MiniWallet
 
 # protocol.h: MSG_DANDELION_TX
 MSG_DANDELION_TX = 6
 # net.h: DANDELION_DISCOVERYHASH is all bits set.
 DANDELION_DISCOVERYHASH = 2**256 - 1
-EMBARGO_SECONDS = 20
+# The fillers must evict the victim before its embargo expires. The loop took 4.9 s on an
+# idle machine; 60 s keeps a loaded one from losing that race.
+EMBARGO_SECONDS = 60
 # ~50 kvB each; enough of them to exceed the 5 MB cap the node is started with.
 FILLER_WEIGHT = 200_000
 FILLER_COUNT = 120
@@ -86,11 +89,14 @@ class DandelionOriginatedEvictionTest(DigiByteTestFramework):
         self.log.info("Fill the stempool past its limit so the stem-only entries are trimmed")
         accepted = 0
         for _ in range(FILLER_COUNT):
+            tx = self.wallet.create_self_transfer(fee_rate=Decimal("0.01"), target_weight=FILLER_WEIGHT)
             try:
-                tx = self.wallet.create_self_transfer(fee_rate=Decimal("0.01"), target_weight=FILLER_WEIGHT)
                 node.sendrawtransaction(tx["hex"], maxfeerate=0)
                 accepted += 1
-            except Exception:
+            except JSONRPCException as e:
+                # Only the pool being at its limit may end the loop.
+                assert_equal(e.error["code"], -26)
+                assert e.error["message"].startswith(("mempool full", "mempool min fee not met")), e.error["message"]
                 break
         # The pool holds 5 MB and each filler is ~50 kvB, so this many guarantees the limit
         # was reached and trimming ran; without it the test could pass having evicted nothing.
