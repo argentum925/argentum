@@ -1624,6 +1624,21 @@ BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
         tester.ReceiveMessage(big_msg_type, payload);
     }
 
+    // at the cap: a decoded length of exactly MAX_CONTENTS_LEN is legal and must be accepted. The
+    // reject case below cannot tell a > from a >= in the length check; this one can.
+    {
+        V2TransportTester tester(true);
+        handshake(tester);
+        const size_t max_contents = 1 + CMessageHeader::COMMAND_SIZE +
+                                    std::min<size_t>(MAX_SIZE, MAX_PROTOCOL_MESSAGE_LENGTH);
+        std::vector<std::byte> contents(max_contents);
+        std::vector<std::byte> packet(contents.size() + BIP324Cipher::EXPANSION);
+        tester.GetCipher().Encrypt(contents, {}, /*ignore=*/false, packet);
+        tester.Send(Span{packet}.first(BIP324Cipher::LENGTH_LEN));
+        auto ret = tester.Interact();
+        BOOST_CHECK(ret && ret->empty()); // length accepted; the transport now waits for the contents
+    }
+
     // oversized reject: a decoded length above MAX_CONTENTS_LEN must fail the transport before it
     // allocates the contents buffer. MAX_CONTENTS_LEN (net.cpp) is not exported, so recompute it.
     {
