@@ -17,7 +17,7 @@ parent does not come back, the child is simply dropped and the write-back never
 runs.
 
 Nothing here is adversarial: a two-block reorg from an honest peer, with
-Dandelion in its default-on configuration.
+Dandelion enabled, as it is by default outside regtest.
 """
 
 import re
