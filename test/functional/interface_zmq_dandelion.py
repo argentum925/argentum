@@ -13,7 +13,15 @@ Removal side: a transaction leaving the stempool for a policy reason (here: a co
 a block while it is still embargoed) must not publish a removal event. The same conflict applied to
 a mempool transaction is the control proving the subscriber does observe removal events when they
 fire.
+
+Sequence side: a subscriber that mirrors the mempool from the sequence topic (seeded from
+getrawmempool with mempool_sequence, as interface_zmq.py's mempool sync does) must stay exactly in
+step through all of the above. The stem phase and the stempool-only removal take no mempool
+sequence number; the fluff's A event and the control's R event take the next one. A number taken
+or skipped by stem activity would tell the subscriber, without naming the transaction, that
+something was stemmed.
 """
+import struct
 import time
 from decimal import Decimal
 
@@ -79,6 +87,14 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
             return tx.serialize() in body
         return False
 
+    def recv(self):
+        """Read one published message. Every sequence message also goes to the mempool mirror,
+        whichever window or wait happens to read it."""
+        topic, body, _seq = self.socket.recv_multipart()
+        if topic == b"sequence":
+            self.apply_sequence(body)
+        return (topic, body)
+
     def collect_quietly(self, seconds):
         """Drain every message published within the window; the window only ends on timeout, so a
         late message cannot slip past a premature return."""
@@ -89,8 +105,7 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
         while time.time() < end:
             remaining_ms = max(1, int((end - time.time()) * 1000))
             if poller.poll(remaining_ms):
-                topic, body, _seq = self.socket.recv_multipart()
-                messages.append((topic, body))
+                messages.append(self.recv())
         return messages
 
     def wait_for_message(self, predicate, what, timeout=60):
@@ -101,10 +116,66 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
         while time.time() < end:
             remaining_ms = max(1, int((end - time.time()) * 1000))
             if poller.poll(remaining_ms):
-                topic, body, _seq = self.socket.recv_multipart()
-                if predicate((topic, body)):
-                    return (topic, body)
+                message = self.recv()
+                if predicate(message):
+                    return message
         raise AssertionError(f"timed out waiting for {what}")
+
+    def drain_until(self, condition, what, timeout=60):
+        """Bounded read of published messages until the condition holds; it is checked before each
+        read, so a message an earlier wait already consumed still counts."""
+        poller = zmq.Poller()
+        poller.register(self.socket, zmq.POLLIN)
+        end = time.time() + timeout
+        while not condition():
+            if time.time() >= end:
+                raise AssertionError(f"timed out waiting for {what}")
+            if poller.poll(max(1, int((end - time.time()) * 1000))):
+                self.recv()
+
+    def seed_mirror(self, node):
+        """Seed a mempool mirror as a sequence subscriber does: the txids and the next mempool
+        sequence number from getrawmempool."""
+        snapshot = node.getrawmempool(mempool_sequence=True)
+        self.mirror = set(snapshot["txids"])
+        self.next_sequence = snapshot["mempool_sequence"]
+
+    def apply_sequence(self, body):
+        """Apply one sequence event to the mirror. Every mempool event must carry the next number,
+        so a number the stem phase took, or one it skipped, fails here. No block in this test
+        confirms a mempool transaction, so no removal is numbered ahead of its block's C event (the
+        "R gap" interface_zmq.py allows for)."""
+        if self.next_sequence is None:
+            return
+        hash_hex = body[:32].hex()
+        label = chr(body[32])
+        if label in ("A", "R"):
+            assert_equal(len(body), 32 + 1 + 8)
+            (number,) = struct.unpack("<Q", body[33:])
+            assert_equal(number, self.next_sequence)
+            if label == "A":
+                assert hash_hex not in self.mirror
+                self.mirror.add(hash_hex)
+            else:
+                assert hash_hex in self.mirror
+                self.mirror.remove(hash_hex)
+            self.next_sequence = number + 1
+        elif label == "C":
+            assert_equal(len(body), 32 + 1)
+            for txid in self.nodes[0].getblock(hash_hex)["tx"][1:]:
+                if txid in self.mirror:
+                    self.mirror.remove(txid)
+                    self.next_sequence += 1
+            self.connected_blocks.add(hash_hex)
+        elif label != "D":
+            raise AssertionError(f"unexpected sequence label {label!r}")
+
+    def check_mirror(self, node):
+        """The mirror must equal the mempool, and its next number must be the one getrawmempool
+        reports: the stream took no number and skipped none."""
+        snapshot = node.getrawmempool(mempool_sequence=True)
+        assert_equal(snapshot["mempool_sequence"], self.next_sequence)
+        assert_equal(sorted(snapshot["txids"]), sorted(self.mirror))
 
     def sequence_label(self, message):
         topic, body = message
@@ -116,6 +187,9 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
         node = self.nodes[0]
         self.wallet = MiniWallet(node)
         self.generate(self.wallet, 200)
+        # The mempool mirror starts unseeded: sequence events before seed_mirror are ignored.
+        self.next_sequence = None
+        self.connected_blocks = set()
 
         self.log.info("Subscribe to hashtx, rawtx and sequence, and sync up the publisher")
         self.ctx = zmq.Context()
@@ -154,6 +228,7 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
 
         # Drain anything left over from setup so the quiet windows start clean.
         self.collect_quietly(1)
+        self.seed_mirror(node)
 
         self.log.info("Acceptance: an embargoed transaction must not appear on any publisher")
         stem_utxo = self.wallet.get_utxo()
@@ -162,6 +237,9 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
         assert stem_txid not in node.getrawmempool(), "transaction reached the mempool; not embargoed"
         leaked = [m for m in self.collect_quietly(QUIET_SECONDS) if self.mentions(m, stem_tx)]
         assert_equal(leaked, [])
+
+        self.log.info("Sequence: the stem phase takes no mempool sequence number")
+        self.check_mirror(node)
 
         self.log.info("Acceptance: after the fluff every publisher must announce it")
         self.wait_until(lambda: stem_txid in node.getrawmempool(), timeout=EMBARGO_SECONDS + 60)
@@ -176,6 +254,10 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
 
         self.wait_for_message(note_topic, "hashtx+rawtx+sequence announcements after fluff")
 
+        self.log.info("Sequence: the fluff's A event takes the next number")
+        self.check_mirror(node)
+        assert stem_txid in self.mirror
+
         self.log.info("Removal: a conflict confirmed while embargoed must not publish an R event")
         utxo = self.wallet.get_utxo()
         stem_conflicted = self.wallet.create_self_transfer(utxo_to_spend=utxo)["tx"]
@@ -184,23 +266,35 @@ class ZMQDandelionNotificationTest(DigiByteTestFramework):
         stem_conflicted_txid = node.sendrawtransaction(stem_conflicted.serialize().hex(), 0)
         assert stem_conflicted_txid not in node.getrawmempool(), "conflict-arm transaction not embargoed"
         self.collect_quietly(1)  # silence around the send itself is arm 1's claim; keep windows separate
-        self.generateblock(node, output=ADDRESS_BCRT1_UNSPENDABLE,
-                           transactions=[confirmed_rival.serialize().hex()])
+        rival_block = self.generateblock(node, output=ADDRESS_BCRT1_UNSPENDABLE,
+                                         transactions=[confirmed_rival.serialize().hex()])["hash"]
         window = self.collect_quietly(QUIET_SECONDS)
         leaked = [m for m in window if self.mentions(m, stem_conflicted)]
         assert_equal(leaked, [])
+
+        self.log.info("Sequence: the stempool-only removal takes no mempool sequence number")
+        self.drain_until(lambda: rival_block in self.connected_blocks,
+                         "sequence C event for the block that confirms the rival")
+        self.check_mirror(node)
 
         self.log.info("Removal control: the same conflict against a mempool transaction must "
                       "publish an R event")
         assert stem_txid in node.getrawmempool()
         mempool_rival = self.wallet.create_self_transfer(
             utxo_to_spend=stem_utxo, fee_rate=RIVAL_FEE_RATE)["tx"]
-        self.generateblock(node, output=ADDRESS_BCRT1_UNSPENDABLE,
-                           transactions=[mempool_rival.serialize().hex()])
+        control_block = self.generateblock(node, output=ADDRESS_BCRT1_UNSPENDABLE,
+                                           transactions=[mempool_rival.serialize().hex()])["hash"]
         removal = self.wait_for_message(
             lambda m: self.mentions(m, stem_tx) and self.sequence_label(m) == "R",
             "sequence R event for the conflicted mempool transaction")
         assert_equal(removal[0], b"sequence")
+
+        self.log.info("Sequence: the control's R event takes the next number, and the mirror ends "
+                      "equal to the mempool")
+        self.drain_until(lambda: control_block in self.connected_blocks,
+                         "sequence C event for the control block")
+        self.check_mirror(node)
+        assert stem_txid not in self.mirror
 
 
 if __name__ == '__main__':
