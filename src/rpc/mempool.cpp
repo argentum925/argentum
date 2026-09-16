@@ -807,6 +807,10 @@ static RPCHelpMan submitpackage()
         "The package will be validated according to consensus and mempool policy rules. If all transactions pass, they will be accepted to mempool.\n"
         "This RPC is experimental and the interface may be unstable. Refer to doc/policy/packages.md for documentation on package policies.\n"
         "Warning: successful submission does not mean the transactions will propagate throughout the network.\n"
+        // arg: Dandelion. submitpackage keeps Bitcoin Core's broadcast to every peer, while
+        // sendrawtransaction on the same node stems; say so, so a caller does not assume a package
+        // is relayed privately.
+        "With Dandelion enabled, a package gets no stem phase: every transaction is announced to all peers by ordinary relay, including one this node still holds in the stem phase.\n"
         ,
         {
             {"package", RPCArg::Type::ARR, RPCArg::Optional::NO, "An array of raw transactions.",

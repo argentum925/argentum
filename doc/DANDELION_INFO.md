@@ -730,3 +730,9 @@ a user should know them before taking them.
   transaction itself when the new embargo expires.
 - **Abandoning a dropped transaction and spending the same coins again.** This node may then be
   the only one announcing the replacement, at a moment you chose (divergence 8).
+- **Submitting a package with `submitpackage`.** A package gets no stem phase: every transaction
+  in it is announced to all peers by ordinary relay, as in Bitcoin Core. That includes a parent
+  this node is still holding in the stem phase. If you sent it with `sendrawtransaction` or the
+  wallet and then submit it again with a child that pays a higher fee, to get it confirmed
+  sooner, it is published before its embargo ends, and a stem destination that already received
+  it sees this node announce it.
