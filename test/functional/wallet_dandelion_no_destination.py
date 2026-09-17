@@ -184,8 +184,10 @@ class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
         held = node.sendtoaddress(addr, Decimal("0.1"))
         assert held not in node.getrawmempool(), "transaction was not embargoed"
         with node.assert_debug_log(
-                expected_msgs=["stays embargoed and fluffs when its timer expires (relay=false)"],
-                unexpected_msgs=["remains in stempool awaiting Dandelion peers"],
+                expected_msgs=["stays embargoed and fluffs when its timer expires (relay=false)",
+                               "No Dandelion-capable peers available; the transaction stays embargoed"],
+                unexpected_msgs=["remains in stempool awaiting Dandelion peers",
+                                 "will fallback to regular broadcast"],
                 timeout=30):
             node.unloadwallet(self.default_wallet_name)
             node.loadwallet(self.default_wallet_name)

@@ -126,9 +126,9 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
     
     // If we have no Dandelion-capable peers, return false; the caller leaves the transaction embargoed
     if (!hasDandelionPeers) {
-        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No Dandelion-capable peers available, will fallback to regular broadcast\n");
+        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No Dandelion-capable peers available; the transaction stays embargoed and fluffs when its timer expires\n");
     } else {
-        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay support), will fallback to regular broadcast\n",
+        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay support); the transaction stays embargoed and fluffs when its timer expires\n",
                  triedDestinations.size());
     }
     return false;
