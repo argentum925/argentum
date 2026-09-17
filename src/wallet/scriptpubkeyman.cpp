@@ -1814,17 +1814,7 @@ std::optional<MigrationData> LegacyScriptPubKeyMan::MigrateToDescriptor(bilingua
         // Remove the scriptPubKeys from our current set
         for (const CScript& spk : desc_spks) {
             size_t erased = spks.erase(spk);
-            // arg: This combo() descriptor covers one non-HD key and is not ranged, so TopUp fills
-            // only its first cache item and the keypool size plays no part; it yields only that
-            // key's scriptPubKeys. If one of them is absent from the legacy set, then rather than
-            // assert and abort the whole node, fail the migration cleanly so the caller restores
-            // the backup.
-            if (erased != 1) {
-                error_out = _("This wallet has fewer derived keys than the current keypool size, so it cannot "
-                              "be migrated as-is. Load the wallet and, if it is encrypted, unlock it with "
-                              "'walletpassphrase' first (this tops up the keypool), then run 'migratewallet' again.");
-                return std::nullopt;
-            }
+            assert(erased == 1);
             assert(IsMine(spk) == ISMINE_SPENDABLE);
         }
 
