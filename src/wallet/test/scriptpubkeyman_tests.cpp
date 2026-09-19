@@ -51,6 +51,7 @@ BOOST_AUTO_TEST_CASE(migrate_hd_chain_shorter_than_keypool)
     // migration writes the chain's descriptor and a second identical write is refused.
     {
         CWallet wallet(m_node.chain.get(), "", CreateMockableWalletDatabase());
+        LOCK(wallet.cs_wallet);
         LegacyScriptPubKeyMan keyman(wallet, keypool_size);
         keyman.SetHDSeed(keyman.GenerateNewSeed());
         BOOST_REQUIRE(keyman.TopUp(keypool_size));
@@ -60,6 +61,7 @@ BOOST_AUTO_TEST_CASE(migrate_hd_chain_shorter_than_keypool)
     }
 
     CWallet wallet(m_node.chain.get(), "", CreateMockableWalletDatabase());
+    LOCK(wallet.cs_wallet);
     LegacyScriptPubKeyMan keyman(wallet, keypool_size);
     keyman.SetHDSeed(keyman.GenerateNewSeed());
     BOOST_REQUIRE(keyman.TopUp(keypool_size - 2));
