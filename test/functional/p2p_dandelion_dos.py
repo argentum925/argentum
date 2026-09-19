@@ -5,8 +5,9 @@
 """Wire-level tests for the Dandelion++ stem path.
 
 Stem transactions arrive unsolicited and are fully validated, including script
-checks, so the handler needs the DoS protections the ordinary transaction path
-already has. This exercises the receive path in both directions:
+checks, so the handler keeps the reject cache the ordinary transaction path
+has. Unlike that path it does not score the sender (case 3). This exercises the
+receive path in both directions:
 
 1. ACCEPTANCE -- a valid stem transaction sent to node0 over the wire is
    embargoed, fluffed into node0's mempool, and relayed on to node1.
@@ -15,7 +16,14 @@ already has. This exercises the receive path in both directions:
    the sender is not punished, but a resend is served from the reject cache
    instead of being validated again.
 3. REJECTION (consensus) -- a consensus-invalid stem transaction is refused and
-   the sending peer is discouraged.
+   a resend is served from the reject cache, but the sender is not discouraged:
+   whether a refused stem transaction gets as far as the checks that would score
+   it depends on what the stempool holds (case 3a). The same transaction sent as
+   an ordinary transaction still gets the sender scored and disconnected.
+3a. NO SCORE ON WHAT THE STEMPOOL HOLDS -- a consensus-invalid stem transaction
+   spending a coin the stempool holds a spend of, or an output of a transaction
+   only the stempool holds, is refused and the sender kept, as for one spending a
+   coin nothing spends or an output of a transaction the node never saw.
 
 The stem relay itself must not amplify. A stem transaction travelling a cycle
 arrives at a node it already passed through, and re-relaying on every arrival
@@ -124,8 +132,9 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
 
         self.test_wire_acceptance(node0, node1)
         self.test_conflict_refused(node0)
-        self.test_consensus_invalid_discouraged(node0)
-        self.test_consensus_invalid_child_of_mempool_parent_discouraged(node0)
+        self.test_refusal_does_not_reveal_a_held_spend(node0)
+        self.test_consensus_invalid_not_discouraged(node0)
+        self.test_consensus_invalid_child_of_mempool_parent_not_discouraged(node0)
         self.test_valid_stem_child_of_mempool_parent_accepted(node0)
         self.test_witness_stripped_rejection_is_not_cached(node0)
         self.test_embargo_is_not_bypassable_by_plain_tx_getdata(node0)
@@ -210,47 +219,101 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.generate(self.wallet, 1)
         assert_equal(node0.getrawmempool(), [])
 
-    def test_consensus_invalid_discouraged(self, node0):
-        self.log.info("A consensus-invalid stem transaction gets the sender discouraged")
-        utxo = self.wallet.get_utxo()
-        bad = self.wallet.create_self_transfer(utxo_to_spend=utxo)
-        # Spend more than the input holds: bad-txns-in-belowout, a consensus failure.
-        # MiniWallet's outputs are anyone-can-spend, so no signature is invalidated.
-        bad["tx"].vout[0].nValue = int(utxo["value"] * COIN) + COIN
-        bad_txid = bad["tx"].rehash()
+    def overspend(self, coin):
+        """A transaction spending coin whose output is worth more than the coin: bad-txns-in-belowout,
+        a consensus failure. MiniWallet's outputs are anyone-can-spend, so no signature is invalidated."""
+        bad = self.wallet.create_self_transfer(utxo_to_spend=coin)
+        bad["tx"].vout[0].nValue = int(coin["value"] * COIN) + COIN
+        bad["tx"].rehash()
+        return bad["tx"]
+
+    def test_refusal_does_not_reveal_a_held_spend(self, node0):
+        self.log.info("A refused stem transaction does not get its sender scored, whether or not the stempool holds what it spends")
+        # A peer can build a consensus-invalid stem transaction on any coin it names. Whether the
+        # stem accept gets as far as the checks that would score it depends on what the stempool
+        # holds: a spend of a coin the stempool already spends stops at the conflict check, and a
+        # spend of an output of a transaction only the stempool holds resolves where it would
+        # otherwise be missing. Each is sent next to its counterpart on something the stempool does
+        # not hold, and the sender must be kept, unscored, in all four.
+        held_coin = self.wallet.get_utxo()
+        held = self.wallet.create_self_transfer(utxo_to_spend=held_coin, fee=FEE)
+        feeder = node0.add_p2p_connection(P2PInterface())
+        feeder.send_and_ping(msg_dandeliontx(held["tx"]))
+        self.wait_until(lambda: self.log_has(node0, "accepted {}".format(held["txid"])), timeout=30)
+        assert held["txid"] not in node0.getrawmempool(), "must still be embargoed, held in the stempool only"
+
+        spy = node0.add_p2p_connection(P2PInterface())
+        # A spend of the held coin: refused as a conflict.
+        with node0.assert_debug_log(expected_msgs=["txn-mempool-conflict"], unexpected_msgs=["Misbehaving"], timeout=10):
+            spy.send_and_ping(msg_dandeliontx(self.overspend(held_coin)))
+        assert spy.is_connected
+        # The same construction on a coin nothing spends: refused as invalid.
+        with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout"], unexpected_msgs=["Misbehaving"], timeout=10):
+            spy.send_and_ping(msg_dandeliontx(self.overspend(self.wallet.get_utxo())))
+        assert spy.is_connected
+        # A spend of the held transaction's output: it resolves from the stempool, and is refused as invalid.
+        with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout"], unexpected_msgs=["Misbehaving"], timeout=10):
+            spy.send_and_ping(msg_dandeliontx(self.overspend(held["new_utxo"])))
+        assert spy.is_connected
+        # The same construction on an output of a transaction the node never saw: missing inputs.
+        unseen = dict(held["new_utxo"], txid="ab" * 32)
+        with node0.assert_debug_log(expected_msgs=["bad-txns-inputs-missingorspent"], unexpected_msgs=["Misbehaving"], timeout=10):
+            spy.send_and_ping(msg_dandeliontx(self.overspend(unseen)))
+        spy.sync_with_ping()
+        assert spy.is_connected
+        # All four ran while the held transaction was in the stempool only.
+        assert held["txid"] not in node0.getrawmempool(), "fluffed before the probes finished; the stempool legs proved nothing"
+
+        node0.disconnect_p2ps()
+        # The held transaction fluffs at expiry; confirm it so the next case starts from an empty mempool.
+        self.wait_until(lambda: held["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+        self.generate(self.wallet, 1)
+        assert_equal(node0.getrawmempool(), [])
+
+    def test_consensus_invalid_not_discouraged(self, node0):
+        self.log.info("A consensus-invalid stem transaction is refused and cached, and the sender is not discouraged")
+        bad = self.overspend(self.wallet.get_utxo())
 
         peer = node0.add_p2p_connection(P2PInterface())
+        with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout"], unexpected_msgs=["Misbehaving"], timeout=10):
+            peer.send_and_ping(msg_dandeliontx(bad))
+        # The reject cache still spares a resend its revalidation.
+        with node0.assert_debug_log(expected_msgs=["already rejected; not revalidating"], unexpected_msgs=["Misbehaving"], timeout=10):
+            peer.send_and_ping(msg_dandeliontx(bad))
+        assert peer.is_connected
+        assert bad.hash not in node0.getrawmempool()
+
+        # CONTROL: the ordinary path is unchanged. The same transaction sent as a plain tx is judged
+        # invalid and the sender scored and disconnected -- which also shows it is a consensus
+        # failure, not a policy refusal that no path would score. The stem reject filter is read
+        # only on the stem path, so this resend is validated.
+        plain = node0.add_p2p_connection(P2PInterface())
         with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout", "Misbehaving"], timeout=10):
-            peer.send_message(msg_dandeliontx(bad["tx"]))
-            peer.wait_for_disconnect()
+            plain.send_message(msg_tx(bad))
+            plain.wait_for_disconnect()
+        node0.disconnect_p2ps()
 
-        assert bad_txid not in node0.getrawmempool()
-
-    def test_consensus_invalid_child_of_mempool_parent_discouraged(self, node0):
-        self.log.info("A consensus-invalid stem child is discouraged whether its parent sits in the stempool or the mempool")
-        # The stem accept resolved inputs against the stempool alone, so the verdict on a
-        # consensus-invalid child depended on WHICH pool held its parent: a parent in the
-        # stempool resolved and the child was judged consensus-invalid (discouraged), while
-        # a parent in the mempool did not resolve and the same child came back
-        # missing-inputs (unpunished). Ban-or-not was therefore a one-bit read of stempool
-        # membership -- exactly what Dandelion hides. Both cases must now agree.
+    def test_consensus_invalid_child_of_mempool_parent_not_discouraged(self, node0):
+        self.log.info("A consensus-invalid stem child of a mempool parent is judged invalid, and the sender is not discouraged")
+        # The stem accept once resolved inputs against the stempool alone, so a consensus-invalid
+        # child of a mempool parent came back missing-inputs instead of invalid. This pins that it is
+        # judged invalid (bad-txns-in-belowout), with the sender kept (case 3). The parent is sent as
+        # an ordinary transaction; an ordinary accept is mirrored into the stempool too, which keeps
+        # the stempool a superset of the mempool. A parent held by the stempool only is case 3a.
         parent = self.wallet.create_self_transfer()
         feeder = node0.add_p2p_connection(P2PInterface())
         feeder.send_and_ping(msg_tx(parent["tx"]))
-        # Sent as an ordinary transaction, so it lands in the mempool and NOT the stempool.
         assert parent["txid"] in node0.getrawmempool()
 
-        child = self.wallet.create_self_transfer(utxo_to_spend=parent["new_utxo"])
-        # Spend more than the input holds: bad-txns-in-belowout, a consensus failure.
-        child["tx"].vout[0].nValue = int(parent["new_utxo"]["value"] * COIN) + COIN
-        child_txid = child["tx"].rehash()
+        child = self.overspend(parent["new_utxo"])
 
         peer = node0.add_p2p_connection(P2PInterface())
-        with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout", "Misbehaving"], timeout=10):
-            peer.send_message(msg_dandeliontx(child["tx"]))
-            peer.wait_for_disconnect()
+        with node0.assert_debug_log(expected_msgs=["bad-txns-in-belowout"], unexpected_msgs=["Misbehaving"], timeout=10):
+            peer.send_and_ping(msg_dandeliontx(child))
+        assert peer.is_connected
 
-        assert child_txid not in node0.getrawmempool()
+        assert child.hash not in node0.getrawmempool()
+        node0.disconnect_p2ps()
 
     def test_valid_stem_child_of_mempool_parent_accepted(self, node0):
         self.log.info("A valid stem child of a mempool parent is accepted, and does not abort the node")

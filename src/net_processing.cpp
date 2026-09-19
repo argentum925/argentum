@@ -5694,7 +5694,14 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     }
                     LogPrint(BCLog::MEMPOOLREJ, "%s from peer=%d was not accepted: %s\n", tx.GetHash().ToString(),
                              pfrom.GetId(), state.ToString());
-                    MaybePunishNodeForTx(pfrom.GetId(), state);
+                    // arg: no misbehaviour score on the stem path; DGB v8.26.2 does not score here
+                    // either. Whether a refused stem transaction gets as far as the checks that
+                    // would score it depends on what the stempool holds: a spend of a coin the
+                    // stempool already spends stops at the conflict check, before its input values
+                    // are checked, and an output of a transaction only the stempool holds resolves
+                    // where it would otherwise be missing. A score would therefore tell the sender
+                    // what the stempool holds. The reject filter above still spares a resend its
+                    // revalidation; the ordinary transaction path scores as before.
                 }
             }
         }
