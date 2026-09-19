@@ -953,6 +953,61 @@ class WalletMigrationTest(DigiByteTestFramework):
         assert_equal(wo_wallet.listdescriptors()['descriptors'][0]['desc'], descsum_create(f'pk({pubkey.hex()})'))
         wo_wallet.unloadwallet()
 
+    def test_migrate_blank_solvables_only(self):
+        self.log.info("Test migrating a blank wallet whose only content is a multisig it can solve but not sign")
+        wallet = self.create_legacy_wallet("blank_solvables", blank=True)
+        # A blank legacy wallet has no legacy key store until an import makes one, and
+        # addmultisigaddress does not make it. importmulti does, even with nothing to import.
+        wallet.importmulti([])
+        _, pubkey = generate_keypair()
+        addr = wallet.addmultisigaddress(nrequired=1, keys=[pubkey.hex()])["address"]
+
+        # The multisig address should be ISMINE_NO but we should have the script info
+        addr_info = wallet.getaddressinfo(addr)
+        assert_equal(addr_info["ismine"], False)
+        assert "hex" in addr_info
+
+        # Nothing goes to the main wallet and there is nothing to watch: only a solvables wallet is made
+        res = wallet.migratewallet()
+        assert "watchonly_name" not in res
+        assert_equal(res["solvables_name"], "blank_solvables_solvables")
+        solvables = self.nodes[0].get_wallet_rpc(res["solvables_name"])
+
+        # The multisig should not be in the spendable wallet
+        assert_equal(wallet.getwalletinfo()["descriptors"], True)
+        addr_info = wallet.getaddressinfo(addr)
+        assert_equal(addr_info["ismine"], False)
+        assert "hex" not in addr_info
+
+        # The multisig address should be in the solvables wallet
+        addr_info = solvables.getaddressinfo(addr)
+        assert_equal(addr_info["ismine"], True)
+        assert_equal(addr_info["solvable"], True)
+        assert "hex" in addr_info
+        solvables.unloadwallet()
+
+    def test_migrate_nothing_to_migrate(self):
+        self.log.info("Test migrating a legacy wallet whose only record migrates to nothing")
+        wallet = self.create_legacy_wallet("nothing_to_migrate", blank=True)
+        # A lone script line in a wallet dump, in dumpwallet's format: the P2PKH script of a key this
+        # wallet does not have. It is stored, but it is not the wallet's, not watched and not solvable.
+        _, pubkey = generate_keypair()
+        dump_path = self.nodes[0].datadir_path / "nothing_to_migrate.dump"
+        dump_path.write_text(f"{key_to_p2pkh_script(pubkey).hex()} 0 script=1\n")
+        wallet.importwallet(dump_path)
+        # The import wrote a legacy record, so the wallet is no longer blank
+        assert_equal(wallet.getwalletinfo()["blank"], False)
+        addr_info = wallet.getaddressinfo(key_to_p2pkh(pubkey))
+        assert_equal(addr_info["ismine"], False)
+        assert_equal(addr_info["iswatchonly"], False)
+        assert_equal(addr_info["solvable"], False)
+
+        # Nothing goes anywhere: no watch-only wallet and no solvables wallet
+        res = wallet.migratewallet()
+        assert "watchonly_name" not in res
+        assert "solvables_name" not in res
+        assert_equal(wallet.getwalletinfo()["descriptors"], True)
+
 
     def run_test(self):
         self.generate(self.nodes[0], 101)
@@ -976,6 +1031,8 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_hybrid_pubkey()
         self.test_failed_migration_cleanup()
         self.test_migrate_simple_watch_only()
+        self.test_migrate_blank_solvables_only()
+        self.test_migrate_nothing_to_migrate()
 
 if __name__ == '__main__':
     WalletMigrationTest().main()
