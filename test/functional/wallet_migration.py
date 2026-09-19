@@ -431,6 +431,17 @@ class WalletMigrationTest(DigiByteTestFramework):
         # After migrating, the "keypool" is empty
         assert_raises_rpc_error(-4, "Error: This wallet has no available keys", watchonly1.getnewaddress)
 
+        self.log.info("Test migration of a watch-only empty wallet")
+        for idx, is_blank in enumerate([True, False], start=1):
+            wallet_name = f"watchonly_empty{idx}"
+            watchonly_empty = self.create_legacy_wallet(wallet_name, disable_private_keys=True, blank=is_blank)
+            watchonly_empty.migratewallet()
+            info = watchonly_empty.getwalletinfo()
+            assert_equal(info["descriptors"], True)
+            self.assert_is_sqlite(wallet_name)
+            assert_equal(info["private_keys_enabled"], False)
+            assert_equal(info["blank"], is_blank)
+
     def test_pk_coinbases(self):
         self.log.info("Test migration of a wallet using old pk() coinbases")
         wallet = self.create_legacy_wallet("pkcb")
@@ -942,6 +953,14 @@ class WalletMigrationTest(DigiByteTestFramework):
             _, _, magic = struct.unpack("QII", data)
             assert_equal(magic, BTREE_MAGIC)
 
+    def test_blank(self):
+        self.log.info("Test that a blank wallet is migrated")
+        wallet = self.create_legacy_wallet("blank", blank=True)
+        assert_equal(wallet.getwalletinfo()["blank"], True)
+        wallet.migratewallet()
+        assert_equal(wallet.getwalletinfo()["blank"], True)
+        assert_equal(wallet.getwalletinfo()["descriptors"], True)
+
     def test_migrate_simple_watch_only(self):
         self.log.info("Test migrating a watch-only p2pk script")
         wallet = self.create_legacy_wallet("bare_p2pk", blank=True)
@@ -1030,6 +1049,7 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_conflict_txs()
         self.test_hybrid_pubkey()
         self.test_failed_migration_cleanup()
+        self.test_blank()
         self.test_migrate_simple_watch_only()
         self.test_migrate_blank_solvables_only()
         self.test_migrate_nothing_to_migrate()
