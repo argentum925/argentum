@@ -97,8 +97,9 @@ int CalculateMaximumSignedInputSize(const CTxOut& txout, const CWallet* wallet, 
 }
 
 /** Infer a descriptor for the given output script. */
+// arg: this and GetSignedTxinWeight need cs_wallet (they read the wallet's scriptPubKey cache)
 static std::unique_ptr<Descriptor> GetDescriptor(const CWallet* wallet, const CCoinControl* coin_control,
-                                                 const CScript script_pubkey)
+                                                 const CScript script_pubkey) EXCLUSIVE_LOCKS_REQUIRED(wallet->cs_wallet)
 {
     MultiSigningProvider providers;
     for (const auto spkman: wallet->GetScriptPubKeyMans(script_pubkey)) {
@@ -113,7 +114,7 @@ static std::unique_ptr<Descriptor> GetDescriptor(const CWallet* wallet, const CC
 /** Infer the maximum size of this input after it will be signed. */
 static std::optional<int64_t> GetSignedTxinWeight(const CWallet* wallet, const CCoinControl* coin_control,
                                                   const CTxIn& txin, const CTxOut& txo, const bool tx_is_segwit,
-                                                  const bool can_grind_r)
+                                                  const bool can_grind_r) EXCLUSIVE_LOCKS_REQUIRED(wallet->cs_wallet)
 {
     // If weight was provided, use that.
     if (coin_control && coin_control->HasInputWeight(txin.prevout)) {
@@ -134,7 +135,8 @@ TxSize CalculateMaximumSignedTxSize(const CTransaction &tx, const CWallet *walle
     int64_t weight = (4 + 4 + GetSizeOfCompactSize(tx.vin.size()) + GetSizeOfCompactSize(tx.vout.size())) * WITNESS_SCALE_FACTOR;
     // Whether any input spends a witness program. Necessary to run before the next loop over the
     // inputs in order to accurately compute the compactSize length for the witness data per input.
-    bool is_segwit = std::any_of(txouts.begin(), txouts.end(), [&](const CTxOut& txo) {
+    // arg: GetDescriptor needs cs_wallet, which the caller holds
+    bool is_segwit = std::any_of(txouts.begin(), txouts.end(), [&](const CTxOut& txo) EXCLUSIVE_LOCKS_REQUIRED(wallet->cs_wallet) {
         std::unique_ptr<Descriptor> desc{GetDescriptor(wallet, coin_control, txo.scriptPubKey)};
         if (desc) return IsSegwit(*desc);
         return false;

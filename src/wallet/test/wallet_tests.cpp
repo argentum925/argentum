@@ -1110,5 +1110,29 @@ BOOST_FIXTURE_TEST_CASE(wallet_change_type_without_legacy_spkm, RegTestingSetup)
     BOOST_CHECK(wallet.TransactionChangeType(std::nullopt, to_pkh) == OutputType::BECH32M);
 }
 
+//! Coin control asks the wallet interface for the public key behind each selected P2PKH coin.
+//! The interface reads the scriptPubKey cache under cs_wallet; a debug build aborts if it does not.
+BOOST_FIXTURE_TEST_CASE(wallet_interface_getpubkey, RegTestingSetup)
+{
+    const auto wallet{std::make_shared<CWallet>(m_node.chain.get(), "", CreateMockableWalletDatabase())};
+    {
+        LOCK(wallet->cs_wallet);
+        wallet->SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+        wallet->SetupDescriptorScriptPubKeyMans();
+    }
+    WalletContext context;
+    const std::unique_ptr<interfaces::Wallet> iwallet{interfaces::MakeWallet(context, wallet)};
+
+    const CTxDestination dest{*Assert(wallet->GetNewDestination(OutputType::LEGACY, ""))};
+    const CKeyID key_id{ToKeyID(std::get<PKHash>(dest))};
+    CPubKey pubkey;
+    BOOST_CHECK(iwallet->getPubKey(GetScriptForDestination(dest), key_id, pubkey));
+    BOOST_CHECK(pubkey.IsFullyValid());
+    BOOST_CHECK(pubkey.GetID() == key_id);
+
+    // No external signer holds this address, so displayAddress returns false. It reads the cache first.
+    BOOST_CHECK(!iwallet->displayAddress(dest));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 } // namespace wallet
