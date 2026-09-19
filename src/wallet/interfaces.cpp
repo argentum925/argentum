@@ -155,6 +155,9 @@ public:
     }
     bool getPubKey(const CScript& script, const CKeyID& address, CPubKey& pub_key) override
     {
+        // arg: GetSolvingProvider reads the wallet's scriptPubKey cache, which TopUp changes under
+        // cs_wallet; take the lock so this GUI-thread read cannot race a top-up.
+        LOCK(m_wallet->cs_wallet);
         std::unique_ptr<SigningProvider> provider = m_wallet->GetSolvingProvider(script);
         if (provider) {
             return provider->GetPubKey(address, pub_key);
