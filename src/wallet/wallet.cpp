@@ -481,7 +481,9 @@ std::shared_ptr<CWallet> CreateWallet(WalletContext& context, const std::string&
     return wallet;
 }
 
-std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings, bool allow_unnamed)
+// Re-creates wallet from the backup file by copying it into the wallet's directory.
+// If 'load_after_restore=true', the wallet object will be fully initialized and appended to the context.
+std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings, bool load_after_restore, bool allow_unnamed)
 {
     // An empty name resolves to the wallet directory itself, which holds every other wallet and,
     // on a data directory carried over from an older release, the block and chain state as well.
@@ -534,7 +536,9 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
         fs::copy_file(backup_file, wallet_file, fs::copy_options::none);
         wallet_file_copied = true;
 
-        wallet = LoadWallet(context, wallet_name, load_on_start, options, status, error, warnings);
+        if (load_after_restore) {
+            wallet = LoadWallet(context, wallet_name, load_on_start, options, status, error, warnings);
+        }
     } catch (const std::exception& e) {
         assert(!wallet);
         if (!error.empty()) error += Untranslated("\n");
@@ -542,7 +546,7 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
     }
     // Undo only what this call created. A directory that was already there is left alone, along
     // with everything in it.
-    if (!wallet) {
+    if (load_after_restore && !wallet) {
         if (wallet_file_copied) fs::remove(wallet_file);
         if (created_wallet_dir && Assume(fs::is_empty(wallet_path))) fs::remove(wallet_path);
     }
@@ -4520,12 +4524,17 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
         }
 
         // Restore the backup over the wallet that was migrated in place.
-        DatabaseStatus status;
-        std::vector<bilingual_str> warnings;
-        if (!RestoreWallet(context, backup_path, wallet_name, /*load_on_start=*/std::nullopt, status, error, warnings, /*allow_unnamed=*/true)) {
-            error += _("\nUnable to restore backup of wallet.");
+        // Reload it into memory if the wallet was previously loaded.
+        bilingual_str restore_error;
+        const auto& ptr_wallet = RestoreWallet(context, backup_path, wallet_name, /*load_on_start=*/std::nullopt, status, restore_error, warnings, /*load_after_restore=*/was_loaded, /*allow_unnamed=*/true);
+        if (!restore_error.empty()) {
+            error += restore_error + _("\nUnable to restore backup of wallet.");
             return util::Error{error};
         }
+
+        // Verify that there is no dangling wallet: when the wallet wasn't loaded before, expect null.
+        bool wallet_reloaded = ptr_wallet != nullptr;
+        assert(was_loaded == wallet_reloaded);
 
         return util::Error{error};
     }

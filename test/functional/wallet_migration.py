@@ -959,11 +959,10 @@ class WalletMigrationTest(DigiByteTestFramework):
         wallet.addmultisigaddress(2, [wallet.getnewaddress(), get_generate_key().pubkey])
         wallet.importaddress(get_generate_key().p2pkh_addr)
 
-        assert_raises_rpc_error(-4, "Failed to create database", wallet.migratewallet)
+        wallet.unloadwallet()
+        assert_raises_rpc_error(-4, "Failed to create database", self.nodes[0].migratewallet, "failed")
 
-        assert "failed" in self.nodes[0].listwallets()
-        assert "failed_watchonly" not in self.nodes[0].listwallets()
-        assert "failed_solvables" not in self.nodes[0].listwallets()
+        assert all(wallet not in self.nodes[0].listwallets() for wallet in ["failed", "failed_watchonly", "failed_solvables"])
 
         assert not (self.nodes[0].wallets_path / "failed_watchonly").exists()
         # Since the file in failed_solvables is one that we put there, migration shouldn't touch it
@@ -971,12 +970,23 @@ class WalletMigrationTest(DigiByteTestFramework):
         new_shasum = sha256sum_file(solvables_path / "wallet.dat")
         assert_equal(original_shasum, new_shasum)
 
-        wallet.unloadwallet()
         # Check the wallet we tried to migrate is still BDB
         with open(self.nodes[0].wallets_path / "failed" / "wallet.dat", "rb") as f:
             data = f.read(16)
             _, _, magic = struct.unpack("QII", data)
             assert_equal(magic, BTREE_MAGIC)
+
+        ####################################################
+        # Perform the same test with a loaded legacy wallet.
+        # The wallet should remain loaded after the failure.
+        #
+        # Advance time to generate a different backup name
+        self.nodes[0].setmocktime(self.nodes[0].getblockheader(self.nodes[0].getbestblockhash())['time'] + 100)
+        assert "failed" not in self.nodes[0].listwallets()
+        self.nodes[0].loadwallet("failed")
+        assert_raises_rpc_error(-4, "Failed to create database", self.nodes[0].migratewallet, "failed")
+        wallets = self.nodes[0].listwallets()
+        assert "failed" in wallets and all(wallet not in wallets for wallet in ["failed_watchonly", "failed_solvables"])
 
     def test_blank(self):
         self.log.info("Test that a blank wallet is migrated")
