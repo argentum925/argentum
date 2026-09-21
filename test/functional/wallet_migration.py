@@ -4,6 +4,7 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test Migrating a wallet from legacy to descriptor."""
 
+import os.path
 import random
 import shutil
 import struct
@@ -20,7 +21,7 @@ from test_framework.descriptors import descsum_create
 from test_framework.key import ECPubKey
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.messages import COIN, CTransaction, CTxOut
-from test_framework.script_util import key_to_p2pkh_script, key_to_p2pk_script, script_to_p2sh_script, script_to_p2wsh_script
+from test_framework.script_util import key_to_p2pkh_script, key_to_p2pk_script, keys_to_multisig_script, script_to_p2sh_script, script_to_p2wsh_script
 from test_framework.util import (
     assert_equal,
     assert_raises_rpc_error,
@@ -54,6 +55,12 @@ class WalletMigrationTest(DigiByteTestFramework):
             file_magic = f.read(16)
             assert_equal(file_magic, b'SQLite format 3\x00')
         assert_equal(self.nodes[0].get_wallet_rpc(wallet_name).getwalletinfo()["format"], "sqlite")
+
+    def assert_is_bdb(self, wallet_name):
+        with open(self.nodes[0].wallets_path / wallet_name / self.wallet_data_filename, "rb") as f:
+            data = f.read(16)
+            _, _, magic = struct.unpack("QII", data)
+            assert_equal(magic, BTREE_MAGIC)
 
     def create_legacy_wallet(self, wallet_name, disable_private_keys=False, blank=False):
         self.nodes[0].createwallet(wallet_name=wallet_name, descriptors=False, disable_private_keys=disable_private_keys, blank=blank)
@@ -618,6 +625,29 @@ class WalletMigrationTest(DigiByteTestFramework):
         assert_equal(info["descriptors"], True)
         assert_equal(info["format"], "sqlite")
 
+    def test_default_wallet_watch_only(self):
+        self.log.info("Test unnamed (default) watch-only wallet migration")
+        node = self.nodes[0]
+        default = node.get_wallet_rpc(self.default_wallet_name)
+        wallet = self.create_legacy_wallet("", blank=True)
+        wallet.importaddress(default.getnewaddress(address_type="legacy"))
+
+        res = wallet.migratewallet()
+        wallet = node.get_wallet_rpc(res["wallet_name"])
+
+        info = wallet.getwalletinfo()
+        assert_equal(info["descriptors"], True)
+        assert_equal(info["format"], "sqlite")
+        assert_equal(info["private_keys_enabled"], False)
+        assert_equal(info["walletname"], "_watchonly")
+        # Check the default wallet is not available anymore
+        assert not (node.wallets_path / "wallet.dat").exists()
+
+        # Leave the wallet directory as it was found, for the tests that follow.
+        wallet.unloadwallet()
+        shutil.rmtree(node.wallets_path / "_watchonly")
+        os.remove(res["backup_path"])
+
     def test_direct_file(self):
         self.log.info("Test migration of a wallet that is not in a wallet directory")
         wallet = self.create_legacy_wallet("plainfile")
@@ -971,10 +1001,7 @@ class WalletMigrationTest(DigiByteTestFramework):
         assert_equal(original_shasum, new_shasum)
 
         # Check the wallet we tried to migrate is still BDB
-        with open(self.nodes[0].wallets_path / "failed" / "wallet.dat", "rb") as f:
-            data = f.read(16)
-            _, _, magic = struct.unpack("QII", data)
-            assert_equal(magic, BTREE_MAGIC)
+        self.assert_is_bdb("failed")
 
         ####################################################
         # Perform the same test with a loaded legacy wallet.
@@ -1003,35 +1030,47 @@ class WalletMigrationTest(DigiByteTestFramework):
         p2pk_script = key_to_p2pk_script(pubkey)
         wallet.importaddress(address=p2pk_script.hex())
         res = wallet.migratewallet()
-        wo_wallet = self.nodes[0].get_wallet_rpc(res['watchonly_name'])
+        wo_wallet = self.nodes[0].get_wallet_rpc(res['wallet_name'])
         assert_equal(wo_wallet.listdescriptors()['descriptors'][0]['desc'], descsum_create(f'pk({pubkey.hex()})'))
+        assert_equal(wo_wallet.getwalletinfo()["private_keys_enabled"], False)
+
+        # Ensure that migrating a wallet with watch-only scripts does not create a spendable wallet.
+        assert_equal('bare_p2pk_watchonly', res['wallet_name'])
+        assert "bare_p2pk" not in self.nodes[0].listwallets()
+        assert "bare_p2pk" not in [w["name"] for w in self.nodes[0].listwalletdir()["wallets"]]
+        assert os.path.exists(res['backup_path'])
+
         wo_wallet.unloadwallet()
 
     def test_migrate_blank_solvables_only(self):
         self.log.info("Test migrating a blank wallet whose only content is a multisig it can solve but not sign")
         wallet = self.create_legacy_wallet("blank_solvables", blank=True)
-        # A blank legacy wallet has no legacy key store until an import makes one, and
-        # addmultisigaddress does not make it. importmulti does, even with nothing to import.
-        wallet.importmulti([])
+        # A lone redeem script line in a wallet dump, in dumpwallet's format. importwallet stores the
+        # script and nothing else, so the wallet can solve the multisig but holds no address book entry.
         _, pubkey = generate_keypair()
-        addr = wallet.addmultisigaddress(nrequired=1, keys=[pubkey.hex()])["address"]
+        redeem_script = keys_to_multisig_script([pubkey], k=1)
+        addr = script_to_p2sh(redeem_script)
+        dump_path = self.nodes[0].datadir_path / "blank_solvables.dump"
+        dump_path.write_text(f"{redeem_script.hex()} 0 script=1\n")
+        wallet.importwallet(dump_path)
+        assert_equal(wallet.listlabels(), [])
 
         # The multisig address should be ISMINE_NO but we should have the script info
         addr_info = wallet.getaddressinfo(addr)
         assert_equal(addr_info["ismine"], False)
         assert "hex" in addr_info
 
-        # Nothing goes to the main wallet and there is nothing to watch: only a solvables wallet is made
+        # Nothing goes to the main wallet and there is nothing to watch: the solvables wallet is the
+        # only wallet made, and the empty main wallet is removed
         res = wallet.migratewallet()
         assert "watchonly_name" not in res
-        assert_equal(res["solvables_name"], "blank_solvables_solvables")
-        solvables = self.nodes[0].get_wallet_rpc(res["solvables_name"])
-
-        # The multisig should not be in the spendable wallet
-        assert_equal(wallet.getwalletinfo()["descriptors"], True)
-        addr_info = wallet.getaddressinfo(addr)
-        assert_equal(addr_info["ismine"], False)
-        assert "hex" not in addr_info
+        assert "solvables_name" not in res
+        assert_equal(res["wallet_name"], "blank_solvables_solvables")
+        solvables = self.nodes[0].get_wallet_rpc(res["wallet_name"])
+        assert_equal(solvables.getwalletinfo()["private_keys_enabled"], False)
+        assert "blank_solvables" not in self.nodes[0].listwallets()
+        assert "blank_solvables" not in [w["name"] for w in self.nodes[0].listwalletdir()["wallets"]]
+        assert os.path.exists(res["backup_path"])
 
         # The multisig address should be in the solvables wallet
         addr_info = solvables.getaddressinfo(addr)
@@ -1056,11 +1095,40 @@ class WalletMigrationTest(DigiByteTestFramework):
         assert_equal(addr_info["iswatchonly"], False)
         assert_equal(addr_info["solvable"], False)
 
-        # Nothing goes anywhere: no watch-only wallet and no solvables wallet
+        # Nothing goes anywhere: no watch-only wallet and no solvables wallet, and the empty main
+        # wallet is removed, so only the backup is left
         res = wallet.migratewallet()
         assert "watchonly_name" not in res
         assert "solvables_name" not in res
-        assert_equal(wallet.getwalletinfo()["descriptors"], True)
+        assert "nothing_to_migrate" not in self.nodes[0].listwallets()
+        assert "nothing_to_migrate" not in [w["name"] for w in self.nodes[0].listwalletdir()["wallets"]]
+        assert os.path.exists(res["backup_path"])
+
+    def test_loading_failure_after_migration(self):
+        self.log.info("Test that a failed loading of the wallet at the end of migration restores the backup")
+        node = self.nodes[0]
+        wallet_name = "failed_load_after_migrate"
+        # arg: testnet rather than upstream's signet -- argentum ships no working signet (see wallet_crosschain.py).
+        # A legacy wallet made there records the testnet genesis as its best block, so once migrated it cannot be
+        # loaded on regtest.
+        self.stop_node(0)
+        node.chain = "testnet4"
+        node.replace_in_config([("regtest=", "testnet="), ("[regtest]", "[test]")])
+        # Stay off the real network; -nowallet keeps the wallets listed in settings from loading on either chain
+        self.start_node(0, extra_args=["-maxconnections=0", "-nowallet"])
+        self.create_legacy_wallet(wallet_name)
+        node.unloadwallet(wallet_name)
+        testnet_wallet_dir = node.wallets_path / wallet_name
+        self.stop_node(0)
+        node.chain = "regtest"
+        node.replace_in_config([("testnet=", "regtest="), ("[test]", "[regtest]")])
+        shutil.move(testnet_wallet_dir, node.wallets_path / wallet_name)
+        self.start_node(0, extra_args=self.extra_args[0] + ["-nowallet"])
+
+        assert_raises_rpc_error(-4, "Wallet loading failed. Wallet files should not be reused across chains.", node.migratewallet, wallet_name)
+
+        # Check the wallet we tried to migrate is still BDB
+        self.assert_is_bdb(wallet_name)
 
 
     def test_failed_backup(self):
@@ -1123,6 +1191,7 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_unloaded_by_path()
         for wallet_name in ["", "named_fail"]:
             self.test_migration_failure(wallet_name)
+        self.test_default_wallet_watch_only()
         self.test_default_wallet()
         self.test_direct_file()
         self.test_addressbook()
@@ -1137,6 +1206,8 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_failed_backup()
         self.test_loaded_wallet_best_block()
         self.test_wallet_tool_legacy_wallet()
+        # Last: it restarts the node on another chain
+        self.test_loading_failure_after_migration()
 
 if __name__ == '__main__':
     WalletMigrationTest().main()
