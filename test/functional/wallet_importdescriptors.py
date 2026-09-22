@@ -70,6 +70,23 @@ class ImportDescriptorsTest(DigiByteTestFramework):
             assert_equal(result[0]['error']['code'], error_code)
             assert_equal(result[0]['error']['message'], error_message)
 
+    def test_hardened_marker_reimport(self):
+        self.log.info("Test that a descriptor which differs only in its hardened marker updates the one already imported")
+        self.nodes[1].createwallet(wallet_name="hardened_marker", disable_private_keys=True, blank=True, descriptors=True)
+        whm = self.nodes[1].get_wallet_rpc("hardened_marker")
+        origin_xpub = "tpubDAXcJ7s7ZwicqjprRaEWdPoHKrCS215qxGYxpusRLLmJuT69ZSicuGdSfyvyKpvUNYBW1s2U3NSrT6vrCYB9e6nZUEvrqnwXPF8ArTCRXMY"
+        request = {"active": True, "range": [0, 20], "timestamp": "now"}
+        self.test_importdesc({**request, "desc": descsum_create(f"pkh([12345678/44'/1'/0']{origin_xpub}/0/*)")},
+                             success=True, wallet=whm)
+        with self.nodes[1].assert_debug_log(expected_msgs=["Update existing descriptor"]):
+            self.test_importdesc({**request, "desc": descsum_create(f"pkh([12345678/44h/1h/0h]{origin_xpub}/0/*)")},
+                                 success=True, wallet=whm)
+        assert_equal(len(whm.listdescriptors()["descriptors"]), 1)
+        whm.getnewaddress(address_type="legacy")
+        whm.unloadwallet()
+        self.nodes[1].loadwallet("hardened_marker")
+        whm.getnewaddress(address_type="legacy")
+
     def run_test(self):
         self.log.info('Setting up wallets')
         self.nodes[0].createwallet(wallet_name='w0', disable_private_keys=False, descriptors=True)
@@ -277,11 +294,11 @@ class ImportDescriptorsTest(DigiByteTestFramework):
         assert_equal(wpriv.getwalletinfo()['keypoolsize'], 21)
 
         self.test_importdesc({**range_request, "range": [5, 10]}, wallet=wpriv, success=False,
-                             error_code=-8, error_message='new range must include current range = [0,20]')
+                             error_code=-4, error_message=f"Could not add descriptor '{range_request['desc']}': new range must include current range = [0,20]")
         self.test_importdesc({**range_request, "range": [0, 10]}, wallet=wpriv, success=False,
-                             error_code=-8, error_message='new range must include current range = [0,20]')
+                             error_code=-4, error_message=f"Could not add descriptor '{range_request['desc']}': new range must include current range = [0,20]")
         self.test_importdesc({**range_request, "range": [5, 20]}, wallet=wpriv, success=False,
-                             error_code=-8, error_message='new range must include current range = [0,20]')
+                             error_code=-4, error_message=f"Could not add descriptor '{range_request['desc']}': new range must include current range = [0,20]")
         assert_equal(wpriv.getwalletinfo()['keypoolsize'], 21)
 
         self.log.info("Check we can change descriptor internal flag")
@@ -397,6 +414,8 @@ class ImportDescriptorsTest(DigiByteTestFramework):
         w1.unloadwallet()
         self.nodes[1].loadwallet('w1')
         assert_raises_rpc_error(-4, 'This wallet has no available keys', w1.getrawchangeaddress, 'legacy')
+
+        self.test_hardened_marker_reimport()
 
         # # Test importing a descriptor containing a WIF private key
         wif_priv = "cQpkD3g8Sh4NnCHiT8DvRRFhrCj6mHH4oi2g46J7V4kBB1XDYEat"  # Argentum regtest WIF (secret ver 239)
