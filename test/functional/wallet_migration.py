@@ -21,6 +21,7 @@ from test_framework.descriptors import descsum_create
 from test_framework.key import ECPubKey
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.messages import COIN, CTransaction, CTxOut
+from test_framework.script import hash160
 from test_framework.script_util import key_to_p2pkh_script, key_to_p2pk_script, keys_to_multisig_script, script_to_p2sh_script, script_to_p2wsh_script
 from test_framework.util import (
     assert_equal,
@@ -1042,6 +1043,59 @@ class WalletMigrationTest(DigiByteTestFramework):
 
         wo_wallet.unloadwallet()
 
+    def test_manual_keys_import(self):
+        self.log.info("Test migrating standalone private keys")
+        wallet = self.create_legacy_wallet("import_privkeys", blank=True)
+        privkey, pubkey = generate_keypair(wif=True)
+        wallet.importprivkey(privkey=privkey, label="hi", rescan=False)
+
+        # Migrate and verify
+        res = self.migrate_wallet(wallet)
+        wallet = self.nodes[0].get_wallet_rpc(res['wallet_name'])
+        assert_equal(wallet.getwalletinfo()["descriptors"], True)
+        self.assert_is_sqlite(res['wallet_name'])
+        assert os.path.exists(res['backup_path'])
+
+        # There should be descriptors containing the imported key for: pk(), pkh(), sh(wpkh()), wpkh()
+        key_origin = hash160(pubkey)[:4].hex()
+        pubkey_hex = pubkey.hex()
+        combo_desc = descsum_create(f"combo([{key_origin}]{pubkey_hex})")
+
+        # Verify all expected descriptors were migrated
+        migrated_desc = [item['desc'] for item in wallet.listdescriptors()['descriptors'] if pubkey.hex() in item['desc']]
+        assert_equal([combo_desc], migrated_desc)
+        wallet.unloadwallet()
+
+        ######################################################
+        self.log.info("Test migrating standalone public keys")
+        wallet = self.create_legacy_wallet("import_pubkeys", blank=True)
+        wallet.importpubkey(pubkey=pubkey_hex, rescan=False)
+
+        res = self.migrate_wallet(wallet)
+        assert_equal(self.nodes[0].get_wallet_rpc(res['wallet_name']).getwalletinfo()["descriptors"], True)
+        self.assert_is_sqlite(res['wallet_name'])
+        assert os.path.exists(res['backup_path'])
+
+        # Same as before, there should be descriptors in the watch-only wallet for the imported pubkey
+        wo_wallet = self.nodes[0].get_wallet_rpc(res['wallet_name'])
+        # Assert this is a watch-only wallet
+        assert_equal(wo_wallet.getwalletinfo()["private_keys_enabled"], False)
+        # As we imported the pubkey only, there will be no key origin in the following descriptors
+        pk_desc = descsum_create(f'pk({pubkey_hex})')
+        pkh_desc = descsum_create(f'pkh({pubkey_hex})')
+        sh_wpkh_desc = descsum_create(f'sh(wpkh({pubkey_hex}))')
+        wpkh_desc = descsum_create(f'wpkh({pubkey_hex})')
+        expected_descs = [pk_desc, pkh_desc, sh_wpkh_desc, wpkh_desc]
+
+        # Verify all expected descriptors were migrated
+        migrated_desc = [item['desc'] for item in wo_wallet.listdescriptors()['descriptors']]
+        assert_equal(expected_descs, migrated_desc)
+        # Ensure that migrating a wallet with watch-only scripts does not create a spendable wallet.
+        assert_equal('import_pubkeys_watchonly', res['wallet_name'])
+        assert "import_pubkeys" not in self.nodes[0].listwallets()
+        assert "import_pubkeys" not in [w["name"] for w in self.nodes[0].listwalletdir()["wallets"]]
+        wo_wallet.unloadwallet()
+
     def test_migrate_blank_solvables_only(self):
         self.log.info("Test migrating a blank wallet whose only content is a multisig it can solve but not sign")
         wallet = self.create_legacy_wallet("blank_solvables", blank=True)
@@ -1201,6 +1255,7 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_failed_migration_cleanup()
         self.test_blank()
         self.test_migrate_simple_watch_only()
+        self.test_manual_keys_import()
         self.test_migrate_blank_solvables_only()
         self.test_migrate_nothing_to_migrate()
         self.test_failed_backup()
