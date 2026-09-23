@@ -191,10 +191,11 @@ class PSBTTest(DigiByteTestFramework):
         psbtx1 = self.nodes[0].walletcreatefundedpsbt([], {self.nodes[2].getnewaddress():10})['psbt']
 
         # If inputs are specified, do not automatically add more:
-        utxo1 = self.nodes[0].listunspent()[0]
+        utxo1 = next(u for u in self.nodes[0].listunspent() if u['amount'] == 3)
         # arg: target derived from ARG's coin denominations. A mining-funded wallet
         # holds one 200000 premine UTXO plus many 3-COIN block-subsidy UTXOs, and
-        # utxo1 (listunspent()[0]) is a 3-COIN coin. The upstream 73000 target forces
+        # utxo1 is a 3-COIN coin, picked by amount because listunspent's order is not
+        # fixed (the premine can come first). The upstream 73000 target forces
         # the premine plus a random number of 3-COIN coins (single-random-draw), so
         # the vin count is non-deterministic. Choosing 3 < target <= 2*3 keeps utxo1
         # alone insufficient (below still fails without add_inputs) while exactly one
@@ -263,7 +264,8 @@ class PSBTTest(DigiByteTestFramework):
 
         # Manually selected inputs can be locked:
         assert_equal(len(self.nodes[0].listlockunspent()), 0)
-        utxo1 = self.nodes[0].listunspent()[0]
+        # arg: lock a 3-COIN coin, not the premine, which the 5000 send below needs
+        utxo1 = next(u for u in self.nodes[0].listunspent() if u['amount'] == 3)
         psbtx1 = self.nodes[0].walletcreatefundedpsbt([{"txid": utxo1['txid'], "vout": utxo1['vout']}], {self.nodes[2].getnewaddress():1}, 0,{"lockUnspents": True})["psbt"]
         assert_equal(len(self.nodes[0].listlockunspent()), 1)
 
