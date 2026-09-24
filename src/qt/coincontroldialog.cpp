@@ -30,6 +30,8 @@
 #include <QFlags>
 #include <QIcon>
 #include <QSettings>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QTreeWidget>
 
 using wallet::CCoinControl;
@@ -115,8 +117,11 @@ CoinControlDialog::CoinControlDialog(CCoinControl& coin_control, WalletModel* _m
 
     // restore list mode and sortorder as a convenience feature
     QSettings settings;
-    if (settings.contains("nCoinControlMode") && !settings.value("nCoinControlMode").toBool())
+    if (settings.contains("nCoinControlMode") && !settings.value("nCoinControlMode").toBool()) {
+        // arg: the list is built once, below. Without the blocker, the button's toggled signal builds it here too.
+        const QSignalBlocker block_toggled(ui->radioTreeMode);
         ui->radioTreeMode->click();
+    }
     if (settings.contains("nCoinControlSortColumn") && settings.contains("nCoinControlSortOrder"))
         sortView(settings.value("nCoinControlSortColumn").toInt(), (static_cast<Qt::SortOrder>(settings.value("nCoinControlSortOrder").toInt())));
 
@@ -356,8 +361,15 @@ void CoinControlDialog::viewItemChanged(QTreeWidgetItem* item, int column)
             m_coin_control.Select(outpt);
 
         // selection changed -> update labels
-        if (ui->treeWidget->isEnabled()) // do not update on every click for (un)select all
-            CoinControlDialog::updateLabels(m_coin_control, model, this);
+        // arg: one queued recount per click. Ticking an address row in tree mode sets the check box
+        // of every coin in it, and recounting after each change is quadratic in the row's size.
+        if (ui->treeWidget->isEnabled() && !m_update_labels_queued) { // do not update on every click for (un)select all
+            m_update_labels_queued = true;
+            QTimer::singleShot(0, this, [this] {
+                m_update_labels_queued = false;
+                CoinControlDialog::updateLabels(m_coin_control, model, this);
+            });
+        }
     }
 }
 

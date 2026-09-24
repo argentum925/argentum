@@ -71,6 +71,9 @@ private:
 
     const PlatformStyle *platformStyle;
 
+    //! arg: a label recount is queued and has not run yet (see viewItemChanged)
+    bool m_update_labels_queued{false};
+
     void sortView(int, Qt::SortOrder);
     void updateView();
 

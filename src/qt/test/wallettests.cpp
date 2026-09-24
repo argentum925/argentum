@@ -11,6 +11,7 @@
 #include <qt/digibyteamountfield.h>
 #include <qt/digibyteunits.h>
 #include <qt/clientmodel.h>
+#include <qt/coincontroldialog.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
 #include <qt/platformstyle.h>
@@ -37,9 +38,14 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QEvent>
 #include <QObject>
+#include <QPointer>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QSettings>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QTextEdit>
 #include <QListView>
@@ -225,6 +231,170 @@ public:
     }
 
 };
+
+//! Counts the events of one type received by widgets of one class (or a subclass) with one object name.
+class EventCounter : public QObject
+{
+public:
+    EventCounter(QEvent::Type type, const char* class_name, const QString& object_name)
+        : m_type(type), m_class_name(class_name), m_object_name(object_name) {}
+
+    int count{0};
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* event) override
+    {
+        if (event->type() == m_type && obj->inherits(m_class_name) && obj->objectName() == m_object_name) ++count;
+        return false;
+    }
+
+private:
+    const QEvent::Type m_type;
+    const char* const m_class_name;
+    const QString m_object_name;
+};
+
+//! Creates a coin control dialog that restores tree mode from the saved setting.
+std::unique_ptr<CoinControlDialog> CreateInTreeMode(wallet::CCoinControl& coin_control, WalletModel& walletModel, const PlatformStyle* platformStyle)
+{
+    QSettings settings;
+    settings.setValue("nCoinControlMode", false); // false = tree mode
+    settings.remove("nCoinControlSortColumn");
+    settings.remove("nCoinControlSortOrder");
+    return std::make_unique<CoinControlDialog>(coin_control, &walletModel, platformStyle);
+}
+
+//! Shows a dialog as the GUI does. This can rebuild the coin list (a style sheet's palette change on
+//! the first polish), so take item pointers after it.
+void Show(QDialog& dialog)
+{
+    dialog.show();
+    qApp->processEvents();
+}
+
+// arg: a coin control dialog restored to tree mode builds its coin list once on construction.
+void TestCoinControlTreeModeBuild(WalletModel& walletModel, const PlatformStyle* platformStyle)
+{
+    const auto coins = walletModel.wallet().listCoins();
+    int num_coins = 0;
+    for (const auto& group : coins) num_coins += int(group.second.size());
+    QVERIFY(num_coins > int(coins.size())); // context check: an address row holds more than one coin
+
+    // Each build disables the coin list, then enables it again.
+    EventCounter builds(QEvent::EnabledChange, "QTreeWidget", "treeWidget");
+    qApp->installEventFilter(&builds);
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    qApp->removeEventFilter(&builds);
+    QCOMPARE(builds.count, 2);
+
+    // The mode buttons still rebuild the list.
+    Show(*dialog);
+    QTreeWidget* tree = dialog->findChild<QTreeWidget*>("treeWidget");
+    QCOMPARE(tree->topLevelItemCount(), int(coins.size()));
+    dialog->findChild<QRadioButton*>("radioListMode")->click();
+    QCOMPARE(tree->topLevelItemCount(), num_coins);
+    dialog->findChild<QRadioButton*>("radioTreeMode")->click();
+    QCOMPARE(tree->topLevelItemCount(), int(coins.size()));
+}
+
+// arg: ticking an address row in tree mode recounts the labels once, not once per coin.
+void TestCoinControlTickAddressRow(WalletModel& walletModel, const PlatformStyle* platformStyle)
+{
+    const auto coins = walletModel.wallet().listCoins();
+    QVERIFY(coins.size() == 1); // context check, coins received only on one destination
+    const auto& outputs = coins.begin()->second;
+    QVERIFY(outputs.size() > 2);
+
+    // A locked coin of the row is not selected.
+    const COutPoint locked = std::get<0>(outputs.front());
+    QVERIFY(walletModel.wallet().lockCoin(locked, /*write_to_db=*/false));
+    const int expected_quantity = int(outputs.size()) - 1;
+    CAmount expected_amount = 0;
+    for (const auto& [outpoint, out] : outputs) {
+        if (outpoint != locked) expected_amount += out.txout.nValue;
+    }
+
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QTreeWidget* tree = dialog->findChild<QTreeWidget*>("treeWidget");
+    QCOMPARE(tree->topLevelItemCount(), 1);
+    QTreeWidgetItem* row = tree->topLevelItem(0);
+    QCOMPARE(row->childCount(), int(outputs.size()));
+
+    // Each recount sets this label's tooltip once.
+    EventCounter recounts(QEvent::ToolTipChange, "QLabel", "labelCoinControlFee");
+    dialog->findChild<QLabel*>("labelCoinControlFee")->installEventFilter(&recounts);
+    QLabel* quantity = dialog->findChild<QLabel*>("labelCoinControlQuantity");
+    QLabel* amount = dialog->findChild<QLabel*>("labelCoinControlAmount");
+    const DigiByteUnit unit = walletModel.getOptionsModel()->getDisplayUnit();
+
+    // Column 0 holds the check boxes. setCheckState is what a click on a box does.
+    QTreeWidgetItem* coin = row->child(row->child(0)->isDisabled() ? 1 : 0);
+    coin->setCheckState(0, Qt::Checked);
+    qApp->processEvents();
+    QCOMPARE(quantity->text(), QString("1"));
+    QCOMPARE(recounts.count, 1);
+    coin->setCheckState(0, Qt::Unchecked);
+    qApp->processEvents();
+    QCOMPARE(quantity->text(), QString("0"));
+
+    recounts.count = 0;
+    row->setCheckState(0, Qt::Checked);
+    qApp->processEvents();
+    QCOMPARE(quantity->text(), QString::number(expected_quantity));
+    QCOMPARE(amount->text(), DigiByteUnits::formatWithUnit(unit, expected_amount));
+    QCOMPARE(int(coin_control.ListSelected().size()), expected_quantity);
+    QVERIFY(!coin_control.IsSelected(locked));
+    QCOMPARE(recounts.count, 1);
+
+    recounts.count = 0;
+    row->setCheckState(0, Qt::Unchecked);
+    qApp->processEvents();
+    QCOMPARE(quantity->text(), QString("0"));
+    QVERIFY(!coin_control.HasSelected());
+    QCOMPARE(recounts.count, 1);
+
+    // "(un)select all" recounts once by itself.
+    QPushButton* select_all = dialog->findChild<QPushButton*>("pushButtonSelectAll");
+    recounts.count = 0;
+    select_all->click();
+    qApp->processEvents();
+    QCOMPARE(quantity->text(), QString::number(expected_quantity));
+    QCOMPARE(recounts.count, 1);
+    select_all->click();
+    qApp->processEvents();
+    QCOMPARE(quantity->text(), QString("0"));
+
+    walletModel.wallet().unlockCoin(locked);
+}
+
+// arg: closing the dialog while a label recount is queued. The recount is queued on the dialog, so a dialog deleted at
+// once takes it with it. Closed as the GUI closes it (OK, then a deferred delete), the recount runs first. Either way
+// the tick's selection stays: the send page reads it after the dialog has gone.
+void TestCoinControlCloseWithRecountQueued(WalletModel& walletModel, const PlatformStyle* platformStyle)
+{
+    for (const bool gui_close : {false, true}) {
+        wallet::CCoinControl coin_control;
+        auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+        Show(*dialog);
+        QTreeWidgetItem* coin = dialog->findChild<QTreeWidget*>("treeWidget")->topLevelItem(0)->child(0);
+        coin->setCheckState(0, Qt::Checked); // queues one recount on the dialog
+        const QPointer<CoinControlDialog> dialog_alive{dialog.get()};
+        if (gui_close) {
+            dialog->setAttribute(Qt::WA_DeleteOnClose); // as GUIUtil::ShowModalDialogAsynchronously sets it
+            dialog.release()->findChild<QDialogButtonBox*>("buttonBox")->button(QDialogButtonBox::Ok)->click();
+            qApp->processEvents(); // runs the queued recount. With no event loop running, the deferred delete waits.
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        } else {
+            dialog.reset();
+            qApp->processEvents(); // a recount still queued for the deleted dialog would run here
+        }
+        QVERIFY(dialog_alive.isNull());
+        QCOMPARE(coin_control.ListSelected().size(), size_t{1});
+    }
+}
 
 //! Simple qt wallet tests.
 //
@@ -417,6 +587,18 @@ void TestGUIWatchOnly(interfaces::Node& node, TestChain100Setup& test)
     QVERIFY(DecodeRawPSBT(psbt, MakeByteSpan(*decoded_psbt), err));
 }
 
+// arg: the coin control dialog in tree mode, on a wallet that holds the chain's mature coinbase outputs.
+void TestCoinControl(interfaces::Node& node, TestChain100Setup& test)
+{
+    const std::shared_ptr<wallet::CWallet>& wallet = SetupDescriptorsWallet(node, test);
+    std::unique_ptr<const PlatformStyle> platformStyle(PlatformStyle::instantiate("other"));
+    MiniGUI mini_gui(node, platformStyle.get());
+    mini_gui.initModelForWallet(node, wallet, platformStyle.get());
+    TestCoinControlTreeModeBuild(*mini_gui.walletModel, platformStyle.get());
+    TestCoinControlTickAddressRow(*mini_gui.walletModel, platformStyle.get());
+    TestCoinControlCloseWithRecountQueued(*mini_gui.walletModel, platformStyle.get());
+}
+
 void TestGUI(interfaces::Node& node)
 {
     // Set up wallet and chain with 105 blocks (5 mature blocks for spending).
@@ -435,6 +617,8 @@ void TestGUI(interfaces::Node& node)
     // Legacy watch-only wallet test
     // Verify PSBT creation.
     TestGUIWatchOnly(node, test);
+
+    TestCoinControl(node, test);
 }
 
 } // namespace
