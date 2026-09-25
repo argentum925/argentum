@@ -40,6 +40,7 @@
 #include <QClipboard>
 #include <QEvent>
 #include <QObject>
+#include <QPalette>
 #include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
@@ -264,8 +265,7 @@ std::unique_ptr<CoinControlDialog> CreateInTreeMode(wallet::CCoinControl& coin_c
     return std::make_unique<CoinControlDialog>(coin_control, &walletModel, platformStyle);
 }
 
-//! Shows a dialog as the GUI does. This can rebuild the coin list (a style sheet's palette change on
-//! the first polish), so take item pointers after it.
+//! Shows a dialog as the GUI does.
 void Show(QDialog& dialog)
 {
     dialog.show();
@@ -587,6 +587,36 @@ void TestGUIWatchOnly(interfaces::Node& node, TestChain100Setup& test)
     QVERIFY(DecodeRawPSBT(psbt, MakeByteSpan(*decoded_psbt), err));
 }
 
+// arg: a coin control dialog does not rebuild its coin list when it first appears. A style sheet that sets a dialog's
+// colors changes its palette at that moment. A palette change while the dialog is shown still rebuilds the list.
+void TestCoinControlFirstShowDoesNotRebuild(WalletModel& walletModel, const PlatformStyle* platformStyle)
+{
+    struct RestoreStyleSheet {
+        const QString style_sheet{qApp->styleSheet()};
+        ~RestoreStyleSheet() { qApp->setStyleSheet(style_sheet); }
+    } restore_style_sheet;
+    qApp->setStyleSheet("QDialog { background-color: #ffffff; color: #1a1a1a; }"); // the light theme's dialog rule
+
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    EventCounter builds(QEvent::EnabledChange, "QTreeWidget", "treeWidget");
+    EventCounter palette_changes(QEvent::PaletteChange, "QDialog", dialog->objectName());
+    dialog->installEventFilter(&palette_changes);
+    qApp->installEventFilter(&builds);
+    Show(*dialog);
+    qApp->removeEventFilter(&builds);
+    QVERIFY(palette_changes.count > 0); // control: the style sheet did change the palette as the dialog appeared
+    QCOMPARE(builds.count, 0);
+    QCOMPARE(dialog->findChild<QTreeWidget*>("treeWidget")->topLevelItemCount(), int(walletModel.wallet().listCoins().size()));
+
+    // A palette change while the dialog is shown rebuilds the list.
+    builds.count = 0;
+    qApp->installEventFilter(&builds);
+    dialog->setPalette(QPalette(Qt::darkGray));
+    qApp->removeEventFilter(&builds);
+    QCOMPARE(builds.count, 2);
+}
+
 // arg: the coin control dialog in tree mode, on a wallet that holds the chain's mature coinbase outputs.
 void TestCoinControl(interfaces::Node& node, TestChain100Setup& test)
 {
@@ -597,6 +627,7 @@ void TestCoinControl(interfaces::Node& node, TestChain100Setup& test)
     TestCoinControlTreeModeBuild(*mini_gui.walletModel, platformStyle.get());
     TestCoinControlTickAddressRow(*mini_gui.walletModel, platformStyle.get());
     TestCoinControlCloseWithRecountQueued(*mini_gui.walletModel, platformStyle.get());
+    TestCoinControlFirstShowDoesNotRebuild(*mini_gui.walletModel, platformStyle.get());
 }
 
 void TestGUI(interfaces::Node& node)

@@ -563,7 +563,9 @@ void CoinControlDialog::updateLabels(CCoinControl& m_coin_control, WalletModel *
 
 void CoinControlDialog::changeEvent(QEvent* e)
 {
-    if (e->type() == QEvent::PaletteChange) {
+    // arg: only while shown. The theme's style sheet changes the dialog's palette as it first appears, and the lock
+    // icons' color, the only color the list takes when it is built, does not depend on the dialog's palette.
+    if (e->type() == QEvent::PaletteChange && isVisible()) {
         updateView();
     }
 
