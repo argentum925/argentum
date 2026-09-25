@@ -21,6 +21,7 @@ class WalletTests : public QObject
 
 private Q_SLOTS:
     void walletTests();
+    void coinControlAutoSelectTests(); // arg: the coin control auto-selector
 };
 
 #endif // DIGIBYTE_QT_TEST_WALLETTESTS_H

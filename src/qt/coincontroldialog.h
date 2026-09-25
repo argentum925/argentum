@@ -68,6 +68,7 @@ private:
     QAction* m_copy_transaction_outpoint_action;
     QAction *lockAction;
     QAction *unlockAction;
+    QAction* m_select_up_to_limit_action; //!< arg: the auto-selector (selectCoinsUpToLimit)
 
     const PlatformStyle *platformStyle;
 
@@ -116,6 +117,7 @@ private Q_SLOTS:
     void buttonBoxClicked(QAbstractButton*);
     void buttonSelectAllClicked();
     void updateLabelLocked();
+    void selectCoinsUpToLimit(QTreeWidgetItem* row); //!< arg: the auto-selector
 };
 
 #endif // DIGIBYTE_QT_COINCONTROLDIALOG_H

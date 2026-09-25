@@ -64,6 +64,10 @@ CoinControlDialog::CoinControlDialog(CCoinControl& coin_control, WalletModel* _m
     contextMenu->addSeparator();
     lockAction = contextMenu->addAction(tr("L&ock unspent"), this, &CoinControlDialog::lockCoin);
     unlockAction = contextMenu->addAction(tr("&Unlock unspent"), this, &CoinControlDialog::unlockCoin);
+    // arg: the auto-selector, for address rows in tree mode (see showMenu)
+    contextMenu->addSeparator();
+    m_select_up_to_limit_action = contextMenu->addAction(tr("&Select coins up to the size limit"), this, [this] { selectCoinsUpToLimit(contextMenuItem); });
+    m_select_up_to_limit_action->setObjectName("selectUpToLimitAction");
     connect(ui->treeWidget, &QWidget::customContextMenuRequested, this, &CoinControlDialog::showMenu);
 
     // clipboard actions
@@ -186,6 +190,7 @@ void CoinControlDialog::showMenu(const QPoint &point)
         if (item->data(COLUMN_ADDRESS, TxHashRole).toString().length() == 64) // transaction hash is 64 characters (this means it is a child node, so it is not a parent node in tree mode)
         {
             m_copy_transaction_outpoint_action->setEnabled(true);
+            m_select_up_to_limit_action->setEnabled(false); // arg: the auto-selector works on address rows
             if (model->wallet().isLockedCoin(COutPoint(uint256S(item->data(COLUMN_ADDRESS, TxHashRole).toString().toStdString()), item->data(COLUMN_ADDRESS, VOutRole).toUInt())))
             {
                 lockAction->setEnabled(false);
@@ -202,6 +207,7 @@ void CoinControlDialog::showMenu(const QPoint &point)
             m_copy_transaction_outpoint_action->setEnabled(false);
             lockAction->setEnabled(false);
             unlockAction->setEnabled(false);
+            m_select_up_to_limit_action->setEnabled(true); // arg: the auto-selector
         }
 
         // show context menu
@@ -386,6 +392,109 @@ void CoinControlDialog::updateLabelLocked()
     else ui->labelLocked->setVisible(false);
 }
 
+namespace {
+// arg: the per-input part of updateLabels' size estimate, moved here unchanged (out.txout -> txout). The
+// auto-selector sizes coins with it too.
+void AddInputBytes(const CTxOut& txout, WalletModel* model, unsigned int& nBytesInputs, bool& fWitness)
+{
+    CTxDestination address;
+    int witnessversion = 0;
+    std::vector<unsigned char> witnessprogram;
+    if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram))
+    {
+        // add input skeleton bytes (outpoint, scriptSig size, nSequence)
+        nBytesInputs += (32 + 4 + 1 + 4);
+
+        if (witnessversion == 0) { // P2WPKH
+            // 1 WU (witness item count) + 72 WU (ECDSA signature with len byte) + 34 WU (pubkey with len byte)
+            nBytesInputs += 107 / WITNESS_SCALE_FACTOR;
+        } else if (witnessversion == 1) { // P2TR key-path spend
+            // 1 WU (witness item count) + 65 WU (Schnorr signature with len byte)
+            nBytesInputs += 66 / WITNESS_SCALE_FACTOR;
+        } else {
+            // not supported, should be unreachable
+            throw std::runtime_error("Trying to spend future segwit version script");
+        }
+        fWitness = true;
+    }
+    else if(ExtractDestination(txout.scriptPubKey, address))
+    {
+        CPubKey pubkey;
+        PKHash* pkhash = std::get_if<PKHash>(&address);
+        if (pkhash && model->wallet().getPubKey(txout.scriptPubKey, ToKeyID(*pkhash), pubkey))
+        {
+            nBytesInputs += (pubkey.IsCompressed() ? 148 : 180);
+        }
+        else
+            nBytesInputs += 148; // in all error cases, simply assume 148 here
+    }
+    else nBytesInputs += 148;
+}
+
+// arg: updateLabels' total-size formula, moved here unchanged. It assumes one change output.
+unsigned int TxBytes(unsigned int nBytesInputs, unsigned int nQuantity, bool fWitness)
+{
+    unsigned int nBytes = nBytesInputs + ((CoinControlDialog::payAmounts.size() > 0 ? CoinControlDialog::payAmounts.size() + 1 : 2) * 34) + 10; // always assume +1 output for change here
+    if (fWitness)
+    {
+        // there is some fudging in these numbers related to the actual virtual transaction size calculation that will keep this estimate from being exact.
+        // usually, the result will be an overestimate within a couple of satoshis so that the confirmation dialog ends up displaying a slightly smaller fee.
+        // also, the witness stack size value is a variable sized integer. usually, the number of stack items will be well under the single byte var int limit.
+        nBytes += 2; // account for the serialized marker and flag bytes
+        nBytes += nQuantity; // account for the witness byte that holds the number of stack items for each input.
+    }
+    return nBytes;
+}
+} // namespace
+
+// arg: the auto-selector (an argentum feature, not upstream). On an address row in tree mode: clear every tick, then
+// tick the row's unlocked coins in the order shown until the next coin would take the transaction past the standard
+// size, MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR vbytes. The size is updateLabels' estimate plus two things it
+// under-counts: the input count's varint grows from 1 to 3 bytes above 252 inputs, and an output can be 43 bytes
+// (P2WSH, P2TR) where the estimate assumes 34.
+void CoinControlDialog::selectCoinsUpToLimit(QTreeWidgetItem* row)
+{
+    if (!row || row->parent() || !ui->radioTreeMode->isChecked()) return; // address rows in tree mode only
+
+    std::vector<COutPoint> outpoints;
+    outpoints.reserve(row->childCount());
+    for (int i = 0; i < row->childCount(); ++i) {
+        const QTreeWidgetItem* coin = row->child(i);
+        outpoints.emplace_back(uint256S(coin->data(COLUMN_ADDRESS, TxHashRole).toString().toStdString()), coin->data(COLUMN_ADDRESS, VOutRole).toUInt());
+    }
+    const std::vector<interfaces::WalletTxOut> outs = model->wallet().getCoins(outpoints); // one entry per outpoint
+
+    // As buttonSelectAllClicked does: change the ticks with the tree disabled, then recount once.
+    ui->treeWidget->setEnabled(false);
+    for (int i = 0; i < ui->treeWidget->topLevelItemCount(); i++)
+        if (ui->treeWidget->topLevelItem(i)->checkState(COLUMN_CHECKBOX) != Qt::Unchecked)
+            ui->treeWidget->topLevelItem(i)->setCheckState(COLUMN_CHECKBOX, Qt::Unchecked);
+    m_coin_control.UnSelectAll(); // also selections with no row; the send would spend them too
+
+    const unsigned int limit = MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR;
+    const unsigned int outputs = payAmounts.size() > 0 ? payAmounts.size() + 1 : 2;
+    unsigned int bytes_inputs = 0;
+    unsigned int quantity = 0;
+    bool witness = false;
+    for (int i = 0; i < row->childCount(); ++i) {
+        const interfaces::WalletTxOut& out = outs[i];
+        // locked (asked of the wallet, as showMenu does), spent, or no longer in the chain
+        if (model->wallet().isLockedCoin(outpoints[i]) || out.depth_in_main_chain < 0 || out.is_spent) continue;
+        unsigned int next_inputs = bytes_inputs;
+        bool next_witness = witness;
+        AddInputBytes(out.txout, model, next_inputs, next_witness);
+        const unsigned int next_quantity = quantity + 1;
+        const unsigned int bytes = TxBytes(next_inputs, next_quantity, next_witness) + (next_quantity > 252 ? 2 : 0) + outputs * 9;
+        if (bytes > limit) break;
+        bytes_inputs = next_inputs;
+        quantity = next_quantity;
+        witness = next_witness;
+        row->child(i)->setCheckState(COLUMN_CHECKBOX, Qt::Checked); // viewItemChanged selects it
+    }
+    ui->treeWidget->setEnabled(true);
+    CoinControlDialog::updateLabels(m_coin_control, model, this);
+}
+
 void CoinControlDialog::updateLabels(CCoinControl& m_coin_control, WalletModel *model, QDialog* dialog)
 {
     if (!model)
@@ -428,53 +537,14 @@ void CoinControlDialog::updateLabels(CCoinControl& m_coin_control, WalletModel *
         nAmount += out.txout.nValue;
 
         // Bytes
-        CTxDestination address;
-        int witnessversion = 0;
-        std::vector<unsigned char> witnessprogram;
-        if (out.txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram))
-        {
-            // add input skeleton bytes (outpoint, scriptSig size, nSequence)
-            nBytesInputs += (32 + 4 + 1 + 4);
-
-            if (witnessversion == 0) { // P2WPKH
-                // 1 WU (witness item count) + 72 WU (ECDSA signature with len byte) + 34 WU (pubkey with len byte)
-                nBytesInputs += 107 / WITNESS_SCALE_FACTOR;
-            } else if (witnessversion == 1) { // P2TR key-path spend
-                // 1 WU (witness item count) + 65 WU (Schnorr signature with len byte)
-                nBytesInputs += 66 / WITNESS_SCALE_FACTOR;
-            } else {
-                // not supported, should be unreachable
-                throw std::runtime_error("Trying to spend future segwit version script");
-            }
-            fWitness = true;
-        }
-        else if(ExtractDestination(out.txout.scriptPubKey, address))
-        {
-            CPubKey pubkey;
-            PKHash* pkhash = std::get_if<PKHash>(&address);
-            if (pkhash && model->wallet().getPubKey(out.txout.scriptPubKey, ToKeyID(*pkhash), pubkey))
-            {
-                nBytesInputs += (pubkey.IsCompressed() ? 148 : 180);
-            }
-            else
-                nBytesInputs += 148; // in all error cases, simply assume 148 here
-        }
-        else nBytesInputs += 148;
+        AddInputBytes(out.txout, model, nBytesInputs, fWitness); // arg: shared with the auto-selector
     }
 
     // calculation
     if (nQuantity > 0)
     {
         // Bytes
-        nBytes = nBytesInputs + ((CoinControlDialog::payAmounts.size() > 0 ? CoinControlDialog::payAmounts.size() + 1 : 2) * 34) + 10; // always assume +1 output for change here
-        if (fWitness)
-        {
-            // there is some fudging in these numbers related to the actual virtual transaction size calculation that will keep this estimate from being exact.
-            // usually, the result will be an overestimate within a couple of satoshis so that the confirmation dialog ends up displaying a slightly smaller fee.
-            // also, the witness stack size value is a variable sized integer. usually, the number of stack items will be well under the single byte var int limit.
-            nBytes += 2; // account for the serialized marker and flag bytes
-            nBytes += nQuantity; // account for the witness byte that holds the number of stack items for each input.
-        }
+        nBytes = TxBytes(nBytesInputs, nQuantity, fWitness); // arg: shared with the auto-selector
 
         // in the subtract fee from amount case, we can tell if zero change already and subtract the bytes, so that fee calculation afterwards is accurate
         if (CoinControlDialog::fSubtractFeeFromAmount)

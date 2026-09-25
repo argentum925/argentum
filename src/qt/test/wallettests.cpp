@@ -5,9 +5,13 @@
 #include <qt/test/util.h>
 
 #include <wallet/coincontrol.h>
+#include <coins.h>
+#include <consensus/consensus.h>
+#include <consensus/validation.h>
 #include <interfaces/chain.h>
 #include <interfaces/node.h>
 #include <key_io.h>
+#include <policy/policy.h>
 #include <qt/digibyteamountfield.h>
 #include <qt/digibyteunits.h>
 #include <qt/clientmodel.h>
@@ -24,14 +28,19 @@
 #include <qt/transactiontablemodel.h>
 #include <qt/transactionview.h>
 #include <qt/walletmodel.h>
+#include <script/sign.h>
+#include <script/signingprovider.h>
 #include <script/solver.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
 #include <wallet/test/util.h>
 #include <wallet/wallet.h>
 
+#include <algorithm>
 #include <chrono>
+#include <functional>
 #include <memory>
+#include <set>
 
 #include <QAbstractButton>
 #include <QAction>
@@ -39,6 +48,9 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QEvent>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMenu>
 #include <QObject>
 #include <QPalette>
 #include <QPointer>
@@ -652,6 +664,370 @@ void TestGUI(interfaces::Node& node)
     TestCoinControl(node, test);
 }
 
+
+// arg: the coin control auto-selector. Its fixture wallet has four address rows: A, 700 P2PKH coins; B, 20 P2PKH
+// coins; C, 3 P2WPKH coins; D, 1,480 P2WPKH coins. Rows A and B take updateLabels' getPubKey branch, rows C and D its
+// witness branch.
+struct AutoSelectFixture {
+    CKey key_a, key_b, key_c, key_d;
+    std::vector<COutPoint> row_a, row_b, row_c, row_d; // in the funding transaction's output order
+    static CAmount AmountA(int i) { return 200'000 + 100 * i; } // distinct amounts, so the sort order is known
+    static CAmount AmountB(int j) { return 300'000 + 100 * j; }
+    static CAmount AmountC(int k) { return 400'000 + 100 * k; }
+    static CAmount AmountD(int m) { return 500'000 + 10 * m; }
+    //! row_a[699] is first by amount (largest first), row_a[600] falls inside the selection.
+    std::vector<COutPoint> Locked() const { return {row_a[699], row_a[600], row_b[19]}; }
+};
+
+//! One transaction paying every fixture coin, spending the height-1 coinbase (the regtest premine).
+CMutableTransaction FundingTx(TestChain100Setup& test, AutoSelectFixture& f)
+{
+    const CTransactionRef& coinbase = test.m_coinbase_txns[0];
+    CMutableTransaction mtx;
+    mtx.vin.emplace_back(COutPoint{coinbase->GetHash(), 0});
+    CAmount total{0};
+    auto pay = [&](const CTxDestination& dest, CAmount value) {
+        mtx.vout.emplace_back(value, GetScriptForDestination(dest));
+        total += value;
+    };
+    for (int i = 0; i < 700; ++i) pay(PKHash(f.key_a.GetPubKey()), f.AmountA(i));
+    for (int j = 0; j < 20; ++j) pay(PKHash(f.key_b.GetPubKey()), f.AmountB(j));
+    for (int k = 0; k < 3; ++k) pay(WitnessV0KeyHash(f.key_c.GetPubKey()), f.AmountC(k));
+    for (int m = 0; m < 1480; ++m) pay(WitnessV0KeyHash(f.key_d.GetPubKey()), f.AmountD(m));
+    const CAmount fee{COIN / 100};
+    assert(coinbase->vout[0].nValue > total + fee);
+    mtx.vout.emplace_back(coinbase->vout[0].nValue - total - fee, GetScriptForDestination(PKHash(test.coinbaseKey.GetPubKey())));
+
+    FillableSigningProvider keystore;
+    keystore.AddKey(test.coinbaseKey);
+    CCoinsView view;
+    CCoinsViewCache cache(&view);
+    AddCoins(cache, *coinbase, /*nHeight=*/1);
+    Coin coin;
+    assert(cache.GetCoin(mtx.vin[0].prevout, coin));
+    std::map<COutPoint, Coin> coins{{mtx.vin[0].prevout, coin}};
+    std::map<int, bilingual_str> errors;
+    assert(SignTransaction(mtx, &keystore, coins, SIGHASH_ALL, errors));
+
+    const uint256 txid{mtx.GetHash()};
+    for (uint32_t n = 0; n < 700; ++n) f.row_a.emplace_back(txid, n);
+    for (uint32_t n = 700; n < 720; ++n) f.row_b.emplace_back(txid, n);
+    for (uint32_t n = 720; n < 723; ++n) f.row_c.emplace_back(txid, n);
+    for (uint32_t n = 723; n < 2203; ++n) f.row_d.emplace_back(txid, n);
+    return mtx;
+}
+
+std::shared_ptr<wallet::CWallet> SetupAutoSelectWallet(interfaces::Node& node, const AutoSelectFixture& f)
+{
+    std::shared_ptr<wallet::CWallet> wallet = std::make_shared<wallet::CWallet>(node.context()->chain.get(), "", CreateMockableWalletDatabase());
+    wallet->LoadWallet();
+    LOCK(wallet->cs_wallet);
+    wallet->SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+    wallet->SetupDescriptorScriptPubKeyMans();
+    for (const CKey* key : {&f.key_a, &f.key_b, &f.key_c, &f.key_d}) {
+        FlatSigningProvider provider;
+        std::string error;
+        std::unique_ptr<Descriptor> desc = Parse("combo(" + EncodeSecret(*key) + ")", provider, error, /*require_checksum=*/false);
+        assert(desc);
+        WalletDescriptor w_desc(std::move(desc), 0, 0, 1, 1);
+        Assert(wallet->AddWalletDescriptor(w_desc, provider, "", false));
+    }
+    const auto [height, hash] = WITH_LOCK(node.context()->chainman->GetMutex(),
+        return std::make_pair(node.context()->chainman->ActiveChain().Height(), node.context()->chainman->ActiveChain().Tip()->GetBlockHash()));
+    wallet->SetLastBlockProcessed(height, hash);
+    SyncUpWallet(wallet, node);
+    for (const COutPoint& o : f.Locked()) wallet->LockCoin(o);
+    return wallet;
+}
+
+QTreeWidgetItem* FindRow(QTreeWidget& tree, const CTxDestination& dest)
+{
+    const QString address = QString::fromStdString(EncodeDestination(dest));
+    for (int i = 0; i < tree.topLevelItemCount(); ++i) {
+        if (tree.topLevelItem(i)->text(3 /* address column */) == address) return tree.topLevelItem(i);
+    }
+    return nullptr;
+}
+
+COutPoint OutPointOf(const QTreeWidgetItem& coin) // the dialog's TxHashRole = Qt::UserRole, VOutRole = Qt::UserRole + 1
+{
+    return {uint256S(coin.data(3, Qt::UserRole).toString().toStdString()), coin.data(3, Qt::UserRole + 1).toUInt()};
+}
+
+int BytesLabel(const CoinControlDialog& dialog)
+{
+    return dialog.findChild<QLabel*>("labelCoinControlBytes")->text().remove(QString::fromUtf8(ASYMP_UTF8)).toInt();
+}
+
+//! Runs the auto-selector on `row` by name, so this file compiles without it (then this returns false).
+bool AutoSelect(CoinControlDialog& dialog, QTreeWidgetItem* row)
+{
+    return QMetaObject::invokeMethod(&dialog, "selectCoinsUpToLimit", Q_ARG(QTreeWidgetItem*, row));
+}
+
+std::set<COutPoint> Selected(const wallet::CCoinControl& coin_control)
+{
+    const auto v{coin_control.ListSelected()};
+    return {v.begin(), v.end()};
+}
+
+//! The first `n` unlocked row-A coins by amount: the test's own oracle for "the top of the list".
+std::set<COutPoint> FirstUnlockedA(const AutoSelectFixture& f, size_t n, bool descending)
+{
+    std::vector<int> idx;
+    for (int i = 0; i < 700; ++i) {
+        if (i != 699 && i != 600) idx.push_back(i);
+    }
+    if (descending) std::reverse(idx.begin(), idx.end());
+    std::set<COutPoint> r;
+    for (size_t k = 0; k < n; ++k) r.insert(f.row_a[idx[k]]);
+    return r;
+}
+
+//! Right-clicks `item` as the mouse does and runs `with_menu` while the menu is open, then closes it. False if the
+//! click point does not land on `item`. Needs the dialog shown.
+bool WithContextMenu(CoinControlDialog& dialog, QTreeWidgetItem* item, const std::function<void()>& with_menu)
+{
+    QTreeWidget* tree = dialog.findChild<QTreeWidget*>("treeWidget");
+    tree->scrollToItem(item);
+    const QPoint pos = tree->visualItemRect(item).center();
+    if (tree->itemAt(pos) != item) return false;
+    QMenu* menu = dialog.findChild<QMenu*>();
+    bool ran{false};
+    QTimer::singleShot(0, menu, [&] { with_menu(); ran = true; menu->close(); });
+    Q_EMIT tree->customContextMenuRequested(pos); // showMenu(), which runs the menu's exec()
+    return ran;
+}
+
+// Pins the Bytes label for both input branches, across the move of its size code into shared helpers.
+void TestAutoSelectBytesLabel(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    wallet::CCoinControl coin_control;
+    for (const COutPoint& o : f.row_c) coin_control.Select(o);
+    QCOMPARE(BytesLabel(*CreateInTreeMode(coin_control, walletModel, platformStyle)), 284); // 3 * (41 + 107 / 4) + 2 * 34 + 10 + 2 + 3
+    coin_control.UnSelectAll();
+    for (int j = 0; j < 19; ++j) coin_control.Select(f.row_b[j]);
+    QCOMPARE(BytesLabel(*CreateInTreeMode(coin_control, walletModel, platformStyle)), 2890); // 148 * 19 + 2 * 34 + 10
+}
+
+void TestAutoSelectMenu(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QAction* action = dialog->findChild<QAction*>("selectUpToLimitAction");
+    QVERIFY(action);
+    QTreeWidgetItem* row = FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), PKHash(f.key_b.GetPubKey()));
+    QVERIFY(row);
+    bool on_row{false};
+    QVERIFY(WithContextMenu(*dialog, row, [&] { on_row = action->isEnabled(); action->trigger(); }));
+    QVERIFY(on_row);
+    QCOMPARE(coin_control.ListSelected().size(), size_t{19}); // the action ran the selector on the clicked row
+    row->setExpanded(true);
+    QTreeWidgetItem* coin = row->child(row->child(0)->isDisabled() ? 1 : 0);
+    bool on_coin{true};
+    QVERIFY(WithContextMenu(*dialog, coin, [&] { on_coin = action->isEnabled(); }));
+    QVERIFY(!on_coin);
+}
+
+// Expected counts, from the Bytes label's formula for compressed P2PKH inputs (148 each; outputs * 34 + 10) plus the
+// selector's two terms (+2 above 252 inputs, +9 per output), against 100,000 vB:
+//   no recipients -> 2 outputs: 675 (99,998; 676 -> 100,146)
+//   63 recipients -> 64 outputs: 657, exactly 100,000 (with "<" it would be 656; without the +9, 660)
+//   94 recipients -> 95 outputs: 647 (without the +2, 648; without the +9, 653)
+void TestAutoSelectCountAtLimit(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    struct ClearPayAmounts { ~ClearPayAmounts() { CoinControlDialog::payAmounts.clear(); } } clear_on_exit; // also after a failed check
+    struct Case { int recipients; size_t expected; };
+    for (const Case c : {Case{0, 675}, Case{63, 657}, Case{94, 647}}) {
+        CoinControlDialog::payAmounts.clear();
+        for (int i = 0; i < c.recipients; ++i) CoinControlDialog::payAmounts.append(1000);
+        wallet::CCoinControl coin_control;
+        const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+        Show(*dialog);
+        QTreeWidgetItem* row = FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), PKHash(f.key_a.GetPubKey()));
+        QVERIFY(row);
+        QVERIFY(AutoSelect(*dialog, row));
+        QCOMPARE(coin_control.ListSelected().size(), c.expected);
+        QCOMPARE(Selected(coin_control), FirstUnlockedA(f, c.expected, /*descending=*/true));
+        QVERIFY(BytesLabel(*dialog) <= MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR);
+        if (c.recipients == 0) QCOMPARE(BytesLabel(*dialog), 99978); // 148 * 675 + 2 * 34 + 10
+    }
+}
+
+void TestAutoSelectFewerThanLimit(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QTreeWidgetItem* row = FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), PKHash(f.key_b.GetPubKey()));
+    QVERIFY(row);
+    QVERIFY(AutoSelect(*dialog, row));
+    QCOMPARE(Selected(coin_control), std::set<COutPoint>(f.row_b.begin(), f.row_b.begin() + 19)); // row_b[19] is locked
+    QCOMPARE(BytesLabel(*dialog), 2890);
+}
+
+void TestAutoSelectFollowsSortOrder(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle); // by amount, largest first
+    Show(*dialog);
+    QTreeWidget* tree = dialog->findChild<QTreeWidget*>("treeWidget");
+    QTreeWidgetItem* row = FindRow(*tree, PKHash(f.key_a.GetPubKey()));
+    QVERIFY(row);
+    QVERIFY(AutoSelect(*dialog, row));
+    QCOMPARE(Selected(coin_control), FirstUnlockedA(f, 675, /*descending=*/true));
+    Q_EMIT tree->header()->sectionClicked(1); // the amount column again: smallest first
+    QCOMPARE(row->child(0)->data(1, Qt::UserRole).toLongLong(), qlonglong{f.AmountA(0)}); // the sort took
+    QVERIFY(AutoSelect(*dialog, row));
+    QCOMPARE(Selected(coin_control), FirstUnlockedA(f, 675, /*descending=*/false));
+}
+
+void TestAutoSelectSkipsLockedCoins(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QTreeWidgetItem* row = FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), PKHash(f.key_a.GetPubKey()));
+    QVERIFY(row);
+    QVERIFY(AutoSelect(*dialog, row));
+    QVERIFY(!coin_control.IsSelected(f.row_a[699])); // locked, first in the list
+    QVERIFY(!coin_control.IsSelected(f.row_a[600])); // locked, inside the selection
+    QVERIFY(coin_control.IsSelected(f.row_a[599]));  // the walk went on past the locked coin
+    QCOMPARE(coin_control.ListSelected().size(), size_t{675});
+    for (int i = 0; i < row->childCount(); ++i) {
+        if (row->child(i)->isDisabled()) QCOMPARE(row->child(i)->checkState(0), Qt::Unchecked);
+    }
+}
+
+void TestAutoSelectClearsOtherTicks(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QTreeWidget* tree = dialog->findChild<QTreeWidget*>("treeWidget");
+    QTreeWidgetItem* row_a = FindRow(*tree, PKHash(f.key_a.GetPubKey()));
+    QTreeWidgetItem* row_b = FindRow(*tree, PKHash(f.key_b.GetPubKey()));
+    QVERIFY(row_a && row_b);
+    row_b->child(1)->setCheckState(0, Qt::Checked);                       // a coin of another row
+    row_a->child(row_a->childCount() - 1)->setCheckState(0, Qt::Checked); // a coin of this row, below the cut
+    qApp->processEvents();
+    const COutPoint b_tick{OutPointOf(*row_b->child(1))};
+    const COutPoint a_tail{OutPointOf(*row_a->child(row_a->childCount() - 1))};
+    QVERIFY(coin_control.IsSelected(b_tick) && coin_control.IsSelected(a_tail));
+    const COutPoint stray{uint256::ONE, 7}; // a selection with no row
+    coin_control.Select(stray);
+    QVERIFY(AutoSelect(*dialog, row_a));
+    QVERIFY(!coin_control.IsSelected(b_tick));
+    QVERIFY(!coin_control.IsSelected(a_tail));
+    QVERIFY(!coin_control.IsSelected(stray));
+    QCOMPARE(row_b->checkState(0), Qt::Unchecked);
+    QCOMPARE(coin_control.ListSelected().size(), size_t{675});
+}
+
+// The wallet's own transaction builder as an independent oracle: it signs the selection and keeps it under
+// MAX_STANDARD_TX_WEIGHT; given all 698 unlocked coins of the row, it refuses the transaction as too large.
+void TestAutoSelectResultIsStandard(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    struct ClearPayAmounts { ~ClearPayAmounts() { CoinControlDialog::payAmounts.clear(); } } clear_on_exit; // also after a failed check
+    CoinControlDialog::payAmounts.clear();
+    CoinControlDialog::payAmounts.append(1 * COIN); // one recipient plus change: the two outputs of the send below
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QVERIFY(AutoSelect(*dialog, FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), PKHash(f.key_a.GetPubKey()))));
+    QCOMPARE(coin_control.ListSelected().size(), size_t{675});
+    CKey payee;
+    payee.MakeNewKey(true);
+    const std::vector<wallet::CRecipient> pay{{PKHash(payee.GetPubKey()), 1 * COIN, /*fSubtractFeeFromAmount=*/false}};
+    auto send = [&](const wallet::CCoinControl& coins) {
+        wallet::CCoinControl c{coins};
+        c.m_allow_other_inputs = false; // as the send page does when coins are ticked
+        int change_pos{-1};
+        CAmount fee{0};
+        return walletModel.wallet().createTransaction(pay, c, /*sign=*/true, change_pos, fee);
+    };
+    const auto tx = send(coin_control);
+    QVERIFY(tx);
+    QCOMPARE((*tx)->vin.size(), size_t{675});
+    QVERIFY(GetTransactionWeight(**tx) <= MAX_STANDARD_TX_WEIGHT);
+    wallet::CCoinControl all;
+    for (int i = 0; i < 700; ++i) {
+        if (i != 699 && i != 600) all.Select(f.row_a[i]);
+    }
+    const auto too_big = send(all);
+    QVERIFY(!too_big);
+    QVERIFY(util::ErrorString(too_big).original.find("too large") != std::string::npos);
+}
+
+// P2WPKH inputs are 41 + 107 / 4 + 1 = 68 bytes each in the estimate, so 68n + 2 * 34 + 10 + 2 + 2 + 2 * 9 <= 100,000
+// gives 1,469 coins (99,992; 1,470 -> 100,060). The wallet signs those 1,469 under MAX_STANDARD_TX_WEIGHT (a P2WPKH
+// input weighs at most 271 WU: 1,469 * 271 = 398,099) and refuses all 1,480 (401,080 WU) as too large.
+void TestAutoSelectWitnessAtLimit(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    struct ClearPayAmounts { ~ClearPayAmounts() { CoinControlDialog::payAmounts.clear(); } } clear_on_exit; // also after a failed check
+    CoinControlDialog::payAmounts.clear();
+    CoinControlDialog::payAmounts.append(1 * COIN); // one recipient plus change: the two outputs of the send below
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
+    Show(*dialog);
+    QVERIFY(AutoSelect(*dialog, FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), WitnessV0KeyHash(f.key_d.GetPubKey()))));
+    QCOMPARE(coin_control.ListSelected().size(), size_t{1469});
+    QVERIFY(BytesLabel(*dialog) <= MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR);
+    CKey payee;
+    payee.MakeNewKey(true);
+    const std::vector<wallet::CRecipient> pay{{PKHash(payee.GetPubKey()), 1 * COIN, /*fSubtractFeeFromAmount=*/false}};
+    auto send = [&](const wallet::CCoinControl& coins) {
+        wallet::CCoinControl c{coins};
+        c.m_allow_other_inputs = false;
+        int change_pos{-1};
+        CAmount fee{0};
+        return walletModel.wallet().createTransaction(pay, c, /*sign=*/true, change_pos, fee);
+    };
+    const auto tx = send(coin_control);
+    QVERIFY(tx);
+    QCOMPARE((*tx)->vin.size(), size_t{1469});
+    QVERIFY(GetTransactionWeight(**tx) <= MAX_STANDARD_TX_WEIGHT);
+    wallet::CCoinControl all;
+    for (const COutPoint& o : f.row_d) all.Select(o);
+    const auto too_big = send(all);
+    QVERIFY(!too_big);
+    QVERIFY(util::ErrorString(too_big).original.find("too large") != std::string::npos);
+}
+
+void TestCoinControlAutoSelect(interfaces::Node& node)
+{
+    TestChain100Setup test;
+    AutoSelectFixture f;
+    f.key_a.MakeNewKey(true);
+    f.key_b.MakeNewKey(true);
+    f.key_c.MakeNewKey(true);
+    f.key_d.MakeNewKey(true);
+    test.CreateAndProcessBlock({FundingTx(test, f)}, GetScriptForRawPubKey(test.coinbaseKey.GetPubKey()));
+    auto wallet_loader = interfaces::MakeWalletLoader(*test.m_node.chain, *Assert(test.m_node.args));
+    test.m_node.wallet_loader = wallet_loader.get();
+    node.setContext(&test.m_node);
+    const std::shared_ptr<wallet::CWallet> wallet = SetupAutoSelectWallet(node, f);
+
+    std::unique_ptr<const PlatformStyle> platformStyle(PlatformStyle::instantiate("other"));
+    MiniGUI mini_gui(node, platformStyle.get());
+    mini_gui.initModelForWallet(node, wallet, platformStyle.get());
+    WalletModel& walletModel = *mini_gui.walletModel;
+    QCOMPARE(walletModel.wallet().listCoins().size(), size_t{4}); // rows A, B, C and D reached the wallet
+
+    CoinControlDialog::payAmounts.clear();
+    CoinControlDialog::fSubtractFeeFromAmount = false;
+    TestAutoSelectBytesLabel(walletModel, platformStyle.get(), f);
+    TestAutoSelectMenu(walletModel, platformStyle.get(), f);
+    TestAutoSelectCountAtLimit(walletModel, platformStyle.get(), f);
+    TestAutoSelectFewerThanLimit(walletModel, platformStyle.get(), f);
+    TestAutoSelectFollowsSortOrder(walletModel, platformStyle.get(), f);
+    TestAutoSelectSkipsLockedCoins(walletModel, platformStyle.get(), f);
+    TestAutoSelectClearsOtherTicks(walletModel, platformStyle.get(), f);
+    TestAutoSelectResultIsStandard(walletModel, platformStyle.get(), f);
+    TestAutoSelectWitnessAtLimit(walletModel, platformStyle.get(), f);
+    CoinControlDialog::payAmounts.clear();
+}
 } // namespace
 
 void WalletTests::walletTests()
@@ -668,4 +1044,15 @@ void WalletTests::walletTests()
     }
 #endif
     TestGUI(m_node);
+}
+
+void WalletTests::coinControlAutoSelectTests()
+{
+#ifdef Q_OS_MACOS
+    if (QApplication::platformName() == "minimal") {
+        QWARN("Skipping the coin control auto-selector tests on mac build with 'minimal' platform set due to Qt bugs.");
+        return;
+    }
+#endif
+    TestCoinControlAutoSelect(m_node);
 }
