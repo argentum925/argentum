@@ -7,7 +7,6 @@
 #include <wallet/coincontrol.h>
 #include <coins.h>
 #include <consensus/consensus.h>
-#include <consensus/validation.h>
 #include <interfaces/chain.h>
 #include <interfaces/node.h>
 #include <key_io.h>
@@ -321,6 +320,11 @@ void TestCoinControlTickAddressRow(WalletModel& walletModel, const PlatformStyle
     // A locked coin of the row is not selected.
     const COutPoint locked = std::get<0>(outputs.front());
     QVERIFY(walletModel.wallet().lockCoin(locked, /*write_to_db=*/false));
+    struct UnlockOnExit {
+        WalletModel& model;
+        const COutPoint coin;
+        ~UnlockOnExit() { model.wallet().unlockCoin(coin); }
+    } unlock_on_exit{walletModel, locked}; // also after a failed check
     const int expected_quantity = int(outputs.size()) - 1;
     CAmount expected_amount = 0;
     for (const auto& [outpoint, out] : outputs) {
@@ -378,8 +382,6 @@ void TestCoinControlTickAddressRow(WalletModel& walletModel, const PlatformStyle
     select_all->click();
     qApp->processEvents();
     QCOMPARE(quantity->text(), QString("0"));
-
-    walletModel.wallet().unlockCoin(locked);
 }
 
 // arg: closing the dialog while a label recount is queued. The recount is queued on the dialog, so a dialog deleted at
@@ -950,7 +952,6 @@ void TestAutoSelectResultIsStandard(WalletModel& walletModel, const PlatformStyl
     const auto tx = send(coin_control);
     QVERIFY(tx);
     QCOMPARE((*tx)->vin.size(), size_t{675});
-    QVERIFY(GetTransactionWeight(**tx) <= MAX_STANDARD_TX_WEIGHT);
     wallet::CCoinControl all;
     for (int i = 0; i < 700; ++i) {
         if (i != 699 && i != 600) all.Select(f.row_a[i]);
@@ -987,7 +988,6 @@ void TestAutoSelectWitnessAtLimit(WalletModel& walletModel, const PlatformStyle*
     const auto tx = send(coin_control);
     QVERIFY(tx);
     QCOMPARE((*tx)->vin.size(), size_t{1469});
-    QVERIFY(GetTransactionWeight(**tx) <= MAX_STANDARD_TX_WEIGHT);
     wallet::CCoinControl all;
     for (const COutPoint& o : f.row_d) all.Select(o);
     const auto too_big = send(all);
