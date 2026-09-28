@@ -448,10 +448,10 @@ unsigned int TxBytes(unsigned int nBytesInputs, unsigned int nQuantity, bool fWi
 } // namespace
 
 // arg: the auto-selector (an argentum feature, not upstream). On an address row in tree mode: clear every tick, then
-// tick the row's unlocked coins in the order shown until the next coin would take the transaction past the standard
-// size, MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR vbytes. The size is updateLabels' estimate plus two things it
-// under-counts: the input count's varint grows from 1 to 3 bytes above 252 inputs, and an output can be 43 bytes
-// (P2WSH, P2TR) where the estimate assumes 34.
+// tick the row's unlocked, confirmed coins in the order shown until the next coin would take the transaction past the
+// standard size, MAX_STANDARD_TX_WEIGHT / WITNESS_SCALE_FACTOR vbytes. The size is updateLabels' estimate plus two
+// things it under-counts: the input count's varint grows from 1 to 3 bytes above 252 inputs, and an output can be 43
+// bytes (P2WSH, P2TR) where the estimate assumes 34.
 void CoinControlDialog::selectCoinsUpToLimit(QTreeWidgetItem* row)
 {
     if (!row || row->parent() || !ui->radioTreeMode->isChecked()) return; // address rows in tree mode only
@@ -478,8 +478,11 @@ void CoinControlDialog::selectCoinsUpToLimit(QTreeWidgetItem* row)
     bool witness = false;
     for (int i = 0; i < row->childCount(); ++i) {
         const interfaces::WalletTxOut& out = outs[i];
-        // locked (asked of the wallet, as showMenu does), spent, or no longer in the chain
-        if (model->wallet().isLockedCoin(outpoints[i]) || out.depth_in_main_chain < 0 || out.is_spent) continue;
+        // locked (asked of the wallet, as showMenu does), spent, unconfirmed, or no longer in the chain. Spending an
+        // unconfirmed coin chains the transaction to its parent, and the mempool limits a transaction and its
+        // unconfirmed parents together (DEFAULT_ANCESTOR_SIZE_LIMIT_KVB), so one full-size consolidation cannot
+        // follow another.
+        if (model->wallet().isLockedCoin(outpoints[i]) || out.depth_in_main_chain < 1 || out.is_spent) continue;
         unsigned int next_inputs = bytes_inputs;
         bool next_witness = witness;
         AddInputBytes(out.txout, model, next_inputs, next_witness);

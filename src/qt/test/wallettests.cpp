@@ -739,6 +739,7 @@ std::shared_ptr<wallet::CWallet> SetupAutoSelectWallet(interfaces::Node& node, c
     wallet->SetLastBlockProcessed(height, hash);
     SyncUpWallet(wallet, node);
     for (const COutPoint& o : f.Locked()) wallet->LockCoin(o);
+    wallet->SetBroadcastTransactions(true); // as SetupDescriptorsWallet does: a committed transaction enters the mempool
     return wallet;
 }
 
@@ -995,6 +996,41 @@ void TestAutoSelectWitnessAtLimit(WalletModel& walletModel, const PlatformStyle*
     QVERIFY(util::ErrorString(too_big).original.find("too large") != std::string::npos);
 }
 
+// The selector skips unconfirmed coins. Five of row B's coins are consolidated into one output to row B's own address
+// and left unconfirmed, as a consolidation waiting for a block is. A transaction that spent that output would be its
+// unconfirmed child, and the mempool limits a transaction and its unconfirmed parents together to 101 kvB.
+void TestAutoSelectSkipsUnconfirmedCoins(WalletModel& walletModel, const PlatformStyle* platformStyle, const AutoSelectFixture& f)
+{
+    const CTxDestination row_b_dest = PKHash(f.key_b.GetPubKey());
+    wallet::CCoinControl consolidate;
+    CAmount total{0};
+    for (int j = 0; j < 5; ++j) {
+        consolidate.Select(f.row_b[j]);
+        total += f.AmountB(j);
+    }
+    consolidate.m_allow_other_inputs = false;
+    const std::vector<wallet::CRecipient> pay{{row_b_dest, total, /*fSubtractFeeFromAmount=*/true}};
+    int change_pos{-1};
+    CAmount fee{0};
+    const auto tx = walletModel.wallet().createTransaction(pay, consolidate, /*sign=*/true, change_pos, fee);
+    QVERIFY(tx);
+    QCOMPARE((*tx)->vout.size(), size_t{1});
+    walletModel.wallet().commitTransaction(*tx, /*value_map=*/{}, /*order_form=*/{});
+    const COutPoint unconfirmed{(*tx)->GetHash(), 0};
+
+    wallet::CCoinControl coin_control;
+    const auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle); // by amount, largest first
+    Show(*dialog);
+    QTreeWidgetItem* row = FindRow(*dialog->findChild<QTreeWidget*>("treeWidget"), row_b_dest);
+    QVERIFY(row);
+    QCOMPARE(row->childCount(), 16); // context: the 15 confirmed coins left and the consolidation's output,
+    QVERIFY(OutPointOf(*row->child(0)) == unconfirmed); // listed first,
+    QCOMPARE(row->child(0)->text(5 /* confirmations column */), QString("0")); // with no confirmations
+    QVERIFY(AutoSelect(*dialog, row));
+    QVERIFY(!coin_control.IsSelected(unconfirmed));
+    QCOMPARE(Selected(coin_control), std::set<COutPoint>(f.row_b.begin() + 5, f.row_b.begin() + 19)); // row_b[19] is locked
+}
+
 void TestCoinControlAutoSelect(interfaces::Node& node)
 {
     TestChain100Setup test;
@@ -1026,6 +1062,7 @@ void TestCoinControlAutoSelect(interfaces::Node& node)
     TestAutoSelectClearsOtherTicks(walletModel, platformStyle.get(), f);
     TestAutoSelectResultIsStandard(walletModel, platformStyle.get(), f);
     TestAutoSelectWitnessAtLimit(walletModel, platformStyle.get(), f);
+    TestAutoSelectSkipsUnconfirmedCoins(walletModel, platformStyle.get(), f); // last: it spends five of row B's coins
     CoinControlDialog::payAmounts.clear();
 }
 } // namespace
