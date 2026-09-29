@@ -92,6 +92,7 @@ util::Result<void> ApplyArgsManOptions(const ArgsManager& argsman, const CChainP
         return util::Error{strprintf(Untranslated("acceptnonstdtxn is not currently supported for %s chain"), chainparams.GetChainTypeString())};
     }
 
+    mempool_opts.premature_witness = argsman.GetBoolArg("-prematurewitness", DEFAULT_PREMATURE_WITNESS);
 
     ApplyArgsManOptions(argsman, mempool_opts.limits);
 

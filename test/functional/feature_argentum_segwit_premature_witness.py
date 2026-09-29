@@ -6,11 +6,12 @@
 
 argentum activates SegWit by BIP9 miner signalling, so it is a pending deployment until miners
 lock it in. Until it is ACTIVE, a block that carries witness data is invalid (CheckWitnessMalleation,
-"unexpected-witness"). Mempool policy verifies scripts with the witness flags whatever the
-deployment state, so a witness spend can enter the mempool before activation. The block assembler
-must therefore leave such transactions out until the block it builds is under active rules;
-otherwise CreateNewBlock's TestBlockValidity check fails and no block template can be built while
-the transaction stays in the mempool.
+"unexpected-witness"). The mempool refuses a witness spend before activation (no-witness-yet, see
+feature_argentum_segwit_premature_reject.py), but one can still be there: on a node started with
+-prematurewitness, or a spend accepted while SegWit was active for the next block, when a reorg
+takes the tip back below the activation height. The block assembler must therefore leave such transactions out
+until the block it builds is under active rules; otherwise CreateNewBlock's TestBlockValidity check
+fails and no block template can be built while the transaction stays in the mempool.
 
 The test checks the behaviour that must hold: after a witness spend is submitted before
 activation, every block-building path still succeeds and leaves the spend out, and the spend is
@@ -32,7 +33,9 @@ mined in the first block under active rules.
             block 432, so a peer accepts the blocks the fixed assembler builds on both sides of activation.
 
 The funding transaction of every arm is a signed P2PK spend without witness data, so only the
-spends under test carry a witness. Each staged arm confirms the deployment is still DEFINED before
+spends under test carry a witness. The staged arm nodes (0, 1, 3) run with -prematurewitness, so the
+spend reaches the mempool, and -acceptnonstdtxn, so the P2WSH outputs of the funding transaction and
+of the spend do too (both are refused by default before activation). Each staged arm confirms the deployment is still DEFINED before
 it mines. The staged arms record their results and are asserted together at the end, so one run
 reports all of them.
 """
@@ -49,6 +52,9 @@ from test_framework.wallet import MiniWallet, MiniWalletMode
 
 NEVER = 9223372036854775807
 STAGED = [f"-vbparams=segwit:0:{NEVER}", f"-vbparams=taproot:0:{NEVER}"]
+# The arm nodes take the witness spend and its funding transaction, which pays to P2WSH, into the mempool
+# before activation.
+ARM = STAGED + ["-prematurewitness", "-acceptnonstdtxn=1"]
 FEE = 100000  # satoshis, for each transaction
 WITNESS_SCRIPT = CScript([OP_TRUE])
 # BIP9 on regtest with every block signalling: DEFINED [0,144) -> STARTED [144,288) -> LOCKED_IN
@@ -61,7 +67,7 @@ class PrematureWitnessTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 6
         self.setup_clean_chain = True
-        self.extra_args = [STAGED, STAGED, [], STAGED, STAGED, STAGED]
+        self.extra_args = [ARM, ARM, [], ARM, STAGED, STAGED]
 
     def setup_network(self):
         # The arm nodes 0-3 stay unconnected: each keeps its own chain and its own mempool. The observers never mine:

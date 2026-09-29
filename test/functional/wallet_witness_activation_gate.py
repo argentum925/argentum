@@ -22,10 +22,22 @@ transaction it funds can only ever confirm in block >= 432 under active rules.
 node1 additionally sets -addresstype=bech32 to exercise the operator config
 path (the sharp edge: a bech32 DEFAULT would poison every deposit
 address).
+
+The wallet can still be asked to PAY an external v0 witness address before
+activation. That output would be anyone-can-spend, so the node refuses the
+payment as nonstandard; the wallet still returns the txid and keeps the
+transaction, unconfirmed and not abandoned, as for any send the node does not
+take. A second payment to the same address is accepted at the flip and mined in
+block 432. The refused one is not dead: the wallet submits it again at each
+start and on its resend timer, and once SegWit is active the next of these is
+accepted, so a sender who paid again pays twice. The test restarts the node after activation
+and requires the refused payment to be mined.
 """
 
+from test_framework.descriptors import descsum_create
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal, assert_raises_rpc_error
+from test_framework.wallet_util import generate_keypair
 
 NO_TIMEOUT = 9223372036854775807
 VBPARAMS = f"-vbparams=segwit:0:{NO_TIMEOUT}"
@@ -106,6 +118,14 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         self.assert_witness_refused(node)
         assert_raises_rpc_error(-12, "SegWit is not active", self.nodes[1].getnewaddress)
 
+        self.log.info("LOCKED_IN: the node refuses a payment to an external P2WPKH address; the wallet keeps it")
+        _, pubkey = generate_keypair()
+        external = node.deriveaddresses(descsum_create(f"wpkh({pubkey.hex()})"))[0]
+        with node.assert_debug_log(["Transaction cannot be broadcast immediately, scriptpubkey"]):
+            refused = node.sendtoaddress(external, 1)
+        assert refused not in node.getrawmempool()
+        assert_equal(node.gettransaction(refused)["confirmations"], 0)
+
         self.log.info("FLIP (tip %d): next block is ACTIVE -- witness types auto-enable" % (ACTIVATION_HEIGHT - 1))
         # isSegwitActive() reads DeploymentActiveAfter(tip): at tip 431 any funded
         # transaction can only confirm in block >= 432, which enforces witness rules,
@@ -119,6 +139,8 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         assert_equal(info["bip9"]["status_next"], "active")
         addr = node.getnewaddress("", "bech32")
         assert addr.startswith("agrt1"), f"expected regtest bech32 (agrt1...), got {addr}"
+        accepted = node.sendtoaddress(external, 1)
+        assert accepted in node.getrawmempool()
 
         self.log.info("ACTIVE (tip %d): deployment fully active, still enabled" % ACTIVATION_HEIGHT)
         self.generatetoaddress(node, 1, mineto, 1000000, "sha256d")
@@ -128,9 +150,18 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         assert_equal(info["active"], True)
         assert_equal(info["bip9"]["status"], "active")
         assert_equal(info["bip9"]["since"], ACTIVATION_HEIGHT)
+        assert_equal(node.gettransaction(accepted)["confirmations"], 1)
         node.getrawchangeaddress("bech32")      # now allowed
         node.getnewaddress("", "p2sh-segwit")   # now allowed
         self.nodes[1].getnewaddress()           # operator bech32 default now allowed
+
+        self.log.info("ACTIVE: a restart resubmits the payment refused at LOCKED_IN, and now it goes in")
+        assert_equal(node.gettransaction(refused)["confirmations"], 0)
+        assert refused not in node.getrawmempool()
+        self.restart_node(0)
+        self.wait_until(lambda: refused in node.getrawmempool(), timeout=30)
+        self.generatetoaddress(node, 1, mineto, 1000000, "sha256d", sync_fun=self.no_op)
+        assert_equal(node.gettransaction(refused)["confirmations"], 1)
 
 
 if __name__ == "__main__":

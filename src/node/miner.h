@@ -196,8 +196,8 @@ private:
       * locktime, premature-witness, serialized size (if necessary)
       * The locktime check should always succeed, and is here only as an extra check
       * in case of suboptimal node configuration. The premature-witness check can fail
-      * until SegWit is active: the mempool accepts witness transactions before
-      * activation, and a block may not carry them until then. */
+      * until SegWit is active: the mempool can still hold witness transactions then
+      * (-prematurewitness, or a reorg back below activation), which a block may not carry yet. */
     bool TestPackageTransactions(const CTxMemPool::setEntries& package) const;
     /** Sort the package in an order that is valid to appear in a block */
     void SortForBlock(const CTxMemPool::setEntries& package, std::vector<CTxMemPool::txiter>& sortedEntries);

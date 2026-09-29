@@ -726,9 +726,16 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     if (tx.IsCoinBase())
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "coinbase");
 
+    // Reject transactions with witness before segregated witness activates (override with -prematurewitness)
+    // arg: SegWit activates by BIP9 signalling here; until then no block may carry witness data.
+    const bool witness_enabled{DeploymentActiveAfter(m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_SEGWIT)};
+    if (!m_pool.m_premature_witness && tx.HasWitness() && !witness_enabled) {
+        return state.Invalid(TxValidationResult::TX_WITNESS_MUTATED, "no-witness-yet");
+    }
+
     // Rather not work on nonstandard transactions (unless -testnet/-regtest)
     std::string reason;
-    if (m_pool.m_require_standard && !IsStandardTx(tx, m_pool.m_max_datacarrier_bytes, m_pool.m_permit_bare_multisig, m_pool.m_dust_relay_feerate, reason)) {
+    if (m_pool.m_require_standard && !IsStandardTx(tx, m_pool.m_max_datacarrier_bytes, m_pool.m_permit_bare_multisig, m_pool.m_dust_relay_feerate, reason, witness_enabled)) {
         return state.Invalid(TxValidationResult::TX_NOT_STANDARD, reason);
     }
 

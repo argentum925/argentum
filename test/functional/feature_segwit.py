@@ -232,6 +232,14 @@ class SegWitTest(DigiByteTestFramework):
         assert not softfork_active(self.nodes[0], 'segwit')
         self.generate(self.nodes[0], SEGWIT_HEIGHT - self.nodes[0].getblockcount() - 2)  # block 430
         assert not softfork_active(self.nodes[0], 'segwit')
+
+        self.log.info("Verify default node can't accept any witness format txs before fork")
+        # signed
+        self.fail_accept(self.nodes[0], "no-witness-yet", wit_ids[NODE_0][P2WPKH][0], sign=True)
+        self.fail_accept(self.nodes[0], "no-witness-yet", wit_ids[NODE_0][P2WSH][0], sign=True)
+        self.fail_accept(self.nodes[0], "no-witness-yet", p2sh_ids[NODE_0][P2WPKH][0], sign=True)
+        self.fail_accept(self.nodes[0], "no-witness-yet", p2sh_ids[NODE_0][P2WSH][0], sign=True)
+
         self.generate(self.nodes[0], 1)  # block 431
         assert softfork_active(self.nodes[0], 'segwit')
 

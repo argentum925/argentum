@@ -1100,4 +1100,55 @@ BOOST_AUTO_TEST_CASE(test_IsStandard)
     }
 }
 
+BOOST_AUTO_TEST_CASE(test_IsStandard_before_segwit)
+{
+    // Before SegWit activates, outputs to v0 witness programs are nonstandard; P2PKH and P2SH outputs are not.
+    FillableSigningProvider keystore;
+    CCoinsView coinsDummy;
+    CCoinsViewCache coins(&coinsDummy);
+    std::vector<CMutableTransaction> dummyTransactions =
+        SetupDummyInputs(keystore, coins, {11*CENT, 50*CENT, 21*CENT, 22*CENT});
+
+    CMutableTransaction t;
+    t.vin.resize(1);
+    t.vin[0].prevout.hash = dummyTransactions[0].GetHash();
+    t.vin[0].prevout.n = 1;
+    t.vin[0].scriptSig << std::vector<unsigned char>(65, 0);
+    t.vout.resize(1);
+    t.vout[0].nValue = 90*CENT;
+    CKey key;
+    key.MakeNewKey(true);
+
+    std::string reason;
+    const auto is_standard = [&](const CScript& spk, bool witness_enabled) {
+        t.vout[0].scriptPubKey = spk;
+        reason.clear();
+        return IsStandardTx(CTransaction{t}, MAX_OP_RETURN_RELAY, g_bare_multi, g_dust, reason, witness_enabled);
+    };
+
+    const CScript p2wpkh{GetScriptForDestination(WitnessV0KeyHash(key.GetPubKey()))};
+    const CScript p2wsh{GetScriptForDestination(WitnessV0ScriptHash(CScript() << OP_TRUE))};
+    for (const CScript& spk : {p2wpkh, p2wsh}) {
+        BOOST_CHECK(is_standard(spk, /*witness_enabled=*/true));
+        BOOST_CHECK(reason.empty());
+        BOOST_CHECK(!is_standard(spk, /*witness_enabled=*/false));
+        BOOST_CHECK_EQUAL(reason, "scriptpubkey");
+    }
+    TxoutType which;
+    BOOST_CHECK(!IsStandard(p2wpkh, MAX_OP_RETURN_RELAY, which, /*witness_enabled=*/false));
+    BOOST_CHECK(which == TxoutType::WITNESS_V0_KEYHASH);
+    BOOST_CHECK(!IsStandard(p2wsh, MAX_OP_RETURN_RELAY, which, /*witness_enabled=*/false));
+    BOOST_CHECK(which == TxoutType::WITNESS_V0_SCRIPTHASH);
+
+    // P2PKH and P2SH outputs are unaffected.
+    for (const CScript& spk : {GetScriptForDestination(PKHash(key.GetPubKey())), GetScriptForDestination(ScriptHash(CScript() << OP_TRUE))}) {
+        BOOST_CHECK(is_standard(spk, /*witness_enabled=*/false));
+        BOOST_CHECK(reason.empty());
+    }
+
+    // Without the argument, the active rules apply.
+    t.vout[0].scriptPubKey = p2wpkh;
+    BOOST_CHECK(IsStandardTx(CTransaction{t}, MAX_OP_RETURN_RELAY, g_bare_multi, g_dust, reason));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

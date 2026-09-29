@@ -172,10 +172,10 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     m_lock_time_cutoff = pindexPrev->GetMedianTimePast();
 
     // arg: decide whether to include witness transactions. SegWit is a BIP9 deployment on
-    // argentum, not a buried one, and the mempool accepts witness transactions before it is
-    // active; a block built under pre-activation rules must leave them out, or TestBlockValidity
-    // fails the whole template (unexpected-witness). Bitcoin Core added this check in 8b49040854
-    // and 6dd4bc289c, and removed it in 40e871d9b4 once a reorg back below its activation was no
+    // argentum, and before it is active the mempool can still hold witness transactions
+    // (-prematurewitness, or a reorg back below activation); a block built under pre-activation
+    // rules must leave them out, or TestBlockValidity fails the whole template. Bitcoin Core added
+    // this check in 8b49040854 and 6dd4bc289c, and removed it in 40e871d9b4 once that reorg was no
     // longer a concern; remove it here on the same condition, after argentum's SegWit activates.
     fIncludeWitness = DeploymentActiveAfter(pindexPrev, m_chainstate.m_chainman, Consensus::DEPLOYMENT_SEGWIT);
 

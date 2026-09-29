@@ -25,6 +25,8 @@ static constexpr unsigned int DEFAULT_BLOCKSONLY_MAX_MEMPOOL_SIZE_MB{5};
 static constexpr unsigned int DEFAULT_MEMPOOL_EXPIRY_HOURS{336};
 /** Default for -acceptnonstdtxn */
 static constexpr bool DEFAULT_ACCEPT_NON_STD_TXN{false};
+/** Default for -prematurewitness */
+static constexpr bool DEFAULT_PREMATURE_WITNESS{false};
 
 namespace kernel {
 /**
@@ -55,6 +57,8 @@ struct MemPoolOptions {
     std::optional<unsigned> max_datacarrier_bytes{DEFAULT_ACCEPT_DATACARRIER ? std::optional{MAX_OP_RETURN_RELAY} : std::nullopt};
     bool permit_bare_multisig{DEFAULT_PERMIT_BAREMULTISIG};
     bool require_standard{true};
+    /** Accept transactions with witness data before SegWit activates (-prematurewitness) */
+    bool premature_witness{DEFAULT_PREMATURE_WITNESS};
     /**
      * Entries also held by this pool are never evicted or expired from the pool being
      * constructed. The stempool sets this to the mempool so that trimming under memory

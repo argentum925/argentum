@@ -363,9 +363,52 @@ class SegWitTest(DigiByteTestFramework):
         self.test_node.send_and_ping(msg_no_witness_block(block))  # make sure the block was processed
         assert_equal(self.nodes[0].getbestblockhash(), block.hash)
 
+        # Create a p2sh output -- this is so we can pass the standardness
+        # rules (an anyone-can-spend OP_TRUE would be rejected, if not wrapped
+        # in P2SH).
+        p2sh_program = CScript([OP_TRUE])
+        script_pubkey = script_to_p2sh_script(p2sh_program)
+
+        # Now check that unnecessary witnesses can't be used to blind a node
+        # to a transaction, eg by violating standardness checks.
+        tx2 = CTransaction()
+        tx2.vin.append(CTxIn(COutPoint(tx.sha256, 0), b""))
+        tx2.vout.append(CTxOut(tx.vout[0].nValue - 1000000, script_pubkey))
+        tx2.rehash()
+        test_transaction_acceptance(self.nodes[0], self.test_node, tx2, False, True)
+        self.generate(self.nodes[0], 1)
+
+        # We'll add an unnecessary witness to this transaction that would cause
+        # it to be non-standard, to test that violating policy with a witness before
+        # segwit activation doesn't blind a node to a transaction.  The rejection
+        # cache records the refused version by its wtxid, so the same transaction
+        # without the witness is not blocked by it.
+        tx3 = CTransaction()
+        tx3.vin.append(CTxIn(COutPoint(tx2.sha256, 0), CScript([p2sh_program])))
+        tx3.vout.append(CTxOut(tx2.vout[0].nValue - 1000000, script_pubkey))
+        tx3.wit.vtxinwit.append(CTxInWitness())
+        tx3.wit.vtxinwit[0].scriptWitness.stack = [b'a' * 400000]
+        tx3.rehash()
+        # Note that this should be rejected for the premature witness reason,
+        # rather than a policy check, since segwit hasn't activated yet.
+        test_transaction_acceptance(self.nodes[1], self.std_node, tx3, True, False, 'no-witness-yet')
+
+        # If we send without witness, it should be accepted.
+        test_transaction_acceptance(self.nodes[1], self.std_node, tx3, False, True)
+
+        # Now create a new anyone-can-spend utxo for the next test.
+        tx4 = CTransaction()
+        tx4.vin.append(CTxIn(COutPoint(tx3.sha256, 0), CScript([p2sh_program])))
+        tx4.vout.append(CTxOut(tx3.vout[0].nValue - 1000000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))
+        tx4.rehash()
+        test_transaction_acceptance(self.nodes[0], self.test_node, tx3, False, True)
+        test_transaction_acceptance(self.nodes[0], self.test_node, tx4, False, True)
+
+        self.generate(self.nodes[0], 1)
+
         # Update our utxo list; we spent the first entry.
         self.utxo.pop(0)
-        self.utxo.append(UTXO(tx.sha256, 0, tx.vout[0].nValue))
+        self.utxo.append(UTXO(tx4.sha256, 0, tx4.vout[0].nValue))
 
     @subtest
     def test_block_relay(self):
@@ -539,10 +582,9 @@ class SegWitTest(DigiByteTestFramework):
     def test_witness_tx_relay_before_segwit_activation(self):
 
         # Generate a transaction that doesn't require a witness, but send it
-        # with a witness.  Should be rejected because we can't use a witness
-        # when spending a non-witness output -- mempool policy verifies scripts
-        # with the witness flags whatever the deployment state -- but should not
-        # be added to recently rejected list.
+        # with a witness.  Should be rejected for premature-witness. The
+        # rejection cache records it by its wtxid, so the same transaction
+        # without the witness is still accepted.
         tx = CTransaction()
         tx.vin.append(CTxIn(COutPoint(self.utxo[0].sha256, self.utxo[0].n), b""))
         tx.vout.append(CTxOut(self.utxo[0].nValue - 100000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE])))
@@ -583,8 +625,7 @@ class SegWitTest(DigiByteTestFramework):
     def test_standardness_v0(self):
         """Test V0 txout standardness.
 
-        V0 segwit outputs and inputs are always standard.
-        V0 segwit inputs may only be mined after activation, but not before."""
+        V0 segwit outputs should be standard after activation, but not before."""
 
         witness_script = CScript([OP_TRUE])
         script_pubkey = script_to_p2wsh_script(witness_script)
@@ -609,72 +650,43 @@ class SegWitTest(DigiByteTestFramework):
         tx.vin[0].nSequence = 0xfffffffd  # any non-final sequence
         tx.rehash()
 
-        # This is always accepted, since the mempool policy is to consider segwit as always active
-        # and thus allow segwit outputs
-        test_transaction_acceptance(self.nodes[1], self.std_node, tx, with_witness=True, accepted=True)
+        test_transaction_acceptance(self.nodes[1], self.std_node, tx, with_witness=True, accepted=self.segwit_active)
 
         # Now create something that looks like a P2PKH output. This won't be spendable.
         witness_hash = sha256(witness_script)
         script_pubkey = CScript([OP_0, hash160(witness_hash)])
         tx2 = CTransaction()
-        # tx was accepted, so we spend the second output.
-        tx2.vin = [CTxIn(COutPoint(tx.sha256, 1), b"")]
-        tx2.vout = [CTxOut(700000, script_pubkey)]
-        tx2.wit.vtxinwit.append(CTxInWitness())
-        tx2.wit.vtxinwit[0].scriptWitness.stack = [witness_script]
+        if self.segwit_active:
+            # if tx was accepted, then we spend the second output.
+            tx2.vin = [CTxIn(COutPoint(tx.sha256, 1), b"")]
+            tx2.vout = [CTxOut(700000, script_pubkey)]
+            tx2.wit.vtxinwit.append(CTxInWitness())
+            tx2.wit.vtxinwit[0].scriptWitness.stack = [witness_script]
+        else:
+            # if tx wasn't accepted, we just re-spend the p2sh output we started with.
+            tx2.vin = [CTxIn(COutPoint(p2sh_tx.sha256, 0), CScript([witness_script]))]
+            tx2.vout = [CTxOut(p2sh_tx.vout[0].nValue - 1000000, script_pubkey)]
         tx2.rehash()
 
-        test_transaction_acceptance(self.nodes[1], self.std_node, tx2, with_witness=True, accepted=True)
+        test_transaction_acceptance(self.nodes[1], self.std_node, tx2, with_witness=True, accepted=self.segwit_active)
 
         # Now update self.utxo for later tests.
         tx3 = CTransaction()
-        # tx and tx2 were both accepted.  Don't bother trying to reclaim the
-        # P2PKH output; just send tx's first output back to an anyone-can-spend.
-        self.sync_mempools([self.nodes[0], self.nodes[1]])
-        tx3.vin = [CTxIn(COutPoint(tx.sha256, 0), b"")]
-        tx3.vout = [CTxOut(tx.vout[0].nValue - 10000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE]))]
-        tx3.wit.vtxinwit.append(CTxInWitness())
-        tx3.wit.vtxinwit[0].scriptWitness.stack = [witness_script]
-        tx3.rehash()
-        if not self.segwit_active:
-            # Just check mempool acceptance, but don't add the transaction to the mempool, since witness is disallowed
-            # in blocks and the tx is impossible to mine right now.
-            testres3 = self.nodes[0].testmempoolaccept([tx3.serialize_with_witness().hex()])
-
-            # arg: only assert the response shape, not the exact fee (relay-fee floors differ)
-            # Just check that we get a response - the important part is segwit functionality
-            assert len(testres3) == 1
-            assert 'txid' in testres3[0]
-            assert testres3[0]['txid'] == tx3.hash
-
-            # arg: upstream now converts the P2WSH output by RBF-replacing the
-            # in-mempool `tx` with a witness-less variant (which also evicts the
-            # witness-carrying descendant tx2). argentum keeps the inherited
-            # no-replacement mempool policy -- ANY conflict fails
-            # txn-mempool-conflict -- so replacement is impossible, and pre-activation
-            # a block template that includes the witness-carrying tx2 fails
-            # TestBlockValidity (unexpected-witness), which would strand tx2 in the
-            # mempools. Instead confirm tx and tx2 ourselves in
-            # a crafted block serialized WITHOUT witness: pre-activation the
-            # witness-stripped tx2 is consensus-valid (witness programs are
-            # anyone-can-spend until the deployment activates) and txids are
-            # witness-independent, so both mempools drain on the block.
-            block = self.build_next_block()
-            self.update_witness_block_with_transactions(block, [tx, tx2])
-            test_witness_block(self.nodes[0], self.test_node, block, accepted=True, with_witness=False)
-            self.sync_blocks()
-            # Convert tx's P2WSH output with a witness-less block-level spend.
-            tx3 = CTransaction()
+        if self.segwit_active:
+            # tx and tx2 were both accepted.  Don't bother trying to reclaim the
+            # P2PKH output; just send tx's first output back to an anyone-can-spend.
+            self.sync_mempools([self.nodes[0], self.nodes[1]])
             tx3.vin = [CTxIn(COutPoint(tx.sha256, 0), b"")]
             tx3.vout = [CTxOut(tx.vout[0].nValue - 10000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE]))]
-            tx3.rehash()
-            block = self.build_next_block()
-            self.update_witness_block_with_transactions(block, [tx3])
-            test_witness_block(self.nodes[0], self.test_node, block, accepted=True, with_witness=False)
-            self.sync_blocks()
+            tx3.wit.vtxinwit.append(CTxInWitness())
+            tx3.wit.vtxinwit[0].scriptWitness.stack = [witness_script]
         else:
-            test_transaction_acceptance(self.nodes[0], self.test_node, tx3, with_witness=True, accepted=True)
-            self.generate(self.nodes[0], 1)
+            # tx and tx2 didn't go anywhere; just clean up the p2sh_tx output.
+            tx3.vin = [CTxIn(COutPoint(p2sh_tx.sha256, 0), CScript([witness_script]))]
+            tx3.vout = [CTxOut(p2sh_tx.vout[0].nValue - 1000000, CScript([OP_TRUE, OP_DROP] * 15 + [OP_TRUE]))]
+        tx3.rehash()
+        test_transaction_acceptance(self.nodes[0], self.test_node, tx3, with_witness=True, accepted=True)
+        self.generate(self.nodes[0], 1)
 
         self.utxo.pop(0)
         self.utxo.append(UTXO(tx3.sha256, 0, tx3.vout[0].nValue))

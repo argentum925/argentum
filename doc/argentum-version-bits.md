@@ -173,16 +173,23 @@ enforced where it matters — via the merkle position (`getExpectedIndex`), inde
   activated both; that hardcode was removed for argentum. SegWit and Taproot are co-armed and
   activate together; even so, the interpreter's witness gating keeps taproot rules inert until
   SegWit is active. Validate end-to-end in the full block-connect IBD.
-- **The block assembler's premature-witness check serves only the pre-activation window.** Until
-  SegWit is active for the block being built, the assembler leaves witness transactions out of the
-  template (`src/node/miner.cpp`, `fIncludeWitness`). Mempool policy accepts them before
-  activation, and a block that carries witness data is invalid until then, so the check keeps a
-  witness transaction in the mempool from making `getblocktemplate`, `generatetoaddress`,
-  `generatetodescriptor`, `createauxblock` or `getauxblock` fail. Bitcoin Core carried the same
-  check from 0.13.0 (`8b49040854`, `6dd4bc289c`) and removed it in 24.0 (`40e871d9b4`), once a
-  reorg back below its SegWit activation was no longer a concern. Remove it on the same condition
-  after argentum's SegWit activates. The other `DEPLOYMENT_SEGWIT` gates stay: Bitcoin Core 26
-  still has them.
+- **The premature-witness checks serve only the pre-activation window.** A block that carries
+  witness data is invalid until SegWit is active, and until then the block rules let anyone spend
+  a v0 witness output. So, until SegWit is active for the next block, the mempool refuses a
+  transaction that carries witness data (`no-witness-yet`, `src/validation.cpp`; the debug option
+  `-prematurewitness` lifts this one) and a payment to a v0 witness output (`scriptpubkey`,
+  `src/policy/policy.cpp`; a standardness rule, so `-acceptnonstdtxn` lifts it on test networks).
+  The block assembler also leaves witness transactions out of the template until SegWit is active
+  for the block being built (`src/node/miner.cpp`, `fIncludeWitness`), so that one already in the
+  mempool (on a node run with `-prematurewitness`, or accepted while SegWit was active for the
+  next block, before a reorg takes the tip back below activation) cannot make `getblocktemplate`,
+  `generatetoaddress`, `generatetodescriptor`, `createauxblock` or `getauxblock` fail. Bitcoin
+  Core shipped the two mempool checks from 0.13.0 (`8b49040854`, and `1ffaff2f74` as the backport
+  `f84ee3dab6`) and removed them in 0.17.0 (`fa7a6cf1b3`); it carried the assembler check from
+  0.13.0 (`8b49040854`, `6dd4bc289c`) and removed it in 24.0 (`40e871d9b4`), once a reorg back
+  below its SegWit activation was no longer a concern. Remove all three on that condition after
+  argentum's SegWit activates. The other `DEPLOYMENT_SEGWIT` gates stay: Bitcoin Core 26 still has
+  them.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
   **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,
   which is lyra2re2 in argentum's algo enum). The per-algo `difficulties{}` object is unchanged.
