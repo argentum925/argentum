@@ -22,6 +22,7 @@ private Q_SLOTS:
     void integerGetArgBug();
     void parametersInteraction();
     void extractFilter();
+    void optionsDialogUniqueNames();
 
 private:
     interfaces::Node& m_node;

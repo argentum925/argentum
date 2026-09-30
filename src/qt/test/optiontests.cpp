@@ -5,9 +5,13 @@
 #include <init.h>
 #include <qt/digibyte.h>
 #include <qt/guiutil.h>
+#include <qt/optionsdialog.h>
 #include <qt/test/optiontests.h>
 #include <test/util/setup_common.h>
 
+#include <QLabel>
+#include <QLineEdit>
+#include <QSet>
 #include <QSettings>
 #include <QTest>
 
@@ -167,4 +171,25 @@ void OptionTests::extractFilter()
 
     filter = QString("Image (*.png *.jpg)");
     QCOMPARE(GUIUtil::ExtractFirstSuffixFromFilter(filter), "png");
+}
+
+void OptionTests::optionsDialogUniqueNames()
+{
+    // arg: the Options form must not use an object name twice. uic renames
+    // the second copy by appending "1", and it resolves a label's buddy name
+    // to either copy from one run to the next, so the GUI build is not
+    // reproducible and a shortcut can focus a field that nothing reads.
+    OptionsDialog dialog(nullptr, /*enableWallet=*/true);
+    QSet<QString> names;
+    for (const QObject* object : dialog.findChildren<QObject*>()) {
+        names.insert(object->objectName());
+    }
+    for (const QString& name : names) {
+        if (name.isEmpty()) continue;
+        QVERIFY2(!names.contains(name + "1"), qPrintable(name + " and " + name + "1"));
+    }
+    const QLabel* label = dialog.findChild<QLabel*>("externalSignerPathLabel");
+    const QLineEdit* path = dialog.findChild<QLineEdit*>("externalSignerPath");
+    QVERIFY(label && path);
+    QVERIFY2(label->buddy() == path, qPrintable(label->buddy() ? label->buddy()->objectName() : QString("no buddy")));
 }
