@@ -32,7 +32,14 @@ static TransactionError HandleATMPError(const TxValidationState& state, std::str
     }
 }
 
-TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef tx, std::string& err_string, const CAmount& max_tx_fee, bool relay, bool wait_callback)
+// arg: SpendsHeldTransaction (net_processing.h), the test the stem receive path uses, on this node's pools.
+static bool SpendsHeldTransaction(const NodeContext& node, const CTransaction& tx)
+{
+    if (!node.stempool || !node.connman) return false;
+    return ::SpendsHeldTransaction(*node.connman, *node.stempool, *node.mempool, tx);
+}
+
+TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef tx, std::string& err_string, const CAmount& max_tx_fee, bool relay, bool wait_callback, bool from_wallet)
 {
     // BroadcastTransaction can be called by either sendrawtransaction RPC or the wallet.
     // chainman, mempool and peerman are initialized before the RPC server and wallet are started
@@ -46,6 +53,7 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
     uint256 wtxid = tx->GetWitnessHash();
     bool callback_set = false;
     bool already_in_mempool = false;  // Track if we already added to regular mempool
+    bool held_with_parent = false;    // arg: a wallet send held with the transaction it spends
 
     {
         LOCK(cs_main);
@@ -75,9 +83,14 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             // accepts to the mempool first) failed on a default-config node.
             already_in_mempool = true;
         } else if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && node.stempool && node.stempool->exists(GenTxid::Txid(txid))) {
-            // Transaction is already in stempool for Dandelion routing
-            LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s already in stempool, will proceed with relay\n", txid.ToString());
-            // Don't try to re-add to stempool, but DO continue with relay logic below
+            // Already in the stempool, so it is not added again.
+            LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s already in stempool\n", txid.ToString());
+            // With relay it gets a new embargo below and is offered to the stem destination again, unless it
+            // spends a transaction held for the wallet's resend; without relay only the hold below follows.
+            if (!from_wallet && SpendsHeldTransaction(node, *tx)) {
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s spends a transaction held until the wallet's resend; refused\n", txid.ToString());
+                return TransactionError::PARENT_HELD;
+            }
         } else {
             // Transaction is not already in the mempool.
             if (max_tx_fee > 0) {
@@ -97,6 +110,12 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                 } else if (result.m_base_fees.value() > max_tx_fee) {
                     return TransactionError::MAX_FEE_EXCEEDED;
                 }
+            }
+            // arg: a send the wallet does not hold must not wait in the stempool for the wallet's resend,
+            // which would never send it. While its parent is held, refuse it before it enters the pool.
+            if (!from_wallet && gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && SpendsHeldTransaction(node, *tx)) {
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s spends a transaction held until the wallet's resend; refused\n", txid.ToString());
+                return TransactionError::PARENT_HELD;
             }
             // Try to submit the transaction to the stempool only (if dandelion is enabled);
             if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
@@ -170,6 +189,21 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
                 callback_set = true;
             }
         }
+
+        // arg: a wallet send that spends a transaction held for the wallet's resend is held with it. A stem
+        // destination that has not seen the parent could not accept it, and the resend sends the parent first.
+        // Both holds run in this cs_main section with the stempool step, so the refusals above never miss one.
+        if (relay && gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && !already_in_mempool && SpendsHeldTransaction(node, *tx)) {
+            node.connman->holdDandelionTx(txid);
+            held_with_parent = true;
+        }
+        // arg: relay=false relays nothing. The wallet resubmits that way when it is loaded and after some imports,
+        // and a stem push or an embargo then would single out this node's transactions. One in the stempool with
+        // no embargo and not in the mempool is listed as held, and waits for the wallet's periodic resend.
+        if (!relay && gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && node.connman && node.stempool &&
+            node.stempool->exists(GenTxid::Txid(txid)) && !node.mempool->exists(GenTxid::Txid(txid))) {
+            node.connman->holdDandelionTx(txid);
+        }
     } // cs_main
 
     if (callback_set) {
@@ -182,6 +216,11 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         // arg: skip the embargo/stem path for a transaction already in the mempool -- it
         // is public, so it is reannounced (RelayTransaction below) rather than re-embargoed.
         if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && !already_in_mempool) {
+            // arg: held with its parent under cs_main above: no embargo, no push.
+            if (held_with_parent) {
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s spends a transaction held in the stempool; holding it with that parent\n", txid.ToString());
+                return TransactionError::OK;
+            }
             auto current_time = GetTime<std::chrono::milliseconds>();
             std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
             node.connman->insertDandelionEmbargo(txid, nEmbargo);
@@ -219,28 +258,6 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             return TransactionError::OK;
         }
         node.peerman->RelayTransaction(txid, wtxid);
-    } else if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
-        // For Dandelion, we need to set up the embargo and routing even when relay=false
-        // This happens during wallet startup when resubmitting transactions
-        auto current_time = GetTime<std::chrono::milliseconds>();
-        std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-        node.connman->insertDandelionEmbargo(txid, nEmbargo);
-        // Retained so expiry can still fluff it -- see above.
-        node.connman->retainDandelionTx(txid, tx);
-        auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
-        LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds (relay=false)\n", txid.ToString(), embargo_timeout);
-        CInv embargoTx(MSG_DANDELION_TX, txid);
-        
-        bool pushed = node.connman->localDandelionDestinationPushInventory(embargoTx);
-        if (!pushed) {
-            // No Dandelion destination available for wallet rebroadcast
-            LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION DEFERRED - No viable destinations for %s (relay=false)\n", txid.ToString());
-            LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s stays embargoed and fluffs when its timer expires (relay=false)\n", txid.ToString());
-            // Nothing re-routes it if a destination appears later; the embargo timer fluffs it.
-        } else {
-            LogPrint(BCLog::DANDELION, "BroadcastTransaction: DANDELION QUEUED - Transaction %s scheduled for stem routing (relay=false)\n", txid.ToString());
-            node.peerman->PushDandelionTransaction(txid);
-        }
     }
 
     return TransactionError::OK;

@@ -1706,6 +1706,13 @@ public:
      *  further is retained and the pre-existing behaviour resumes. */
     std::map<uint256, CTransactionRef> m_dandelion_retained GUARDED_BY(m_dandelion_embargo_mutex);
     size_t m_dandelion_retained_bytes GUARDED_BY(m_dandelion_embargo_mutex){0};
+    /** arg: transactions held for the wallet's resend: those a wallet resubmit without relay put or found in the
+     *  stempool with no embargo, and wallet sends that spend them. One leaves when it gets an embargo, or at the expiry
+     *  pass once out of the stempool or in the mempool. A list, since one whose embargo just ended has none either. */
+    std::set<uint256> m_dandelion_held GUARDED_BY(m_dandelion_embargo_mutex);
+    /** Add a transaction to m_dandelion_held, unless it has an embargo entry. */
+    void holdDandelionTx(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
+    bool isDandelionHeld(const uint256& hash) const EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     /** Retain a copy of an embargoed transaction if the cap allows. Idempotent. */
     void retainDandelionTx(const uint256& hash, const CTransactionRef& tx) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     /** Drop the retained copy and its bytes. Safe for a hash that was never retained. */

@@ -33,6 +33,8 @@ enum class TransactionError {
     EXTERNAL_SIGNER_NOT_FOUND,
     EXTERNAL_SIGNER_FAILED,
     INVALID_PACKAGE,
+    //! arg: Dandelion. Spends a transaction held until the wallet's next resend, and the wallet did not send it.
+    PARENT_HELD,
 };
 
 bilingual_str TransactionErrorString(const TransactionError error);

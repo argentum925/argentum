@@ -1617,6 +1617,18 @@ static unsigned int DandelionFluffPercent()
     return static_cast<unsigned int>(percent);
 }
 
+// arg: true when tx spends a transaction held in the stempool for the wallet's resend (CConnman::m_dandelion_held)
+// that is not public yet.
+bool SpendsHeldTransaction(const CConnman& connman, const CTxMemPool& stempool, const CTxMemPool& mempool, const CTransaction& tx)
+{
+    return std::any_of(tx.vin.begin(), tx.vin.end(), [&](const CTxIn& txin) {
+        const uint256& parent{txin.prevout.hash};
+        return connman.isDandelionHeld(parent) &&
+               stempool.exists(GenTxid::Txid(parent)) &&
+               !mempool.exists(GenTxid::Txid(parent));
+    });
+}
+
 void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom)
 {
     FastRandomContext rng;
@@ -1754,6 +1766,16 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 iter++;
             }
         }
+
+        // arg: a transaction held for the wallet's resend stops waiting once it leaves the stempool (mined,
+        // conflicted, evicted) or is public; drop it from the list then.
+        for (auto it = m_connman.m_dandelion_held.begin(); it != m_connman.m_dandelion_held.end();) {
+            if (!m_stempool.exists(*it) || m_mempool.exists(*it)) {
+                it = m_connman.m_dandelion_held.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
 
     // arg: a chain of spends can expire together, and the mempool only accepts a child after its
@@ -1803,8 +1825,8 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
     // input is itself still under embargo is not invalid -- it is early: it cannot become public
     // before its parent without naming the parent's spender, and the mempool cannot hold it until
     // the parent is there. Re-arm its embargo to just after the parent's, so it fluffs on the
-    // round after its parent does. A missing input with no embargo entry will never be supplied
-    // by a fluff, so that transaction gets the permanent treatment above.
+    // round after its parent does. A missing input with no embargo entry will not be supplied by any fluff this pass
+    // schedules, so a transaction that spends no transaction with an embargo entry gets the permanent treatment above.
     //
     // Classify to a fixpoint before dropping anything: re-arming a parent is what makes its
     // child deferrable, and both can be in this batch in either order -- pass 1 erased both
@@ -5657,6 +5679,13 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                              tx.GetHash().ToString(), pfrom.GetId());
                     return;
                 }
+                // arg: a stem transaction that spends one held for the wallet's resend is refused as missing inputs.
+                // Accepting and forwarding it could show a peer that this node holds that unpublished transaction.
+                if (SpendsHeldTransaction(m_connman, m_stempool, m_mempool, tx)) {
+                    LogPrint(BCLog::DANDELION, "dandeliontx %s from peer=%d spends a transaction held until the wallet's resend; refused as missing inputs\n",
+                             tx.GetHash().ToString(), pfrom.GetId());
+                    return;
+                }
                 MempoolAcceptResult result = AcceptToMemoryPoolForStempool(m_chainman.ActiveChainstate(), m_stempool, m_mempool, ptx, false);
                 if (result.m_result_type == MempoolAcceptResult::ResultType::VALID) {
                     LogPrint(BCLog::DANDELION, "AcceptToStemPool: peer=%d: accepted %s (poolsz %u txn, %u kB)\n",
@@ -5702,6 +5731,26 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     // where it would otherwise be missing. A score would therefore tell the sender
                     // what the stempool holds. The reject filter above still spares a resend its
                     // revalidation; the ordinary transaction path scores as before.
+                }
+            } else if (m_connman.isDandelionHeld(inv.hash)) {
+                // arg: a peer's copy of a held transaction. An exact copy (same witness hash) of one that spends no
+                // held transaction gets an embargo, which ends the hold, and one relay, since silence toward an exact
+                // copy that a node without it would relay could show that this node holds it. Other copies get silence.
+                CTransactionRef held = m_stempool.get(tx.GetHash());
+                if (held && held->GetWitnessHash() == tx.GetWitnessHash() &&
+                    !SpendsHeldTransaction(m_connman, m_stempool, m_mempool, *held)) {
+                    auto current_time = GetTime<std::chrono::milliseconds>();
+                    std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
+                    m_connman.insertDandelionEmbargo(tx.GetHash(), nEmbargo);
+                    m_connman.retainDandelionTx(tx.GetHash(), held);
+                    auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
+                    LogPrint(BCLog::DANDELION, "dandeliontx %s from peer=%d was held for the wallet's resend; relayed as a first arrival\n",
+                             tx.GetHash().ToString(), pfrom.GetId());
+                    LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", tx.GetHash().ToString(), embargo_timeout);
+                    RelayDandelionTransaction(tx, &pfrom);
+                } else {
+                    LogPrint(BCLog::DANDELION, "dandeliontx %s from peer=%d is held for the wallet's resend; not an exact copy, or it spends a held transaction: not relayed\n",
+                             tx.GetHash().ToString(), pfrom.GetId());
                 }
             }
         }

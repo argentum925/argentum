@@ -26,6 +26,7 @@
 #include <key.h>
 #include <net.h>
 #include <net_processing.h>
+#include <node/transaction.h>
 #include <primitives/transaction.h>
 #include <script/standard.h>
 #include <sync.h>
@@ -34,12 +35,18 @@
 #include <test/util/txmempool.h>
 #include <txmempool.h>
 #include <uint256.h>
+#include <util/error.h>
+#include <util/time.h>
 #include <validation.h>
 #include <validationinterface.h>
 
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <future>
+#include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -98,6 +105,49 @@ void AddToStempool(CTxMemPool& stempool, const CTransactionRef& tx)
     TestMemPoolEntryHelper entry;
     LOCK2(cs_main, stempool.cs);
     stempool.addUnchecked(entry.FromTx(tx));
+}
+
+/** Runs BroadcastTransaction for a wallet transaction on its own thread and parks the call between
+ *  its cs_main section and its return. With wait_callback=true the call waits there for the
+ *  validation interface queue, and the queue stays blocked until Finish(). The wallet's own calls
+ *  pass wait_callback=false; a case passes true only to reach that point. */
+class ParkedWalletBroadcast
+{
+public:
+    ParkedWalletBroadcast(node::NodeContext& node, const CTransactionRef& tx, bool relay)
+    {
+        CallFunctionInValidationInterfaceQueue([gate = m_gate.get_future().share()] { gate.wait(); });
+        m_thread = std::thread([this, &node, tx, relay] {
+            std::string err_string;
+            m_result = node::BroadcastTransaction(node, tx, err_string, /*max_tx_fee=*/0, relay,
+                                                  /*wait_callback=*/true, /*from_wallet=*/true);
+        });
+    }
+    ~ParkedWalletBroadcast() { Finish(); }
+
+    /** Unblock the queue, let the call return, and give its result. */
+    TransactionError Finish()
+    {
+        if (m_thread.joinable()) {
+            m_gate.set_value();
+            m_thread.join();
+        }
+        return m_result;
+    }
+
+private:
+    std::promise<void> m_gate;
+    std::thread m_thread;
+    TransactionError m_result{TransactionError::MEMPOOL_ERROR};
+};
+
+bool WaitForStempool(const CTxMemPool& stempool, const uint256& txid)
+{
+    for (int i = 0; i < 6000; ++i) {
+        if (stempool.exists(GenTxid::Txid(txid))) return true;
+        UninterruptibleSleep(std::chrono::milliseconds{10});
+    }
+    return false;
 }
 } // namespace
 
@@ -460,6 +510,75 @@ BOOST_AUTO_TEST_CASE(rejected_relay_fluff_leaves_the_embargoed_tx_alone)
     BOOST_CHECK(stempool.exists(bad_tx->GetHash()));
 
     gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
+}
+
+// arg: BroadcastTransaction refuses, under cs_main, a spend of a transaction held for the wallet's
+// resend when the wallet did not send that spend. So it must list a transaction as held in the
+// same cs_main section that puts it in the stempool: listed later, a spend that arrives in
+// between is accepted and then waits for a resend that never sends it. Each case parks the
+// listing call just after its cs_main section and sends such a spend meanwhile.
+BOOST_AUTO_TEST_CASE(resubmit_without_relay_is_listed_as_held_under_cs_main)
+{
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    // "parent" is the wallet's, resubmitted without relay as at wallet load. "raw" spends it and
+    // comes from another sender, as sendrawtransaction does.
+    const CTransactionRef parent = MakeTransactionRef(
+        StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+    const CTransactionRef raw = MakeTransactionRef(
+        StemSpend(*this, parent, 0, 0, key, key, CAmount(199998 * COIN)));
+
+    ParkedWalletBroadcast resubmit{m_node, parent, /*relay=*/false};
+    BOOST_REQUIRE(WaitForStempool(stempool, parent->GetHash()));
+
+    std::string err_string;
+    const TransactionError raw_result = node::BroadcastTransaction(
+        m_node, raw, err_string, /*max_tx_fee=*/0, /*relay=*/true, /*wait_callback=*/false);
+    BOOST_CHECK_MESSAGE(raw_result == TransactionError::PARENT_HELD, TransactionErrorString(raw_result).original);
+    BOOST_CHECK(!stempool.exists(GenTxid::Txid(raw->GetHash())));
+
+    BOOST_CHECK(resubmit.Finish() == TransactionError::OK);
+    BOOST_CHECK(connman.isDandelionHeld(parent->GetHash()));
+    BOOST_CHECK(!connman.isTxDandelionEmbargoed(parent->GetHash()));
+    SyncWithValidationInterfaceQueue();
+}
+
+BOOST_AUTO_TEST_CASE(wallet_spend_of_a_held_tx_is_listed_as_held_under_cs_main)
+{
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    // "parent" is held for the wallet's resend. "child" is a wallet send that spends it, so it is
+    // held with it. "raw" spends "child" and comes from another sender.
+    const CTransactionRef parent = MakeTransactionRef(
+        StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+    const CTransactionRef child = MakeTransactionRef(
+        StemSpend(*this, parent, 0, 0, key, key, CAmount(199998 * COIN)));
+    const CTransactionRef raw = MakeTransactionRef(
+        StemSpend(*this, child, 0, 0, key, key, CAmount(199997 * COIN)));
+
+    std::string err_string;
+    BOOST_REQUIRE(node::BroadcastTransaction(m_node, parent, err_string, /*max_tx_fee=*/0, /*relay=*/false,
+                                             /*wait_callback=*/false, /*from_wallet=*/true) == TransactionError::OK);
+    BOOST_REQUIRE(connman.isDandelionHeld(parent->GetHash()));
+
+    ParkedWalletBroadcast send{m_node, child, /*relay=*/true};
+    BOOST_REQUIRE(WaitForStempool(stempool, child->GetHash()));
+
+    const TransactionError raw_result = node::BroadcastTransaction(
+        m_node, raw, err_string, /*max_tx_fee=*/0, /*relay=*/true, /*wait_callback=*/false);
+    BOOST_CHECK_MESSAGE(raw_result == TransactionError::PARENT_HELD, TransactionErrorString(raw_result).original);
+    BOOST_CHECK(!stempool.exists(GenTxid::Txid(raw->GetHash())));
+
+    BOOST_CHECK(send.Finish() == TransactionError::OK);
+    BOOST_CHECK(connman.isDandelionHeld(child->GetHash()));
+    BOOST_CHECK(!connman.isTxDandelionEmbargoed(child->GetHash()));
+    SyncWithValidationInterfaceQueue();
 }
 
 BOOST_AUTO_TEST_SUITE_END()

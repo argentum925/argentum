@@ -174,27 +174,30 @@ class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
         self.generate(node, 1, sync_fun=self.no_op)
         assert_equal(node.getrawmempool(), [])
 
-        # The wallet's own resubmit takes the relay=false branch of BroadcastTransaction, which
-        # CWallet::postInitProcess reaches when a wallet holding an unconfirmed transaction is
-        # loaded. With no stem destination that branch leaves the transaction embargoed too, and
-        # the embargo timer is what delivers it.
-        self.log.info("The wallet's no-relay resubmit leaves the transaction embargoed")
+        # The wallet's own resubmit, which CWallet::postInitProcess makes when a wallet holding an
+        # unconfirmed transaction is loaded, calls BroadcastTransaction with relay=false. That relays
+        # nothing: no new embargo, no stem push and no broadcast, so the embargo the transaction got
+        # when it was sent is what delivers it.
+        self.log.info("The wallet's no-relay resubmit leaves the transaction's embargo as it was")
         self.restart_node(0, extra_args=["-dandelion=1", "-dandelionembargo=30",
                                          "-debug=dandelion"])
         held = node.sendtoaddress(addr, Decimal("0.1"))
         assert held not in node.getrawmempool(), "transaction was not embargoed"
         with node.assert_debug_log(
-                expected_msgs=["stays embargoed and fluffs when its timer expires (relay=false)",
-                               "No Dandelion-capable peers available; the transaction stays embargoed"],
-                unexpected_msgs=["remains in stempool awaiting Dandelion peers",
+                expected_msgs=[f"Submitting wtx {held} to mempool for relay",
+                               f"Transaction {held} already in stempool"],
+                unexpected_msgs=[f"dandeliontx {held} embargoed",
+                                 "(relay=false)",
+                                 "No Dandelion-capable peers available",
+                                 "remains in stempool awaiting Dandelion peers",
                                  "will fallback to regular broadcast"],
                 timeout=30):
             node.unloadwallet(self.default_wallet_name)
             node.loadwallet(self.default_wallet_name)
 
-        # What that line says is testable: give the node the stem destination it never had, and
-        # the embargoed transaction is still not handed to it. Nothing re-routes a transaction
-        # once it is embargoed, so its timer stays the only delivery.
+        # That embargo is testable: give the node the stem destination it never had, and the
+        # embargoed transaction is still not handed to it. Nothing re-routes a transaction once
+        # it is embargoed, so its timer stays the only delivery.
         self.log.info("A destination arriving mid-embargo is not given the embargoed transaction")
         dest = node.add_outbound_p2p_connection(StemDestination(), p2p_idx=0)
         dest.request_dandelion_discovery()

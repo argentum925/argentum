@@ -16,9 +16,10 @@ Phases:
    chain stays silent until it fluffs, everything is delivered and mines.
 2. Mining: a block mined during the embargo must NOT contain the transaction (it is not public);
    a block mined after the fluff must.
-3. Restart mid-embargo: a transaction embargoed at shutdown is not lost -- the wallet resubmits it
-   on load and it still reaches the mempool. Control: with -walletbroadcast=0 it must NOT
-   reappear, proving both that the resubmit is the delivery mechanism and that the wait can fail.
+3. Restart mid-embargo: a transaction embargoed at shutdown is not lost, and the restart does not
+   publish it -- the wallet's resubmit on load relays nothing, and its periodic resend delivers it.
+   Control: with -walletbroadcast=0 the same resend cycle must NOT deliver it, proving both that
+   the wallet is the delivery mechanism and that the wait can fail.
 4. Negative control: the same flow with -dandelion=0 reaches the mempool at once.
 """
 
@@ -46,6 +47,23 @@ class DandelionInterplayTest(DigiByteTestFramework):
 
     def deliver_all(self, node, txids, timeout=90):
         self.wait_until(lambda: all(t in node.getrawmempool() for t in txids), timeout=timeout)
+
+    def resend_cycle(self, node, txid):
+        """Run the wallet's periodic resend once, as the clock would: a block more than five
+        minutes after the send (the resend skips younger transactions), the clock past the
+        12-36 h resend timer, then past the embargo the resend sets. With a txid, wait until the
+        resend has embargoed it before moving the clock past that embargo."""
+        t1 = int(time.time()) + 6 * 60
+        node.setmocktime(t1)
+        self.generate(node, 1, sync_fun=self.no_op)
+        t2 = t1 + 36 * 3600
+        node.setmocktime(t2)
+        if txid is None:
+            node.mockscheduler(60)
+        else:
+            with node.assert_debug_log([f"dandeliontx {txid} embargoed"], timeout=10):
+                node.mockscheduler(60)
+        node.setmocktime(t2 + EMBARGO_SECONDS + 5)
 
     def run_test(self):
         node = self.nodes[0]
@@ -79,26 +97,40 @@ class DandelionInterplayTest(DigiByteTestFramework):
         assert embargoed in node.getblock(block_after)["tx"], \
             "the fluffed transaction did not mine"
 
-        self.log.info("Phase 3: a transaction embargoed at shutdown is redelivered after restart")
+        self.log.info("Phase 3: a transaction embargoed at shutdown waits for the wallet's resend")
+        # The clock stands still until the restart, so the embargo cannot expire before the node
+        # stops, however long the stop takes. The restarted node runs on the real clock.
+        node.setmocktime(int(time.time()))
         lost_candidate = node.sendtoaddress(addr, Decimal("0.1"))
         assert lost_candidate not in node.getrawmempool()
-        # The stempool and the embargo map are memory-only; delivery across the restart is the
-        # wallet's job, via resubmission on load.
-        self.restart_node(0, extra_args=DANDELION_ARGS)
-        self.wait_until(lambda: lost_candidate in node.getrawmempool(), timeout=120)
+        # The stempool and the embargo map are memory-only. The wallet's resubmit on load relays
+        # nothing: an embargo or a stem push at that moment would mark the transaction as this node's
+        # own. Delivery across the restart is the job of the wallet's periodic resend.
+        with node.assert_debug_log([f"Submitting wtx {lost_candidate} to mempool for relay"], timeout=20):
+            self.restart_node(0, extra_args=DANDELION_ARGS)
+        # Give it every chance an embargo set by that resubmit would have had; it must not appear.
+        time.sleep(EMBARGO_SECONDS + 4)
+        assert lost_candidate not in node.getrawmempool(), "the restart published the transaction"
+        self.resend_cycle(node, lost_candidate)
+        self.wait_until(lambda: lost_candidate in node.getrawmempool(), timeout=15)
+        node.setmocktime(0)
         self.generate(node, 1, sync_fun=self.no_op)
 
-        self.log.info("Phase 3 control: with -walletbroadcast=0 nothing redelivers")
+        self.log.info("Phase 3 control: with -walletbroadcast=0 the same resend cycle delivers nothing")
         silent = node.sendtoaddress(addr, Decimal("0.1"))
         assert silent not in node.getrawmempool()
-        self.restart_node(0, extra_args=DANDELION_ARGS + ["-walletbroadcast=0"])
-        # Give it every chance the delivering arm needed; it must still not appear.
-        time.sleep(EMBARGO_SECONDS + 4)
+        with node.assert_debug_log([], unexpected_msgs=[f"Submitting wtx {silent}"]):
+            self.restart_node(0, extra_args=DANDELION_ARGS + ["-walletbroadcast=0"])
+            self.resend_cycle(node, None)
+            # Give it every chance the delivering arm needed; it must still not appear.
+            time.sleep(EMBARGO_SECONDS + 4)
         assert silent not in node.getrawmempool(), \
-            "the transaction reappeared without the wallet's resubmit -- the control is broken"
+            "the transaction was delivered without the wallet's resend -- the control is broken"
         # Leave the node able to deliver it, so the test ends with nothing stranded.
         self.restart_node(0, extra_args=DANDELION_ARGS)
-        self.wait_until(lambda: silent in node.getrawmempool(), timeout=120)
+        self.resend_cycle(node, silent)
+        self.wait_until(lambda: silent in node.getrawmempool(), timeout=15)
+        node.setmocktime(0)
         self.generate(node, 1, sync_fun=self.no_op)
 
         self.log.info("Phase 4 (negative control): -dandelion=0 reaches the mempool at once")

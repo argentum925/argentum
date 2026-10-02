@@ -136,9 +136,24 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
 
 bool CConnman::insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo) {
     LOCK(m_dandelion_embargo_mutex);
+    // arg: an embargo starts the stem phase, so the transaction no longer waits for the wallet's resend.
+    m_dandelion_held.erase(hash);
     // Use insert_or_assign to allow updating existing embargo times
     auto [iter, inserted] = mDandelionEmbargo.insert_or_assign(hash, embargo);
     return inserted;
+}
+
+void CConnman::holdDandelionTx(const uint256& hash)
+{
+    LOCK(m_dandelion_embargo_mutex);
+    if (mDandelionEmbargo.count(hash)) return;
+    m_dandelion_held.insert(hash);
+}
+
+bool CConnman::isDandelionHeld(const uint256& hash) const
+{
+    LOCK(m_dandelion_embargo_mutex);
+    return m_dandelion_held.count(hash) > 0;
 }
 
 bool CConnman::isTxDandelionEmbargoed(const uint256& hash) const

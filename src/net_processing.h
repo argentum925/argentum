@@ -182,4 +182,9 @@ public:
     virtual void PushDandelionTransaction(const uint256& txid) = 0;
 };
 
+/** arg: Dandelion. True when tx spends a transaction held in the stempool until the wallet's resend
+ *  (CConnman::m_dandelion_held) that is not public yet. BroadcastTransaction refuses or holds such a spend, and
+ *  the stem receive path refuses one from a peer. */
+bool SpendsHeldTransaction(const CConnman& connman, const CTxMemPool& stempool, const CTxMemPool& mempool, const CTransaction& tx);
+
 #endif // DIGIBYTE_NET_PROCESSING_H

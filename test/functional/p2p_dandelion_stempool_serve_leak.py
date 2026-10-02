@@ -20,9 +20,11 @@ case 4 checks the advertised-set rule after the embargo lifts.
 
 (An earlier version of this file reached a stronger-looking state -- in the stempool with
 no embargo entry at all -- by arranging a chain whose child fluffed before its parent and
-was left stranded. That stranded state was itself a defect: the fluff pass now lands a
+was left stranded. That stranded chain was itself a defect: the fluff pass now lands a
 chain in dependency order and defers a child whose parent is still embargoed, so it
-cannot be constructed any more. The serve paths under test are unchanged.)
+cannot be built that way any more. The state itself now exists on purpose -- a wallet
+resubmit without relay holds a transaction in the stempool with no embargo entry -- and
+the serve paths under test are unchanged.)
 
 1. STATE REACHED -- the transaction is in the stempool and absent from the mempool.
    Asserted, because every later assertion is vacuous without it.

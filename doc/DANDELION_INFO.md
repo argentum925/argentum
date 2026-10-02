@@ -291,7 +291,11 @@ destination is unusable" and would fall back to relaying in the open.
 
 ### 1. Local Transaction Broadcast (node/transaction.cpp)
 
-A transaction already in the mempool is public: it is reannounced, not embargoed. Otherwise:
+A transaction already in the mempool is public: with relay it is reannounced, not embargoed. A
+wallet resubmit without relay (at wallet load and after some imports) stops after the pool step
+below: no embargo, no push. One that has no embargo yet is held there for the wallet's resend; one
+already embargoed keeps its embargo. A wallet send that spends a held transaction stops there too,
+held with it; from any other sender such a transaction is refused before the pool step. Otherwise:
 
 ```cpp
 // stempool only -- never the mempool, per BIP 156
@@ -317,6 +321,7 @@ if (m_connman.isDandelionInbound(&pfrom)) {          // stem txs come FROM inbou
     if (!m_stempool.exists(inv.hash)) {
         if (m_recent_rejects.contains(wtxid) ||
             m_recent_rejects_stem.contains(wtxid)) return;   // do not revalidate
+        if (SpendsHeldTransaction(...)) return;      // refused as missing inputs
         result = AcceptToMemoryPoolForStempool(...);
         if (VALID) {
             insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now));
@@ -327,6 +332,12 @@ if (m_connman.isDandelionInbound(&pfrom)) {          // stem txs come FROM inbou
             m_recent_rejects_stem.insert(wtxid);     // stem-private, not the shared filter
             MaybePunishNodeForTx(pfrom.GetId(), state);
         }
+    } else if (isDandelionHeld(txid)) {             // held for the wallet's resend
+        if (exact copy && !SpendsHeldTransaction(...)) {
+            insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now));   // ends the hold
+            retainDandelionTx(txid, held);
+            RelayDandelionTransaction(tx, &pfrom);   // once
+        }                                            // otherwise silence
     }
 }
 ```
@@ -405,10 +416,14 @@ by the time it expires, the node fluffs it.
 
 ### Lifecycle
 
-1. **Set** on acceptance to the stempool — `DANDELION_EMBARGO_MINIMUM` plus a Poisson draw of
-   mean `DANDELION_EMBARGO_AVG_ADD`. Randomised so the fluff moment cannot be predicted.
+1. **Set** when a transaction enters its stem phase — `DANDELION_EMBARGO_MINIMUM` plus a Poisson
+   draw of mean `DANDELION_EMBARGO_AVG_ADD`. Randomised so the fluff moment cannot be predicted.
+   A wallet resubmit without relay puts a transaction in the stempool and sets none, and neither
+   does a wallet send that spends a transaction held that way.
 2. **Cancelled** when the transaction appears in the mempool.
-3. **Expired** → the transaction is accepted to the mempool and relayed normally.
+3. **Expired** → the transaction is accepted to the mempool and relayed normally. One refused for a
+   missing input waits while any transaction it spends is still embargoed. Any other transaction
+   that cannot enter the mempool is dropped from the stempool.
 
 ### The fail-safe
 
@@ -680,6 +695,25 @@ phase exists to prevent) forced the choice this entry records: keep the nominal 
 rewrite the inherited suite's premise everywhere, or keep the suite's semantics and make the
 regtest default honest. Anything exercising the stem phase on regtest opts in with `-dandelion=1`.
 
+**11. A transaction held for the wallet's resend, and spends of it.**
+*Reference:* puts a loaded wallet's transactions back into the stempool without relaying them and
+resends them within about half an hour, after a new block. It keeps no list of them: a wallet send
+that spends one is pushed at once, a peer's stem transaction that spends one is accepted and
+relayed, a peer's stem copy of one is relayed like any copy, and `sendrawtransaction`, which uses
+the mempool alone, refuses one as missing inputs.
+*Here:* such a transaction waits for the wallet's periodic resend, 12 to 36 hours later as in
+Bitcoin Core, and is listed as held. A wallet send that spends it is held with it and goes out after
+it. `sendrawtransaction` and the GUI's PSBT broadcast refuse such a spend,
+and a peer's stem transaction that spends it is refused on arrival; a node without it
+refuses it too. A peer's exact stem copy of a held transaction that spends no other held one gets an
+embargo, which ends the hold, and is relayed once. Any other copy gets silence, and so do later
+copies (relay-once, entry 4).
+*Why:* a stem destination that has not seen the parent cannot accept the child, so a child pushed at
+once would be lost there and then published by this node itself. A spend that is not the wallet's
+would wait for a resend that never sends it. A peer's spend accepted and forwarded would show that
+this node holds a transaction that is not public, which points to its wallet as the sender; so would
+silence toward a peer's exact copy of it that a node without it relays.
+
 ## Critical Implementation Notes
 
 ### 1. Locking
@@ -718,12 +752,6 @@ transaction indefinitely.
 The stem phase hides who sent a transaction. The actions below can undo that for the sender, so
 a user should know them before taking them.
 
-- **Restarting the node while your own transactions are unconfirmed.** At startup the wallet
-  submits them again through the stem path. The stempool is not saved across a restart, so one
-  that was still in the stem phase, or had been dropped, is not back in the mempool; if the node
-  has no stem destination at that moment, as right after a start before its outbound peers have
-  answered the Dandelion probe, it publishes that transaction itself when the new embargo
-  expires, about half a minute later. Bitcoin Core publishes nothing at startup.
 - **A resend while the stem destination has not changed.** If a transaction of yours was dropped
   (divergence 8) and the wallet resends it while the node still uses the same stem destination,
   that destination already holds it, so no new stem copy is sent and this node publishes the
@@ -736,3 +764,22 @@ a user should know them before taking them.
   wallet and then submit it again with a child that pays a higher fee, to get it confirmed
   sooner, it is published before its embargo ends, and a stem destination that already received
   it sees this node announce it.
+
+Restarting the node while your own transactions are unconfirmed does not publish them. At startup
+the wallet resubmits them without relaying them, as Bitcoin Core does: nothing is sent, and one that
+is not in the mempool is put back into the stempool and held there. If no other node had received
+such a transaction when the node stopped, it stays unpublished until the wallet's next periodic
+resend, 12 to 36 hours after the start, which sends it through the stem phase as usual, unless it is
+published another way first. That wait
+starts again at every start, so a node restarted more often than that never sends it, and the wallet
+will not abandon it while it is held. To send it sooner, send it again yourself: pass its hex, from
+`gettransaction`, to `sendrawtransaction`; it then goes out through the stem phase like a new send.
+A new wallet send that spends an output of a held transaction is held with it from the start, not
+pushed, and goes out after it at a resend, or when it is sent again by hand after its parent. It
+still waits if another node publishes that parent first, or if a peer's exact copy of that parent
+ends its hold; send it by hand then too. A transaction
+from anywhere else that spends a held one is not kept in the stempool: `sendrawtransaction` and the
+GUI's PSBT broadcast refuse it while the held one waits, so send held transactions oldest first, and
+a peer's stem transaction is refused on arrival (a node without the held one refuses it too). A node
+with no Dandelion peers holds each transaction it sends until its embargo expires, half a minute on
+average, so a restart within that time of a send delays that transaction in this way.
