@@ -1903,20 +1903,18 @@ bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
         if (inv.hash != DANDELION_DISCOVERYHASH) {
             // arg: this guard used to read m_tx_inventory_known_filter while the stem send
             // path recorded into setDandelionInventoryKnown. Two different containers, so the
-            // guard never saw the send and could not refuse a re-queue. Consult the container
-            // the send path actually writes, and the ordinary filter as well.
+            // guard never saw the send and could not refuse a re-queue. Consult only the
+            // container the send path writes. It is exact, and BIP 156 says the node MUST
+            // transmit to its destination; a filter can match a hash it never held, and the
+            // skipped send could leave the transaction to fluff from this node at its embargo.
             //
             // Returning TRUE for an already-delivered transaction is a deliberate divergence
-            // from the upstream fix, which returns false. Our callers read false as "this
-            // destination is unusable": BroadcastTransaction would pull the transaction out of
-            // the stempool and relay it in the open, forfeiting the embargo and marking us as
-            // its source, and CheckDandelionEmbargoes would retry the refused push every
-            // second. The peer already has it, so delivery has succeeded -- say so.
-            // arg: either set means the peer already holds it, so re-queueing is pointless --
-            // unlike the serve gate, which may consult only what WE advertised.
-            if (tx_relay->setDandelionInventoryKnown.count(inv.hash) ||
-                tx_relay->setDandelionInventoryReceived.contains(inv.hash) ||
-                tx_relay->m_tx_inventory_known_filter.contains(inv.hash)) {
+            // from the upstream fix, which returns false. A false return reads as "this
+            // destination is unusable": for this node's own transaction the caller then tries
+            // the other destinations and keeps the first that accepts it, which puts the
+            // transaction on a second stem edge. This node already sent it there, so the push
+            // is reported as done.
+            if (tx_relay->setDandelionInventoryKnown.count(inv.hash)) {
                 LogPrint(BCLog::DANDELION, "PushDandelionInventory: peer %d already has %s\n", pnode->GetId(), inv.hash.ToString());
                 return true;
             }

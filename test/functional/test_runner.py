@@ -311,6 +311,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_dos.py',
     'p2p_dandelion_stempool_limit.py',
     'p2p_dandelion_relay_dedup.py',
+    'p2p_dandelion_stem_send.py',
     'p2p_dandelion_stempool_cleanup.py',
     'p2p_dandelion_inbound_serve.py',
     'p2p_dandelion_embargo_serve.py',
