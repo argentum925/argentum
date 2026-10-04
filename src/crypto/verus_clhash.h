@@ -43,7 +43,11 @@
 #include <asm/hwcap.h>
 #endif
 #else
+// arg: mingw-w64's <intrin.h> above can already include <cpuid.h>, and GCC 10.4's <cpuid.h>
+// has no include guard, so include it only if nothing has yet.
+#ifndef signature_INTEL_ebx
 #include <cpuid.h>
+#endif
 #include <x86intrin.h>
 #endif // !WIN32
 
