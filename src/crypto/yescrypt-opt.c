@@ -29,9 +29,9 @@
  */
 
 #ifdef __i386__
-#warning "This implementation does not use SIMD, and thus it runs a lot slower than the SIMD-enabled implementation. Enable at least SSE2 in the C compiler and use yescrypt-best.c instead unless you're building this SIMD-less implementation on purpose (portability to older CPUs or testing)."
+#warning "This implementation does not use SIMD, and thus it runs a lot slower than the SIMD-enabled implementation. Enable at least SSE2 in the C compiler and use yescrypt-best.cpp instead unless you're building this SIMD-less implementation on purpose (portability to older CPUs or testing)."
 #elif defined(__x86_64__)
-#warning "This implementation does not use SIMD, and thus it runs a lot slower than the SIMD-enabled implementation. Use yescrypt-best.c instead unless you're building this SIMD-less implementation on purpose (for testing only)."
+#warning "This implementation does not use SIMD, and thus it runs a lot slower than the SIMD-enabled implementation. Use yescrypt-best.cpp instead unless you're building this SIMD-less implementation on purpose (for testing only)."
 #endif
 
 #include <errno.h>
@@ -355,7 +355,7 @@ smix1(uint64_t * B, size_t r, uint64_t N, yescrypt_flags_t flags,
 {
 	void (*blockmix)(const uint64_t *, uint64_t *, uint64_t *, size_t) =
 	    (S ? blockmix_pwxform : blockmix_salsa8);
-	const uint64_t * VROM = shared->shared1.aligned;
+	const uint64_t * VROM = (const uint64_t *)shared->shared1.aligned;
 	uint32_t VROM_mask = shared->mask1;
 	size_t s = 16 * r;
 	uint64_t * X = V;
@@ -433,7 +433,7 @@ smix1(uint64_t * B, size_t r, uint64_t N, yescrypt_flags_t flags,
 			blockmix(Y, X, Z, r);
 		}
 	} else {
-		yescrypt_flags_t rw = flags & YESCRYPT_RW;
+		yescrypt_flags_t rw = (yescrypt_flags_t)(flags & YESCRYPT_RW);
 
 		/* 4: X <-- H(X) */
 		blockmix(Y, X, Z, r);
@@ -501,10 +501,10 @@ smix2(uint64_t * B, size_t r, uint64_t N, uint64_t Nloop,
 {
 	void (*blockmix)(const uint64_t *, uint64_t *, uint64_t *, size_t) =
 	    (S ? blockmix_pwxform : blockmix_salsa8);
-	const uint64_t * VROM = shared->shared1.aligned;
+	const uint64_t * VROM = (const uint64_t *)shared->shared1.aligned;
 	uint32_t VROM_mask = shared->mask1 | 1;
 	size_t s = 16 * r;
-	yescrypt_flags_t rw = flags & YESCRYPT_RW;
+	yescrypt_flags_t rw = (yescrypt_flags_t)(flags & YESCRYPT_RW);
 	uint64_t * X = XY;
 	uint64_t * Y = &XY[s];
 	uint64_t * Z = S ? S : &XY[2 * s];
@@ -668,7 +668,7 @@ smix(uint64_t * B, size_t r, uint64_t N, uint32_t p, uint32_t t,
 		uint64_t * Sp = S ? &S[i * S_SIZE_ALL] : S;
 		if (Sp)
 			smix1(Bp, 1, S_SIZE_ALL / 16,
-			    flags & ~YESCRYPT_PWXFORM,
+			    (yescrypt_flags_t)(flags & ~YESCRYPT_PWXFORM),
 			    Sp, NROM, shared, XYp, NULL);
 		if (!(flags & __YESCRYPT_INIT_SHARED_2))
 			smix1(Bp, r, Np, flags, Vp, NROM, shared, XYp, Sp);
@@ -689,7 +689,7 @@ smix(uint64_t * B, size_t r, uint64_t N, uint32_t p, uint32_t t,
 #endif
 			uint64_t * Sp = S ? &S[i * S_SIZE_ALL] : S;
 			smix2(Bp, r, N, Nloop_all - Nloop_rw,
-			    flags & ~YESCRYPT_RW, V, NROM, shared, XYp, Sp);
+			    (yescrypt_flags_t)(flags & ~YESCRYPT_RW), V, NROM, shared, XYp, Sp);
 		}
 	}
 #ifdef _OPENMP
@@ -733,7 +733,7 @@ yescrypt_kdf(const yescrypt_shared_t * shared, yescrypt_local_t * local,
 	 * because any deviation from classic scrypt implies those.
 	 */
 	if (p == 1)
-		flags &= ~YESCRYPT_PARALLEL_SMIX;
+		flags = (yescrypt_flags_t)(flags & ~YESCRYPT_PARALLEL_SMIX);
 
 	/* Sanity-check parameters */
 	if (flags & ~YESCRYPT_KNOWN_FLAGS) {

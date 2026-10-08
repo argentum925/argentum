@@ -28,7 +28,7 @@ Each binary prints the mode it was compiled in, and the script fails if a varian
 ./build-and-run.sh
 ```
 
-Needs an aarch64 cross toolchain (`aarch64-linux-gnu-g++`/`-gcc`). To execute the results, have a
+Needs an aarch64 cross toolchain (`aarch64-linux-gnu-g++`). To execute the results, have a
 `qemu-aarch64[-static]` with ARMv8 crypto on `PATH` (or set `QEMU=`), or run the two produced binaries
 on real aarch64 hardware. `QEMU_CPU=max` (the default) exposes the AES/PMULL extensions the `hwcrypto`
 variant needs.

@@ -24,6 +24,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #if defined(__GNUC__)
 #define ALIGN __attribute__ ((aligned(32)))
 #elif defined(_MSC_VER)
@@ -104,5 +108,9 @@ void printArray(unsigned char *array, unsigned int size, char *name);
 //void reducedDuplexRowSetupv5d(uint64_t *state, uint64_t *rowIn, uint64_t *rowInOut, uint64_t *rowOut);
 /////////////
 
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SPONGE_H_ */

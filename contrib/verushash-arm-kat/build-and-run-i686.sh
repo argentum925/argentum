@@ -6,7 +6,7 @@
 # host itself in 32-bit mode -- no emulator. A 32-bit u64 corrupts the VerusHash digest and splits
 # consensus from 64-bit peers, so crypto/haraka.h (optimized path) and crypto/haraka_portable.h
 # (portable path) each static_assert sizeof(u64) == 8; outside _WIN32, u64 is `unsigned long`,
-# which is 32-bit on i686. Expected result: the first compile (crypto/haraka.c, which includes
+# which is 32-bit on i686. Expected result: the first compile (crypto/haraka.cpp, which includes
 # crypto/haraka.h) fails on that assert, and set -e stops the script there, so no binary is
 # linked or run.
 #
@@ -14,15 +14,14 @@
 # and port paths via ForceCPUVerusOptimized and compares to the vectors from
 # src/test/verushash_tests.cpp).
 #
-# Requires 32-bit gcc/g++ (gcc-multilib / g++-multilib) and 32-bit libstdc++ (/lib32). No qemu.
-# Overridable: SRC, OUT, CC, CXX.
+# Requires 32-bit g++ (g++-multilib) and 32-bit libstdc++ (/lib32). No qemu.
+# Overridable: SRC, OUT, CXX.
 #
 #   ./build-and-run-i686.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${SRC:-$(cd "$HERE/../../src" && pwd)}"
 OUT="${OUT:-$(mktemp -d)}"
-CC="${CC:-gcc}"
 CXX="${CXX:-g++}"
 
 INC="-I $SRC"
@@ -35,9 +34,9 @@ PORT="-m32 -O2 -fno-strict-aliasing $INC"
 
 echo "src=$SRC"
 echo "out=$OUT"
-$CC  $OPT             -c "$SRC/crypto/haraka.c"                  -o "$OUT/haraka.o"
+$CXX $OPT  -std=c++17 -c "$SRC/crypto/haraka.cpp"                -o "$OUT/haraka.o"
 $CXX $OPT  -std=c++17 -c "$SRC/crypto/verus_clhash.cpp"          -o "$OUT/verus_clhash.o"
-$CC  $PORT            -c "$SRC/crypto/haraka_portable.c"         -o "$OUT/haraka_portable.o"
+$CXX $PORT -std=c++17 -c "$SRC/crypto/haraka_portable.cpp"       -o "$OUT/haraka_portable.o"
 $CXX $PORT -std=c++17 -c "$SRC/crypto/verus_clhash_portable.cpp" -o "$OUT/verus_clhash_portable.o"
 $CXX $OPT  -std=c++17 -c "$SRC/crypto/verus_hash.cpp"            -o "$OUT/verus_hash.o"
 $CXX $OPT  -std=c++17 -c "$HERE/verus_kat_arm.cpp"               -o "$OUT/main.o"

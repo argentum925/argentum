@@ -495,7 +495,7 @@ AX_CHECK_COMPILE_FLAG([-msse4.2], [SSE42_CXXFLAGS="-msse4.2"], [], [$CXXFLAG_WER
 AX_CHECK_COMPILE_FLAG([-msse4.1], [SSE41_CXXFLAGS="-msse4.1"], [], [$CXXFLAG_WERROR])
 AX_CHECK_COMPILE_FLAG([-mavx -mavx2], [AVX2_CXXFLAGS="-mavx -mavx2"], [], [$CXXFLAG_WERROR])
 AX_CHECK_COMPILE_FLAG([-msse4 -msha], [X86_SHANI_CXXFLAGS="-msse4 -msha"], [], [$CXXFLAG_WERROR])
-dnl arg: VerusHash 2.2 — haraka.c needs AES-NI (-maes), verus_clhash.cpp needs SSSE3 (_mm_shuffle_epi8)
+dnl arg: VerusHash 2.2 — haraka.cpp needs AES-NI (-maes), verus_clhash.cpp needs SSSE3 (_mm_shuffle_epi8)
 AX_CHECK_COMPILE_FLAG([-maes], [AES_CXXFLAGS="-maes"], [], [$CXXFLAG_WERROR])
 AX_CHECK_COMPILE_FLAG([-mssse3], [SSSE3_CXXFLAGS="-mssse3"], [], [$CXXFLAG_WERROR])
 

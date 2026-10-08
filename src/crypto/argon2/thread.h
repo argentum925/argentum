@@ -40,6 +40,10 @@ typedef void *(*argon2_thread_func_t)(void *);
 typedef pthread_t argon2_thread_handle_t;
 #endif
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Creates a thread
  * @param handle pointer to a thread handle, which is the output of this
  * function. Must not be NULL.
@@ -62,6 +66,10 @@ int argon2_thread_join(argon2_thread_handle_t handle);
  * argon2_thread_create.
 */
 void argon2_thread_exit(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ARGON2_NO_THREADS */
 #endif

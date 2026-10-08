@@ -653,24 +653,22 @@ crypto_libdigibyte_crypto_arm_shani_la_SOURCES = crypto/sha256_arm_shani.cpp
 crypto_libargentum_crypto_verus_opt_la_LDFLAGS = $(AM_LDFLAGS) -static
 crypto_libargentum_crypto_verus_opt_la_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
 crypto_libargentum_crypto_verus_opt_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -static -fno-strict-aliasing $(SSSE3_CXXFLAGS) $(SSE41_CXXFLAGS) $(SSE42_CXXFLAGS) $(AES_CXXFLAGS) $(CLMUL_CXXFLAGS)
-crypto_libargentum_crypto_verus_opt_la_CFLAGS = $(AM_CFLAGS) -static -fno-strict-aliasing $(SSSE3_CXXFLAGS) $(SSE41_CXXFLAGS) $(SSE42_CXXFLAGS) $(AES_CXXFLAGS) $(CLMUL_CXXFLAGS)
 crypto_libargentum_crypto_verus_opt_la_SOURCES = \
   crypto/haraka.h \
-  crypto/haraka.c \
+  crypto/haraka.cpp \
   crypto/verus_clhash.h \
   crypto/sse2neon.h \
   crypto/compat/sse2neon.h \
   crypto/verus_clhash.cpp
 
-# arg: VerusHash 2.2 PORTABLE path — pure C, no AES/CLMUL intrinsics emitted.
+# arg: VerusHash 2.2 PORTABLE path — no AES/CLMUL intrinsics emitted.
 # Still needs -fno-strict-aliasing (same __m128i/byte punning).
 crypto_libargentum_crypto_verus_port_la_LDFLAGS = $(AM_LDFLAGS) -static
 crypto_libargentum_crypto_verus_port_la_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
 crypto_libargentum_crypto_verus_port_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -static -fno-strict-aliasing
-crypto_libargentum_crypto_verus_port_la_CFLAGS = $(AM_CFLAGS) -static -fno-strict-aliasing
 crypto_libargentum_crypto_verus_port_la_SOURCES = \
   crypto/haraka_portable.h \
-  crypto/haraka_portable.c \
+  crypto/haraka_portable.cpp \
   crypto/verus_clhash.h \
   crypto/sse2neon.h \
   crypto/compat/sse2neon.h \
@@ -705,9 +703,8 @@ libdigibyte_consensus_a_CPPFLAGS = $(AM_CPPFLAGS) $(DIGIBYTE_INCLUDES)
 # aliasing on, GCC -O2 miscompiles the BMW finalisation into reading stale
 # memory, making lyra2re2 PoW non-deterministic (every lyra2re2 block fails
 # validation -> breaks IBD). Confirmed via per-process hash divergence; the
-# flag restores determinism. Applies to both .cpp (CXXFLAGS) and .c (CFLAGS).
+# flag restores determinism.
 libdigibyte_consensus_a_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -fno-strict-aliasing
-libdigibyte_consensus_a_CFLAGS = $(AM_CFLAGS) -fno-strict-aliasing
 libdigibyte_consensus_a_SOURCES = \
   arith_uint256.cpp \
   arith_uint256.h \
@@ -729,34 +726,34 @@ libdigibyte_consensus_a_SOURCES = \
   crypto/odocrypt.h \
   crypto/KeccakP-800-reference.cpp \
   crypto/brg_endian.h \
-  crypto/argon2/argon2.c \
+  crypto/argon2/argon2.cpp \
   crypto/argon2/argon2.h \
-  crypto/argon2/best.c \
+  crypto/argon2/best.cpp \
   crypto/argon2/blake2-impl.h \
   crypto/argon2/blake2.h \
-  crypto/argon2/blake2b.c \
+  crypto/argon2/blake2b.cpp \
   crypto/argon2/blamka-round-opt.h \
   crypto/argon2/blamka-round-ref.h \
-  crypto/argon2/core.c \
+  crypto/argon2/core.cpp \
   crypto/argon2/core.h \
-  crypto/argon2/encoding.c \
+  crypto/argon2/encoding.cpp \
   crypto/argon2/encoding.h \
   crypto/argon2/opt.h \
   crypto/argon2/ref.h \
-  crypto/argon2/thread.c \
+  crypto/argon2/thread.cpp \
   crypto/argon2/thread.h \
-  crypto/lyra2/lyra2.c \
+  crypto/lyra2/lyra2.cpp \
   crypto/lyra2/lyra2.h \
-  crypto/lyra2/lyra2RE.c \
+  crypto/lyra2/lyra2RE.cpp \
   crypto/lyra2/lyra2RE.h \
-  crypto/lyra2/sponge.c \
+  crypto/lyra2/sponge.cpp \
   crypto/lyra2/sponge.h \
-  crypto/sha256_Y.c \
+  crypto/sha256_Y.cpp \
   crypto/sha256_Y.h \
   crypto/sysendian.h \
   crypto/yescrypt.h \
-  crypto/yescrypt-best.c \
-  crypto/yescryptcommon.c \
+  crypto/yescrypt-best.cpp \
+  crypto/yescryptcommon.cpp \
   crypto/scrypt.cpp \
   crypto/scrypt-sse2.cpp \
   crypto/verus_hash.cpp \
@@ -1161,7 +1158,6 @@ libdigibyteconsensus_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/obj -I$(srcdir)/
 # arg: see libdigibyte_consensus_a above -- the multi-algo PoW ports need
 # -fno-strict-aliasing or lyra2re2 PoW is non-deterministic (-O2 BMW miscompile).
 libdigibyteconsensus_la_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS) -fno-strict-aliasing
-libdigibyteconsensus_la_CFLAGS = $(AM_CFLAGS) -fno-strict-aliasing
 
 endif
 #
@@ -1197,8 +1193,9 @@ CLEANFILES += obj/build.h
 EXTRA_DIST = $(CTAES_DIST)
 
 # arg: argon2/yescrypt alternative implementations -- not compiled directly;
-# best.c #includes opt.c (x86_64) or ref.c, yescrypt-best.c #includes
-# yescrypt-simd.c (x86_64) or yescrypt-opt.c, which #include yescrypt-platform.c.
+# best.cpp #includes opt.c (x86_64) or ref.c, yescrypt-best.cpp #includes
+# yescrypt-simd.c (x86_64) or yescrypt-opt.c, which #include yescrypt-platform.c,
+# so they compile as C++ (as aes.cpp includes ctaes.c).
 ARGENTUM_CRYPTO_DIST = crypto/argon2/opt.c
 ARGENTUM_CRYPTO_DIST += crypto/argon2/ref.c
 ARGENTUM_CRYPTO_DIST += crypto/yescrypt-opt.c

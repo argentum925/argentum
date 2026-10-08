@@ -19,6 +19,10 @@
 #define ENCODING_H
 #include "argon2.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ARGON2_MAX_DECODED_LANES UINT32_C(255)
 #define ARGON2_MIN_DECODED_SALT_LEN UINT32_C(8)
 #define ARGON2_MIN_DECODED_OUT_LEN UINT32_C(12)
@@ -53,5 +57,9 @@ size_t b64len(uint32_t len);
 
 /* Returns the length of the encoded number num */
 size_t numlen(uint32_t num);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

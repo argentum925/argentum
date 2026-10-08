@@ -20,6 +20,10 @@
 
 #include "core.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * Function fills a new memory block and optionally XORs the old block over the new one.
  * @next_block must be initialized.
@@ -31,5 +35,9 @@
  */
 void fill_block(const block *prev_block, const block *ref_block,
                 block *next_block, int with_xor);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ARGON2_REF_H */

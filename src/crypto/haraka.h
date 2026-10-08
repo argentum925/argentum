@@ -35,6 +35,9 @@ Optimized Implementations for Haraka256 and Haraka512
 #else // !WIN32
 #include "immintrin.h"
 #endif
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define NUMROUNDS 5
 
@@ -149,4 +152,7 @@ void haraka512_keyed(unsigned char *out, const unsigned char *in, const u128 *rc
 void haraka512_4x(unsigned char *out, const unsigned char *in);
 void haraka512_8x(unsigned char *out, const unsigned char *in);
 
+#ifdef __cplusplus
+}
+#endif
 #endif

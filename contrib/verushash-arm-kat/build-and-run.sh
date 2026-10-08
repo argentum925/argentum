@@ -19,9 +19,9 @@
 # Each binary reports the mode it was compiled in, and this script fails if a variant does not
 # report the mode it is for, so the two runs can never silently cover the same code.
 #
-# Requires an aarch64 cross toolchain (aarch64-linux-gnu-g++/-gcc). To EXECUTE the results,
+# Requires an aarch64 cross toolchain (aarch64-linux-gnu-g++). To EXECUTE the results,
 # either have qemu-aarch64[-static] (built with ARMv8 crypto) on PATH, set $QEMU to it, or run
-# the produced binaries on real aarch64 hardware. Overridable: SRC, OUT, CC, CXX, QEMU, QEMU_CPU.
+# the produced binaries on real aarch64 hardware. Overridable: SRC, OUT, CXX, QEMU, QEMU_CPU.
 #
 #   ./build-and-run.sh
 set -euo pipefail
@@ -29,7 +29,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${SRC:-$(cd "$HERE/../../src" && pwd)}"
 OUT="${OUT:-$(mktemp -d)}"
 mkdir -p "$OUT"
-CC="${CC:-aarch64-linux-gnu-gcc}"
 CXX="${CXX:-aarch64-linux-gnu-g++}"
 QEMU="${QEMU:-$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)}"
 
@@ -41,9 +40,9 @@ PORT=(-march=armv8-a -fno-strict-aliasing -O2 -I "$SRC")
 build() {
     local v=$1; shift
     local opt=("$@" -fno-strict-aliasing -O2 -I "$SRC")
-    $CC  "${opt[@]}"      -c "$SRC/crypto/haraka.c"                  -o "$OUT/$v-haraka.o"
+    $CXX "${opt[@]}" -std=c++17 -c "$SRC/crypto/haraka.cpp"                -o "$OUT/$v-haraka.o"
     $CXX "${opt[@]}" -std=c++17 -c "$SRC/crypto/verus_clhash.cpp"          -o "$OUT/$v-verus_clhash.o"
-    $CC  "${PORT[@]}"     -c "$SRC/crypto/haraka_portable.c"         -o "$OUT/$v-haraka_portable.o"
+    $CXX "${PORT[@]}" -std=c++17 -c "$SRC/crypto/haraka_portable.cpp"      -o "$OUT/$v-haraka_portable.o"
     $CXX "${PORT[@]}" -std=c++17 -c "$SRC/crypto/verus_clhash_portable.cpp" -o "$OUT/$v-verus_clhash_portable.o"
     $CXX "${opt[@]}" -std=c++17 -c "$SRC/crypto/verus_hash.cpp"            -o "$OUT/$v-verus_hash.o"
     $CXX "${opt[@]}" -std=c++17 -c "$HERE/verus_kat_arm.cpp"               -o "$OUT/$v-main.o"

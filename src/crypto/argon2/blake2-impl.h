@@ -21,6 +21,10 @@
 #include <stdint.h>
 #include <string.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #if defined(_MSC_VER)
 #define BLAKE2_INLINE __inline
 #elif defined(__GNUC__) || defined(__clang__)
@@ -152,5 +156,9 @@ static BLAKE2_INLINE uint64_t rotr64(const uint64_t w, const unsigned c) {
 }
 
 void clear_internal_memory(void *v, size_t n);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

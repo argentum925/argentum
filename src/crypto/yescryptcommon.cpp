@@ -28,7 +28,7 @@
 
 #define HASH_SIZE 32 /* bytes */
 #define HASH_LEN BYTES2CHARS(HASH_SIZE) /* base-64 chars */
-#define YESCRYPT_FLAGS (YESCRYPT_RW | YESCRYPT_PWXFORM)
+#define YESCRYPT_FLAGS ((yescrypt_flags_t)(YESCRYPT_RW | YESCRYPT_PWXFORM))
 static const char * const itoa64 =
 	"./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
@@ -140,7 +140,7 @@ yescrypt_r(const yescrypt_shared_t * shared, yescrypt_local_t * local,
 	        {
 		return NULL; 
                 }
-		flags = decoded_flags;
+		flags = (yescrypt_flags_t)decoded_flags;
 		if (*++src != '$')
 	        {
 		 return NULL; 
@@ -247,7 +247,7 @@ yescrypt_gensalt_r(uint32_t N_log2, uint32_t r, uint32_t p,
 	size_t need;
 
 	if (p == 1)
-		flags &= ~YESCRYPT_PARALLEL_SMIX;
+		flags = (yescrypt_flags_t)(flags & ~YESCRYPT_PARALLEL_SMIX);
 
 	if (flags) {
 		if (flags & ~0x3f)

@@ -21,6 +21,10 @@
 #include "core.h"
 #include <emmintrin.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /*
  * Function fills a new memory block and optionally XORs the old block over the new one.
  * Memory must be initialized.
@@ -31,5 +35,9 @@
  * @pre all block pointers must be valid
  */
 void fill_block(__m128i *s, const block *ref_block, block *next_block, int with_xor);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* ARGON2_OPT_H */

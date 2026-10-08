@@ -10,6 +10,9 @@
 #else
 #include "immintrin.h"
 #endif
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define NUMROUNDS 5
 
@@ -108,4 +111,7 @@ void haraka256_port(unsigned char *out, const unsigned char *in);
 /* Implementation of Haraka-256 using sk.seed constants */
 void haraka256_sk(unsigned char *out, const unsigned char *in);
 
+#ifdef __cplusplus
+}
+#endif
 #endif
