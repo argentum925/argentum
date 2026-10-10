@@ -37,6 +37,9 @@ Skip if you don't intend to use descriptor wallets.
 pkg install sqlite3
 ```
 
+The `sqlite3` package can be a different version from the one in the release binaries (see
+[dependencies.md](dependencies.md)). A [depends](/depends) build uses the release version.
+
 ###### Legacy Wallet Support
 BerkeleyDB is only required if legacy wallet support is required.
 

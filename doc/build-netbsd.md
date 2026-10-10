@@ -58,6 +58,9 @@ It is not necessary to build wallet functionality to run argentumd or the GUI.
 pkgin install sqlite3
 ```
 
+The `sqlite3` package can be a different version from the one in the release binaries (see
+[dependencies.md](dependencies.md)). A [depends](/depends) build uses the release version.
+
 ###### Legacy Wallet Support
 
 Legacy wallets need **Berkeley DB 5.1.29** (not the pkgsrc `db4`/4.x, which cannot open argentum's

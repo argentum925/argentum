@@ -104,6 +104,9 @@ SQLite is required for the descriptor wallet:
 
     sudo apt install libsqlite3-dev
 
+Your distribution's SQLite can be a different version from the one in the release binaries (see
+[dependencies.md](dependencies.md)). A [depends](#dependencies) build uses the release version.
+
 Berkeley DB is only required for the legacy wallet. Ubuntu and Debian have their own `libdb-dev` and `libdb++-dev` packages,
 but these install Berkeley DB 5.3 or later, **not** argentum's 5.1.29. A build against those cannot open argentum's
 legacy wallets and would need `--with-incompatible-bdb` just to configure. For working legacy-wallet support, build
@@ -168,6 +171,9 @@ Now, you can either build from self-compiled [depends](#dependencies) or install
 SQLite is required for the descriptor wallet:
 
     sudo dnf install sqlite-devel
+
+Your distribution's SQLite can be a different version from the one in the release binaries (see
+[dependencies.md](dependencies.md)). A [depends](#dependencies) build uses the release version.
 
 Berkeley DB is only required for the legacy wallet. Fedora releases have only `libdb-devel` and `libdb-cxx-devel` packages, but these install
 Berkeley DB 5.3 or later, **not** argentum's 5.1.29 — a build against those cannot open argentum's legacy wallets and
@@ -295,3 +301,6 @@ This example lists the steps necessary to setup and build a command line only di
     ./src/argentumd
 
 If you intend to work with legacy Berkeley DB wallets, see [Berkeley DB](#berkeley-db) section.
+
+Arch's `sqlite` package can be a different version from the one in the release binaries (see
+[dependencies.md](dependencies.md)). A [depends](#dependencies) build uses the release version.

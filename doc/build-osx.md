@@ -76,6 +76,9 @@ It is not necessary to build wallet functionality to run `argentumd` or  `argent
 macOS ships with a useable `sqlite` package, meaning you don't need to
 install anything.
 
+macOS's own `sqlite` can be a different version from the one in the release binaries (see
+[dependencies.md](dependencies.md)). A [`depends`](../depends/README.md) build uses the release version.
+
 ###### Legacy Wallet Support (Berkeley DB 5.1.29)
 
 Berkeley DB is only required to open or migrate a *legacy* `wallet.dat`. Skip if you only use new
