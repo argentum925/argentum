@@ -49,4 +49,4 @@ You can find installation instructions in the `build-*.md` file for your platfor
 | Dependency | Releases | Version used | Minimum required | Runtime |
 | --- | --- | --- | --- | --- |
 | [Berkeley DB](../depends/packages/bdb.mk) (legacy wallet) | [link](https://www.oracle.com/technetwork/database/database-technologies/berkeleydb/downloads/index.html) | **5.1.29** (argentum legacy wallets, not 4.8) | 5.1.29 (exact — matches the original wallet.dat) | No |
-| [SQLite](../depends/packages/sqlite.mk) | [link](https://sqlite.org) | [3.38.5](https://github.com/bitcoin/bitcoin/pull/25378) | [3.7.17](https://github.com/bitcoin/bitcoin/pull/19077) | No |
+| [SQLite](../depends/packages/sqlite.mk) | [link](https://sqlite.org) | [3.50.4](https://github.com/bitcoin/bitcoin/pull/32655) | [3.7.17](https://github.com/bitcoin/bitcoin/pull/19077) | No |
