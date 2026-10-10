@@ -102,6 +102,6 @@ deterministic. Here's how it works:
   users may choose to bless and run. It also outputs an unsigned app structure in the form
   of a tarball.
 - The Apple keyholder uses this unsigned app to create a detached signature, using the
-  script that is also included there. Detached signatures are available from this [repository](https://github.com/digibyte-core/digibyte-detached-sigs).
+  script that is also included there. Detached signatures are available from this [repository](https://github.com/argentum925/argentum-detached-sigs).
 - Builders feed the unsigned app + detached signature back into Guix. It uses the
   pre-built tools to recombine the pieces into a deterministic ZIP.

@@ -5,10 +5,10 @@ body:
 - type: checkboxes
   id: acknowledgement
   attributes:
-    label: Issues, reports or feature requests related to the GUI should be opened directly on the GUI repo
-    description: https://github.com/digibyte-core/gui/issues/
+    label: GUI issues, reports and feature requests are filed in this repository
+    description: argentum is a single monotree; the GUI lives in src/qt (see CONTRIBUTING.md)
     options:
-      - label: I still think this issue should be opened here
+      - label: This report is about the GUI (argentum-qt)
         required: true
 - type: textarea
   id: gui-request

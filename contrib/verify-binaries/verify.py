@@ -15,7 +15,10 @@ here, but by default is based upon local GPG trust settings.
 
 The builder keys are available in the guix.sigs repo:
 
-    https://github.com/digibyte-core/guix.sigs/tree/main/builder-keys
+    https://github.com/argentum925/guix.sigs/tree/main/builder-keys
+
+Not set up yet: argentum releases are not signed yet, and that repository
+does not exist (see doc/release-process.md).
 
 If a minimum good, trusted signature threshold is met on the sum file, we then
 download the files specified in SHA256SUMS, and check if the hashes of these
