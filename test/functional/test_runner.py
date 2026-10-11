@@ -137,12 +137,13 @@ BASE_SCRIPTS = [
     'feature_argentum_tx_sigop_limit.py',
     'feature_argentum_segwit_threshold.py',
     'feature_argentum_segwit_premature_witness.py',  # a pre-activation witness spend in the mempool must not break block creation
-    'feature_argentum_segwit_premature_reject.py',  # before activation the mempool refuses witness txs and v0 witness outputs
+    'feature_argentum_segwit_premature_reject.py',  # before activation the mempool refuses witness txs and witness outputs
     'feature_argentum_taproot_activation.py',
     'feature_argentum_taproot_threshold.py',
     'feature_argentum_algo_field_parity.py',
     'feature_argentum_checkpoint_ordering.py',
     'p2p_argentum_witness_services.py',
+    'p2p_argentum_taproot_output_relay.py',  # two nodes: a relayed P2TR payment is refused before Taproot, accepted after
 
     # vv Tests less than 5m vv
     'feature_assumevalid.py',

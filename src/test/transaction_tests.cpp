@@ -1149,6 +1149,67 @@ BOOST_AUTO_TEST_CASE(test_IsStandard_before_segwit)
     // Without the argument, the active rules apply.
     t.vout[0].scriptPubKey = p2wpkh;
     BOOST_CHECK(IsStandardTx(CTransaction{t}, MAX_OP_RETURN_RELAY, g_bare_multi, g_dust, reason));
+    BOOST_CHECK(IsStandard(p2wpkh, MAX_OP_RETURN_RELAY, which));
+}
+
+BOOST_AUTO_TEST_CASE(test_IsStandard_before_taproot)
+{
+    // Until SegWit and Taproot are both active, outputs to Taproot (v1) and later witness programs are
+    // nonstandard. Outputs to v0 witness programs, P2PKH and P2SH do not depend on Taproot.
+    FillableSigningProvider keystore;
+    CCoinsView coinsDummy;
+    CCoinsViewCache coins(&coinsDummy);
+    std::vector<CMutableTransaction> dummyTransactions =
+        SetupDummyInputs(keystore, coins, {11*CENT, 50*CENT, 21*CENT, 22*CENT});
+
+    CMutableTransaction t;
+    t.vin.resize(1);
+    t.vin[0].prevout.hash = dummyTransactions[0].GetHash();
+    t.vin[0].prevout.n = 1;
+    t.vin[0].scriptSig << std::vector<unsigned char>(65, 0);
+    t.vout.resize(1);
+    t.vout[0].nValue = 90*CENT;
+    CKey key;
+    key.MakeNewKey(true);
+
+    std::string reason;
+    const auto is_standard = [&](const CScript& spk, bool witness_enabled, bool taproot_enabled) {
+        t.vout[0].scriptPubKey = spk;
+        reason.clear();
+        return IsStandardTx(CTransaction{t}, MAX_OP_RETURN_RELAY, g_bare_multi, g_dust, reason, witness_enabled, taproot_enabled);
+    };
+
+    const CScript p2tr{GetScriptForDestination(WitnessV1Taproot(XOnlyPubKey(key.GetPubKey())))};
+    const CScript v2{GetScriptForDestination(WitnessUnknown{2, std::vector<unsigned char>(32, 0x44)})};
+    for (const CScript& spk : {p2tr, v2}) {
+        BOOST_CHECK(is_standard(spk, /*witness_enabled=*/true, /*taproot_enabled=*/true));
+        BOOST_CHECK(reason.empty());
+        BOOST_CHECK(!is_standard(spk, /*witness_enabled=*/true, /*taproot_enabled=*/false));
+        BOOST_CHECK_EQUAL(reason, "scriptpubkey");
+        BOOST_CHECK(!is_standard(spk, /*witness_enabled=*/false, /*taproot_enabled=*/true));
+        BOOST_CHECK_EQUAL(reason, "scriptpubkey");
+        BOOST_CHECK(!is_standard(spk, /*witness_enabled=*/false, /*taproot_enabled=*/false));
+        BOOST_CHECK_EQUAL(reason, "scriptpubkey");
+    }
+    TxoutType which;
+    BOOST_CHECK(!IsStandard(p2tr, MAX_OP_RETURN_RELAY, which, /*witness_enabled=*/true, /*taproot_enabled=*/false));
+    BOOST_CHECK(which == TxoutType::WITNESS_V1_TAPROOT);
+    BOOST_CHECK(!IsStandard(v2, MAX_OP_RETURN_RELAY, which, /*witness_enabled=*/true, /*taproot_enabled=*/false));
+    BOOST_CHECK(which == TxoutType::WITNESS_UNKNOWN);
+
+    // v0 witness, P2PKH and P2SH outputs do not depend on Taproot.
+    for (const CScript& spk : {GetScriptForDestination(WitnessV0KeyHash(key.GetPubKey())),
+                               GetScriptForDestination(PKHash(key.GetPubKey())),
+                               GetScriptForDestination(ScriptHash(CScript() << OP_TRUE))}) {
+        BOOST_CHECK(is_standard(spk, /*witness_enabled=*/true, /*taproot_enabled=*/false));
+        BOOST_CHECK(reason.empty());
+    }
+
+    // Without the arguments, the active rules apply.
+    t.vout[0].scriptPubKey = p2tr;
+    BOOST_CHECK(IsStandardTx(CTransaction{t}, MAX_OP_RETURN_RELAY, g_bare_multi, g_dust, reason));
+    BOOST_CHECK(IsStandard(p2tr, MAX_OP_RETURN_RELAY, which));
+    BOOST_CHECK(IsStandard(v2, MAX_OP_RETURN_RELAY, which));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

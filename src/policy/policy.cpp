@@ -67,7 +67,7 @@ bool IsDust(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
     return (txout.nValue < GetDustThreshold(txout, dustRelayFeeIn));
 }
 
-bool IsStandard(const CScript& scriptPubKey, const std::optional<unsigned>& max_datacarrier_bytes, TxoutType& whichType, bool witness_enabled)
+bool IsStandard(const CScript& scriptPubKey, const std::optional<unsigned>& max_datacarrier_bytes, TxoutType& whichType, bool witness_enabled, bool taproot_enabled)
 {
     std::vector<std::vector<unsigned char> > vSolutions;
     whichType = Solver(scriptPubKey, vSolutions);
@@ -89,12 +89,17 @@ bool IsStandard(const CScript& scriptPubKey, const std::optional<unsigned>& max_
     } else if (!witness_enabled && (whichType == TxoutType::WITNESS_V0_KEYHASH || whichType == TxoutType::WITNESS_V0_SCRIPTHASH)) {
         // arg: until SegWit activates, the block rules let anyone spend a v0 witness output.
         return false;
+    } else if ((!witness_enabled || !taproot_enabled) && (whichType == TxoutType::WITNESS_V1_TAPROOT || whichType == TxoutType::WITNESS_UNKNOWN)) {
+        // arg: until SegWit and Taproot are both active, the block rules let anyone spend a Taproot (v1) output.
+        // Outputs to the other witness programs of version 1 or later are refused with it. Once both deployments
+        // are active, all of them are standard, as in Bitcoin Core.
+        return false;
     }
 
     return true;
 }
 
-bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_datacarrier_bytes, bool permit_bare_multisig, const CFeeRate& dust_relay_fee, std::string& reason, bool witness_enabled)
+bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_datacarrier_bytes, bool permit_bare_multisig, const CFeeRate& dust_relay_fee, std::string& reason, bool witness_enabled, bool taproot_enabled)
 {
     if (tx.nVersion > TX_MAX_STANDARD_VERSION || tx.nVersion < 1) {
         reason = "version";
@@ -133,7 +138,7 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
 
     TxoutType whichType;
     for (const CTxOut& txout : tx.vout) {
-        if (!::IsStandard(txout.scriptPubKey, max_datacarrier_bytes, whichType, witness_enabled)) {
+        if (!::IsStandard(txout.scriptPubKey, max_datacarrier_bytes, whichType, witness_enabled, taproot_enabled)) {
             reason = "scriptpubkey";
             return false;
         }

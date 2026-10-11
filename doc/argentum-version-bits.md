@@ -190,6 +190,13 @@ enforced where it matters — via the merkle position (`getExpectedIndex`), inde
   below its SegWit activation was no longer a concern. Remove all three on that condition after
   argentum's SegWit activates. The other `DEPLOYMENT_SEGWIT` gates stay: Bitcoin Core 26 still has
   them.
+- **The Taproot output check serves only the window before both activations.** A Taproot (v1)
+  output is anyone-can-spend until SegWit and Taproot are both active, so until both are active for
+  the next block the mempool also refuses a payment to a v1 or later witness output (`scriptpubkey`;
+  a second standardness check in `IsStandard`, `src/policy/policy.cpp`, so `-acceptnonstdtxn` also
+  lifts it on test networks). Bitcoin Core refused those payments until 0.19 (`c634b1e207`) under a
+  broader rule: it treated every unknown witness version as nonstandard, at all times. Remove this
+  check once a reorg back below the later of the two activations is no longer a concern.
 - The bare scalar `difficulty` field (`getblockchaininfo` / `getmininginfo`) defaults to
   **scrypt** (`ALGO_SCRYPT`), argentum's primary algo — fixed (was a DGB-inherited literal `2`,
   which is lyra2re2 in argentum's algo enum). The per-algo `difficulties{}` object is unchanged.

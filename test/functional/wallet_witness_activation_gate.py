@@ -32,6 +32,12 @@ block 432. The refused one is not dead: the wallet submits it again at each
 start and on its resend timer, and once SegWit is active the next of these is
 accepted, so a sender who paid again pays twice. The test restarts the node after activation
 and requires the refused payment to be mined.
+
+The same holds for an external Taproot (bech32m) address: a v1 witness output is
+anyone-can-spend until both SegWit and Taproot are active, so the node refuses the
+payment until then. Regtest keeps Taproot always active here, so the refusal
+ends at the SegWit flip, and the refused Taproot payment is mined after the same
+restart.
 """
 
 from test_framework.descriptors import descsum_create
@@ -126,6 +132,15 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         assert refused not in node.getrawmempool()
         assert_equal(node.gettransaction(refused)["confirmations"], 0)
 
+        self.log.info("LOCKED_IN: the node refuses a payment to an external Taproot address too; the wallet keeps it")
+        _, tr_pubkey = generate_keypair()
+        external_tr = node.deriveaddresses(descsum_create(f"tr({tr_pubkey[1:].hex()})"))[0]
+        assert external_tr.startswith("agrt1p"), f"expected a regtest bech32m address (agrt1p...), got {external_tr}"
+        with node.assert_debug_log(["Transaction cannot be broadcast immediately, scriptpubkey"]):
+            refused_tr = node.sendtoaddress(external_tr, 1)
+        assert refused_tr not in node.getrawmempool()
+        assert_equal(node.gettransaction(refused_tr)["confirmations"], 0)
+
         self.log.info("FLIP (tip %d): next block is ACTIVE -- witness types auto-enable" % (ACTIVATION_HEIGHT - 1))
         # isSegwitActive() reads DeploymentActiveAfter(tip): at tip 431 any funded
         # transaction can only confirm in block >= 432, which enforces witness rules,
@@ -141,6 +156,8 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         assert addr.startswith("agrt1"), f"expected regtest bech32 (agrt1...), got {addr}"
         accepted = node.sendtoaddress(external, 1)
         assert accepted in node.getrawmempool()
+        accepted_tr = node.sendtoaddress(external_tr, 1)
+        assert accepted_tr in node.getrawmempool()
 
         self.log.info("ACTIVE (tip %d): deployment fully active, still enabled" % ACTIVATION_HEIGHT)
         self.generatetoaddress(node, 1, mineto, 1000000, "sha256d")
@@ -151,17 +168,20 @@ class WitnessActivationGateTest(DigiByteTestFramework):
         assert_equal(info["bip9"]["status"], "active")
         assert_equal(info["bip9"]["since"], ACTIVATION_HEIGHT)
         assert_equal(node.gettransaction(accepted)["confirmations"], 1)
+        assert_equal(node.gettransaction(accepted_tr)["confirmations"], 1)
         node.getrawchangeaddress("bech32")      # now allowed
         node.getnewaddress("", "p2sh-segwit")   # now allowed
         self.nodes[1].getnewaddress()           # operator bech32 default now allowed
 
-        self.log.info("ACTIVE: a restart resubmits the payment refused at LOCKED_IN, and now it goes in")
-        assert_equal(node.gettransaction(refused)["confirmations"], 0)
-        assert refused not in node.getrawmempool()
+        self.log.info("ACTIVE: a restart resubmits the payments refused at LOCKED_IN, and now they go in")
+        for txid in (refused, refused_tr):
+            assert_equal(node.gettransaction(txid)["confirmations"], 0)
+            assert txid not in node.getrawmempool()
         self.restart_node(0)
-        self.wait_until(lambda: refused in node.getrawmempool(), timeout=30)
+        self.wait_until(lambda: refused in node.getrawmempool() and refused_tr in node.getrawmempool(), timeout=30)
         self.generatetoaddress(node, 1, mineto, 1000000, "sha256d", sync_fun=self.no_op)
         assert_equal(node.gettransaction(refused)["confirmations"], 1)
+        assert_equal(node.gettransaction(refused_tr)["confirmations"], 1)
 
 
 if __name__ == "__main__":

@@ -1358,7 +1358,7 @@ class SegWitTest(DigiByteTestFramework):
         """Test validity of future segwit version transactions.
 
         Future segwit versions are non-standard to spend, but valid in blocks.
-        Sending to future segwit versions is always allowed.
+        Sending to future segwit versions is allowed once SegWit and Taproot are both active.
         Can run this before and after segwit activation."""
 
         NUM_SEGWIT_VERSIONS = 17  # will test OP_0, OP1, ..., OP_16
