@@ -6,11 +6,14 @@
 
 BIP 156 states exactly one serve rule -- "Receive GETDATA for Dandelion TX: If the peer
 is not inbound and the Dandelion transaction has been advertised to this peer, then reply
-with the Dandelion transaction" -- and the reference implementation answers a plain
-getdata from the relay path alone, never from the stempool. Serving a stem transaction on
-the plain path would also contradict the compatibility rule, under which a node with no
-Dandelion peers decays to ordinary relay by letting the embargo expire rather than by
-handing the transaction over.
+with the Dandelion transaction". A plain getdata is answered from the relay path alone,
+never from the stempool. A stem destination that has not answered the discovery probe is
+pushed the transaction itself as an ordinary transaction, so no peer needs the plain path
+to reach one. (The reference instead announces it to such a destination and serves that
+getdata from the stempool, d043e36bb net_processing.cpp:3618-3619 and :1306-1311.)
+
+Both destination slots are filled with Dandelion-capable peers before the peer that never
+answers the probe connects, so that peer holds no slot and is handed nothing.
 
 1. REFUSED WHILE EMBARGOED -- an embargoed stem transaction is answered notfound over
    BOTH message types. This is the only window in which a stem transaction is held by the
@@ -152,16 +155,22 @@ class DandelionEmbargoServeTest(DigiByteTestFramework):
         self.wallet = MiniWallet(node)
         self.generate(self.wallet, 120)
 
-        self.log.info("Attach the outbound stem destination")
-        dest = node.add_outbound_p2p_connection(DandelionPeer(), p2p_idx=0)
-        dest.request_dandelion_discovery()
-        dest.sync_with_ping()
+        # A manual or full-relay outbound peer takes a free destination slot as it connects, so
+        # both slots are filled first, with peers that answer the probe.
+        self.log.info("Attach the two outbound stem destinations")
+        dests = []
+        for p2p_idx in (0, 1):
+            dest = node.add_outbound_p2p_connection(DandelionPeer(), p2p_idx=p2p_idx)
+            dest.request_dandelion_discovery()
+            dest.sync_with_ping()
+            dests.append(dest)
         self.wait_until(self.stemming, timeout=20)
 
         # Dialled by us, so not an inbound peer, and it never answers the probe: this is
-        # the peer the removed stempool serve was written for.
-        self.log.info("Attach a second outbound peer that does not speak Dandelion")
-        asker = node.add_outbound_p2p_connection(SilentPeer(wtxidrelay=False), p2p_idx=1)
+        # the peer the removed stempool serve was written for. Both slots are taken, so it
+        # is not a destination and is handed nothing.
+        self.log.info("Attach a third outbound peer that does not speak Dandelion")
+        asker = node.add_outbound_p2p_connection(SilentPeer(wtxidrelay=False), p2p_idx=2)
         asker.sync_with_ping()
 
         self.log.info("Feed in a stem transaction; it is embargoed and stemmed onward")
@@ -170,7 +179,16 @@ class DandelionEmbargoServeTest(DigiByteTestFramework):
         txid = tx["txid"]
         txid_int = int(txid, 16)
         feeder.send_and_ping(msg_dandeliontx(tx["tx"]))
-        self.wait_until(lambda: dest.dandelion_tx_count(txid) >= 1, timeout=20)
+        self.wait_until(lambda: sum(d.dandelion_tx_count(txid) for d in dests) >= 1, timeout=20)
+        # A copy sent to a second peer would have arrived by the time each one's ping is
+        # answered, so the counts below are final rather than a race.
+        for d in dests:
+            d.sync_with_ping()
+        asker.sync_with_ping()
+        # The feeder's route is one of the two destinations; that one is "dest" from here on.
+        dest = next(d for d in dests if d.dandelion_tx_count(txid) >= 1)
+        assert_equal(sum(d.dandelion_tx_count(txid) for d in dests), 1)
+        assert_equal(asker.tx_count(txid), 0)
         assert txid not in node.getrawmempool(), "an embargoed transaction is not in the mempool"
 
         self.log.info("Case 1: while embargoed, both message types are refused")

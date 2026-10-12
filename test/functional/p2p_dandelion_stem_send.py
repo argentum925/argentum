@@ -18,7 +18,8 @@ filter honestly: the destination announces the transaction before the node sends
 1. STEM ANNOUNCEMENT -- the destination announced the txid as a Dandelion inv.
 2. ORDINARY ANNOUNCEMENT -- the destination announced the txid as an ordinary inv.
 3. ALREADY SENT -- the transaction is submitted again after it reached the
-   destination; the node's record of its own sends stops a second copy.
+   destination, while it is still in its stem phase; the node does not hand it to a
+   destination again, so no second copy is sent.
 4. RELAYED, STEM ANNOUNCEMENT -- as case 1, for a transaction an inbound peer stems
    to the node.
 5. RELAYED, ORDINARY ANNOUNCEMENT -- as case 2, for a relayed transaction.
@@ -116,8 +117,8 @@ class DandelionStemSendTest(DigiByteTestFramework):
         self.log.info("A transaction already sent to the destination is not sent again")
         tx = self.wallet.create_self_transfer()
         self.send_and_check(dest, tx)
-        # A second submission offers it to the destination again.
-        with node.assert_debug_log(expected_msgs=["already has {}".format(tx["txid"])]):
+        # A second submission during the stem phase is not handed to a destination again.
+        with node.assert_debug_log(expected_msgs=["BroadcastTransaction: {} is already in its stem phase; not handing it to a destination again".format(tx["txid"])]):
             node.sendrawtransaction(tx["hex"])
         # The stem queue is flushed on every send pass, so after two round trips a
         # second copy would have arrived.

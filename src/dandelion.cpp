@@ -124,9 +124,9 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
         }
     }
     
-    // If we have no Dandelion-capable peers, return false; the caller leaves the transaction embargoed
+    // If we have no stem destination, return false; the caller leaves the transaction embargoed
     if (!hasDandelionPeers) {
-        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No Dandelion-capable peers available; the transaction stays embargoed and fluffs when its timer expires\n");
+        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No stem destination available; the transaction stays embargoed and fluffs when its timer expires\n");
     } else {
         LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay support); the transaction stays embargoed and fluffs when its timer expires\n",
                  triedDestinations.size());

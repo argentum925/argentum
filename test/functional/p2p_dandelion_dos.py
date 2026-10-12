@@ -66,6 +66,8 @@ MSG_WITNESS_FLAG = 1 << 30
 DANDELION_DISCOVERYHASH = 2**256 - 1
 # Must match -dandelionembargo below; case 5 waits out a full embargo.
 EMBARGO_SECONDS = 25
+# What CountingDandelionPeer.forms() reports for a transaction that never reached the peer.
+NO_FORMS = {"dandeliontx": 0, "tx": 0, "inv": 0}
 
 
 class CountingDandelionPeer(P2PInterface):
@@ -76,11 +78,18 @@ class CountingDandelionPeer(P2PInterface):
     which request_dandelion_discovery already answers, so the mock drops dandelion
     announcements instead of requesting them. The count is therefore the number of
     UNSOLICITED stem forwards, which is what the relay-once fix bounds.
+
+    A transaction can reach a peer in two other forms. The node pushes it as an ordinary
+    tx to a stem destination that has not answered the discovery probe, and it names it
+    in an inv once it is public. Both are counted too, so a check made with forms() that
+    a transaction never reached this peer covers every form, not only the DANDELIONTX.
     """
 
     def __init__(self):
         super().__init__()
         self.dandelion_txs = {}
+        self.plain_txs = {}
+        self.announced = {}
 
     def request_dandelion_discovery(self):
         msg = msg_getdata()
@@ -93,6 +102,8 @@ class CountingDandelionPeer(P2PInterface):
         # answers; request anything else exactly as the base class would.
         want = msg_getdata()
         for i in message.inv:
+            # Counted first, whatever the type: an inv names a transaction by txid or by wtxid.
+            self.announced[i.hash] = self.announced.get(i.hash, 0) + 1
             if i.type != 0 and (i.type & ~MSG_WITNESS_FLAG) != MSG_DANDELION_TX:
                 want.inv.append(i)
         if want.inv:
@@ -104,9 +115,23 @@ class CountingDandelionPeer(P2PInterface):
         txid = message.tx.rehash()
         self.dandelion_txs[txid] = self.dandelion_txs.get(txid, 0) + 1
 
+    def on_tx(self, message):
+        # Hashed here, not later: every msg_tx the framework deserializes reuses one
+        # CTransaction (msg_tx's default argument), so a stored message changes under its reader.
+        txid = message.tx.rehash()
+        self.plain_txs[txid] = self.plain_txs.get(txid, 0) + 1
+
     def dandelion_count(self, txid):
         with p2p_lock:
             return self.dandelion_txs.get(txid, 0)
+
+    def forms(self, tx):
+        """How many times tx, a MiniWallet transaction, has reached this peer in each form."""
+        with p2p_lock:
+            hashes = {int(tx["txid"], 16), int(tx["wtxid"], 16)}
+            return {"dandeliontx": self.dandelion_txs.get(tx["txid"], 0),
+                    "tx": self.plain_txs.get(tx["txid"], 0),
+                    "inv": sum(self.announced.get(h, 0) for h in hashes)}
 
 
 class P2PDandelionDoSTest(DigiByteTestFramework):
@@ -149,6 +174,8 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_origination_pushes_once(node0)
         self.test_no_reroute_after_destination_disconnect(node0)
         self.test_relayed_tx_is_not_rerouted_to_a_second_edge(node0)
+        self.test_resend_is_not_handed_to_a_second_destination(node0)
+        self.test_resend_after_no_destination_is_not_handed_on(node0)
 
     def log_has(self, node, needle):
         with open(node.debug_log_path, encoding="utf-8", errors="replace") as dl:
@@ -512,11 +539,17 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.wait_until(lambda: len(node0.getpeerinfo()) == peers_before - 1, timeout=10)
 
         # Nothing re-sends the transaction after a destination change: the surviving
-        # destination never sees it. Several scheduler ticks pass here, so a re-route
-        # would have happened by the time this is read.
+        # destination never sees it, in any form. Several scheduler ticks pass here, so a
+        # re-route would have happened by the time this is read.
         time.sleep(8)
         other.sync_with_ping()
-        assert_equal(other.dandelion_count(tx["txid"]), 0)
+        seen = other.forms(tx)
+        # The read must come before the embargo expires: a public transaction is announced to
+        # every peer, and that inv, and the tx the mock fetches after it, are no re-route.
+        # Nothing here takes a transaction out of the mempool, so one still outside it after
+        # the read was outside it at the read.
+        assert tx["txid"] not in node0.getrawmempool(), "the embargo ended before the read; the read proves nothing"
+        assert_equal(seen, NO_FORMS)
 
         # It still gets out, by the route the spec provides.
         self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
@@ -560,17 +593,96 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         time.sleep(2)
 
         local_dest, other = (dest_a, dest_b) if dest_a.dandelion_count(local["txid"]) else (dest_b, dest_a)
-        before = other.dandelion_count(relayed["txid"])
+        before = other.forms(relayed)
 
         # Losing our origination destination replaces localDandelionDestination; nothing is re-sent.
         local_dest.peer_disconnect()
         time.sleep(8)
 
-        # The relayed transaction must NOT gain a second edge as collateral of that replacement.
-        assert_equal(other.dandelion_count(relayed["txid"]), before)
+        # The relayed transaction must NOT gain a second edge as collateral of that replacement,
+        # in any form. As in the case above, the read must come before the embargo expires.
+        other.sync_with_ping()
+        after = other.forms(relayed)
+        assert relayed["txid"] not in node0.getrawmempool(), "the embargo ended before the read; the read proves nothing"
+        assert_equal(after, before)
 
         # ...and it is still delivered, by fluffing at embargo expiry.
         self.wait_until(lambda: relayed["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+        node0.disconnect_p2ps()
+
+    def test_resend_is_not_handed_to_a_second_destination(self, node0):
+        self.log.info("A transaction sent again during its stem phase is not handed to a second destination")
+        # BIP 156: "two transactions from the same node take the same network path", so that an
+        # adversary sees "one observed message rather than a rich profile of multiple transaction
+        # paths". Only the originator sends a transaction twice, so a second send that put it on a
+        # second stem edge after the destination changed would mark this node as its source. Both
+        # destinations here never answer the discovery probe, so each is sent an ordinary tx -- the
+        # case in which every destination change used to make the second edge. Delivery is the
+        # embargo's job, as in the cases above.
+        self.wait_until(lambda: not self.stemming(node0), timeout=20)
+        dest_a = node0.add_outbound_p2p_connection(CountingDandelionPeer(), p2p_idx=6)
+        dest_b = node0.add_outbound_p2p_connection(CountingDandelionPeer(), p2p_idx=7)
+        self.wait_until(lambda: self.stemming(node0), timeout=20)
+
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(tx["hex"])
+        self.wait_until(lambda: dest_a.forms(tx)["tx"] + dest_b.forms(tx)["tx"] >= 1, timeout=10)
+        time.sleep(2)
+        assert_equal(dest_a.forms(tx)["tx"] + dest_b.forms(tx)["tx"], 1)
+        holder, other = (dest_a, dest_b) if dest_a.forms(tx)["tx"] else (dest_b, dest_a)
+
+        peers_before = len(node0.getpeerinfo())
+        holder.peer_disconnect()
+        self.wait_until(lambda: len(node0.getpeerinfo()) == peers_before - 1, timeout=10)
+
+        # CONTROL: a new transaction now goes to the surviving destination, so its silence below
+        # about the first one means something.
+        control = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(control["hex"])
+        self.wait_until(lambda: other.forms(control)["tx"] == 1, timeout=10)
+
+        # The first transaction is sent again by hand while it is still embargoed.
+        node0.sendrawtransaction(tx["hex"])
+        time.sleep(5)
+        other.sync_with_ping()
+        assert tx["txid"] not in node0.getrawmempool(), "the embargo ended before the read; the read proves nothing"
+        assert_equal(other.forms(tx), NO_FORMS)
+        # The second send reached the code that declines it.
+        assert self.log_has(node0, "BroadcastTransaction: {} is already in its stem phase; not handing it to a destination again".format(tx["txid"]))
+
+        # It still gets out, when its embargo expires.
+        self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+        node0.disconnect_p2ps()
+
+    def test_resend_after_no_destination_is_not_handed_on(self, node0):
+        self.log.info("A transaction whose first send found no destination is not handed to one that connects later")
+        # The cost of the case above, pinned: the second send declines on the embargo entry alone,
+        # so a transaction that found no destination when it was first sent is not handed to a
+        # destination that connects before it is sent again. It waits out its embargo and this node
+        # publishes it itself.
+        self.wait_until(lambda: not self.stemming(node0), timeout=20)
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        with node0.assert_debug_log(expected_msgs=["No stem destination available",
+                                                   "BroadcastTransaction: no stem destination for {}".format(tx["txid"])]):
+            node0.sendrawtransaction(tx["hex"])
+
+        dest = node0.add_outbound_p2p_connection(CountingDandelionPeer(), p2p_idx=8)
+        self.wait_until(lambda: self.stemming(node0), timeout=20)
+
+        # CONTROL: a new transaction goes to that destination, so its silence below means something.
+        control = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(control["hex"])
+        self.wait_until(lambda: dest.forms(control)["tx"] == 1, timeout=10)
+
+        with node0.assert_debug_log(expected_msgs=["BroadcastTransaction: {} is already in its stem phase; not handing it to a destination again".format(tx["txid"])]):
+            node0.sendrawtransaction(tx["hex"])
+        time.sleep(5)
+        dest.sync_with_ping()
+        assert tx["txid"] not in node0.getrawmempool(), "the embargo ended before the read; the read proves nothing"
+        assert_equal(dest.forms(tx), NO_FORMS)
+
+        # It goes out when its embargo expires.
+        self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
         node0.disconnect_p2ps()
 
 

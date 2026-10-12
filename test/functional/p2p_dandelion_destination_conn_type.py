@@ -7,14 +7,16 @@
 BIP 156 makes destinations a subset of outbound peers, but not every outbound connection
 qualifies: an addr-fetch or feeler connection is ephemeral by design -- it exists to ask
 one question and disconnect -- and handing one the destination slot parks originated
-transactions on an edge that is about to vanish. The shuffle already draws destinations
-through IsManualOrFullOutboundConn(); the discovery path must apply the same standard,
-or a probe arriving over an ephemeral connection takes the slot the shuffle would never
-have given it.
+transactions on an edge that is about to vanish. A connecting peer takes a free slot only
+through IsManualOrFullOutboundConn(), the predicate that also admits it to the pool the
+shuffle draws from; the discovery path must apply the same standard, or a probe arriving
+over an ephemeral connection takes the slot the shuffle would never have given it.
 
 The stemming flag of getnetworkinfo is the observable: it reports whether a stem
 destination is available, which is exactly the state a probe is or is not allowed to
-create.
+create. The last two cases check the connection itself: a full-relay peer that never
+answers the probe takes a free slot as it connects, and once both slots are taken a
+further one only joins the pool.
 """
 
 from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
@@ -38,6 +40,13 @@ class DiscoveryProbe(P2PInterface):
 
     def on_notfound(self, message):
         self.notfound_hashes.extend(inv.hash for inv in message.vec)
+
+
+class SilentPeer(P2PInterface):
+    """A full-relay peer that never answers the discovery probe."""
+
+    def on_inv(self, message):
+        pass
 
 
 class DandelionDestinationConnTypeTest(DigiByteTestFramework):
@@ -72,10 +81,17 @@ class DandelionDestinationConnTypeTest(DigiByteTestFramework):
         peer.sync_with_ping()
         assert_equal(node.getnetworkinfo()["dandelion"]["stemming"], False)
 
-        self.log.info("The same probe over a full-relay connection takes it")
-        self.probe_via("outbound-full-relay", p2p_idx=2)
-        self.wait_until(
-            lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
+        self.log.info("A full-relay connection takes a free slot as it connects, with no probe answer")
+        # The peer never answers the probe, so the slot can only come from the connection.
+        with node.assert_debug_log(expected_msgs=["to Dandelion destinations at connect"], timeout=20):
+            node.add_outbound_p2p_connection(SilentPeer(), p2p_idx=2)
+        assert_equal(node.getnetworkinfo()["dandelion"]["stemming"], True)
+
+        self.log.info("With both slots taken, a further full-relay connection only joins the pool")
+        node.add_outbound_p2p_connection(SilentPeer(), p2p_idx=3)
+        with node.assert_debug_log(expected_msgs=["Added outbound Dandelion connection"],
+                                   unexpected_msgs=["to Dandelion destinations at connect"], timeout=20):
+            node.add_outbound_p2p_connection(SilentPeer(), p2p_idx=4)
 
 
 if __name__ == '__main__':

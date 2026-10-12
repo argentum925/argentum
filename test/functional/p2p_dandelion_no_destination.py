@@ -4,19 +4,20 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test that having no stem destination does not forfeit the embargo.
 
-A node with Dandelion enabled and no peer able to carry a stem transaction still must not announce
-the transaction it just created. BIP 156 says what happens instead, in its compatibility section:
-"If a Bitcoin node supporting Dandelion has no peers that also support Dandelion, then its behavior
-naturally decays to that of a Bitcoin node without Dandelion support due to the Dandelion
-transaction embargoes." The decay runs THROUGH the embargo -- the transaction waits, then fluffs on
-its timer and spreads by ordinary diffusion. It is not a licence to broadcast immediately.
+A node with Dandelion enabled and no stem destination -- no manual or full-relay outbound connection
+to send through -- still must not announce the transaction it just created. BIP 156 says what
+happens instead, in its embargo rule: "If the timer expires before the Dandelion transaction is
+observed as a typical Bitcoin transaction, then the node MUST fluff the Dandelion transaction."
+Delivery runs THROUGH the embargo -- the transaction waits, then fluffs on its timer and spreads by
+ordinary diffusion. Having nowhere to stem to is not a licence to broadcast immediately.
 
 Announcing at once is the one outcome the stem phase exists to prevent, and it is worst in exactly
 this situation: an observer watching a poorly-connected node sees the transaction appear with no
 plausible upstream sender, so the node is unambiguously its source.
 
-The node's own relay path already behaves this way when a peer does not support Dandelion (it stays
-silent and lets the embargo run). This pins the same rule for the origination path.
+A node that has a destination hands the transaction on even when that destination does not support
+Dandelion, as an ordinary transaction (p2p_dandelion_plain_destination.py). This pins the case with
+no destination at all, for the origination path.
 """
 
 import time

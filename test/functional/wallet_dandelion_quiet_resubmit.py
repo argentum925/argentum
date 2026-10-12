@@ -57,7 +57,8 @@ are not the wallet's: "raw", sent with sendrawtransaction, and "relayed", sent b
 
 The import and load arms each watch a destination that has not been sent these transactions before, so each fails
 on its own when a resubmit relays. The arms record their results and are asserted together at the end, so one run
-reports all of them.
+reports all of them. Every check that a destination was sent, or pushed, nothing covers all three forms in which a
+transaction can reach it: a stem transaction, an ordinary transaction, and an inv that names it by txid or wtxid.
 """
 from decimal import Decimal
 import time
@@ -84,12 +85,18 @@ HELD_ERROR = "Transaction spends one that is held until the wallet's next resend
 
 
 class StemDestination(P2PInterface):
-    """Answers the discovery probe and records every stem transaction pushed to it."""
+    """Answers the discovery probe and records every stem transaction pushed to it.
+
+    It records the other forms in which a transaction can reach it too: an ordinary tx, which the node pushes to a
+    stem destination that has not answered the probe, and an inv that names the transaction, which the node sends
+    once it is public."""
 
     def __init__(self):
         super().__init__()
         self.stem_txids = set()
         self.stem_order = []
+        self.plain_txids = set()
+        self.announced = set()
 
     def request_dandelion_discovery(self):
         msg = msg_getdata()
@@ -98,9 +105,11 @@ class StemDestination(P2PInterface):
 
     def on_inv(self, message):
         # Ask for ordinary announcements as the base class would; drop the dandelion ones (the node's only
-        # dandelion inv is the discovery hash, which request_dandelion_discovery already answers).
+        # dandelion inv is the discovery hash, which request_dandelion_discovery already answers). Every hash
+        # named is kept first, whatever its type: an inv names a transaction by txid or by wtxid.
         want = msg_getdata()
         for i in message.inv:
+            self.announced.add(i.hash)
             if i.type != 0 and (i.type & ~MSG_WITNESS_FLAG) != MSG_DANDELION:
                 want.inv.append(i)
         if want.inv:
@@ -110,9 +119,21 @@ class StemDestination(P2PInterface):
         self.stem_txids.add(message.tx.rehash())
         self.stem_order.append(message.tx.rehash())
 
+    def on_tx(self, message):
+        # Hashed here, not later: every msg_tx the framework deserializes reuses one CTransaction.
+        self.plain_txids.add(message.tx.rehash())
+
     def got(self, txid):
         with p2p_lock:
             return txid in self.stem_txids
+
+    def sent(self, txid, wtxid):
+        """The forms in which the transaction has reached this peer, in order: "dandeliontx", "inv", "tx"."""
+        with p2p_lock:
+            hits = (("dandeliontx", txid in self.stem_txids),
+                    ("inv", bool({int(txid, 16), int(wtxid, 16)} & self.announced)),
+                    ("tx", txid in self.plain_txids))
+            return [form for form, hit in hits if hit]
 
 
 class DandelionQuietResubmitTest(DigiByteTestFramework):
@@ -138,6 +159,12 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         dest.sync_with_ping()
         self.wait_until(lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
         return dest
+
+    def sent(self, dest, txid, tx=None):
+        """The forms in which a transaction has reached dest. tx is needed only for one the wallet does not hold."""
+        if tx is None:
+            tx = tx_from_hex(self.nodes[0].gettransaction(txid)["hex"])
+        return dest.sent(txid, tx.getwtxid())
 
     def quiet(self, cond):
         """Wait up to QUIET seconds for cond(), giving an event the arm forbids every chance to happen."""
@@ -196,10 +223,10 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         def import_and_wait():
             res = node.importdescriptors([{"desc": descsum_create(f"pkh({wif})"), "timestamp": "now"}])
             imported.append(res[0]["success"])
-            self.quiet(lambda: dest.got(stem) or dest.got(pub))
+            self.quiet(lambda: self.sent(dest, stem) or self.sent(dest, pub))
         error = self.watched(node, import_and_wait, [stem, pub])
         results["import"] = {"error": error, "imported": imported == [True],
-                             "stem_pushed": dest.got(stem), "pub_pushed": dest.got(pub)}
+                             "stem_sent": self.sent(dest, stem), "pub_sent": self.sent(dest, pub)}
 
         self.log.info("import control: a wallet send is pushed to the same destination")
         ctrl = node.sendtoaddress(node.getnewaddress(), Decimal("1.0"))
@@ -215,10 +242,10 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
 
         def load_and_wait():
             node.loadwallet(self.default_wallet_name)
-            self.quiet(lambda: dest.got(stem) or dest.got(pub) or dest.got(ctrl))
+            self.quiet(lambda: self.sent(dest, stem) or self.sent(dest, pub) or self.sent(dest, ctrl))
         error = self.watched(node, load_and_wait, [stem, pub, ctrl])
-        results["load"] = {"error": error, "stem_pushed": dest.got(stem), "pub_pushed": dest.got(pub),
-                           "ctrl_pushed": dest.got(ctrl), "stem_in_mempool": stem in node.getrawmempool()}
+        results["load"] = {"error": error, "stem_sent": self.sent(dest, stem), "pub_sent": self.sent(dest, pub),
+                           "ctrl_sent": self.sent(dest, ctrl), "stem_in_mempool": stem in node.getrawmempool()}
 
         self.log.info("by hand: held transactions sent again with sendrawtransaction, oldest first, go out")
         try:
@@ -258,8 +285,8 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         publisher = node.add_p2p_connection(P2PInterface())
         publisher.send_and_ping(msg_tx(tx_from_hex(node.gettransaction(late)["hex"])))
         self.wait_until(lambda: late in node.getrawmempool(), timeout=QUIET)
-        self.quiet(lambda: dest.got(lchild) or lchild in node.getrawmempool())
-        waited = not dest.got(lchild) and lchild not in node.getrawmempool()
+        self.quiet(lambda: self.sent(dest, lchild) or lchild in node.getrawmempool())
+        waited = not self.sent(dest, lchild) and lchild not in node.getrawmempool()
         try:
             lsent = node.sendrawtransaction(node.gettransaction(lchild)["hex"])
         except JSONRPCException as e:
@@ -278,12 +305,12 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
                     "holding it with that parent")
         drop_msg = f"Failed to move tx {child} to mempool: missing inputs and no embargoed parent"
         # Wait the whole quiet period: a push, a fluff or a drop must all have their chance to happen.
-        self.quiet(lambda: dest.got(child) or drop_msg in self.log_since(node, offset) or child in node.getrawmempool())
+        self.quiet(lambda: self.sent(dest, child) or drop_msg in self.log_since(node, offset) or child in node.getrawmempool())
         clog = self.log_since(node, offset)
         results["child"] = {"held": held_msg in clog, "dropped": drop_msg in clog,
                             "child_in_mempool": child in node.getrawmempool(),
                             "child_trusted": node.gettransaction(child)["trusted"],
-                            "child_pushed": dest.got(child), "stem_pushed": dest.got(stem)}
+                            "child_sent": self.sent(dest, child), "stem_sent": self.sent(dest, stem)}
 
         self.log.info("raw: a send outside the wallet that spends the held child is refused and not pushed")
         child_vouts = sorted(u["vout"] for u in node.listunspent(0) if u["txid"] == child)
@@ -304,7 +331,7 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         except JSONRPCException as e:
             child_refused = (e.error["code"], e.error["message"])
         dest.sync_with_ping()
-        results["raw"] = {"refused": refused == (-25, HELD_ERROR), "pushed": dest.got(raw),
+        results["raw"] = {"refused": refused == (-25, HELD_ERROR), "sent": self.sent(dest, raw, tx_from_hex(raw_hex)),
                           "child_resent_refused": child_refused == (-25, HELD_ERROR)}
 
         self.log.info("twoin: a wallet send with one held input and one confirmed input is held")
@@ -316,7 +343,7 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
                                    "add_inputs": False})["txid"]
         dest.sync_with_ping()
         twoin_held = f"BroadcastTransaction: {twoin} spends a transaction held in the stempool"
-        results["twoin"] = {"held": twoin_held in self.log_since(node, offset_t), "pushed": dest.got(twoin),
+        results["twoin"] = {"held": twoin_held in self.log_since(node, offset_t), "sent": self.sent(dest, twoin),
                             "in_mempool": twoin in node.getrawmempool()}
 
         self.log.info("relayed: a peer's stem transaction spending the held one is refused at once, as without it")
@@ -335,14 +362,14 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         # Sent twice.
         for _ in range(2):
             feeder.send_and_ping(msg_dandeliontx(relayed_tx))
-        # The whole quiet period unless it is pushed: one that is accepted is embargoed before it is pushed.
-        self.quiet(lambda: dest.got(relayed))
+        # The whole quiet period unless it is sent: one that is accepted is embargoed before it is pushed.
+        self.quiet(lambda: self.sent(dest, relayed, relayed_tx))
         lines2 = self.log_since(node, offset2).splitlines()
         results["relayed"] = {
             "refused_twice": sum(relayed in ln and "held until the wallet's resend; refused" in ln for ln in lines2) == 2,
             "accepted": any(f"accepted {relayed}" in ln for ln in lines2),
             "embargoed": any(f"dandeliontx {relayed} embargoed" in ln for ln in lines2),
-            "pushed": dest.got(relayed),
+            "sent": self.sent(dest, relayed, relayed_tx),
             "remembered": any(relayed in ln and "already rejected" in ln for ln in lines2),
             "scored": any(f"Misbehaving: peer={feeder_id} (" in ln for ln in lines2),
             "peer_kept": feeder.is_connected,
@@ -360,8 +387,8 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         offset_e = node.debug_log_size(encoding="utf-8")
         for copy in (bad_echo, child_tx):
             feeder.send_and_ping(msg_dandeliontx(copy))
-        self.quiet(lambda: dest.got(echo) or dest.got(child))
-        others_pushed = dest.got(echo) or dest.got(child)
+        self.quiet(lambda: self.sent(dest, echo) or self.sent(dest, child))
+        others_sent = bool(self.sent(dest, echo) or self.sent(dest, child))
         blog = self.log_since(node, offset_e)
         offset_x = node.debug_log_size(encoding="utf-8")
         for _ in range(2):
@@ -371,7 +398,7 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
         not_relayed = "is held for the wallet's resend; not an exact copy, or it spends a held transaction: not relayed"
         results["copied"] = {
             "others_refused": all(f"dandeliontx {t} from peer={feeder_id} {not_relayed}" in blog for t in (echo, child)),
-            "others_relayed": others_pushed or any(f"dandeliontx {t} embargoed" in blog for t in (echo, child)),
+            "others_relayed": others_sent or any(f"dandeliontx {t} embargoed" in blog for t in (echo, child)),
             "relayed": f"dandeliontx {echo} from peer={feeder_id} was held for the wallet's resend; relayed as a first arrival" in elog,
             "embargoed_once": elog.count(f"dandeliontx {echo} embargoed") == 1,
             "pushed": dest.got(echo), "in_mempool": echo in node.getrawmempool(),
@@ -450,18 +477,18 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
 
         expected = {
             "restart": {"error": None, "stem_in_mempool": False},
-            "import": {"error": None, "imported": True, "stem_pushed": False, "pub_pushed": False},
+            "import": {"error": None, "imported": True, "stem_sent": [], "pub_sent": []},
             "import_control": {"pushed": True},
-            "load": {"error": None, "stem_pushed": False, "pub_pushed": False, "ctrl_pushed": False,
+            "load": {"error": None, "stem_sent": [], "pub_sent": [], "ctrl_sent": [],
                      "stem_in_mempool": False},
             "by_hand": {"abandoned": False, "child_held": True, "accepted": True, "embargoed": True,
                         "pushed_in_order": True, "in_mempool": True},
             "public": {"child_held": True, "child_waited": True, "accepted": True, "pushed": True, "in_mempool": True},
             "child": {"held": True, "dropped": False, "child_in_mempool": False, "child_trusted": True,
-                      "child_pushed": False, "stem_pushed": False},
-            "raw": {"refused": True, "pushed": False, "child_resent_refused": True},
-            "twoin": {"held": True, "pushed": False, "in_mempool": False},
-            "relayed": {"refused_twice": True, "accepted": False, "embargoed": False, "pushed": False,
+                      "child_sent": [], "stem_sent": []},
+            "raw": {"refused": True, "sent": [], "child_resent_refused": True},
+            "twoin": {"held": True, "sent": [], "in_mempool": False},
+            "relayed": {"refused_twice": True, "accepted": False, "embargoed": False, "sent": [],
                         "remembered": False, "scored": False, "peer_kept": True, "in_mempool": False},
             "copied": {"others_refused": True, "others_relayed": False, "relayed": True, "embargoed_once": True,
                        "pushed": True, "in_mempool": True, "scored": False, "peer_kept": True},

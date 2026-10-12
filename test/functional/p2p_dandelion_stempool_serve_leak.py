@@ -119,6 +119,11 @@ class DandelionStempoolServeLeakTest(DigiByteTestFramework):
             "the transaction never reached the stempool -- nothing is being withheld"
 
         self.log.info("Case 2: refused over BOTH message types")
+        # The asker connects after the feed on purpose. It takes the node's free stem
+        # destination slot as it connects, and a destination is pushed the stem transactions
+        # routed to it; connected before the feed it would have been handed this one, and the
+        # assertions below would see that push instead of the serve paths. Nothing re-routes a
+        # transaction once it is embargoed, so connecting now hands it nothing.
         asker = node.add_outbound_p2p_connection(Asker(wtxidrelay=False), p2p_idx=0)
         asker.sync_with_ping()
         # Announce it to the node. That records only that this peer HAS it; it must not be

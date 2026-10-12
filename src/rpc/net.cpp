@@ -622,7 +622,7 @@ static RPCHelpMan getnetworkinfo()
                         {RPCResult::Type::OBJ, "dandelion", "Dandelion transaction relay privacy",
                         {
                             {RPCResult::Type::BOOL, "enabled", "whether Dandelion relay is enabled"},
-                            {RPCResult::Type::BOOL, "stemming", "whether a stem destination is available; when false, transactions are broadcast directly and Dandelion provides no origin privacy"},
+                            {RPCResult::Type::BOOL, "stemming", "whether a stem destination is available (a destination that does not support Dandelion is sent the transaction as an ordinary one, one hop, if it has finished its handshake, takes transactions and can parse the transaction); when false and Dandelion is enabled, each transaction this node sends waits out its embargo and then fluffs from this node, so Dandelion gives it no origin privacy"},
                         }},
                         {RPCResult::Type::ARR, "networks", "information per network",
                         {
@@ -675,10 +675,11 @@ static RPCHelpMan getnetworkinfo()
         obj.pushKV("connections", node.connman->GetNodeCount(ConnectionDirection::Both));
         obj.pushKV("connections_in", node.connman->GetNodeCount(ConnectionDirection::In));
         obj.pushKV("connections_out", node.connman->GetNodeCount(ConnectionDirection::Out));
-        // arg: surface whether Dandelion is actually protecting this node. It is enabled
-        // by default but can only stem through an outbound peer that supports it, so a node
-        // may be relaying with no origin privacy at all; that state should be visible rather
-        // than assumed.
+        // arg: surface whether Dandelion has a stem destination. It is enabled by default, but
+        // a node with no manual or full-relay outbound connection has none, and then every
+        // transaction it sends waits out its embargo and fluffs from this node; that state should
+        // be visible rather than assumed. A destination need not support Dandelion: one that has
+        // not answered the discovery probe is sent the transaction as an ordinary one, one hop.
         UniValue dandelion(UniValue::VOBJ);
         dandelion.pushKV("enabled", gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION));
         dandelion.pushKV("stemming", node.connman->usingDandelion());

@@ -5,9 +5,10 @@
 """Test that only a dandelion-enabled node takes part in stem discovery.
 
 Capability is advertised by behaviour: answering a discovery announcement with a getdata
-probe is what makes the answering node a stem candidate, and receiving a probe is what
-records the prober as capable. A node running -dandelion=0 honours neither half -- its
-DANDELIONTX handler ignores stem transactions -- so taking part in discovery would
+probe is what marks the answering node Dandelion-capable, so that it is sent Dandelion
+transactions, and receiving a probe is what records the prober as capable. A node running
+-dandelion=0 honours neither half -- its DANDELIONTX handler ignores stem transactions -- so
+taking part in discovery would
 advertise a service it refuses: peers would mark it capable and route stem transactions
 into a black hole. BIP 156's compatibility rule is decay to ordinary relay, so the
 disabled node must sit discovery out entirely (while still answering the raw request

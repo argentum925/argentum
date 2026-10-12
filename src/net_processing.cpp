@@ -304,7 +304,8 @@ struct Peer {
          *  by this and only this: "the Dandelion transaction has been advertised to this peer".
          *  Written on the send path alone -- a hash this peer announced to US goes in
          *  setDandelionInventoryReceived instead, or a peer could authorise its own fetch by
-         *  announcing a transaction and then asking for it back. */
+         *  announcing a transaction and then asking for it back. The ordinary transaction sent to
+         *  a destination that has not answered the discovery probe is recorded here as well. */
         std::set<uint256> setDandelionInventoryKnown GUARDED_BY(m_tx_inventory_mutex);
         /** Dandelion transaction hashes THIS PEER announced to us. Serves BIP 156's other
          *  condition -- "the Dandelion transaction has not been received from this peer" -- and
@@ -1693,10 +1694,10 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
     CInv inv(MSG_DANDELION_TX, tx.GetHash());
     CNode* destination = m_connman.getDandelionDestination(pfrom);
     if (destination) {
-        // arg: the queue drained by SendMessages is the ONLY send path. It serves the
-        // transaction to peers that answered the discovery probe and stays silent to the rest;
-        // a direct PushMessage here would bypass that gate and, for peers that did answer,
-        // send a second copy of every stem transaction.
+        // arg: the queue drained by SendMessages is the ONLY send path. It sends the
+        // transaction as a Dandelion transaction to a peer that answered the discovery probe and
+        // as an ordinary one to a peer that has not; a direct PushMessage here would bypass that
+        // choice and, for peers that did answer, send a second copy of every stem transaction.
         if (PushDandelionInventory(destination, inv)) {
             LogPrint(BCLog::DANDELION, "Queued dandelion stem transaction %s for peer=%d\n",
                      tx.GetHash().ToString(), destination->GetId());
@@ -2936,11 +2937,13 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
         }
 
         // arg: a plain transaction getdata is answered from the relay path alone, never from the
-        // stempool. BIP 156 states one serve rule -- a Dandelion getdata, handled above -- and
-        // serving a stem transaction here instead contradicts the compatibility rule that a node
-        // with no Dandelion peers decays to ordinary relay by letting the embargo expire. Nothing
-        // becomes unreachable: the stempool is a superset of the mempool, so everything this could
-        // have reached is served by the line below once it is announced to the requesting peer.
+        // stempool. BIP 156 states one serve rule -- a Dandelion getdata, handled above. A stem
+        // destination that has not answered the discovery probe is pushed the transaction itself
+        // by SendMessages, with no announcement for it to answer, so no peer needs this path to
+        // reach a stem transaction, and reading the stempool here would answer a plain request
+        // for a transaction that is not public yet. Nothing becomes unreachable: the stempool is
+        // a superset of the mempool, so everything this could have reached is served by the line
+        // below once it is announced to the requesting peer.
         CTransactionRef tx = FindTxForGetData(*tx_relay, ToGenTxid(inv));
         bool push = false;
 
@@ -4504,10 +4507,12 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 // without the relay permission -- because the DANDELIONTX handler now refuses
                 // that peer's stem transactions too. BIP 156 makes staying out the conformant
                 // answer rather than a divergence: a node that never answers the probe "appears
-                // no differently to Bitcoin nodes running older software", so it is never
-                // selected as a stem destination and no stem transaction is routed into a node
-                // that would drop it. Gating acceptance alone would have destroyed those
-                // transactions instead. Neither DGB v8.26.2 nor DGB develop has this gate.
+                // no differently to Bitcoin nodes running older software", so it is never sent a
+                // Dandelion transaction. A sender that holds it as a stem destination sends it an
+                // ordinary transaction instead, which its TX handler takes as any node's would,
+                // and sends none at all to a node whose VERSION said it takes no transactions.
+                // Gating acceptance alone would have destroyed those Dandelion transactions
+                // instead. Neither DGB v8.26.2 nor DGB develop has this gate.
                 if (auto tx_relay = peer->GetTxRelay(); tx_relay != nullptr && !reject_tx_invs &&
                     gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION)) {
                     // arg: resolved BEFORE m_tx_inventory_mutex is taken. isDandelionInbound()
@@ -5640,11 +5645,13 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // announced to every peer when its embargo lifts, which is exactly what "reject
         // transactions from network peers" forbids. BIP 156 is not breached by refusing here:
         // the dandelion inv branch stops answering discovery probes under the same condition, so
-        // a conforming peer never picks this node as a stem destination, and one that pushes
-        // anyway still holds its own embargo timer and fluffs the transaction when it expires --
-        // the failsafe the BIP defines for a stem that dies. The answer matches the TX handler's,
-        // disconnect without a misbehaviour score, because the protocol statement ignored is the
-        // same one. Neither DGB v8.26.2 nor DGB develop has this gate.
+        // a conforming peer never sends this node a Dandelion transaction, even when it holds
+        // this node as a stem destination -- and, because of the fRelay = false above, no
+        // ordinary one either. One that pushes anyway still holds its own embargo timer and
+        // fluffs the transaction when it expires -- the failsafe the BIP defines for a stem that
+        // dies. The answer matches the TX handler's, disconnect without a misbehaviour score,
+        // because the protocol statement ignored is the same one. Neither DGB v8.26.2 nor DGB
+        // develop has this gate.
         if (RejectIncomingTxs(pfrom)) {
             LogPrint(BCLog::DANDELION, "dandelion transaction sent in violation of protocol peer=%d\n", pfrom.GetId());
             pfrom.fDisconnect = true;
@@ -6599,6 +6606,9 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                         tx_relay->m_tx_inventory_to_send.clear();
                         // Don't clear Dandelion transactions - they should still be sent during stem phase
                         // even if the peer doesn't want regular transaction relay
+                        // arg: that holds for the Dandelion transaction sent to a peer that answered the
+                        // discovery probe. A peer that has not answered is sent an ordinary transaction
+                        // instead, and the Dandelion block below withholds that from this peer as well.
                     }
                 }
 
@@ -6644,20 +6654,60 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                     }
                     for (const uint256& hash : tx_relay->vInventoryDandelionTxToSend) {
                         if (!peer->fSupportsDandelion.load() && hash != DANDELION_DISCOVERYHASH) {
-                            // arg: BIP156 -- "If a Bitcoin node supporting Dandelion has no peers that
-                            // also support Dandelion, then its behavior naturally decays to that of a
-                            // Bitcoin node without Dandelion support due to the Dandelion transaction
-                            // embargoes." Decaying means saying NOTHING to this peer and letting the
-                            // embargo expire; announcing the transaction here would forfeit the embargo
-                            // and mark us as its source to this peer at that instant, which is the
-                            // origin inference Dandelion exists to prevent. fSupportsDandelion stays
-                            // false until the peer answers the discovery probe, so this is also the
-                            // path taken for a peer we have only just connected to. The transaction
-                            // stays in the stempool and fluffs normally when its embargo lifts.
-                            // setDandelionInventoryKnown is deliberately NOT updated: we told this
-                            // peer nothing, so it must not be recorded as knowing.
-                            LogPrint(BCLog::DANDELION, "SendMessages: peer %d does not support Dandelion; leaving %s embargoed instead of announcing it\n",
-                                     pto->GetId(), hash.ToString());
+                            // arg: BIP156 -- "In the worst case when no neighbors support Dandelion,
+                            // transactions make at least one hop before diffusing." A destination that
+                            // has not answered the discovery probe cannot take a Dandelion transaction,
+                            // so it is sent the transaction itself as an ordinary TX and relays it as
+                            // one: that is the hop. Toward a peer that did answer, the stem stays a
+                            // Dandelion transaction, which BIP156 requires to be "differentiable from
+                            // typical Bitcoin transactions". The reference announces this one as MSG_TX
+                            // and answers that getdata from the stempool (d043e36bb
+                            // net_processing.cpp:3618-3619 and :1306-1311). The plain getdata serve here
+                            // never reads the stempool, so the transaction is pushed whole and nothing is
+                            // announced. A TX with no announcement before it does not look quite like
+                            // ordinary relay to the peer (BIP156: a Dandelion node "appears no
+                            // differently to Bitcoin nodes running older software"); that is accepted,
+                            // because announcing it would need a stempool serve. The embargo stays as the
+                            // failsafe: it ends when the transaction comes back by ordinary relay, or it
+                            // expires and this node fluffs the transaction. fSupportsDandelion stays
+                            // false until the peer answers the probe, so a capable peer we have only just
+                            // connected to is sent an ordinary TX too. Nothing is sent to a peer that
+                            // asked to be sent no transactions, nor a witness transaction to a peer that
+                            // cannot parse the witness; the transaction then waits for its embargo. The
+                            // peer's fee filter and bloom filter shape announcements only and are not
+                            // consulted here: a destination that refuses the transaction leaves it to the
+                            // embargo as well.
+                            Assume(!pto->IsInboundConn());
+                            CTransactionRef ptx = m_stempool.get(hash);
+                            if (!ptx) {
+                                LogPrint(BCLog::DANDELION, "SendMessages: Dandelion transaction %s not found in stempool for peer=%d\n",
+                                         hash.ToString(), pto->GetId());
+                            } else if (!WITH_LOCK(tx_relay->m_bloom_filter_mutex, return tx_relay->m_relay_txs)) {
+                                LogPrint(BCLog::DANDELION, "SendMessages: peer %d does not support Dandelion and takes no transactions; leaving %s embargoed\n",
+                                         pto->GetId(), hash.ToString());
+                            } else if (ptx->HasWitness() && !(peer->m_wtxid_relay || CanServeWitnesses(*peer))) {
+                                LogPrint(BCLog::DANDELION, "SendMessages: peer %d does not support Dandelion and cannot parse the witness of %s; leaving it embargoed\n",
+                                         pto->GetId(), hash.ToString());
+                            } else {
+                                // Recorded as the Dandelion push below records it, in both hash forms,
+                                // so a resend puts no second copy on this edge. The hash this peer
+                                // relays by goes in its known filter too, as an announcement would put
+                                // it there, so the transaction is not announced back to this peer when
+                                // it enters the mempool.
+                                tx_relay->setDandelionInventoryKnown.insert(ptx->GetHash());
+                                if (ptx->GetWitnessHash() != ptx->GetHash()) {
+                                    tx_relay->setDandelionInventoryKnown.insert(ptx->GetWitnessHash());
+                                }
+                                tx_relay->m_tx_inventory_known_filter.insert(peer->m_wtxid_relay ? ptx->GetWitnessHash() : ptx->GetHash());
+                                // The bytes the plain getdata serve would send this peer: with the
+                                // witness to a peer that relays by wtxid or offers NODE_WITNESS, and
+                                // without it to a legacy peer, which cannot parse it (a transaction
+                                // that has a witness is never sent to that peer, above).
+                                const int nSendFlags = ((peer->m_wtxid_relay || CanServeWitnesses(*peer)) ? 0 : SERIALIZE_TRANSACTION_NO_WITNESS);
+                                m_connman.PushMessage(pto, msgMaker.Make(nSendFlags, NetMsgType::TX, *ptx));
+                                LogPrint(BCLog::DANDELION, "SendMessages: peer %d does not support Dandelion; sent %s as an ordinary transaction\n",
+                                         pto->GetId(), hash.ToString());
+                            }
                         } else {
                             LogPrint(BCLog::DANDELION, "SendMessages: Sending MSG_DANDELION_TX %s to peer=%d\n", hash.ToString(), pto->GetId());
 

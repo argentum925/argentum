@@ -59,11 +59,15 @@ class DandelionStemDestinationTest(DigiByteTestFramework):
         assert_equal(self.stemming(), False)
         assert spy.is_connected, "the inbound peer should be refused as a destination, not disconnected"
 
-        self.log.info("An OUTBOUND peer requesting the discovery hash IS eligible")
-        friend = node.add_outbound_p2p_connection(DandelionPeer(), p2p_idx=0)
-        friend.request_dandelion_discovery()
-        friend.sync_with_ping()
-        self.wait_until(self.stemming, timeout=20)
+        # An outbound full-relay peer takes a free slot as it connects, before any probe answer;
+        # its request for the discovery hash then only marks it Dandelion-capable.
+        self.log.info("An OUTBOUND peer takes a stem destination slot as it connects")
+        with node.assert_debug_log(expected_msgs=["to Dandelion destinations at connect"], timeout=20):
+            friend = node.add_outbound_p2p_connection(DandelionPeer(), p2p_idx=0)
+        assert_equal(self.stemming(), True)
+        with node.assert_debug_log(expected_msgs=["marking as Dandelion-capable", "already in destinations"], timeout=20):
+            friend.request_dandelion_discovery()
+            friend.sync_with_ping()
 
         self.log.info("Stem destination established only from the outbound peer")
 

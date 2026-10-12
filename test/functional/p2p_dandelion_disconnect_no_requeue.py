@@ -14,8 +14,8 @@ locks in the opposite order from the stem relay path.
 The transactions are not lost: each one fluffs when its embargo expires, which is the failsafe
 BIP 156 defines and what the last step checks.
 
-1. NOT RE-QUEUED -- the surviving destination never receives a transaction that was queued for the
-   peer that left.
+1. NOT RE-QUEUED -- the surviving destination never receives, in any form, a transaction that was
+   queued for the peer that left.
 2. STILL DELIVERED -- the transaction reaches the mempool anyway when its embargo expires.
 
 The peer that leaves is one this node dialled and never drains: it answers the discovery probe so
@@ -54,11 +54,17 @@ MAX_ATTEMPTS = 3
 
 
 class StemDestination(P2PInterface):
-    """Answers the discovery probe, records stem transactions, requests nothing."""
+    """Answers the discovery probe, records transactions in every form they arrive in, requests nothing.
+
+    The forms are a stem transaction, an ordinary tx (which the node pushes to a stem destination
+    that has not answered the probe) and an inv that names the transaction (which the node sends
+    once it is public)."""
 
     def __init__(self):
         super().__init__()
         self.seen = set()
+        self.plain = set()
+        self.announced = set()
 
     def request_dandelion_discovery(self):
         msg = msg_getdata()
@@ -68,12 +74,26 @@ class StemDestination(P2PInterface):
     def on_dandeliontx(self, message):
         self.seen.add(message.tx.rehash())
 
-    def on_inv(self, message):
-        pass
+    def on_tx(self, message):
+        # Hashed here, not later: every msg_tx the framework deserializes reuses one CTransaction.
+        self.plain.add(message.tx.rehash())
 
-    def got(self, txid):
+    def on_inv(self, message):
+        # Requests nothing, so a tx this peer records was pushed to it unasked. An inv names a
+        # transaction by txid or by wtxid; both are kept.
+        self.announced.update(i.hash for i in message.inv)
+
+    def forms(self, txid, wtxid):
+        """The forms in which the transaction has reached this peer."""
         with p2p_lock:
-            return txid in self.seen
+            found = set()
+            if txid in self.seen:
+                found.add("dandeliontx")
+            if txid in self.plain:
+                found.add("tx")
+            if {int(txid, 16), int(wtxid, 16)} & self.announced:
+                found.add("inv")
+            return found
 
 
 class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
@@ -92,6 +112,10 @@ class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
         peer.sync_with_ping()
         return peer
 
+    def received(self, peer, txids, wtxids):
+        """Each (txid, form) pair for a transaction in txids that has reached peer."""
+        return {(t, form) for t in txids for form in peer.forms(t, wtxids[t])}
+
     def run_test(self):
         node = self.nodes[0]
         self.wallet = MiniWallet(node)
@@ -102,7 +126,7 @@ class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
         survivor = self.stem_destination(1)
         self.wait_until(lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
 
-        txids = []
+        txids, wtxids = [], {}
         for attempt in range(1, MAX_ATTEMPTS + 1):
             self.log.info("Attempt %d: originate a burst so announcements are still queued at disconnect", attempt)
             # Submitted as ONE batch request, not a loop of round trips. The node drains the
@@ -114,11 +138,12 @@ class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
                 tx = self.wallet.create_self_transfer(fee_rate=Decimal("0.003"))
                 requests.append(node.sendrawtransaction.get_request(hexstring=tx["hex"]))
                 burst.append(tx["txid"])
+                wtxids[tx["txid"]] = tx["wtxid"]
             node.batch(requests)
             txids.extend(burst)
 
-            before = {t for t in txids if survivor.got(t)}
-            self.log.info("survivor already holds %d of %d before the disconnect", len(before), len(txids))
+            before = self.received(survivor, txids, wtxids)
+            self.log.info("survivor already holds %d of %d before the disconnect", len({t for t, _ in before}), len(txids))
 
             self.log.info("Disconnect the other destination while its queue is non-empty")
             try:
@@ -141,8 +166,17 @@ class DandelionDisconnectNoRequeueTest(DigiByteTestFramework):
         import time
         time.sleep(8)
 
-        gained = {t for t in txids if survivor.got(t)} - before
-        assert_equal(len(gained), 0)
+        # A re-queue in any form counts: a stem transaction, an ordinary tx or an inv. Only an inv
+        # for an earlier attempt's transaction that is public by now is excused: it can be the
+        # announcement of that transaction's fluff. The graded burst must still be inside its
+        # embargo, so nothing of it is excused. Nothing here takes a transaction out of the
+        # mempool, so one still outside it after the read was outside it at the read.
+        survivor.sync_with_ping()
+        received = self.received(survivor, txids, wtxids)
+        public = set(node.getrawmempool())
+        assert not public & set(burst), "an embargo of the graded burst ended before the read; the read proves nothing"
+        gained = {(t, form) for t, form in received - before if not (form == "inv" and t in public)}
+        assert_equal(gained, set())
 
         self.log.info("The transactions still reach the mempool when their embargoes expire")
         self.wait_until(lambda: all(t in node.getrawmempool() for t in txids),

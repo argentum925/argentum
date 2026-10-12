@@ -2913,8 +2913,21 @@ void CConnman::OpenNetworkConnection(const CAddress& addrConnect, bool fCountFai
             vDandelionOutbound.push_back(pnode);
             LogPrint(BCLog::DANDELION, "Added outbound Dandelion connection: peer=%d\n", pnode->GetId());
 
-            // Don't add to destinations immediately - wait for discovery
-            // Discovery will complete when peer requests DANDELION_DISCOVERYHASH
+            // arg: a free stem destination slot goes to this peer as it connects, as the BIP 156
+            // reference fills it (d043e36bb net.cpp:2315-2316). BIP156 -- "Dandelion destinations
+            // are a subset of outbound peers", selected "from the set of outbound connections" --
+            // sets no condition on Dandelion support. Waiting for the probe answer instead left a
+            // node with no destination until a peer answered it or the first shuffle ran, so every
+            // stem transaction it handled in that time, its own or relayed, fluffed from this node.
+            // Support is still decided by the probe alone: a destination that has not answered it
+            // is sent an ordinary transaction (SendMessages). Unlike the reference, which fills a
+            // slot from every outbound connection, the test above fills none for a feeler, a
+            // block-relay-only or an addr-fetch connection.
+            if (vDandelionDestination.size() < DANDELION_MAX_DESTINATIONS) {
+                vDandelionDestination.push_back(pnode);
+                LogPrint(BCLog::DANDELION, "Added peer %d to Dandelion destinations at connect (total: %d)\n",
+                         pnode->GetId(), vDandelionDestination.size());
+            }
         }
 
 

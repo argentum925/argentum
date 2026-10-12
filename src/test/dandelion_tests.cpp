@@ -26,14 +26,19 @@
 #include <key.h>
 #include <net.h>
 #include <net_processing.h>
+#include <netmessagemaker.h>
 #include <node/transaction.h>
 #include <primitives/transaction.h>
+#include <protocol.h>
 #include <script/standard.h>
+#include <span.h>
+#include <streams.h>
 #include <sync.h>
 #include <test/util/logging.h>
 #include <test/util/net.h>
 #include <test/util/setup_common.h>
 #include <test/util/txmempool.h>
+#include <timedata.h>
 #include <txmempool.h>
 #include <uint256.h>
 #include <util/error.h>
@@ -44,7 +49,9 @@
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <string>
 #include <thread>
@@ -642,6 +649,416 @@ BOOST_AUTO_TEST_CASE(stopnodes_clears_the_dandelion_routing_tables)
 
     // With every table empty, the origination push finds no destination.
     BOOST_CHECK(!connman.localDandelionDestinationPushInventory(CInv(MSG_DANDELION_TX, uint256S("0x5b"))));
+}
+
+// arg: a stem destination that does not support Dandelion -- it has not answered the discovery
+// probe -- cannot take a Dandelion transaction, so SendMessages sends it each stem transaction
+// itself, as an ordinary "tx": BIP 156's worst case, in which "transactions make at least one hop
+// before diffusing". It sends nothing when the destination asked for no transactions or cannot
+// parse the transaction's witness -- the transaction then waits out its embargo -- or when the
+// stempool no longer holds the transaction. In each case below, the only stem destination is an
+// outbound full-relay peer that has finished its handshake and never answered the probe, and a
+// stem transaction is queued for it as a relayed one is. What SendMessages sends that peer is read
+// through the -capturemessages hook, as net_tests.cpp reads it.
+namespace {
+/** Records the messages that PushMessage sends while it lives. The hook is a global, so the
+ *  destructor puts the previous one back, and no later case can reach this object through it. */
+class SentMessages
+{
+public:
+    SentMessages() : m_saved{CaptureMessage}
+    {
+        CaptureMessage = [this](const CAddress& addr, const std::string& msg_type, Span<const unsigned char> data, bool is_incoming) {
+            if (is_incoming) return;
+            LOCK(m_mutex);
+            m_sent.push_back({addr, msg_type, std::vector<unsigned char>(data.begin(), data.end())});
+        };
+        gArgs.ForceSetArg("-capturemessages", "1");
+    }
+    ~SentMessages()
+    {
+        gArgs.ForceSetArg("-capturemessages", "0");
+        CaptureMessage = m_saved;
+    }
+    SentMessages(const SentMessages&) = delete;
+    SentMessages& operator=(const SentMessages&) = delete;
+
+    /** The payloads of the messages of this type sent to this peer, in the order they were sent. */
+    std::vector<std::vector<unsigned char>> Payloads(const CNode& peer, const std::string& msg_type) const
+        EXCLUSIVE_LOCKS_REQUIRED(!m_mutex)
+    {
+        LOCK(m_mutex);
+        std::vector<std::vector<unsigned char>> payloads;
+        for (const Sent& sent : m_sent) {
+            if (sent.to == peer.addr && sent.msg_type == msg_type) payloads.push_back(sent.payload);
+        }
+        return payloads;
+    }
+
+private:
+    struct Sent {
+        CService to;
+        std::string msg_type;
+        std::vector<unsigned char> payload;
+    };
+    const decltype(CaptureMessage) m_saved;
+    mutable Mutex m_mutex;
+    std::vector<Sent> m_sent GUARDED_BY(m_mutex);
+};
+
+/** Counts the debug-log lines that contain a message while it lives. Unlike ASSERT_DEBUG_LOG it
+ *  never throws, so a case can also check that a line is absent, and a missing line fails one
+ *  check instead of throwing from a destructor. */
+class LogLineCounter
+{
+public:
+    explicit LogLineCounter(std::string message)
+        : m_helper{std::move(message), [this](const std::string* line) {
+              if (line) ++m_count;
+              return false;
+          }}
+    {
+    }
+    LogLineCounter(const LogLineCounter&) = delete;
+    LogLineCounter& operator=(const LogLineCounter&) = delete;
+
+    int Count() const { return m_count.load(); }
+
+private:
+    std::atomic<int> m_count{0};
+    DebugLogHelper m_helper;
+};
+
+/** A stem transaction that the stempool holds without validating it. A witness makes its wtxid
+ *  differ from its txid. */
+CTransactionRef StemTx(const char* prevout_hash, bool with_witness)
+{
+    CMutableTransaction mtx;
+    mtx.vin.resize(1);
+    mtx.vin[0].prevout = COutPoint(uint256S(prevout_hash), 0);
+    if (with_witness) mtx.vin[0].scriptWitness.stack.emplace_back(33, uint8_t{0x02});
+    mtx.vout.resize(1);
+    mtx.vout[0].nValue = 1 * COIN;
+    mtx.vout[0].scriptPubKey = CScript() << OP_TRUE;
+    return MakeTransactionRef(mtx);
+}
+
+/** Reads a captured "tx" payload as the peer reads it: with the witness when the peer takes
+ *  witness data, and in the basic format alone when it is a legacy peer. The payload must hold one
+ *  whole transaction. */
+CTransactionRef ParseTx(const std::vector<unsigned char>& payload, bool reads_witness)
+{
+    CDataStream stream{payload, SER_NETWORK, PROTOCOL_VERSION | (reads_witness ? 0 : SERIALIZE_TRANSACTION_NO_WITNESS)};
+    CMutableTransaction mtx;
+    stream >> mtx;
+    BOOST_CHECK(stream.empty());
+    return MakeTransactionRef(std::move(mtx));
+}
+
+/** Checks that the peer was sent one "tx" and no "dandeliontx" or "inv", and returns the "tx"
+ *  payload. */
+std::vector<unsigned char> OnlyTxPayload(const SentMessages& sent, const CNode& peer)
+{
+    const auto txs{sent.Payloads(peer, NetMsgType::TX)};
+    BOOST_CHECK(sent.Payloads(peer, NetMsgType::DANDELIONTX).empty());
+    BOOST_CHECK(sent.Payloads(peer, NetMsgType::INV).empty());
+    BOOST_REQUIRE_EQUAL(txs.size(), 1U);
+    return txs[0];
+}
+
+/** Checks that the peer was sent no "tx", "dandeliontx" or "inv". */
+void CheckSentNoTx(const SentMessages& sent, const CNode& peer)
+{
+    BOOST_CHECK(sent.Payloads(peer, NetMsgType::TX).empty());
+    BOOST_CHECK(sent.Payloads(peer, NetMsgType::DANDELIONTX).empty());
+    BOOST_CHECK(sent.Payloads(peer, NetMsgType::INV).empty());
+}
+
+/** Control for a window that expects no transaction: a message pushed straight to the peer must
+ *  be recorded, or every check that a message is absent would pass with the hook broken. */
+void CheckCaptureIsLive(const SentMessages& sent, CConnman& connman, CNode& peer)
+{
+    const size_t pings{sent.Payloads(peer, NetMsgType::PING).size()};
+    connman.PushMessage(&peer, CNetMsgMaker{peer.GetCommonVersion()}.Make(NetMsgType::PING, uint64_t{0}));
+    BOOST_CHECK_EQUAL(sent.Payloads(peer, NetMsgType::PING).size(), pings + 1);
+}
+
+std::string SentLine(const CNode& dest, const CTransaction& tx)
+{
+    return strprintf("SendMessages: peer %d does not support Dandelion; sent %s as an ordinary transaction",
+                     dest.GetId(), tx.GetHash().ToString());
+}
+
+std::string NoTxsLine(const CNode& dest, const CTransaction& tx)
+{
+    return strprintf("SendMessages: peer %d does not support Dandelion and takes no transactions; leaving %s embargoed",
+                     dest.GetId(), tx.GetHash().ToString());
+}
+
+std::string NoWitnessLine(const CNode& dest, const CTransaction& tx)
+{
+    return strprintf("SendMessages: peer %d does not support Dandelion and cannot parse the witness of %s; leaving it embargoed",
+                     dest.GetId(), tx.GetHash().ToString());
+}
+
+std::string NotInStempoolLine(const CNode& dest, const CTransaction& tx)
+{
+    return strprintf("SendMessages: Dandelion transaction %s not found in stempool for peer=%d",
+                     tx.GetHash().ToString(), dest.GetId());
+}
+
+std::string AlreadyHasLine(const CNode& dest, const uint256& hash)
+{
+    return strprintf("PushDandelionInventory: peer %d already has %s", dest.GetId(), hash.ToString());
+}
+
+struct StemEdge {
+    CNode* source;
+    CNode* dest;
+};
+
+/** MakeStemEdge clears the process-wide SegWit cache. Each case that calls it holds one of these,
+ *  which puts the cache back to what the chain tip says when the case ends. */
+struct SegwitCacheRestore {
+    ChainstateManager& chainman;
+    ~SegwitCacheRestore()
+    {
+        LOCK(::cs_main);
+        SetSegwitActiveCache(DeploymentActiveAt(*chainman.ActiveChain().Tip(), chainman, Consensus::DEPLOYMENT_SEGWIT));
+    }
+};
+
+/** An inbound source and an outbound full-relay destination that has finished its handshake and
+ *  never answered the discovery probe. The destination is the only outbound peer, so the shuffle
+ *  makes it the only stem destination and routes the source to it. RelayDandelionTransaction is
+ *  given the source, as on the wire: with no source, getDandelionDestination would add a route
+ *  from a null peer, and the routing-table dump it logs would read that peer's id. The connman
+ *  owns both nodes and deletes them in StopNodes(). */
+StemEdge MakeStemEdge(PeerManager& peerman, ConnmanTestMsg& connman, ServiceFlags remote_services,
+                      ServiceFlags local_services, int32_t version, bool relay_txs, bool wtxid_relay)
+    EXCLUSIVE_LOCKS_REQUIRED(NetEventsInterface::g_msgproc_mutex)
+{
+    CNode* source = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+
+    const NodeId dest_id{1};
+    in_addr raw;
+    raw.s_addr = 0xa0b0c001 + static_cast<uint32_t>(dest_id);
+    CNode* dest = new CNode{dest_id, /*sock=*/nullptr, CAddress{CService{raw, 7777}, NODE_NETWORK},
+                            /*nKeyedNetGroupIn=*/0, /*nLocalHostNonceIn=*/0, CAddress(),
+                            /*addrNameIn=*/"", ConnectionType::OUTBOUND_FULL_RELAY, /*inbound_onion=*/false};
+    connman.AddTestNode(*dest);
+    // Only the VERSION handler drops a full-relay peer that lacks NODE_WITNESS, and only while the
+    // SegWit cache is set, so a peer that connected before SegWit activated keeps its connection
+    // after it. The cache is clear here, as it was when such a peer connected.
+    SetSegwitActiveCache(false);
+    connman.Handshake(*dest, /*successfully_connected=*/!wtxid_relay, remote_services, local_services, version, relay_txs);
+    TestOnlyResetTimeData();
+    BOOST_REQUIRE(dest->fDisconnect == false);
+    if (wtxid_relay) {
+        // BIP 339: WTXIDRELAY comes between VERSION and VERACK.
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*dest);
+        (void)connman.ReceiveMsgFrom(*dest, mm.Make(NetMsgType::WTXIDRELAY));
+        dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*dest);
+        connman.FlushSendBuffer(*dest);
+        (void)connman.ReceiveMsgFrom(*dest, mm.Make(NetMsgType::VERACK));
+        dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*dest);
+        peerman.SendMessages(dest);
+    }
+    BOOST_REQUIRE(dest->fSuccessfullyConnected == true);
+    BOOST_REQUIRE(dest->fDisconnect == false);
+
+    connman.AddDandelionInboundTest(source);
+    connman.AddDandelionOutboundTest(dest);
+    connman.DandelionShuffleTest();
+    BOOST_REQUIRE(connman.getAllDandelionDestinations() == std::vector<CNode*>{dest});
+    BOOST_REQUIRE_EQUAL(connman.DandelionRouteCountTest(), 1U);
+    return {source, dest};
+}
+
+/** Queues tx for the edge's destination as a relayed stem transaction is queued. -dandelionfluff=0
+ *  makes the roll take the stem branch. */
+void QueueStemTx(PeerManager& peerman, const StemEdge& edge, const CTransaction& tx)
+{
+    LogLineCounter queued{strprintf("Queued dandelion stem transaction %s for peer=%d", tx.GetHash().ToString(), edge.dest->GetId())};
+    gArgs.ForceSetArg("-dandelionfluff", "0");
+    WITH_LOCK(::cs_main, peerman.RelayDandelionTransaction(tx, edge.source));
+    gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
+    BOOST_REQUIRE_EQUAL(queued.Count(), 1);
+}
+} // namespace
+
+// A destination that offers NODE_WITNESS is sent the transaction once, as one "tx" with its
+// witness, and is announced nothing. The send records both hash forms as known to the peer, so a
+// second push of either form reports that the peer already has the transaction, and no second
+// copy goes out.
+BOOST_AUTO_TEST_CASE(non_dandelion_destination_is_sent_one_ordinary_tx)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION,
+                                     /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a01", /*with_witness=*/true)};
+    BOOST_REQUIRE(tx->GetWitnessHash() != tx->GetHash());
+    AddToStempool(*m_node.stempool, tx);
+    QueueStemTx(peerman, edge, *tx);
+
+    {
+        SentMessages sent;
+        LogLineCounter sent_line{SentLine(*edge.dest, *tx)};
+        peerman.SendMessages(edge.dest);
+        const CTransactionRef got{ParseTx(OnlyTxPayload(sent, *edge.dest), /*reads_witness=*/true)};
+        BOOST_CHECK_EQUAL(got->GetHash(), tx->GetHash());
+        BOOST_CHECK_EQUAL(got->GetWitnessHash(), tx->GetWitnessHash());
+        BOOST_CHECK_EQUAL(sent_line.Count(), 1);
+    }
+    {
+        LogLineCounter has_txid{AlreadyHasLine(*edge.dest, tx->GetHash())};
+        LogLineCounter has_wtxid{AlreadyHasLine(*edge.dest, tx->GetWitnessHash())};
+        BOOST_CHECK(peerman.PushDandelionInventory(edge.dest, CInv(MSG_DANDELION_TX, tx->GetHash())));
+        BOOST_CHECK(peerman.PushDandelionInventory(edge.dest, CInv(MSG_DANDELION_TX, tx->GetWitnessHash())));
+        BOOST_CHECK_EQUAL(has_txid.Count(), 1);
+        BOOST_CHECK_EQUAL(has_wtxid.Count(), 1);
+    }
+    {
+        SentMessages sent;
+        peerman.SendMessages(edge.dest);
+        // Still connected, so SendMessages reached its queue drain.
+        BOOST_CHECK(edge.dest->fDisconnect == false);
+        CheckSentNoTx(sent, *edge.dest);
+        CheckCaptureIsLive(sent, connman, *edge.dest);
+    }
+}
+
+// A destination that relays by wtxid is sent the witness, although it does not offer NODE_WITNESS.
+BOOST_AUTO_TEST_CASE(non_dandelion_wtxid_relay_destination_is_sent_the_witness)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION,
+                                     /*relay_txs=*/true, /*wtxid_relay=*/true)};
+    const CTransactionRef tx{StemTx("0x5a02", /*with_witness=*/true)};
+    BOOST_REQUIRE(tx->GetWitnessHash() != tx->GetHash());
+    AddToStempool(*m_node.stempool, tx);
+    QueueStemTx(peerman, edge, *tx);
+
+    SentMessages sent;
+    LogLineCounter sent_line{SentLine(*edge.dest, *tx)};
+    LogLineCounter no_witness_line{NoWitnessLine(*edge.dest, *tx)};
+    peerman.SendMessages(edge.dest);
+    const CTransactionRef got{ParseTx(OnlyTxPayload(sent, *edge.dest), /*reads_witness=*/true)};
+    BOOST_CHECK_EQUAL(got->GetHash(), tx->GetHash());
+    BOOST_CHECK_EQUAL(got->GetWitnessHash(), tx->GetWitnessHash());
+    BOOST_CHECK_EQUAL(sent_line.Count(), 1);
+    BOOST_CHECK_EQUAL(no_witness_line.Count(), 0);
+}
+
+// A legacy destination -- protocol version 1090000, as the v14 client sends, which is too low to
+// relay by wtxid, and no NODE_WITNESS -- reads only the basic transaction format. A transaction
+// with a witness is not sent to it, because it cannot parse the witness. A transaction without a
+// witness is sent, and it parses in the basic format.
+BOOST_AUTO_TEST_CASE(non_dandelion_legacy_destination_is_sent_only_txs_without_witness)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    const int32_t legacy_version{1090000};
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), legacy_version,
+                                     /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef witness_tx{StemTx("0x5a03", /*with_witness=*/true)};
+    const CTransactionRef plain_tx{StemTx("0x5a04", /*with_witness=*/false)};
+    BOOST_REQUIRE(witness_tx->HasWitness());
+    BOOST_REQUIRE(!plain_tx->HasWitness());
+    AddToStempool(*m_node.stempool, witness_tx);
+    AddToStempool(*m_node.stempool, plain_tx);
+
+    QueueStemTx(peerman, edge, *witness_tx);
+    {
+        SentMessages sent;
+        LogLineCounter no_witness_line{NoWitnessLine(*edge.dest, *witness_tx)};
+        LogLineCounter sent_line{SentLine(*edge.dest, *witness_tx)};
+        peerman.SendMessages(edge.dest);
+        CheckSentNoTx(sent, *edge.dest);
+        CheckCaptureIsLive(sent, connman, *edge.dest);
+        BOOST_CHECK_EQUAL(no_witness_line.Count(), 1);
+        BOOST_CHECK_EQUAL(sent_line.Count(), 0);
+    }
+
+    QueueStemTx(peerman, edge, *plain_tx);
+    {
+        SentMessages sent;
+        LogLineCounter sent_line{SentLine(*edge.dest, *plain_tx)};
+        peerman.SendMessages(edge.dest);
+        const CTransactionRef got{ParseTx(OnlyTxPayload(sent, *edge.dest), /*reads_witness=*/false)};
+        BOOST_CHECK_EQUAL(got->GetHash(), plain_tx->GetHash());
+        BOOST_CHECK_EQUAL(sent_line.Count(), 1);
+    }
+}
+
+// A destination whose VERSION asked for no transactions is sent nothing. NODE_BLOOM, offered to it
+// here, still gives it transaction-relay state, so the stem transaction is queued for it.
+BOOST_AUTO_TEST_CASE(non_dandelion_destination_that_takes_no_txs_is_sent_nothing)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS | NODE_BLOOM),
+                                     PROTOCOL_VERSION, /*relay_txs=*/false, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a05", /*with_witness=*/true)};
+    AddToStempool(*m_node.stempool, tx);
+    QueueStemTx(peerman, edge, *tx);
+
+    SentMessages sent;
+    LogLineCounter no_txs_line{NoTxsLine(*edge.dest, *tx)};
+    LogLineCounter sent_line{SentLine(*edge.dest, *tx)};
+    peerman.SendMessages(edge.dest);
+    CheckSentNoTx(sent, *edge.dest);
+    CheckCaptureIsLive(sent, connman, *edge.dest);
+    BOOST_CHECK_EQUAL(no_txs_line.Count(), 1);
+    BOOST_CHECK_EQUAL(sent_line.Count(), 0);
+}
+
+// The stempool loses a queued transaction before SendMessages drains the queue; here it is removed
+// with the size-limit reason. SendMessages sends nothing and does not dereference the failed lookup.
+BOOST_AUTO_TEST_CASE(stem_tx_lost_from_the_stempool_is_not_sent)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CTxMemPool& stempool = *m_node.stempool;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION,
+                                     /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a06", /*with_witness=*/true)};
+    AddToStempool(stempool, tx);
+    QueueStemTx(peerman, edge, *tx);
+    {
+        LOCK2(cs_main, stempool.cs);
+        stempool.removeRecursive(*tx, MemPoolRemovalReason::SIZELIMIT);
+    }
+    BOOST_REQUIRE(!stempool.exists(GenTxid::Txid(tx->GetHash())));
+
+    SentMessages sent;
+    LogLineCounter missing_line{NotInStempoolLine(*edge.dest, *tx)};
+    LogLineCounter sent_line{SentLine(*edge.dest, *tx)};
+    peerman.SendMessages(edge.dest);
+    CheckSentNoTx(sent, *edge.dest);
+    CheckCaptureIsLive(sent, connman, *edge.dest);
+    BOOST_CHECK_EQUAL(missing_line.Count(), 1);
+    BOOST_CHECK_EQUAL(sent_line.Count(), 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

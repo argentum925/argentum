@@ -115,13 +115,19 @@ class DandelionTest(DigiByteTestFramework):
         # arg: with no stem destination BroadcastTransaction still embargoes the transaction but
         # pushes it to no peer; it stays in the stempool and fluffs when its embargo timer expires
         # (node/transaction.cpp). test_relay_is_bounded() needs node0's own stem send to have
-        # happened, and that needs a destination. The destination is only set when a
-        # peer answers the discovery probe, so wait for that to have happened.
-        self.log.info('Waiting for node0 to establish a Dandelion stem destination...')
-        def has_stem_destination():
+        # happened, and that needs a destination. node1, the peer node0 dialled, took node0's
+        # free destination slot as it connected, but until node1 answers the discovery probe
+        # node0 would send it an ordinary transaction, which ends the stem at the first hop.
+        # So wait for node0 to mark node1 Dandelion-capable.
+        self.log.info('Waiting for node0 to mark its stem destination Dandelion-capable...')
+        node1_ids = [p['id'] for p in node0.getpeerinfo() if p['connection_type'] == 'manual']
+        assert_equal(len(node1_ids), 1)
+        capable_line = 'Peer {} requested Dandelion discovery hash, marking as Dandelion-capable'.format(node1_ids[0])
+        def destination_is_capable():
             with open(node0.debug_log_path, encoding='utf-8', errors='replace') as dl:
-                return 'as local Dandelion destination' in dl.read()
-        self.wait_until(has_stem_destination, timeout=90)
+                return capable_line in dl.read()
+        self.wait_until(destination_is_capable, timeout=90)
+        assert node0.getnetworkinfo()['dandelion']['stemming'], 'node0 has no stem destination'
 
         # arg: the DANDELIONTX handler relays a stem transaction only on first acceptance, and a
         # transaction already in this node's stempool (its own origination, or the copy that

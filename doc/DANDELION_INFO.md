@@ -269,7 +269,8 @@ void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* p
 ```
 Flips the fluff coin. On fluff, accepts to the mempool and relays normally. Otherwise queues
 the transaction for the inbound peer's destination. The queue drained by `SendMessages` is the
-**only** send path; a direct push here would bypass the capability gate.
+**only** send path; a direct push here would bypass the choice it makes per peer: a Dandelion
+transaction to a peer that answered the discovery probe, an ordinary one to a peer that has not.
 
 #### CheckDandelionEmbargoes
 ```cpp
@@ -295,21 +296,22 @@ A transaction already in the mempool is public: with relay it is reannounced, no
 wallet resubmit without relay (at wallet load and after some imports) stops after the pool step
 below: no embargo, no push. One that has no embargo yet is held there for the wallet's resend; one
 already embargoed keeps its embargo. A wallet send that spends a held transaction stops there too,
-held with it; from any other sender such a transaction is refused before the pool step. Otherwise:
+held with it; from any other sender such a transaction is refused before the pool step. Otherwise
+it is embargoed and pushed to the stem destination. A transaction that already has an embargo
+entry -- one still in its stem phase -- has the embargo re-armed but is not pushed again:
 
 ```cpp
 // stempool only -- never the mempool, per BIP 156
 AcceptToMemoryPoolForStempool(chainstate, *node.stempool, *node.mempool, tx, false);
 
 std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-node.connman->insertDandelionEmbargo(txid, nEmbargo);
+const bool new_embargo{node.connman->insertDandelionEmbargo(txid, nEmbargo)}; // re-arms an existing one
 node.connman->retainDandelionTx(txid, tx);       // so expiry can still fluff it
+if (!new_embargo) return TransactionError::OK;   // still in its stem phase: not handed off again
 
 CInv embargoTx(MSG_DANDELION_TX, txid);
 if (!node.connman->localDandelionDestinationPushInventory(embargoTx)) {
-    // No destination: move it to the mempool and relay normally.
-    // Both locks are required here -- removeRecursive asserts the pool's cs,
-    // ProcessTransaction asserts cs_main.
+    // No destination: it stays embargoed and fluffs when its timer expires.
 }
 ```
 
@@ -348,15 +350,23 @@ immediately and the embargo governs nothing.
 
 ### 3. Connection Establishment and Discovery
 
-A peer is **not** Dandelion-capable until it proves otherwise. This node sends a `getdata` for
-`DANDELION_DISCOVERYHASH` (all bits set); a peer that echoes it back is marked
-`fSupportsDandelion`. BIP 156 sanctions identifying support "through a probe message" without
-specifying its form.
+A manual or full-relay outbound peer takes a free destination slot as it connects, as in the
+reference; a feeler, block-relay-only or addr-fetch connection takes none when it connects.
+Whether the peer supports Dandelion is a separate question. A peer is **not** Dandelion-capable
+until it proves otherwise: this node announces `DANDELION_DISCOVERYHASH` (all bits set) in an
+`inv`, and a peer that answers with a `getdata` for it is marked `fSupportsDandelion`. BIP 156
+sanctions identifying support "through a probe message" without specifying its form.
 
-A peer that has not answered is told **nothing** at stem time. Announcing to it would forfeit
-the embargo and mark this node as the source at that instant. This is also how a node with no
-Dandelion peers decays to ordinary relay: everything it originates waits out its embargo and
-fluffs.
+A destination that has not answered is sent the transaction **itself**, as an ordinary `tx`, and
+relays it as one: the worst case BIP 156 describes, in which "transactions make at least one hop
+before diffusing". It is pushed, never announced, because a plain `getdata` is never answered
+from the stempool (see The Serve Rule). The embargo stays as the failsafe. A peer whose `version`
+asked for no transactions is sent none, and a peer that neither relays by wtxid nor offers
+`NODE_WITNESS` is sent no transaction that has a witness; such a transaction waits out its
+embargo. The push skips the peer's fee filter and bloom filter, which shape only announcements, so
+a destination whose fee filter is above the transaction's feerate may refuse it; the embargo then
+fluffs it. A capable peer is also sent an ordinary transaction until its answer arrives, so a
+transaction sent in the first moments of a connection leaves on it as an ordinary one.
 
 ### 4. GETDATA Handling
 
@@ -444,8 +454,10 @@ fluff-at-expiry guarantee holds up to that bound rather than absolutely.
 ### Selection
 
 Destinations are chosen from **outbound peers only**, at most `DANDELION_MAX_DESTINATIONS`.
-An inbound peer is a source to route *from*, never a destination. Among candidates, the one
-carrying the fewest routes is chosen, uniformly among ties.
+A manual or full-relay outbound peer takes a free slot as it connects, and the shuffle and the
+replacement of a departing destination draw from the outbound pool without regard to Dandelion
+support. An inbound peer is a source to route *from*, never a destination. Among candidates, the
+one carrying the fewest routes is chosen, uniformly among ties.
 
 ### Shuffling
 
@@ -488,10 +500,10 @@ Both conditions are enforced, and the second is narrower than it looks:
 - **The embargo is checked first**, resolved to the txid.
 
 **A plain transaction getdata is never answered from the stempool.** The specification defines
-no such path, and serving a stem transaction there contradicts the compatibility rule, under
-which a node with no Dandelion peers decays to ordinary relay by letting the embargo expire
-rather than by handing the transaction over. Nothing becomes unreachable: the stempool holds
-everything the mempool holds.
+no such path, and none is needed: a destination that has not answered the discovery probe is
+pushed the transaction itself, so there is no announcement for a plain request to answer, and
+answering one from the stempool would hand out a transaction that is not public yet. Nothing
+becomes unreachable: the stempool holds everything the mempool holds.
 
 ### What the stem path does and does not put in the reject filter
 
@@ -565,6 +577,8 @@ by wtxid, and recording one form leaves the other unguarded.
   the stempool on the plain path
 - an inbound peer is refused; the outbound destination is served
 - a transaction is relayed once per hop and handed to one destination
+- a destination that has not answered the probe is pushed the transaction once, as an ordinary
+  `tx` it can parse, and a peer that asked for no transactions is pushed none
 - the stempool stays a superset under memory pressure, across reorgs, and after package
   acceptance
 - an embargoed transaction still fluffs after the stempool has lost it, relayed or originated
@@ -616,9 +630,13 @@ mempool would accept, and filing those verdicts in the shared filter would refus
 every peer until the next block — censoring an ordinary payment with no attacker involved.
 
 **6. The stem send transmits the transaction.**
-*Reference:* queues an inventory announcement and serves the transaction when the peer asks.
+*Reference:* queues an inventory announcement and serves the transaction when the peer asks; to a
+destination that has not answered the probe it announces an ordinary `MSG_TX` and serves that
+`getdata` from the stempool.
 *Why:* inherited from the base this tree was ported from, and kept because the round trip buys
-nothing here — the destination always wants it. It has a consequence worth knowing: nothing
+nothing here — the destination always wants it. For a destination that has not answered the
+probe it is also the only way: a plain `getdata` is never answered from the stempool (The Serve
+Rule), so that destination is pushed an ordinary `tx`. It has a consequence worth knowing: nothing
 must *also* announce it, because the receiving side treats a Dandelion inv as new whenever the
 hash is absent from its own set and never consults its stempool, so it answers an announcement
 with a `getdata` for a transaction it has already been given.
@@ -737,8 +755,11 @@ marks them as ours, which is the origin the stem phase exists to hide.
 
 ### 4. Compatibility
 
-A node whose peers do not speak Dandelion decays to ordinary relay through the embargo
-expiring, not by announcing stem transactions to them.
+A node whose peers do not speak Dandelion still gives each transaction one hop when it can: a
+destination is pushed it as an ordinary transaction and diffuses it, and nothing is announced. A
+destination that asked for no transactions, or that cannot parse the transaction's witness, is sent
+none (see Connection Establishment and Discovery). The embargo stays as the failsafe, so a
+transaction whose hop fails or is never made still fluffs from this node when its timer expires.
 
 ### 5. Attack Resistance
 
@@ -756,6 +777,12 @@ a user should know them before taking them.
   (divergence 8) and the wallet resends it while the node still uses the same stem destination,
   that destination already holds it, so no new stem copy is sent and this node publishes the
   transaction itself when the new embargo expires.
+- **Sending a transaction again while it is still in its stem phase.** It is not handed to a stem
+  destination again, so it does not leave this node on a second stem edge while its embargo runs,
+  even if the destination has changed since. If its first send found no destination at all, it is
+  not handed to one that connects later either: it waits out its embargo and this node publishes
+  it itself. Each send with relay restarts its embargo timer, so sending it again faster than the
+  timer runs out holds it back.
 - **Abandoning a dropped transaction and spending the same coins again.** This node may then be
   the only one announcing the replacement, at a moment you chose (divergence 8).
 - **Submitting a package with `submitpackage`.** A package gets no stem phase: every transaction
@@ -781,5 +808,6 @@ ends its hold; send it by hand then too. A transaction
 from anywhere else that spends a held one is not kept in the stempool: `sendrawtransaction` and the
 GUI's PSBT broadcast refuse it while the held one waits, so send held transactions oldest first, and
 a peer's stem transaction is refused on arrival (a node without the held one refuses it too). A node
-with no Dandelion peers holds each transaction it sends until its embargo expires, half a minute on
-average, so a restart within that time of a send delays that transaction in this way.
+with no stem destination holds each transaction it sends until its embargo expires, half a minute on
+average, so a restart within that time of a send delays that transaction in this way. A destination
+that does not support Dandelion is sent the transaction at once, as an ordinary one.

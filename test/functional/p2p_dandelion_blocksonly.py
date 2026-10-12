@@ -9,11 +9,12 @@ wire: its VERSION carries fRelay = false to every peer without the relay permiss
 stem transaction is a transaction, so both halves of Dandelion have to honour that:
 
   1. NOT ADVERTISED -- answering a discovery announcement with a getdata probe is what
-     makes this node a stem candidate for the peer that announced. A node that will refuse
+     marks this node Dandelion-capable to the peer that announced. A node that will refuse
      the stem transaction must not offer itself as the place to send it. BIP 156 makes
      this the conformant answer: a node that never answers the probe "appears no
-     differently to Bitcoin nodes running older software", so the sender picks another
-     destination instead of losing the transaction to a node that drops it.
+     differently to Bitcoin nodes running older software", so a sender never pushes it a
+     Dandelion transaction, and, because its VERSION said fRelay = false, no ordinary one
+     either, instead of losing the transaction to a node that drops it.
   2. NOT ACCEPTED -- a peer that pushes DANDELIONTX anyway is ignoring the same statement
      a plain TX would ignore, and gets the same answer: disconnect, no misbehaviour score.
      Nothing is destroyed by refusing, because that peer holds its own embargo timer and
@@ -69,7 +70,7 @@ class DandelionBlocksOnlyTest(DigiByteTestFramework):
         self.extra_args = [DANDELION_ARGS + ["-blocksonly=1"]]
 
     def announce(self, peer):
-        """Send a discovery announcement; a stem candidate answers it with a getdata."""
+        """Send a discovery announcement; a Dandelion-capable node answers it with a getdata."""
         peer.send_and_ping(msg_inv([CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH)]))
 
     def run_test(self):
@@ -83,7 +84,7 @@ class DandelionBlocksOnlyTest(DigiByteTestFramework):
 
         assert_equal(node.getnetworkinfo()["localrelay"], False)
 
-        self.log.info("A -blocksonly node does not offer itself as a stem destination")
+        self.log.info("A -blocksonly node does not mark itself Dandelion-capable")
         peer = node.add_p2p_connection(DiscoveryProbe())
         with node.assert_debug_log(expected_msgs=[],
                                    unexpected_msgs=["Requesting dandelion inv"]):

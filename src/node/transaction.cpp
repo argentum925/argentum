@@ -85,8 +85,10 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
         } else if (gArgs.GetBoolArg("-dandelion", DEFAULT_DANDELION) && node.stempool && node.stempool->exists(GenTxid::Txid(txid))) {
             // Already in the stempool, so it is not added again.
             LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s already in stempool\n", txid.ToString());
-            // With relay it gets a new embargo below and is offered to the stem destination again, unless it
-            // spends a transaction held for the wallet's resend; without relay only the hold below follows.
+            // With relay its embargo is re-armed below, and it is offered to a stem destination only when it
+            // has no embargo yet: one still in its stem phase is not handed off again. A send from outside the
+            // wallet that spends a transaction held for the wallet's resend is refused. Without relay only the
+            // hold below follows.
             if (!from_wallet && SpendsHeldTransaction(node, *tx)) {
                 LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s spends a transaction held until the wallet's resend; refused\n", txid.ToString());
                 return TransactionError::PARENT_HELD;
@@ -223,30 +225,44 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             }
             auto current_time = GetTime<std::chrono::milliseconds>();
             std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-            node.connman->insertDandelionEmbargo(txid, nEmbargo);
+            const bool new_embargo{node.connman->insertDandelionEmbargo(txid, nEmbargo)};
             // Kept with the transaction so the embargo pass can still fluff it if the stempool
             // loses the entry. See CConnman::m_dandelion_retained.
             node.connman->retainDandelionTx(txid, tx);
             auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
             LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", txid.ToString(), embargo_timeout);
+            if (!new_embargo) {
+                // arg: BIP156 -- "two transactions from the same node take the same network path", so
+                // that an adversary sees "one observed message rather than a rich profile of multiple
+                // transaction paths". This transaction is still in its stem phase: it was handed to a
+                // destination when its embargo began, or found none. Handing it to the current one now
+                // would put it on a second stem edge whenever the destination has changed since, and only
+                // its originator sends a transaction twice. Its embargo, which each send re-arms above,
+                // still fluffs it. A transaction held for the wallet's resend has no embargo entry, so a
+                // send by hand still starts its stem phase. DigiByte hands it off again on every send, and
+                // the BIP 156 reference on every wallet relay (its raw sends never enter the stem path).
+                LogPrint(BCLog::DANDELION, "BroadcastTransaction: %s is already in its stem phase; not handing it to a destination again\n", txid.ToString());
+                return TransactionError::OK;
+            }
             CInv embargoTx(MSG_DANDELION_TX, txid);
             
             bool pushed = node.connman->localDandelionDestinationPushInventory(embargoTx);
             if (!pushed) {
-                // arg: having nowhere to stem to is not a reason to announce. The transaction stays
-                // embargoed in the stempool and fluffs when its timer expires -- which is what the
-                // specification describes for a node with no Dandelion peers: its behaviour
-                // "naturally decays to that of a Bitcoin node without Dandelion support due to the
-                // Dandelion transaction embargoes". The decay runs through the embargo rather than
-                // around it, and the reference implementation has no branch here at all: it
+                // arg: having nowhere to stem to is not a reason to announce. When no destination
+                // takes the push -- there is none, or none has finished its handshake or keeps
+                // transaction-relay state -- the transaction stays embargoed in the stempool and
+                // fluffs when its timer expires. That is the failsafe BIP156 defines for a stem that
+                // dies, and the way its "decays to that of a Bitcoin node without Dandelion support
+                // due to the Dandelion transaction embargoes" plays out here. A destination that has
+                // not answered the discovery probe still takes the push and is sent the transaction
+                // as an ordinary one, so a node does not come here just because its destinations do
+                // not support Dandelion. The reference implementation has no branch here at all: it
                 // returns the failed push and lets the timer fluff the transaction.
                 //
                 // Announcing immediately would be worst exactly where it happens. An observer
                 // watching a poorly connected node sees a transaction with no plausible upstream
                 // sender, so that node is unambiguously its source; and the difference in delay
-                // tells the observer whether the node currently holds a stem destination. The
-                // relay path already declines to announce to a peer that cannot carry a stem
-                // transaction, for the same reason.
+                // tells the observer whether the node currently holds a stem destination.
                 LogPrint(BCLog::DANDELION, "BroadcastTransaction: no stem destination for %s; leaving it embargoed to fluff on its timer\n", txid.ToString());
             } else {
                 // Push the transaction immediately to the Dandelion destination

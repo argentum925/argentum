@@ -11,13 +11,15 @@ only transactions this node created reach it.
 
 The lines are therefore emitted under the dandelion logging category rather than unconditionally.
 The control is the second phase: with that category enabled the same line must appear, so the first
-phase is proof of a suppressed line rather than of a test looking for the wrong string.
+phase is proof of a suppressed line rather than of a test looking for the wrong string. The last two
+phases hold the same oracle for the send to a destination that has not answered the discovery probe,
+which is sent the transaction as an ordinary one.
 """
 import re
 import time
 
 from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
-from test_framework.p2p import P2PInterface
+from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
@@ -47,6 +49,26 @@ class DandelionPeer(P2PInterface):
 
     def on_inv(self, message):
         pass
+
+
+class PlainPeer(P2PInterface):
+    """An outbound peer that never answers the discovery probe, so it is sent ordinary
+    transactions. got() takes p2p_lock, so wait on it with the test's wait_until."""
+
+    def __init__(self):
+        super().__init__()
+        self.txids = set()
+
+    def on_inv(self, message):
+        pass
+
+    def on_tx(self, message):
+        # on_message already holds p2p_lock; taking it here deadlocks the net thread.
+        self.txids.add(message.tx.rehash())
+
+    def got(self, txid):
+        with p2p_lock:
+            return txid in self.txids
 
 
 class DandelionOriginationLoggingTest(DigiByteTestFramework):
@@ -165,6 +187,33 @@ class DandelionOriginationLoggingTest(DigiByteTestFramework):
             "debug.log names the parent at its fluff at default logging"
         assert not self.log_contains(node, child_txid), \
             "debug.log names the deferred child at its fluff at default logging"
+
+        # A destination that has not answered the discovery probe is sent the transaction as an
+        # ordinary one, and that send has its own line naming the transaction. It carries the same
+        # oracle: absent at default logging, present under the category.
+        self.log.info("A transaction sent to a destination without Dandelion is not named at "
+                      "default logging")
+        self.restart_node(0, extra_args=BASE_ARGS + ["-nodebug"])
+        self.wallet.rescan_utxos()
+        plain_dest = node.add_outbound_p2p_connection(PlainPeer(), p2p_idx=1)
+        quiet_plain = self.originate(node)
+        self.wait_until(lambda: plain_dest.got(quiet_plain), timeout=20)
+        assert not self.log_contains(node, quiet_plain), \
+            "debug.log names a transaction sent to a destination without Dandelion at default " \
+            "logging"
+        self.wait_until(lambda: quiet_plain in node.getrawmempool(),
+                        timeout=EMBARGO_SECONDS + 60)
+        assert not self.log_contains(node, quiet_plain), \
+            "debug.log names that transaction at its fluff at default logging"
+
+        self.log.info("Control: under the dandelion category that send names the transaction")
+        self.restart_node(0, extra_args=BASE_ARGS + ["-debug=dandelion"])
+        self.wallet.rescan_utxos()
+        plain_dest = node.add_outbound_p2p_connection(PlainPeer(), p2p_idx=2)
+        loud_plain = self.originate(node)
+        self.wait_until(lambda: plain_dest.got(loud_plain), timeout=20)
+        self.wait_until(lambda: self.log_contains(
+            node, "sent {} as an ordinary transaction".format(loud_plain)), timeout=20)
 
 
 if __name__ == '__main__':

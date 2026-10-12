@@ -4,15 +4,15 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test that a node with no stem destination still delivers, via the embargo.
 
-When a node has Dandelion enabled and no peer to stem to, it keeps the transaction it originated in
-the stempool and lets the embargo timer fluff it into the mempool. It does NOT announce immediately:
-BIP 156 says such a node's behaviour "naturally decays to that of a Bitcoin node without Dandelion
-support due to the Dandelion transaction embargoes", and the reference implementation has no
-immediate-broadcast branch at all.
+When a node has Dandelion enabled and no stem destination -- no manual or full-relay outbound
+connection to send through -- it keeps the transaction it originated in the stempool and lets the
+embargo timer fluff it into the mempool. It does NOT announce immediately: BIP 156's embargo rule
+says "If the timer expires before the Dandelion transaction is observed as a typical Bitcoin
+transaction, then the node MUST fluff the Dandelion transaction", and the reference implementation
+has no immediate-broadcast branch at all.
 
 What must not be lost is delivery. A transaction held forever, or dropped, would mean a
-Dandelion-enabled node on a network with no Dandelion peers could never transact -- and that is
-argentum's live network today, so this path is taken for every transaction such a node originates.
+Dandelion-enabled node with no stem destination could never transact.
 This test pins the delivery half: the transaction is not in the mempool at once, it arrives when the
 embargo expires, it is spendable and mines normally, and the same holds for many transactions at
 once.
@@ -28,36 +28,58 @@ Run under --enable-debug to additionally assert the locking is correct.
 import time
 from decimal import Decimal
 
-from test_framework.messages import CInv, MSG_DANDELION, msg_getdata
+from test_framework.messages import CInv, MSG_DANDELION, MSG_WTX, msg_getdata
 from test_framework.p2p import P2PInterface, p2p_lock
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal, assert_greater_than
 
 # net.h: DANDELION_DISCOVERYHASH is all bits set.
 DANDELION_DISCOVERYHASH = 2**256 - 1
+# How long the node is given to hand an embargoed transaction to a new destination before its
+# silence counts as kept. The embargo pass runs every second.
+QUIET_SECONDS = 5
 
 
 class StemDestination(P2PInterface):
-    """Answers the discovery probe and records the stem transactions it is given."""
+    """Answers the discovery probe and records each transaction that reaches it, in every form one
+    can take: a Dandelion transaction, an ordinary transaction, or an announcement. A destination
+    holds its slot from the moment it connects, before its probe answer is processed, and a
+    transaction handed to it in that window arrives as an ordinary transaction."""
 
     def __init__(self):
         super().__init__()
-        self.seen = set()
+        self.seen = set()       # txids sent as a Dandelion transaction
+        self.plain = set()      # txids sent as an ordinary transaction
+        self.announced = set()  # every hash announced in an inv, of any type
 
     def request_dandelion_discovery(self):
         msg = msg_getdata()
         msg.inv.append(CInv(MSG_DANDELION, DANDELION_DISCOVERYHASH))
         self.send_message(msg)
 
+    # on_message already holds p2p_lock; taking it in these handlers deadlocks the net thread.
     def on_dandeliontx(self, message):
         self.seen.add(message.tx.rehash())
 
-    def on_inv(self, message):
-        pass
+    def on_tx(self, message):
+        self.plain.add(message.tx.rehash())
 
-    def got(self, txid):
+    def on_inv(self, message):
+        # Recorded, never requested: a getdata from here would fetch what the test watches for.
+        for inv in message.inv:
+            self.announced.add(inv.hash)
+
+    def forms(self, txid, wtxid):
+        """The forms in which the transaction has reached this peer so far, in a fixed order."""
         with p2p_lock:
-            return txid in self.seen
+            found = []
+            if txid in self.seen:
+                found.append("dandeliontx")
+            if txid in self.plain:
+                found.append("tx")
+            if int(txid, 16) in self.announced or int(wtxid, 16) in self.announced:
+                found.append("inv")
+            return found
 
 
 class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
@@ -89,7 +111,7 @@ class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
         # Embargoed first -- the node must not have announced it or moved it to the mempool yet.
         assert txid not in node.getrawmempool(), "transaction was not embargoed"
         # ... and delivered when the timer expires. Holding it forever, or dropping it, would mean
-        # a Dandelion-enabled node on a non-Dandelion network could never transact.
+        # a Dandelion-enabled node with no stem destination could never transact.
         self.wait_until(lambda: txid in node.getrawmempool(), timeout=60)
 
         self.log.info("Transaction is spendable and mines normally")
@@ -188,7 +210,7 @@ class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
                                f"Transaction {held} already in stempool"],
                 unexpected_msgs=[f"dandeliontx {held} embargoed",
                                  "(relay=false)",
-                                 "No Dandelion-capable peers available",
+                                 "No stem destination available",
                                  "remains in stempool awaiting Dandelion peers",
                                  "will fallback to regular broadcast"],
                 timeout=30):
@@ -196,17 +218,32 @@ class DandelionNoDestinationDeliveryTest(DigiByteTestFramework):
             node.loadwallet(self.default_wallet_name)
 
         # That embargo is testable: give the node the stem destination it never had, and the
-        # embargoed transaction is still not handed to it. Nothing re-routes a transaction once
-        # it is embargoed, so its timer stays the only delivery.
+        # embargoed transaction is still not handed to it, in any form. Nothing re-routes a
+        # transaction once it is embargoed, so its timer stays the only delivery.
         self.log.info("A destination arriving mid-embargo is not given the embargoed transaction")
+        held_wtxid = node.gettransaction(held, True, True)["decoded"]["hash"]
         dest = node.add_outbound_p2p_connection(StemDestination(), p2p_idx=0)
         dest.request_dandelion_discovery()
         dest.sync_with_ping()
         self.wait_until(lambda: node.getnetworkinfo()["dandelion"]["stemming"], timeout=20)
-        assert held not in node.getrawmempool(), "the embargo expired before the destination arrived"
-        assert not dest.got(held), "an embargoed transaction was re-routed to a new destination"
+        # Give the node a real window in which it could hand the transaction over.
+        time.sleep(QUIET_SECONDS)
+        dest.sync_with_ping()
+        assert held not in node.getrawmempool(), "the embargo expired before the window ended"
+        forms = dest.forms(held, held_wtxid)
+        assert forms == [], f"an embargoed transaction was re-routed to a new destination: {forms}"
         self.wait_until(lambda: held in node.getrawmempool(), timeout=120)
-        assert not dest.got(held), "the transaction was stemmed instead of fluffing on its timer"
+        # Fluffed, it is public, and the node announces it to this peer as to any other; that
+        # announcement is the first form in which it reaches this peer. Seeing it also shows that
+        # the check above would have caught an announcement.
+        self.wait_until(lambda: "inv" in dest.forms(held, held_wtxid), timeout=30)
+        forms = dest.forms(held, held_wtxid)
+        assert forms == ["inv"], \
+            f"the transaction was stemmed instead of fluffing on its timer: {forms}"
+        # Asked for now, it is served as an ordinary transaction, which shows that the check above
+        # would have caught that form too.
+        dest.send_message(msg_getdata([CInv(MSG_WTX, int(held_wtxid, 16))]))
+        self.wait_until(lambda: dest.forms(held, held_wtxid) == ["tx", "inv"], timeout=30)
 
         self.generate(node, 1, sync_fun=self.no_op)
         assert_equal(node.getrawmempool(), [])
