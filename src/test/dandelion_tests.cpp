@@ -31,6 +31,7 @@
 #include <script/standard.h>
 #include <sync.h>
 #include <test/util/logging.h>
+#include <test/util/net.h>
 #include <test/util/setup_common.h>
 #include <test/util/txmempool.h>
 #include <txmempool.h>
@@ -456,14 +457,14 @@ BOOST_AUTO_TEST_CASE(fluff_survives_a_stempool_miss_and_uses_the_retained_copy)
 
     // Present in the stempool: the everyday fluff. The stempool keeps its entry -- fluffing
     // must not break the stempool-superset rule.
-    m_node.peerman->RelayDandelionTransaction(*in_stempool, /*pfrom=*/nullptr);
+    WITH_LOCK(::cs_main, m_node.peerman->RelayDandelionTransaction(*in_stempool, /*pfrom=*/nullptr));
     BOOST_CHECK(mempool.exists(in_stempool->GetHash()));
     BOOST_CHECK(stempool.exists(in_stempool->GetHash()));
 
     // Lost from the stempool, copy retained: the retained copy fluffs. Mempool acceptance
     // re-adds it to the stempool (superset rule), and the retained entry survives -- releasing
     // it belongs to the embargo sweep, not the fluff branch.
-    m_node.peerman->RelayDandelionTransaction(*retained_only, /*pfrom=*/nullptr);
+    WITH_LOCK(::cs_main, m_node.peerman->RelayDandelionTransaction(*retained_only, /*pfrom=*/nullptr));
     BOOST_CHECK(mempool.exists(retained_only->GetHash()));
     BOOST_CHECK(stempool.exists(retained_only->GetHash()));
     {
@@ -472,7 +473,7 @@ BOOST_AUTO_TEST_CASE(fluff_survives_a_stempool_miss_and_uses_the_retained_copy)
     }
 
     // Lost and never retained: nothing delivered, and the node survives.
-    m_node.peerman->RelayDandelionTransaction(*lost_entirely, /*pfrom=*/nullptr);
+    WITH_LOCK(::cs_main, m_node.peerman->RelayDandelionTransaction(*lost_entirely, /*pfrom=*/nullptr));
     BOOST_CHECK(!mempool.exists(lost_entirely->GetHash()));
 
     gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
@@ -503,7 +504,7 @@ BOOST_AUTO_TEST_CASE(rejected_relay_fluff_leaves_the_embargoed_tx_alone)
 
     {
         ASSERT_DEBUG_LOG("leaving it embargoed");
-        m_node.peerman->RelayDandelionTransaction(*bad_tx, /*pfrom=*/nullptr);
+        WITH_LOCK(::cs_main, m_node.peerman->RelayDandelionTransaction(*bad_tx, /*pfrom=*/nullptr));
     }
     BOOST_CHECK(!mempool.exists(bad_tx->GetHash()));
     // Mid-embargo, a failed fluff must NOT drop the stempool entry.
@@ -579,6 +580,68 @@ BOOST_AUTO_TEST_CASE(wallet_spend_of_a_held_tx_is_listed_as_held_under_cs_main)
     BOOST_CHECK(connman.isDandelionHeld(child->GetHash()));
     BOOST_CHECK(!connman.isTxDandelionEmbargoed(child->GetHash()));
     SyncWithValidationInterfaceQueue();
+}
+
+// A fully-connected peer registered with the fixture's peer manager, so the Dandelion routing
+// code sees a CNode* and its Peer. The connman owns it after AddTestNode and deletes it in
+// StopNodes().
+static CNode* MakeConnectedNode(PeerManager& peerman, ConnmanTestMsg& connman, NodeId id,
+                                ConnectionType conn_type)
+{
+    in_addr raw;
+    raw.s_addr = 0xa0b0c001 + static_cast<uint32_t>(id);
+    CNode* node = new CNode{id, /*sock=*/nullptr, CAddress{CService{raw, 7777}, NODE_NETWORK},
+                            /*nKeyedNetGroupIn=*/0, /*nLocalHostNonceIn=*/0, CAddress(),
+                            /*addrNameIn=*/"", conn_type, /*inbound_onion=*/false};
+    node->SetCommonVersion(PROTOCOL_VERSION);
+    peerman.InitializeNode(*node, ServiceFlags(NODE_NETWORK | NODE_WITNESS));
+    node->fSuccessfullyConnected = true;
+    connman.AddTestNode(*node);
+    return node;
+}
+
+// StopNodes deletes every peer at shutdown, including peers parked in m_nodes_disconnected. The
+// Dandelion routing tables hold raw CNode*, so StopNodes must empty them as well; if it did not, a
+// later origination push (the wallet's resend still runs on the scheduler) would read a deleted
+// peer. Every check reads a size or a pointer value, never a peer, and the checks come before the
+// push, so a run against a StopNodes that leaves the tables reads no freed memory.
+BOOST_AUTO_TEST_CASE(stopnodes_clears_the_dandelion_routing_tables)
+{
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* inbound = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* active = MakeConnectedNode(peerman, connman, /*id=*/1, ConnectionType::OUTBOUND_FULL_RELAY);
+    CNode* parked = MakeConnectedNode(peerman, connman, /*id=*/2, ConnectionType::OUTBOUND_FULL_RELAY);
+    connman.AddDandelionInboundTest(inbound);
+    connman.AddDandelionOutboundTest(active);
+    connman.AddDandelionOutboundTest(parked);
+    connman.DandelionShuffleTest();
+
+    // Park one destination the way a peer still in use elsewhere is parked: DisconnectNodes moves it
+    // to m_nodes_disconnected and keeps its routing entries until it is deleted. Two references,
+    // because DisconnectNodes drops one.
+    parked->AddRef();
+    parked->AddRef();
+    parked->fDisconnect = true;
+    connman.DisconnectNodesTest();
+    const std::vector<CNode*> destinations{connman.getAllDandelionDestinations()};
+    BOOST_REQUIRE_EQUAL(destinations.size(), 2U);
+    BOOST_REQUIRE(std::count(destinations.begin(), destinations.end(), parked) == 1);
+    BOOST_REQUIRE_EQUAL(connman.DandelionOutboundCountTest(), 2U);
+    BOOST_REQUIRE_EQUAL(connman.DandelionInboundCountTest(), 1U);
+    BOOST_REQUIRE_EQUAL(connman.DandelionRouteCountTest(), 1U);
+    BOOST_REQUIRE(connman.isLocalDandelionDestinationSet());
+
+    connman.StopNodes();
+
+    BOOST_CHECK_EQUAL(connman.DandelionOutboundCountTest(), 0U);
+    BOOST_CHECK_EQUAL(connman.DandelionInboundCountTest(), 0U);
+    BOOST_CHECK_EQUAL(connman.DandelionRouteCountTest(), 0U);
+    BOOST_REQUIRE(connman.getAllDandelionDestinations().empty());
+    BOOST_REQUIRE(!connman.isLocalDandelionDestinationSet());
+
+    // With every table empty, the origination push finds no destination.
+    BOOST_CHECK(!connman.localDandelionDestinationPushInventory(CInv(MSG_DANDELION_TX, uint256S("0x5b"))));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

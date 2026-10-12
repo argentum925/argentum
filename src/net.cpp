@@ -3399,7 +3399,19 @@ void CConnman::StopNodes()
 
     // Delete peer connections.
     std::vector<CNode*> nodes;
-    WITH_LOCK(m_nodes_mutex, nodes.swap(m_nodes));
+    {
+        LOCK(m_nodes_mutex);
+        nodes.swap(m_nodes);
+        // arg: the Dandelion routing tables hold raw CNode* to peers in m_nodes and in
+        // m_nodes_disconnected, and both loops below delete those peers. CloseDandelionConnections,
+        // the per-peer cleanup in DisconnectNodes, does not run for them here, so clear the routing
+        // state now, under the lock that guards it.
+        mDandelionRoutes.clear();
+        vDandelionDestination.clear();
+        vDandelionInbound.clear();
+        vDandelionOutbound.clear();
+        localDandelionDestination = nullptr;
+    }
     for (CNode* pnode : nodes) {
         pnode->CloseSocketDisconnect();
         DeleteNode(pnode);

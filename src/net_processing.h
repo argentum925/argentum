@@ -176,7 +176,7 @@ public:
     virtual void UpdateLastBlockAnnounceTime(NodeId node, int64_t time_in_seconds) = 0;
 
     // DigiByte-specific Dandelion++ methods
-    virtual void RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom) = 0;
+    virtual void RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom) EXCLUSIVE_LOCKS_REQUIRED(::cs_main) = 0;
     virtual void CheckDandelionEmbargoes() = 0;
     virtual bool PushDandelionInventory(CNode* pnode, const CInv& inv) = 0;
     virtual void PushDandelionTransaction(const uint256& txid) = 0;

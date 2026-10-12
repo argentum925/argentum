@@ -546,7 +546,7 @@ public:
         EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex, !m_recent_confirmed_transactions_mutex, !m_most_recent_block_mutex, !m_headers_presync_mutex, g_msgproc_mutex);
     void UpdateLastBlockAnnounceTime(NodeId node, int64_t time_in_seconds) override;
     void Misbehaving(const NodeId pnode, const int howmuch, const std::string& message) override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
-    void RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom) override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
+    void RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom) override EXCLUSIVE_LOCKS_REQUIRED(::cs_main, !m_peer_mutex);
     void CheckDandelionEmbargoes() override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
     bool PushDandelionInventory(CNode* pnode, const CInv& inv) override EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex);
     void PushDandelionTransaction(const uint256& txid) override;
@@ -1631,6 +1631,12 @@ bool SpendsHeldTransaction(const CConnman& connman, const CTxMemPool& stempool, 
 
 void PeerManagerImpl::RelayDandelionTransaction(const CTransaction& tx, CNode* pfrom)
 {
+    // arg: the stem branch below keeps the raw CNode* from getDandelionDestination, which
+    // releases m_nodes_mutex before it returns, until PushDandelionInventory uses it. Holding
+    // cs_main keeps that peer alive in between: a peer leaves the Dandelion tables
+    // (CloseDandelionConnections in DisconnectNodes, the clear in StopNodes) before its
+    // FinalizeNode runs, and FinalizeNode takes cs_main before the peer is deleted.
+    AssertLockHeld(::cs_main);
     FastRandomContext rng;
     bool willFluff = rng.randrange(100) < DandelionFluffPercent();
     if (willFluff) {
