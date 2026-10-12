@@ -731,7 +731,7 @@
             <enum>Qt::PlainText</enum>
            </property>
            <property name="buddy">
-            <cstring>lang</cstring>
+            <cstring>theme</cstring>
            </property>
           </widget>
          </item>

@@ -113,7 +113,7 @@ void OptionTests::migrateSettings()
 
 void OptionTests::integerGetArgBug()
 {
-    // Test regression https://github.com/digibyte/digibyte/issues/24457. Ensure
+    // Test regression https://github.com/bitcoin/bitcoin/issues/24457. Ensure
     // that setting integer prune value doesn't cause an exception to be thrown
     // in the OptionsModel constructor
     gArgs.LockSettings([&](common::Settings& settings) {
@@ -131,10 +131,10 @@ void OptionTests::integerGetArgBug()
 
 void OptionTests::parametersInteraction()
 {
-    // Test that the bug https://github.com/digibyte-core/gui/issues/567 does not resurface.
-    // It was fixed via https://github.com/digibyte-core/gui/pull/568.
-    // With fListen=false in ~/.config/DigiByte/DigiByte-Qt.conf and all else left as default,
-    // digibyte-qt should set both -listen and -listenonion to false and start successfully.
+    // Test that the bug https://github.com/bitcoin-core/gui/issues/567 does not resurface.
+    // It was fixed via https://github.com/bitcoin-core/gui/pull/568.
+    // With fListen=false in ~/.config/argentum/argentum-Qt.conf and all else left as default,
+    // argentum-qt should set both -listen and -listenonion to false and start successfully.
     gArgs.LockSettings([&](common::Settings& s) {
         s.forced_settings.erase("listen");
         s.forced_settings.erase("listenonion");
@@ -188,8 +188,26 @@ void OptionTests::optionsDialogUniqueNames()
         if (name.isEmpty()) continue;
         QVERIFY2(!names.contains(name + "1"), qPrintable(name + " and " + name + "1"));
     }
-    const QLabel* label = dialog.findChild<QLabel*>("externalSignerPathLabel");
-    const QLineEdit* path = dialog.findChild<QLineEdit*>("externalSignerPath");
-    QVERIFY(label && path);
-    QVERIFY2(label->buddy() == path, qPrintable(label->buddy() ? label->buddy()->objectName() : QString("no buddy")));
+}
+
+void OptionTests::optionsDialogBuddies()
+{
+    // arg: each label's shortcut must reach its own field. A label copied
+    // from another row keeps that row's buddy unless it is changed: the
+    // theme label once focused the language list.
+    OptionsDialog dialog(nullptr, /*enableWallet=*/true);
+    QSet<const QWidget*> buddies;
+    for (const QLabel* label : dialog.findChildren<QLabel*>()) {
+        if (!label->buddy()) continue;
+        QVERIFY2(!buddies.contains(label->buddy()), qPrintable(label->objectName() + " shares its buddy " + label->buddy()->objectName()));
+        buddies.insert(label->buddy());
+    }
+    const QLabel* signer_label = dialog.findChild<QLabel*>("externalSignerPathLabel");
+    const QLineEdit* signer_path = dialog.findChild<QLineEdit*>("externalSignerPath");
+    QVERIFY(signer_label && signer_path);
+    QVERIFY2(signer_label->buddy() == signer_path, qPrintable(signer_label->buddy() ? signer_label->buddy()->objectName() : QString("no buddy")));
+    const QLabel* theme_label = dialog.findChild<QLabel*>("themeLabel");
+    const QWidget* theme = dialog.findChild<QWidget*>("theme");
+    QVERIFY(theme_label && theme);
+    QVERIFY2(theme_label->buddy() == theme, qPrintable(theme_label->buddy() ? theme_label->buddy()->objectName() : QString("no buddy")));
 }

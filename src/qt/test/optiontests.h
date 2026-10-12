@@ -23,6 +23,7 @@ private Q_SLOTS:
     void parametersInteraction();
     void extractFilter();
     void optionsDialogUniqueNames();
+    void optionsDialogBuddies();
 
 private:
     interfaces::Node& m_node;
