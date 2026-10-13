@@ -1906,7 +1906,8 @@ bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
     LOCK(tx_relay->m_tx_inventory_mutex);
     if (inv.IsDandelionMsg()) {
         // arg: the discovery probe is exempt -- it is a request to be identified, not a
-        // transaction, and it is deliberately re-sent on both VERSION and VERACK.
+        // transaction. It is scheduled at VERSION and again at VERACK and goes out once per
+        // connection, after the handshake (SendMessages).
         if (inv.hash != DANDELION_DISCOVERYHASH) {
             // arg: this guard used to read m_tx_inventory_known_filter while the stem send
             // path recorded into setDandelionInventoryKnown. Two different containers, so the
@@ -4457,6 +4458,11 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
 
         const auto current_time{GetTime<std::chrono::microseconds>()};
         uint256* best_block{nullptr};
+        // arg: the Dandelion entries this message asks for go out in getdata messages of up to
+        // MAX_GETDATA_SZ entries, as SendMessages requests transactions. DigiByte pushes one
+        // getdata per entry, so one inv of MAX_INV_SZ entries drew as many replies; the BIP 156
+        // reference client batched these requests 1000 to a getdata (its SendMessages).
+        std::vector<CInv> vDandelionGetData;
 
         for (CInv& inv : vInv) {
             if (interruptMsgProc) return;
@@ -4533,19 +4539,32 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     // arg: dandelion category -- a stem transaction's txid at default level
                     // is the stem route in plain text, on every hop that carries it.
                     LogPrint(BCLog::DANDELION, "ProcessMessage INV: Got dandelion inv: %s  %s peer=%d\n", inv.ToString(), fAlreadyHave ? "have" : "new", pfrom.GetId());
-                    if ((!fAlreadyHave && !m_chainman.IsInitialBlockDownload() &&
-                        dandelion_inbound) || (inv.hash == DANDELION_DISCOVERYHASH)) {
-                        std::vector<CInv> vInv{inv};
+                    // arg: the discovery probe skips the IBD and direction tests, as in DigiByte, but
+                    // not the record above: a repeat of it, in this inv or a later one, is not
+                    // answered again while the record holds it. One answer tells the prober all it
+                    // asks; an honest node probes once per connection, and the BIP 156 reference
+                    // client asked each peer for the probe once (CNode::AskFor refuses a hash already
+                    // asked for). DigiByte answers every repeat.
+                    const bool is_discovery{inv.hash == DANDELION_DISCOVERYHASH};
+                    if (!fAlreadyHave && ((!m_chainman.IsInitialBlockDownload() && dandelion_inbound) || is_discovery)) {
                         LogPrint(BCLog::DANDELION, "ProcessMessage INV: Requesting dandelion inv %s from peer=%d (is_inbound=%d, is_discovery=%d)\n",
                                  inv.hash.ToString(), pfrom.GetId(),
                                  dandelion_inbound,
-                                 inv.hash == DANDELION_DISCOVERYHASH);
-                        m_connman.PushMessage(&pfrom, msgMaker.Make(NetMsgType::GETDATA, vInv));
+                                 is_discovery);
+                        vDandelionGetData.push_back(inv);
+                        if (vDandelionGetData.size() >= MAX_GETDATA_SZ) {
+                            m_connman.PushMessage(&pfrom, msgMaker.Make(NetMsgType::GETDATA, vDandelionGetData));
+                            vDandelionGetData.clear();
+                        }
                     }
                 }
             } else {
                 LogPrint(BCLog::NET, "Unknown inv type \"%s\" received from peer=%d\n", inv.ToString(), pfrom.GetId());
             }
+        }
+
+        if (!vDandelionGetData.empty()) {
+            m_connman.PushMessage(&pfrom, msgMaker.Make(NetMsgType::GETDATA, vDandelionGetData));
         }
 
         if (best_block != nullptr) {
