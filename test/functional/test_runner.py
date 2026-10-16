@@ -339,6 +339,7 @@ BASE_SCRIPTS = [
     'p2p_dandelion_destination_conn_type.py',
     'p2p_dandelion_inv_bound.py',
     'p2p_dandelion_inv_getdata.py',
+    'p2p_dandelion_witness_fetch.py',
     'p2p_dandelion_blocksonly.py',
     'p2p_dandelion_plain_destination.py',
     'p2p_dandelion_plain_destination_wire.py',

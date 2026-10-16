@@ -18,7 +18,7 @@ the probe between two real nodes, which must still find each other, and a node r
 without Dandelion, which must request nothing at all.
 """
 
-from test_framework.messages import CInv, MSG_DANDELION, msg_inv
+from test_framework.messages import CInv, MSG_DANDELION, MSG_WITNESS_FLAG, msg_inv
 from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
@@ -40,7 +40,9 @@ class GetdataCounter(P2PInterface):
         self.send_message(msg_inv([CInv(MSG_DANDELION, h) for h in hashes]))
 
     def on_getdata(self, message):
-        hashes = [inv.hash for inv in message.inv if inv.type == MSG_DANDELION]
+        # Either form: a peer that serves witnesses is asked with MSG_WITNESS_FLAG set
+        # (p2p_dandelion_witness_fetch.py checks the flag itself).
+        hashes = [inv.hash for inv in message.inv if (inv.type & ~MSG_WITNESS_FLAG) == MSG_DANDELION]
         if hashes:
             self.sizes.append(len(hashes))
             self.requested.extend(hashes)

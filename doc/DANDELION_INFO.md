@@ -37,8 +37,8 @@ wrong here, argentum keeps. **The BIP text is normative.**
 as fifteen commits) and `dandelion` (the same work squashed into one). It is a **2018 fork of
 Bitcoin Core**, and that date is the important part: it predates wtxid relay (BIP 339),
 package relay, and most of the relay-layer machinery this tree inherited from a modern Core
-base. Several of its choices are right for its era and wrong for ours — it serializes a stem
-transaction without its witness, for instance, because in 2018 there was no wtxid to relay by.
+base. Several of its choices are right for its era and wrong for ours — it names a stem
+transaction by its txid alone, for instance, because in 2018 there was no wtxid to relay by.
 
 **Where the two disagree, the specification wins.** The reference is an implementation of BIP
 156, not a second definition of it, and it contains at least one place where it does not
@@ -388,6 +388,20 @@ if (inv.IsDandelionMsg()) {
 // A plain transaction getdata is answered from the relay path alone -- never the stempool.
 CTransactionRef tx = FindTxForGetData(*tx_relay, ToGenTxid(inv));
 ```
+
+**The witness flag.** A Dandelion `getdata` without `MSG_WITNESS_FLAG` is answered without the
+transaction's witness, as Bitcoin Core answers an ordinary one. So this node asks for an announced
+Dandelion transaction with the flag when the peer serves witnesses, as it asks for an ordinary
+transaction (`GetFetchFlags`), and a SegWit stem transaction fetched that way arrives whole; the
+discovery probe keeps its plain type. The serve treats the flag as a choice of serialization: a
+flagged request is found by wtxid or, failing that, by txid, and is answered with the witness. A
+transaction without a witness, such as one paying from a legacy address, is unaffected: its wtxid
+is its txid and it serializes the same either way. None of this lets a peer obtain a stem
+transaction, with or without its witness: the serve still refuses while the embargo runs, refuses a
+peer that connected to this node, and refuses a transaction this node did not push to that peer.
+Only a destination that already holds the whole transaction can ask for a copy without the witness,
+and only once this node has ended its embargo. argentum nodes push stem transactions whole and
+announce only the probe, so between them none of this changes the wire.
 
 ## Stempool Implementation
 

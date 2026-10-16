@@ -2892,6 +2892,15 @@ void PeerManagerImpl::ProcessGetData(CNode& pfrom, Peer& peer, const std::atomic
             // Possibly find the tx in the stempool
             // For Dandelion messages, create GenTxid based on witness flag
             auto txinfo = m_stempool.info((inv.type & MSG_WITNESS_FLAG) ? GenTxid::Wtxid(inv.hash) : GenTxid::Txid(inv.hash));
+            // arg: the flag selects the serialization, as it does for an ordinary transaction request,
+            // so a flagged request may name the txid -- the form this node's own Dandelion requests
+            // take (GetFetchFlags in the INV handler). Look it up by txid when the wtxid lookup misses.
+            // The embargo key below comes from the transaction found, and the direction and advertised
+            // checks still apply; the advertised set holds both hash forms of what was pushed to this
+            // peer, so this serves nothing a request by wtxid would not.
+            if (!txinfo.tx && (inv.type & MSG_WITNESS_FLAG)) {
+                txinfo = m_stempool.info(GenTxid::Txid(inv.hash));
+            }
 
             // Before deciding to send the transaction, check the embargo.
             // arg: mDandelionEmbargo is keyed by TXID. A wtxid-relay peer asks by wtxid, so
@@ -4551,7 +4560,14 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                                  inv.hash.ToString(), pfrom.GetId(),
                                  dandelion_inbound,
                                  is_discovery);
-                        vDandelionGetData.push_back(inv);
+                        // arg: ask with MSG_WITNESS_FLAG when the peer serves witnesses, as the ordinary
+                        // transaction request does (GetFetchFlags): a request without the flag is answered
+                        // without the witness, so a SegWit stem transaction asked for plainly would arrive
+                        // stripped and be rejected. A transaction without a witness serializes the same
+                        // either way. The discovery probe is not a transaction and keeps its plain type.
+                        CInv request{inv};
+                        if (!is_discovery) request.type |= GetFetchFlags(*peer);
+                        vDandelionGetData.push_back(request);
                         if (vDandelionGetData.size() >= MAX_GETDATA_SZ) {
                             m_connman.PushMessage(&pfrom, msgMaker.Make(NetMsgType::GETDATA, vDandelionGetData));
                             vDandelionGetData.clear();
