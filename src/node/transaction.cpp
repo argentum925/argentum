@@ -86,7 +86,8 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             // Already in the stempool, so it is not added again.
             LogPrint(BCLog::DANDELION, "BroadcastTransaction: Transaction %s already in stempool\n", txid.ToString());
             // With relay its embargo is re-armed below, and it is offered to a stem destination only when it
-            // has no embargo yet: one still in its stem phase is not handed off again. A send from outside the
+            // has no embargo yet: one still in its stem phase is not handed off again, nor is one the embargo pass
+            // is publishing or one in the mempool by the time its embargo is recorded. A send from outside the
             // wallet that spends a transaction held for the wallet's resend is refused. Without relay only the
             // hold below follows.
             if (!from_wallet && SpendsHeldTransaction(node, *tx)) {
@@ -225,13 +226,20 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             }
             auto current_time = GetTime<std::chrono::milliseconds>();
             std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-            const bool new_embargo{node.connman->insertDandelionEmbargo(txid, nEmbargo)};
+            const DandelionEmbargoInsert embargo_insert{node.connman->insertDandelionEmbargo(txid, nEmbargo, *node.mempool)};
+            if (embargo_insert == DandelionEmbargoInsert::DECLINED) {
+                // arg: the embargo pass is publishing this transaction, or it reached the mempool after the check
+                // above. Either way it is public or about to be: nothing is handed to a destination, and no copy is
+                // kept, since a copy is released only together with an embargo entry and none was recorded. Unlike a
+                // send that finds it in the mempool above, it is not reannounced: whatever put it there announced it.
+                return TransactionError::OK;
+            }
             // Kept with the transaction so the embargo pass can still fluff it if the stempool
             // loses the entry. See CConnman::m_dandelion_retained.
             node.connman->retainDandelionTx(txid, tx);
             auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
             LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", txid.ToString(), embargo_timeout);
-            if (!new_embargo) {
+            if (embargo_insert == DandelionEmbargoInsert::REARMED) {
                 // arg: BIP156 -- "two transactions from the same node take the same network path", so
                 // that an adversary sees "one observed message rather than a rich profile of multiple
                 // transaction paths". This transaction is still in its stem phase: it was handed to a

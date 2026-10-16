@@ -99,7 +99,7 @@ class DandelionEmbargoChainTest(DigiByteTestFramework):
 
         self.log.info("Expire parent and child in one sweep, grandparent still embargoed")
         deferral = "spends a still-embargoed parent; deferring its fluff"
-        dropped = "missing inputs and no embargoed parent; dropping it from the stempool"
+        dropped = "missing inputs and no embargoed parent"
         with node.assert_debug_log(
                 expected_msgs=["{} {}".format(child_txid, deferral),
                                "{} {}".format(parent_txid, deferral)],

@@ -15,7 +15,9 @@
 //   * a policy removal from the stempool (eviction, expiry, a reorg mirror) fires no
 //     TransactionRemovedFromMempool signal, while the same removal from the mempool does;
 //   * the same removal raises the wallet-only TransactionRemovedFromStempool, once per removed
-//     entry, and a mempool removal never raises it.
+//     entry, and a mempool removal never raises it;
+//   * a refused expiry publish drops a transaction only while the stempool still holds it, so a
+//     stem or public child of a parent mined before its embargo ends survives the parent's expiry.
 //
 // Removal on block connection uses the BLOCK reason, which fires no TransactionRemovedFromMempool
 // signal -- correct here, because a wallet learns of the confirmation from BlockConnected, not from
@@ -368,7 +370,7 @@ BOOST_AUTO_TEST_CASE(stempool_removal_notifies_the_wallet_only)
 }
 
 // A stem transaction whose embargo expires but whose mempool acceptance FAILS is dropped from the
-// stempool. Its embargo entry is consumed, so it can never fluff again; keeping it would only let
+// stempool, while the stempool still holds it. Its embargo entry is consumed, so it can never fluff again; keeping it would only let
 // it answer dandelion getdata and admit stem children that can never be accepted themselves. Like
 // every stempool removal the drop raises no public notification, only the wallet's own notice. The
 // valid twin is the control: its fluff succeeds, it enters the mempool, and it STAYS in the
@@ -418,14 +420,128 @@ BOOST_AUTO_TEST_CASE(rejected_fluff_is_dropped_from_the_stempool)
     BOOST_CHECK_EQUAL(tracker->Count(bad_tx->GetHash()), 0);
     BOOST_CHECK_EQUAL(tracker->StempoolCount(bad_tx->GetHash()), 1);
     BOOST_CHECK_EQUAL(tracker->StempoolCount(good_tx->GetHash()), 0);
-    // Both embargo entries were consumed.
+    // Both embargo entries were consumed, and neither transaction is still marked as being published: the accepted
+    // one and the one refused as nonstandard each took the mark off.
     {
         LOCK(connman.m_dandelion_embargo_mutex);
         BOOST_CHECK(connman.mDandelionEmbargo.empty());
+        BOOST_CHECK(connman.m_dandelion_publishing.empty());
     }
+    // A send that lands after the publish finds the transaction in the mempool and records nothing.
+    std::chrono::microseconds later{GetTime<std::chrono::microseconds>() + std::chrono::hours{1}};
+    BOOST_CHECK(connman.insertDandelionEmbargo(good_tx->GetHash(), later, mempool) == DandelionEmbargoInsert::DECLINED);
+    BOOST_CHECK(!connman.isTxDandelionEmbargoed(good_tx->GetHash()));
 
     UnregisterSharedValidationInterface(tracker);
     SyncWithValidationInterfaceQueue();
+}
+
+BOOST_AUTO_TEST_CASE(a_tx_being_published_takes_no_new_embargo_or_hold)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CConnman& connman = *m_node.connman;
+    const uint256 hash{uint256S("0x02")};
+    std::chrono::microseconds deadline{GetTime<std::chrono::microseconds>() + std::chrono::hours{1}};
+
+    // The embargo pass has ended this transaction's embargo and is publishing it.
+    WITH_LOCK(connman.m_dandelion_embargo_mutex, connman.m_dandelion_publishing.insert(hash));
+    // A send with relay records no embargo, and a resubmit without relay does not hold it.
+    BOOST_CHECK(connman.insertDandelionEmbargo(hash, deadline, mempool) == DandelionEmbargoInsert::DECLINED);
+    BOOST_CHECK(!connman.isTxDandelionEmbargoed(hash));
+    connman.holdDandelionTx(hash);
+    BOOST_CHECK(!connman.isDandelionHeld(hash));
+
+    // Control: once its publish is finished, the same calls record as before.
+    WITH_LOCK(connman.m_dandelion_embargo_mutex, connman.m_dandelion_publishing.erase(hash));
+    BOOST_CHECK(connman.insertDandelionEmbargo(hash, deadline, mempool) == DandelionEmbargoInsert::NEW);
+    BOOST_CHECK(connman.insertDandelionEmbargo(hash, deadline, mempool) == DandelionEmbargoInsert::REARMED);
+    BOOST_CHECK(connman.isTxDandelionEmbargoed(hash));
+}
+
+BOOST_AUTO_TEST_CASE(a_conflicting_fluff_is_dropped_and_unmarked)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key_a, key_b;
+    key_a.MakeNewKey(true);
+    key_b.MakeNewKey(true);
+    // Two spends of the same coin: the public one is in the mempool, the stem one's embargo has ended.
+    const CTransactionRef public_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key_a, CAmount(199999 * COIN)));
+    const CTransactionRef stem_tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key_b, CAmount(199998 * COIN)));
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE(AcceptToMemoryPool(m_node.chainman->ActiveChainstate(), mempool, public_tx, /*bypass_limits=*/false).m_result_type == MempoolAcceptResult::ResultType::VALID);
+    }
+    AddToStempool(stempool, stem_tx);
+    WITH_LOCK(connman.m_dandelion_embargo_mutex, connman.mDandelionEmbargo[stem_tx->GetHash()] = std::chrono::microseconds{1});
+
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    // The conflict is not the same transaction, so its publish fails and it is dropped; the mark comes off with it.
+    BOOST_CHECK(mempool.exists(public_tx->GetHash()));
+    BOOST_CHECK(!mempool.exists(stem_tx->GetHash()));
+    BOOST_CHECK(!stempool.exists(stem_tx->GetHash()));
+    LOCK(connman.m_dandelion_embargo_mutex);
+    BOOST_CHECK(connman.mDandelionEmbargo.empty());
+    BOOST_CHECK(connman.m_dandelion_publishing.empty());
+}
+
+BOOST_AUTO_TEST_CASE(a_deferred_child_keeps_an_embargo_and_loses_its_mark)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    // The parent's embargo still runs; the child's has ended, so its publish waits for the parent.
+    const CTransactionRef parent = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+    const CTransactionRef child = MakeTransactionRef(StemSpend(*this, parent, 0, 0, key, key, CAmount(199998 * COIN)));
+    AddToStempool(stempool, parent);
+    AddToStempool(stempool, child);
+    {
+        LOCK(connman.m_dandelion_embargo_mutex);
+        connman.mDandelionEmbargo[parent->GetHash()] = GetTime<std::chrono::microseconds>() + std::chrono::hours{1};
+        connman.mDandelionEmbargo[child->GetHash()] = std::chrono::microseconds{1};
+    }
+
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    // The child is deferred: still in the stempool, under a new embargo, and no longer marked.
+    BOOST_CHECK(!mempool.exists(child->GetHash()));
+    BOOST_CHECK(stempool.exists(child->GetHash()));
+    BOOST_CHECK(connman.isTxDandelionEmbargoed(child->GetHash()));
+    LOCK(connman.m_dandelion_embargo_mutex);
+    BOOST_CHECK(connman.m_dandelion_publishing.empty());
+}
+
+BOOST_AUTO_TEST_CASE(an_orphan_fluff_is_dropped_and_unmarked)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    // The parent is in no pool and no block and has no embargo, so the child's missing input cannot arrive: its
+    // publish ends in the pass's final drop, not in the deferral.
+    const CTransactionRef parent = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+    const CTransactionRef orphan = MakeTransactionRef(StemSpend(*this, parent, 0, 0, key, key, CAmount(199998 * COIN)));
+    AddToStempool(stempool, orphan);
+    WITH_LOCK(connman.m_dandelion_embargo_mutex, connman.mDandelionEmbargo[orphan->GetHash()] = std::chrono::microseconds{1});
+
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    BOOST_CHECK(!mempool.exists(orphan->GetHash()));
+    BOOST_CHECK(!stempool.exists(orphan->GetHash()));
+    LOCK(connman.m_dandelion_embargo_mutex);
+    BOOST_CHECK(connman.mDandelionEmbargo.empty());
+    BOOST_CHECK(connman.m_dandelion_publishing.empty());
 }
 
 // arg: RelayDandelionTransaction's fluff branch must obey the same COPY-SOURCE rule as the
@@ -1059,6 +1175,248 @@ BOOST_AUTO_TEST_CASE(stem_tx_lost_from_the_stempool_is_not_sent)
     CheckCaptureIsLive(sent, connman, *edge.dest);
     BOOST_CHECK_EQUAL(missing_line.Count(), 1);
     BOOST_CHECK_EQUAL(sent_line.Count(), 0);
+}
+
+// A stem transaction mined before its embargo ends leaves the stempool on block connect alone: its stem child stays,
+// spending a confirmed coin (mining_a_stem_parent_keeps_the_unmined_child). At expiry the embargo pass finds the mined
+// one in neither pool and publishes its retained copy, which the mempool refuses: txn-already-known here, since the
+// mined output is still in the coins cache. That refusal must not reach the child. removeRecursive, given a
+// transaction its pool does not hold, removes the spenders of its outputs instead, so the drop took the child. The
+// control goes through the same branch in the same pass: a transaction the stempool still holds, refused for good
+// (non-final), is dropped with its child.
+BOOST_AUTO_TEST_CASE(a_mined_fluff_leaves_its_stem_child_in_the_stempool)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    const CMutableTransaction mined_mtx = StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN));
+    const CTransactionRef mined = MakeTransactionRef(mined_mtx);
+    const CTransactionRef child = MakeTransactionRef(StemSpend(*this, mined, 0, 101, key, key, CAmount(199998 * COIN)));
+    AddToStempool(stempool, mined);
+    AddToStempool(stempool, child);
+    connman.retainDandelionTx(mined->GetHash(), mined);
+    CreateAndProcessBlock({mined_mtx}, GetScriptForDestination(PKHash(key.GetPubKey())));
+    SyncWithValidationInterfaceQueue();
+    BOOST_REQUIRE(!stempool.exists(mined->GetHash()));
+    BOOST_REQUIRE(!mempool.exists(mined->GetHash()));
+    BOOST_REQUIRE(stempool.exists(child->GetHash()));
+    // The mined output is in the coins cache, so the accept below refuses the copy as txn-already-known.
+    const COutPoint mined_out{mined->GetHash(), 0};
+    BOOST_REQUIRE(WITH_LOCK(::cs_main, return m_node.chainman->ActiveChainstate().CoinsTip().HaveCoinInCache(mined_out)));
+
+    // The control spends a coin that no pool and no block holds, so it goes in after the block: the pool check that
+    // follows a block asserts that every input is there. Its lock time is past the next block and its input is not
+    // final, so the mempool refuses it as non-final before it looks at the input.
+    CMutableTransaction refused_mtx;
+    refused_mtx.vin.resize(1);
+    refused_mtx.vin[0].prevout = COutPoint(uint256S("0x03"), 0);
+    refused_mtx.vin[0].nSequence = 0;
+    refused_mtx.nLockTime = 1000;
+    refused_mtx.vout.resize(1);
+    refused_mtx.vout[0].nValue = 1 * COIN;
+    refused_mtx.vout[0].scriptPubKey = GetScriptForDestination(PKHash(key.GetPubKey()));
+    const CTransactionRef refused = MakeTransactionRef(refused_mtx);
+    const CTransactionRef refused_child = MakeTransactionRef(StemSpend(*this, refused, 0, 0, key, key, CAmount(COIN / 2)));
+    AddToStempool(stempool, refused);
+    AddToStempool(stempool, refused_child);
+
+    // Both parents' embargoes have ended; both children's still run.
+    {
+        LOCK(connman.m_dandelion_embargo_mutex);
+        const std::chrono::microseconds later{GetTime<std::chrono::microseconds>() + std::chrono::hours{1}};
+        connman.mDandelionEmbargo[mined->GetHash()] = std::chrono::microseconds{1};
+        connman.mDandelionEmbargo[child->GetHash()] = later;
+        connman.mDandelionEmbargo[refused->GetHash()] = std::chrono::microseconds{1};
+        connman.mDandelionEmbargo[refused_child->GetHash()] = later;
+    }
+
+    LogLineCounter mined_line{strprintf("Failed to move tx %s to mempool: txn-already-known; it is no longer in the stempool, so nothing is dropped", mined->GetHash().ToString())};
+    LogLineCounter refused_line{strprintf("Failed to move tx %s to mempool: non-final; dropping it from the stempool",
+                                          refused->GetHash().ToString())};
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    // Both publishes were refused in the failure branch, and the mined copy did not enter the mempool.
+    BOOST_CHECK_EQUAL(mined_line.Count(), 1);
+    BOOST_CHECK_EQUAL(refused_line.Count(), 1);
+    BOOST_CHECK(!mempool.exists(mined->GetHash()));
+    // THE ASSERTION: the mined transaction's child is still in the stempool, and its own embargo still runs.
+    BOOST_CHECK(stempool.exists(child->GetHash()));
+    BOOST_CHECK(connman.isTxDandelionEmbargoed(child->GetHash()));
+    // Control: the refused transaction the stempool held is dropped, and its child with it.
+    BOOST_CHECK(!stempool.exists(refused->GetHash()));
+    BOOST_CHECK(!stempool.exists(refused_child->GetHash()));
+    // Both marks ended, and the mined transaction's copy went with its embargo entry.
+    LOCK(connman.m_dandelion_embargo_mutex);
+    BOOST_CHECK(connman.m_dandelion_publishing.empty());
+    BOOST_CHECK(connman.m_dandelion_retained.count(mined->GetHash()) == 0);
+}
+
+// The same mined transaction, once its outputs have left the coins cache. When an input is missing, PreChecks looks
+// for the transaction's own outputs in the coins cache alone, not on disk (txn-already-known), so after a flush to
+// disk it refuses the mined copy as missing inputs. With no embargoed parent, the copy reaches the drop at the end of
+// the pass, which made the same removeRecursive call. The control is a transaction the stempool holds that spends a
+// coin no pool and no block holds: it is refused for its missing input as well, and dropped there with its child.
+BOOST_AUTO_TEST_CASE(a_mined_fluff_missing_its_inputs_leaves_its_stem_child_in_the_stempool)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    const CMutableTransaction mined_mtx = StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN));
+    const CTransactionRef mined = MakeTransactionRef(mined_mtx);
+    const CTransactionRef child = MakeTransactionRef(StemSpend(*this, mined, 0, 101, key, key, CAmount(199998 * COIN)));
+    AddToStempool(stempool, mined);
+    AddToStempool(stempool, child);
+    connman.retainDandelionTx(mined->GetHash(), mined);
+    CreateAndProcessBlock({mined_mtx}, GetScriptForDestination(PKHash(key.GetPubKey())));
+    SyncWithValidationInterfaceQueue();
+    BOOST_REQUIRE(!stempool.exists(mined->GetHash()));
+    BOOST_REQUIRE(!mempool.exists(mined->GetHash()));
+    BOOST_REQUIRE(stempool.exists(child->GetHash()));
+
+    // The control goes in after the block, as in the case above. It is final, so the mempool reaches its input.
+    CMutableTransaction orphan_mtx;
+    orphan_mtx.vin.resize(1);
+    orphan_mtx.vin[0].prevout = COutPoint(uint256S("0x04"), 0);
+    orphan_mtx.vout.resize(1);
+    orphan_mtx.vout[0].nValue = 1 * COIN;
+    orphan_mtx.vout[0].scriptPubKey = GetScriptForDestination(PKHash(key.GetPubKey()));
+    const CTransactionRef orphan = MakeTransactionRef(orphan_mtx);
+    const CTransactionRef orphan_child = MakeTransactionRef(StemSpend(*this, orphan, 0, 0, key, key, CAmount(COIN / 2)));
+    AddToStempool(stempool, orphan);
+    AddToStempool(stempool, orphan_child);
+
+    // Both parents' embargoes have ended; both children's still run.
+    {
+        LOCK(connman.m_dandelion_embargo_mutex);
+        const std::chrono::microseconds later{GetTime<std::chrono::microseconds>() + std::chrono::hours{1}};
+        connman.mDandelionEmbargo[mined->GetHash()] = std::chrono::microseconds{1};
+        connman.mDandelionEmbargo[child->GetHash()] = later;
+        connman.mDandelionEmbargo[orphan->GetHash()] = std::chrono::microseconds{1};
+        connman.mDandelionEmbargo[orphan_child->GetHash()] = later;
+    }
+
+    // A flush to disk empties the coins cache, so the accept below finds the mined output in no place it looks.
+    WITH_LOCK(::cs_main, m_node.chainman->ActiveChainstate().ForceFlushStateToDisk());
+    SyncWithValidationInterfaceQueue();
+    const COutPoint mined_out{mined->GetHash(), 0};
+    BOOST_REQUIRE(!WITH_LOCK(::cs_main, return m_node.chainman->ActiveChainstate().CoinsTip().HaveCoinInCache(mined_out)));
+
+    const std::string missing{"missing inputs and no embargoed parent"};
+    LogLineCounter mined_line{strprintf("Failed to move tx %s to mempool: %s; it is no longer in the stempool, so nothing is dropped", mined->GetHash().ToString(), missing)};
+    LogLineCounter orphan_line{strprintf("Failed to move tx %s to mempool: %s; dropping it from the stempool",
+                                         orphan->GetHash().ToString(), missing)};
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    // Both publishes ended in the drop at the end of the pass, and the mined copy did not enter the mempool.
+    BOOST_CHECK_EQUAL(mined_line.Count(), 1);
+    BOOST_CHECK_EQUAL(orphan_line.Count(), 1);
+    BOOST_CHECK(!mempool.exists(mined->GetHash()));
+    // THE ASSERTION: the mined transaction's child is still in the stempool, and its own embargo still runs.
+    BOOST_CHECK(stempool.exists(child->GetHash()));
+    BOOST_CHECK(connman.isTxDandelionEmbargoed(child->GetHash()));
+    // Control: the refused transaction the stempool held is dropped, and its child with it.
+    BOOST_CHECK(!stempool.exists(orphan->GetHash()));
+    BOOST_CHECK(!stempool.exists(orphan_child->GetHash()));
+    // Both marks ended, and the mined transaction's copy went with its embargo entry.
+    LOCK(connman.m_dandelion_embargo_mutex);
+    BOOST_CHECK(connman.m_dandelion_publishing.empty());
+    BOOST_CHECK(connman.m_dandelion_retained.count(mined->GetHash()) == 0);
+}
+
+// The public child of a stem transaction mined before its embargo ends: it is in the mempool and, as every mempool
+// transaction is, in the stempool. The refused publish of the mined one must not take it out of the stempool, nor tell
+// the wallet it left.
+BOOST_AUTO_TEST_CASE(a_mined_fluff_leaves_its_public_child_in_both_pools)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    const CMutableTransaction mined_mtx = StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN));
+    const CTransactionRef mined = MakeTransactionRef(mined_mtx);
+    const CTransactionRef child = MakeTransactionRef(StemSpend(*this, mined, 0, 101, key, key, CAmount(199998 * COIN)));
+    AddToStempool(stempool, mined);
+    AddToStempool(stempool, child);
+    connman.retainDandelionTx(mined->GetHash(), mined);
+    CreateAndProcessBlock({mined_mtx}, GetScriptForDestination(PKHash(key.GetPubKey())));
+    SyncWithValidationInterfaceQueue();
+    BOOST_REQUIRE(!stempool.exists(mined->GetHash()));
+    BOOST_REQUIRE(stempool.exists(child->GetHash()));
+    // The child goes public: it spends a confirmed coin now.
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE(AcceptToMemoryPool(m_node.chainman->ActiveChainstate(), mempool, child, /*bypass_limits=*/false).m_result_type == MempoolAcceptResult::ResultType::VALID);
+    }
+    WITH_LOCK(connman.m_dandelion_embargo_mutex, connman.mDandelionEmbargo[mined->GetHash()] = std::chrono::microseconds{1});
+
+    auto tracker = std::make_shared<RemovalTracker>();
+    RegisterSharedValidationInterface(tracker);
+    LogLineCounter mined_line{strprintf("Failed to move tx %s to mempool: txn-already-known; it is no longer in the stempool, so nothing is dropped", mined->GetHash().ToString())};
+    m_node.peerman->CheckDandelionEmbargoes();
+    SyncWithValidationInterfaceQueue();
+
+    BOOST_CHECK_EQUAL(mined_line.Count(), 1);
+    // THE ASSERTION: the public child is still in both pools, and the wallet heard of no removal.
+    BOOST_CHECK(mempool.exists(child->GetHash()));
+    BOOST_CHECK(stempool.exists(child->GetHash()));
+    BOOST_CHECK_EQUAL(tracker->StempoolCount(child->GetHash()), 0);
+
+    UnregisterSharedValidationInterface(tracker);
+    SyncWithValidationInterfaceQueue();
+}
+
+// A transaction that reaches the mempool by ordinary relay while the embargo pass holds it between the end of its
+// embargo and its publish. The pass's own accept then meets it in the mempool (txn-already-in-mempool) and treats it
+// as published: it stays in the stempool, as BIP 156 requires of a typical arrival, and its publishing mark ends. A
+// second thread makes the arrival inside the test-only hold (-dandelionpublishdelay, read on regtest only).
+BOOST_AUTO_TEST_CASE(a_relay_during_publish_is_kept_and_unmarked)
+{
+    CTxMemPool& mempool = *m_node.mempool;
+    CTxMemPool& stempool = *m_node.stempool;
+    CConnman& connman = *m_node.connman;
+
+    CKey key;
+    key.MakeNewKey(true);
+    const CTransactionRef tx = MakeTransactionRef(StemSpend(*this, m_coinbase_txns[0], 0, 0, coinbaseKey, key, CAmount(199999 * COIN)));
+    AddToStempool(stempool, tx);
+    WITH_LOCK(connman.m_dandelion_embargo_mutex, connman.mDandelionEmbargo[tx->GetHash()] = std::chrono::microseconds{1});
+
+    gArgs.ForceSetArg("-dandelionpublishdelay", "2000");
+    LogLineCounter hold_line{"-dandelionpublishdelay hold start"};
+    LogLineCounter keep_line{strprintf("%s is in the mempool already (txn-already-in-mempool); keeping it in the stempool",
+                                       tx->GetHash().ToString())};
+    bool relayed{false};
+    std::thread relay{[&] {
+        // Half a second into the 2 s hold: the pass has erased the entry and marked the transaction, and sleeps.
+        UninterruptibleSleep(std::chrono::milliseconds{500});
+        LOCK(cs_main);
+        relayed = AcceptToMemoryPool(m_node.chainman->ActiveChainstate(), mempool, tx, /*bypass_limits=*/false).m_result_type ==
+                  MempoolAcceptResult::ResultType::VALID;
+    }};
+    m_node.peerman->CheckDandelionEmbargoes();
+    relay.join();
+    gArgs.ForceSetArg("-dandelionpublishdelay", "0");
+    SyncWithValidationInterfaceQueue();
+
+    // Controls: the pass was held, and the arrival came inside the hold, so the pass's own accept met it.
+    BOOST_CHECK_EQUAL(hold_line.Count(), 1);
+    BOOST_CHECK(relayed);
+    BOOST_CHECK_EQUAL(keep_line.Count(), 1);
+    // THE ASSERTION: kept in the stempool as well as the mempool, and no longer marked as being published.
+    BOOST_CHECK(mempool.exists(tx->GetHash()));
+    BOOST_CHECK(stempool.exists(tx->GetHash()));
+    LOCK(connman.m_dandelion_embargo_mutex);
+    BOOST_CHECK(connman.m_dandelion_publishing.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

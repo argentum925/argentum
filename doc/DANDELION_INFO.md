@@ -153,6 +153,7 @@ CNode* localDandelionDestination = nullptr;      // our own origination edge
 std::map<uint256, std::chrono::microseconds> mDandelionEmbargo;
 std::map<uint256, CTransactionRef> m_dandelion_retained;   // copies, for fluff at expiry
 size_t m_dandelion_retained_bytes;                          // capped by DANDELION_RETAINED_MAX_BYTES
+std::set<uint256> m_dandelion_publishing;                   // being published by the embargo pass
 ```
 
 ### Peer::TxRelay Dandelion Members (net_processing.cpp)
@@ -221,9 +222,14 @@ local destination if it was the one that left. Nothing queued for it is re-sent.
 
 #### insertDandelionEmbargo
 ```cpp
-bool CConnman::insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo)
+DandelionEmbargoInsert CConnman::insertDandelionEmbargo(const uint256& hash,
+                                                        std::chrono::microseconds& embargo,
+                                                        const CTxMemPool& mempool)
 ```
-Records an embargo deadline for a txid.
+Records an embargo deadline for a txid, or replaces the deadline of an existing entry, and returns
+`NEW` or `REARMED` to say which. While the embargo pass is publishing the transaction, or once
+`mempool` holds it, it records nothing and returns `DECLINED`. Only `NEW` lets a local send hand
+the transaction to a stem destination.
 
 #### isTxDandelionEmbargoed
 ```cpp
@@ -278,7 +284,11 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
 ```
 Runs each second. Decides **under** the embargo mutex which transactions have expired, then
 fluffs them **with the mutex released** — taking `cs_main` while holding it would invert the
-order the `DANDELIONTX` handler uses. Never re-routes.
+order the `DANDELIONTX` handler uses. In between, a transaction it is about to fluff has no
+embargo entry and is not yet in the mempool, so the pass marks it as being published
+(`m_dandelion_publishing`) when it erases the entry, and ends the mark once the publish has an
+outcome. Until then a local send of it records no embargo or hold and goes to no stem
+destination. Never re-routes.
 
 #### PushDandelionInventory
 ```cpp
@@ -298,16 +308,22 @@ below: no embargo, no push. One that has no embargo yet is held there for the wa
 already embargoed keeps its embargo. A wallet send that spends a held transaction stops there too,
 held with it; from any other sender such a transaction is refused before the pool step. Otherwise
 it is embargoed and pushed to the stem destination. A transaction that already has an embargo
-entry -- one still in its stem phase -- has the embargo re-armed but is not pushed again:
+entry -- one still in its stem phase -- has the embargo re-armed but is not pushed again. One the
+embargo pass is publishing at expiry, or one the mempool has taken by the time its embargo would
+be recorded, gets no embargo, no hold and no push:
 
 ```cpp
 // stempool only -- never the mempool, per BIP 156
 AcceptToMemoryPoolForStempool(chainstate, *node.stempool, *node.mempool, tx, false);
 
 std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-const bool new_embargo{node.connman->insertDandelionEmbargo(txid, nEmbargo)}; // re-arms an existing one
+const DandelionEmbargoInsert embargo_insert{
+    node.connman->insertDandelionEmbargo(txid, nEmbargo, *node.mempool)}; // re-arms an existing one
+// being published at expiry, or in the mempool by now: no copy, no push
+if (embargo_insert == DandelionEmbargoInsert::DECLINED) return TransactionError::OK;
 node.connman->retainDandelionTx(txid, tx);       // so expiry can still fluff it
-if (!new_embargo) return TransactionError::OK;   // still in its stem phase: not handed off again
+// still in its stem phase: not handed off again
+if (embargo_insert == DandelionEmbargoInsert::REARMED) return TransactionError::OK;
 
 CInv embargoTx(MSG_DANDELION_TX, txid);
 if (!node.connman->localDandelionDestinationPushInventory(embargoTx)) {
@@ -326,8 +342,8 @@ if (m_connman.isDandelionInbound(&pfrom)) {          // stem txs come FROM inbou
         if (SpendsHeldTransaction(...)) return;      // refused as missing inputs
         result = AcceptToMemoryPoolForStempool(...);
         if (VALID) {
-            insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now));
-            retainDandelionTx(txid, ptx);
+            if (insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now), m_mempool) != DECLINED)
+                retainDandelionTx(txid, ptx);        // not while the embargo pass publishes it
             RelayDandelionTransaction(tx, &pfrom);   // relay-once: first acceptance only
         } else {
             // TX_MISSING_INPUTS and TX_WITNESS_STRIPPED are never cached
@@ -336,8 +352,8 @@ if (m_connman.isDandelionInbound(&pfrom)) {          // stem txs come FROM inbou
         }
     } else if (isDandelionHeld(txid)) {             // held for the wallet's resend
         if (exact copy && !SpendsHeldTransaction(...)) {
-            insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now));   // ends the hold
-            retainDandelionTx(txid, held);
+            if (insertDandelionEmbargo(txid, DandelionEmbargoDeadline(now), m_mempool) != DECLINED) // ends the hold
+                retainDandelionTx(txid, held);
             RelayDandelionTransaction(tx, &pfrom);   // once
         }                                            // otherwise silence
     }
@@ -408,7 +424,7 @@ announce only the probe, so between them none of this changes the wire.
 ### The stempool is a superset of the mempool
 
 A Dandelion transaction enters only the stempool; an ordinary one enters the mempool **and**
-the stempool. Three consequences:
+the stempool. Four consequences:
 
 - **Every path into the mempool feeds the stempool.** There are five: both
   `AcceptToMemoryPool` overloads, reorg resurrection and the `mempool.dat` reload (which reach
@@ -416,6 +432,9 @@ the stempool. Three consequences:
 - **Eviction cannot break the superset.** Both pools carry the same size limit, so the
   stempool reaches it first; `protect_pool` confines eviction and expiry to entries the
   mempool does not hold.
+- **Nor can the expiry pass.** A transaction that reaches the mempool while the pass is
+  publishing it stays in the stempool, as one the pass finds in the mempool beforehand does.
+  The stempool keeps the copy it holds, whose witness may differ from the mempool's.
 - **The consistency check covers both.** `-checkmempool` governs the stempool too, so a change
   that lets the pools diverge fails loudly rather than degrading stem relay in silence.
 
@@ -445,9 +464,12 @@ by the time it expires, the node fluffs it.
    A wallet resubmit without relay puts a transaction in the stempool and sets none, and neither
    does a wallet send that spends a transaction held that way.
 2. **Cancelled** when the transaction appears in the mempool.
-3. **Expired** → the transaction is accepted to the mempool and relayed normally. One refused for a
-   missing input waits while any transaction it spends is still embargoed. Any other transaction
-   that cannot enter the mempool is dropped from the stempool.
+3. **Expired** → the transaction is accepted to the mempool and relayed normally; until that
+   publish has an outcome, a send of it sets no new embargo. One refused for a missing input waits
+   while any transaction it spends is still embargoed. Any other transaction that cannot enter the
+   mempool is dropped from the stempool, with its descendants, only while the stempool holds it and
+   the mempool does not: one the mempool took meanwhile is public and stays, and one a block took
+   is gone already, so what spends it stays.
 
 ### The fail-safe
 
@@ -455,7 +477,9 @@ The stempool can lose a still-embargoed entry before expiry: eviction under its 
 expiry, a conflicting transaction, and both reorg removal paths all reach one. The expiry pass
 would then have nothing to fluff and the transaction would be dropped in silence. A **retained
 copy** closes this whichever removal took it — which is why the copy is held centrally rather
-than each removal site being guarded.
+than each removal site being guarded. A block can also take a still-embargoed transaction, by
+mining it. That one is public already: at expiry the mempool refuses its copy, and since the
+stempool no longer holds it, nothing is dropped.
 
 Copies are kept for relayed transactions as well as originated ones: keeping only our own
 would put the origin distinction into node state, where a later change could expose it.
@@ -562,9 +586,11 @@ read their oracle from it. Rewording it breaks them; they assert on it deliberat
 | `-dandelion=<0\|1>` | `1` (regtest: `0`) | Runtime switch. Relay-only; disabling it changes nothing about validity. Regtest defaults it off; tests exercising the stem phase enable it explicitly. |
 | `-dandelionembargo=<n>` | — | **Debug only.** Fixed embargo in seconds instead of the randomised timer. A predictable embargo lets an observer infer transaction origin. Values ≤ 0 fall through to the randomised draw. |
 | `-dandelionfluff=<n>` | — | **Debug only.** Fixed per-hop fluff probability in percent; `0` keeps the stem going, `100` fluffs immediately. Out-of-range values fall back to the default. |
+| `-dandelionpublishdelay=<n>` | — | **Debug only, regtest only.** Holds each embargo pass that has transactions to publish for `<n>` milliseconds between ending their embargoes and publishing them, and logs the start and the end of each hold. The hold blocks the scheduler thread, so the validation-interface queue, `sendrawtransaction` with a new transaction, and shutdown all wait for it. Ignored on other networks; values ≤ 0 hold nothing. |
 
-Both debug options exist so functional tests can pin behaviour that is otherwise
-probabilistic. They are registered `DEBUG_ONLY` and their help text says so.
+The debug options exist so functional tests can pin behaviour that is otherwise probabilistic
+or, for the publish delay, too brief to reach. All three are registered `DEBUG_ONLY` and their
+help text says so.
 
 ### Network Protocol
 
@@ -590,12 +616,17 @@ by wtxid, and recording one form leaves the other unguarded.
 - it is served to no peer it was not advertised to, over either message type, and never from
   the stempool on the plain path
 - an inbound peer is refused; the outbound destination is served
-- a transaction is relayed once per hop and handed to one destination
+- a transaction is relayed once per hop and handed to one destination, also when it is sent again
+  while the expiry pass publishes it
+- a transaction marked as being published takes no new embargo or hold, and an accepted, refused
+  or deferred publish removes the mark
 - a destination that has not answered the probe is pushed the transaction once, as an ordinary
   `tx` it can parse, and a peer that asked for no transactions is pushed none
-- the stempool stays a superset under memory pressure, across reorgs, and after package
-  acceptance
+- the stempool stays a superset under memory pressure, across reorgs, after package acceptance,
+  and when a transaction arrives by ordinary relay while the expiry pass publishes it
 - an embargoed transaction still fluffs after the stempool has lost it, relayed or originated
+- a stem or public child of a transaction mined before its embargo ends stays in the stempool when
+  that embargo expires
 - a stempool-only rejection does not blacklist a transaction for ordinary relay
 - a node with no stem destination still reaches the mempool and mines normally
 
@@ -708,11 +739,14 @@ it can never fluff again and never becomes public, so delivery is silently lost.
 chain that expires together arrives regardless of iteration order; a child whose missing input is
 itself still embargoed is deferred — its embargo re-armed to just after its parent's — and a
 missing input with no embargo entry is a permanent rejection, removed rather than left to answer
-Dandelion getdata forever.
+Dandelion getdata forever. That removal, like that of any transaction whose publish is refused,
+takes it and its descendants only while the stempool holds it and the mempool does not.
 *Why:* BIP 156 requires the transaction to fluff when its timer expires and says nothing about
 ordering; the reference's behaviour on this input is a delivery bug, not a design. The deferral is
 also the only order that does not leak: a child cannot become public before its parent without
-naming the parent's spender while the parent is still hidden.
+naming the parent's spender while the parent is still hidden. The removal spares a transaction the
+mempool holds, which is public and belongs in the stempool too, and whatever spends one a block
+took, which spends a confirmed coin.
 
 **10. Dandelion defaults off on regtest.**
 *Reference and the ported base:* one default, on, for every network.
@@ -793,10 +827,13 @@ a user should know them before taking them.
   transaction itself when the new embargo expires.
 - **Sending a transaction again while it is still in its stem phase.** It is not handed to a stem
   destination again, so it does not leave this node on a second stem edge while its embargo runs,
-  even if the destination has changed since. If its first send found no destination at all, it is
-  not handed to one that connects later either: it waits out its embargo and this node publishes
-  it itself. Each send with relay restarts its embargo timer, so sending it again faster than the
-  timer runs out holds it back.
+  or while this node publishes it as the embargo ends, even if the destination has changed since.
+  If its first send found no destination at all, it is not handed to one that connects later
+  either: it waits out its embargo and this node publishes it itself. Each send with relay made
+  while its embargo runs restarts the timer, so sending it again faster than the timer runs out
+  holds it back; a send made while this node publishes it changes nothing. One rare case remains: if
+  a full mempool evicts the transaction right after this node publishes it, and the stempool still
+  holds it, a send already under way can still hand it to the current stem destination.
 - **Abandoning a dropped transaction and spending the same coins again.** This node may then be
   the only one announcing the replacement, at a moment you chose (divergence 8).
 - **Submitting a package with `submitpackage`.** A package gets no stem phase: every transaction

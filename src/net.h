@@ -50,6 +50,7 @@ class BanMan;
 class CChainParams;
 class CNode;
 class CScheduler;
+class CTxMemPool;
 struct bilingual_str;
 
 /** Default for -whitelistrelay. */
@@ -139,6 +140,13 @@ static constexpr size_t DANDELION_RETAINED_MAX_BYTES = 10 * 1024 * 1024;
  *  so functional tests can wait on the embargo deterministically -- the random timer otherwise makes
  *  them race, which is how p2p_dandelion.py came to pass intermittently. Debug-only. */
 std::chrono::microseconds DandelionEmbargoDeadline(std::chrono::microseconds now);
+
+/** arg: what CConnman::insertDandelionEmbargo did. Only NEW lets the caller hand the transaction to a stem destination. */
+enum class DandelionEmbargoInsert {
+    NEW,      //!< there was no entry: one is recorded
+    REARMED,  //!< an entry was running: its deadline is replaced
+    DECLINED, //!< nothing is recorded: the embargo pass is publishing the transaction, or it is in the mempool
+};
 
 typedef int64_t NodeId;
 
@@ -1684,7 +1692,7 @@ public:
     // Dandelion++ functions
     /** Lock order: m_dandelion_embargo_mutex is taken AFTER cs_main (the DANDELIONTX handler
      *  holds it while recording a new embargo) and BEFORE the transaction-pool locks (the
-     *  embargo scheduler queries the pools under it); cs_main and m_nodes_mutex must never be
+     *  embargo scheduler and insertDandelionEmbargo query the pools under it); cs_main and m_nodes_mutex must never be
      *  acquired while holding it. */
     mutable Mutex m_dandelion_embargo_mutex;
     std::map<uint256, std::chrono::microseconds> mDandelionEmbargo GUARDED_BY(m_dandelion_embargo_mutex);
@@ -1708,16 +1716,29 @@ public:
     size_t m_dandelion_retained_bytes GUARDED_BY(m_dandelion_embargo_mutex){0};
     /** arg: transactions held for the wallet's resend: those a wallet resubmit without relay put or found in the
      *  stempool with no embargo, and wallet sends that spend them. One leaves when it gets an embargo, or at the expiry
-     *  pass once out of the stempool or in the mempool. A list, since one whose embargo just ended has none either. */
+     *  pass once out of the stempool or in the mempool. A list, since one whose embargo just ended has none either.
+     *  It never holds a transaction that has an entry or is in m_dandelion_publishing: holdDandelionTx refuses both,
+     *  and insertDandelionEmbargo takes a transaction off the list when it records an entry. The DANDELIONTX
+     *  handler's Assume on its held branch rests on this. */
     std::set<uint256> m_dandelion_held GUARDED_BY(m_dandelion_embargo_mutex);
-    /** Add a transaction to m_dandelion_held, unless it has an embargo entry. */
+    /** arg: transactions the embargo pass (PeerManagerImpl::CheckDandelionEmbargoes) has taken out of mDandelionEmbargo
+     *  and is publishing. The pass erases an expired entry under this mutex and publishes the transaction after it
+     *  releases the mutex, because publishing takes cs_main; in between the transaction has no entry and is not in the
+     *  mempool. insertDandelionEmbargo and holdDandelionTx treat a transaction listed here as still embargoed, so a
+     *  local send in that moment records nothing and is not handed to a stem destination a second time. The pass takes
+     *  each one off the list when its publish is finished: accepted and relayed, found in the mempool already, refused
+     *  (and dropped if the stempool still holds it), or deferred with a new entry. */
+    std::set<uint256> m_dandelion_publishing GUARDED_BY(m_dandelion_embargo_mutex);
+    /** Add a transaction to m_dandelion_held, unless it has an embargo entry or is in m_dandelion_publishing. */
     void holdDandelionTx(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     bool isDandelionHeld(const uint256& hash) const EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     /** Retain a copy of an embargoed transaction if the cap allows. Idempotent. */
     void retainDandelionTx(const uint256& hash, const CTransactionRef& tx) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     /** Drop the retained copy and its bytes. Safe for a hash that was never retained. */
     void releaseDandelionTx(const uint256& hash) EXCLUSIVE_LOCKS_REQUIRED(m_dandelion_embargo_mutex);
-    bool insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
+    /** arg: record an embargo deadline, or replace the deadline of a running one. Records nothing (DECLINED) while the
+     *  transaction is in m_dandelion_publishing or in `mempool`, which is read under this mutex. */
+    DandelionEmbargoInsert insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo, const CTxMemPool& mempool) EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);
     bool isDandelionInbound(const CNode* const pnode) const;
     bool isLocalDandelionDestinationSet() const;
     bool isTxDandelionEmbargoed(const uint256& hash) const EXCLUSIVE_LOCKS_REQUIRED(!m_dandelion_embargo_mutex);

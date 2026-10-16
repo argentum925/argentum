@@ -1740,7 +1740,8 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 if (!ptx) {
                     // arg: BIP 156 requires the transaction to fluff once its timer expires, and
                     // the stempool can evict a stem entry before then -- it shares the mempool's
-                    // size limit and stem-only entries are the ones eviction may take. A copy is
+                    // size limit and stem-only entries are the ones eviction may take -- and a block
+                    // takes one that was mined, whose copy the mempool then refuses. A copy is
                     // retained for transactions this node originated and for ones relayed on a
                     // peer's behalf, so fluff from it instead of losing the transaction.
                     auto retained = m_connman.m_dandelion_retained.find(iter->first);
@@ -1752,7 +1753,13 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 }
                 if (ptx) {
                     to_fluff.push_back(std::move(ptx));
+                    // arg: published below, after this mutex is released. Until then it has no embargo entry and is
+                    // not in the mempool, so it is marked: a local send in that moment declines as it would during the
+                    // embargo, instead of recording a new one and handing the transaction to a stem destination a
+                    // second time. Each outcome below ends the mark (CConnman::m_dandelion_publishing).
+                    m_connman.m_dandelion_publishing.insert(iter->first);
                 } else {
+                    // arg: not marked: nothing is published, and a send of it may start a new stem phase.
                     LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Transaction %s not found in stempool!\n", iter->first.ToString());
                 }
                 m_connman.releaseDandelionTx(iter->first);
@@ -1785,6 +1792,21 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
         }
     }
 
+    // arg: test-only, and read on regtest only. -dandelionpublishdelay=<ms> holds this pass here, after the expired
+    // entries above are erased and before their transactions are published below, so a functional test can act
+    // inside that moment (p2p_dandelion_dos.py). A pass with nothing to publish is not held. The hold sleeps on the
+    // scheduler thread, so the validation-interface queue waits with it: a send that waits for that queue (a new
+    // transaction by RPC) returns only after the hold, and shutdown waits for it too.
+    if (!to_fluff.empty() && m_chainparams.GetChainType() == ChainType::REGTEST) {
+        const int64_t delay_ms{gArgs.GetIntArg("-dandelionpublishdelay", 0)};
+        if (delay_ms > 0) {
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: -dandelionpublishdelay hold start (%d ms, %u transactions)\n",
+                     delay_ms, to_fluff.size());
+            UninterruptibleSleep(std::chrono::milliseconds{delay_ms});
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: -dandelionpublishdelay hold end\n");
+        }
+    }
+
     // arg: a chain of spends can expire together, and the mempool only accepts a child after its
     // parent. Retry this round's missing-inputs failures as long as an acceptance makes progress,
     // so a whole expired chain lands regardless of the order the map handed it over in. Fluffing
@@ -1806,23 +1828,58 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 LogPrint(BCLog::DANDELION, "AcceptToMemoryPool: accepted %s (poolsz %u txn, %u kB)\n",
                                          txid.ToString(), m_mempool.size(), m_mempool.DynamicMemoryUsage() / 1000);
                 RelayTransaction(ptx->GetHash(), ptx->GetWitnessHash());
+                // arg: in the mempool now, which every local send checks, so the mark ends here, under cs_main still.
+                WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_publishing.erase(txid));
                 progress = true;
             } else if (result.m_state.GetResult() == TxValidationResult::TX_MISSING_INPUTS) {
                 // The missing input may be a parent fluffing later in this same round, or one
                 // still under embargo. Decided below once the round stops making progress.
                 waiting.push_back(ptx);
+            } else if (m_mempool.exists(GenTxid::Txid(txid))) {
+                // arg: public already. It reached the mempool after the mempool check at the start of this pass, as an
+                // ordinary arrival (or a stem copy whose relay fluffed), which put it in the mempool and in the stempool
+                // (AddAcceptedTxToStempool), so
+                // this accept met it there: txn-already-in-mempool, or txn-same-nonwitness-data-in-mempool for a copy
+                // with another witness. BIP 156: a typical transaction "MUST be added to the mempool and MUST be added
+                // to the stempool". The drop below would take it, and its stem descendants, out of the stempool while
+                // the mempool holds it. Treat it as published, as that check treats one it finds: keep it and relay
+                // nothing. Its outputs are in the mempool now, so a child set aside this round may land: that is
+                // progress. Looked up by txid, as that check does; another transaction spending the same inputs is not
+                // found, and is dropped below.
+                LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s is in the mempool already (%s); keeping it in the stempool\n",
+                         txid.ToString(), result.m_state.ToString());
+                // arg: in the mempool, which every local send checks, so the mark ends here, under cs_main still.
+                WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_publishing.erase(txid));
+                progress = true;
             } else {
                 // arg: the embargo entry is consumed, so this transaction can never fluff again.
                 // Keeping it would only let it answer dandelion getdata and admit stem children
-                // that can never be accepted themselves -- drop it. Like every stempool removal it
+                // that can never be accepted themselves -- drop it, while the stempool still holds
+                // it (below). Like every stempool removal it
                 // raises no public notification; the wallet alone is told, through
                 // TransactionRemovedFromStempool, so it stops counting the transaction as pending,
                 // and its own resend retries it later. The log line sits under the dandelion
                 // category because a rejected transaction never became public, so naming it at
                 // default level would print what the stem phase spent its whole life hiding.
-                LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s; dropping it from the stempool\n",
-                         txid.ToString(), result.m_state.ToString());
-                WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
+                {
+                    LOCK(m_stempool.cs);
+                    // arg: only while the stempool still holds it. A block takes a mined transaction out of the
+                    // stempool alone (removeForBlock); every other removal takes its descendants too. So whatever
+                    // still spends one the stempool no longer holds is there because that one was mined: it spends a
+                    // confirmed coin. removeRecursive, given a transaction its pool does not hold, removes the
+                    // spenders of its outputs instead (the reorg path's use), so here it would drop valid stem
+                    // children, and public ones the mempool still holds. A mined one is refused here as
+                    // txn-already-known, or as missing inputs in the drop at the end of this pass once its outputs
+                    // have left the coins cache.
+                    const bool in_stempool{m_stempool.exists(GenTxid::Txid(txid))};
+                    LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: %s; %s\n",
+                             txid.ToString(), result.m_state.ToString(),
+                             in_stempool ? "dropping it from the stempool" : "it is no longer in the stempool, so nothing is dropped");
+                    if (in_stempool) m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY);
+                }
+                // arg: refused. The mark ends with any drop, under the same cs_main, so no send can put the
+                // transaction back into the stempool in between and then be refused an embargo by the mark.
+                WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_publishing.erase(txid));
             }
         }
         pending = std::move(waiting);
@@ -1858,6 +1915,8 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                 }
                 if (wait_for_parent) {
                     m_connman.mDandelionEmbargo[ptx->GetHash()] = latest + std::chrono::seconds{1};
+                    // arg: the new entry declines a local send from here on; the mark ends with it.
+                    m_connman.m_dandelion_publishing.erase(ptx->GetHash());
                     deferred.emplace_back(ptx->GetHash(), ptx);
                     rearmed = true;
                 } else {
@@ -1875,9 +1934,27 @@ void PeerManagerImpl::CheckDandelionEmbargoes()
                  txid.ToString());
     }
     for (const CTransactionRef& ptx : pending) {
-        LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: missing inputs and no embargoed parent; dropping it from the stempool\n",
-                 ptx->GetHash().ToString());
-        WITH_LOCK(m_stempool.cs, m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY));
+        // arg: under cs_main, as in the failure branch above, so the mark ends with any drop.
+        LOCK(cs_main);
+        // arg: public already, as in the accept loop above: the mempool may have taken it by ordinary relay since its
+        // last accept, and then it stays in the stempool. A child of it in this same list is still dropped below:
+        // this loop does not retry. No test reaches this line: it needs that arrival between the accept loop and here.
+        if (m_mempool.exists(GenTxid::Txid(ptx->GetHash()))) {
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: %s is in the mempool already; keeping it in the stempool\n",
+                     ptx->GetHash().ToString());
+            WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_publishing.erase(ptx->GetHash()));
+            continue;
+        }
+        {
+            LOCK(m_stempool.cs);
+            // arg: only while the stempool still holds it, as in the failure branch above.
+            const bool in_stempool{m_stempool.exists(GenTxid::Txid(ptx->GetHash()))};
+            LogPrint(BCLog::DANDELION, "CheckDandelionEmbargoes: Failed to move tx %s to mempool: missing inputs and no embargoed parent; %s\n",
+                     ptx->GetHash().ToString(),
+                     in_stempool ? "dropping it from the stempool" : "it is no longer in the stempool, so nothing is dropped");
+            if (in_stempool) m_stempool.removeRecursive(*ptx, MemPoolRemovalReason::EXPIRY);
+        }
+        WITH_LOCK(m_connman.m_dandelion_embargo_mutex, m_connman.m_dandelion_publishing.erase(ptx->GetHash()));
     }
 }
 
@@ -5738,15 +5815,22 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                                               pfrom.GetId(), tx.GetHash().ToString(), m_stempool.size(), m_stempool.DynamicMemoryUsage() / 1000);
                     auto current_time = GetTime<std::chrono::milliseconds>();
                     std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-                    m_connman.insertDandelionEmbargo(tx.GetHash(),nEmbargo);
-                    // arg: BIP 156 requires this to fluff when its timer expires, and the stempool
-                    // can lose it first -- eviction, expiry, a conflict, or either reorg removal
-                    // path. Retain a copy so expiry can honour that whichever one took it. Relayed
-                    // transactions are retained on the same terms as our own; the cap in
-                    // retainDandelionTx is what keeps a peer from driving the memory.
-                    m_connman.retainDandelionTx(tx.GetHash(), ptx);
-                    auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
-                    LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", tx.GetHash().ToString(), embargo_timeout);
+                    const DandelionEmbargoInsert embargo_insert{m_connman.insertDandelionEmbargo(tx.GetHash(), nEmbargo, m_mempool)};
+                    // arg: DECLINED only while the embargo pass is publishing a transaction the stempool had lost and
+                    // the accept above has put back. The pass publishes it; no copy is kept for it here, since a copy
+                    // is released only together with an embargo entry and none was recorded. It is still relayed
+                    // below, as any first acceptance is. If that relay fluffs and its accept comes second, its failure
+                    // path removes nothing; if it comes first, the pass finds the transaction in the mempool and keeps it.
+                    if (embargo_insert != DandelionEmbargoInsert::DECLINED) {
+                        // arg: BIP 156 requires this to fluff when its timer expires, and the stempool
+                        // can lose it first -- eviction, expiry, a conflict, or either reorg removal
+                        // path. Retain a copy so expiry can honour that whichever one took it. Relayed
+                        // transactions are retained on the same terms as our own; the cap in
+                        // retainDandelionTx is what keeps a peer from driving the memory.
+                        m_connman.retainDandelionTx(tx.GetHash(), ptx);
+                        auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
+                        LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", tx.GetHash().ToString(), embargo_timeout);
+                    }
                     // arg: relay ONLY on first acceptance. A stem transaction travelling a
                     // routing cycle arrives here again, and re-relaying every arrival makes
                     // the cycle self-sustaining: each lap re-rolls the fluff probability, so
@@ -5787,12 +5871,16 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                     !SpendsHeldTransaction(m_connman, m_stempool, m_mempool, *held)) {
                     auto current_time = GetTime<std::chrono::milliseconds>();
                     std::chrono::microseconds nEmbargo = DandelionEmbargoDeadline(current_time);
-                    m_connman.insertDandelionEmbargo(tx.GetHash(), nEmbargo);
-                    m_connman.retainDandelionTx(tx.GetHash(), held);
+                    const DandelionEmbargoInsert embargo_insert{m_connman.insertDandelionEmbargo(tx.GetHash(), nEmbargo, m_mempool)};
+                    // arg: DECLINED only in a corner: another send recorded an entry after this handler read the
+                    // transaction as held, and the embargo pass has ended it and is publishing the transaction.
+                    // Handled as in the branch above: no copy is kept, since none would be released.
+                    const bool declined{embargo_insert == DandelionEmbargoInsert::DECLINED};
+                    if (!declined) m_connman.retainDandelionTx(tx.GetHash(), held);
                     auto embargo_timeout = std::chrono::duration_cast<std::chrono::seconds>(nEmbargo - current_time).count();
                     LogPrint(BCLog::DANDELION, "dandeliontx %s from peer=%d was held for the wallet's resend; relayed as a first arrival\n",
                              tx.GetHash().ToString(), pfrom.GetId());
-                    LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", tx.GetHash().ToString(), embargo_timeout);
+                    if (!declined) LogPrint(BCLog::DANDELION, "dandeliontx %s embargoed for %d seconds\n", tx.GetHash().ToString(), embargo_timeout);
                     RelayDandelionTransaction(tx, &pfrom);
                 } else {
                     LogPrint(BCLog::DANDELION, "dandeliontx %s from peer=%d is held for the wallet's resend; not an exact copy, or it spends a held transaction: not relayed\n",

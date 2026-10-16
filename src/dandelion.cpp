@@ -134,19 +134,38 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
     return false;
 }
 
-bool CConnman::insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo) {
+DandelionEmbargoInsert CConnman::insertDandelionEmbargo(const uint256& hash, std::chrono::microseconds& embargo, const CTxMemPool& mempool) {
     LOCK(m_dandelion_embargo_mutex);
+    // arg: the embargo pass is publishing this transaction. It erased the entry under this mutex and publishes after
+    // releasing it, so there is no entry to find, yet the stem phase has not ended. A new entry here would let the
+    // caller hand the transaction to the current stem destination, which may have changed since the first send: a
+    // second stem edge, which only the originator makes. Decline, as for a transaction with an entry.
+    if (m_dandelion_publishing.count(hash)) {
+        LogPrint(BCLog::DANDELION, "insertDandelionEmbargo: %s is being published; no new embargo\n", hash.ToString());
+        return DandelionEmbargoInsert::DECLINED;
+    }
+    // arg: public already. The callers check the mempool before this, and the embargo pass can publish the transaction
+    // and end its mark above in between. When the publish succeeds, the pass ends the mark only once the transaction
+    // is in the mempool, so one of the two is seen here. The pool lock is taken under this mutex, as in the embargo
+    // pass; cs_main is not taken.
+    if (mempool.exists(hash)) {
+        LogPrint(BCLog::DANDELION, "insertDandelionEmbargo: %s is in the mempool; no new embargo\n", hash.ToString());
+        return DandelionEmbargoInsert::DECLINED;
+    }
     // arg: an embargo starts the stem phase, so the transaction no longer waits for the wallet's resend.
     m_dandelion_held.erase(hash);
     // Use insert_or_assign to allow updating existing embargo times
     auto [iter, inserted] = mDandelionEmbargo.insert_or_assign(hash, embargo);
-    return inserted;
+    return inserted ? DandelionEmbargoInsert::NEW : DandelionEmbargoInsert::REARMED;
 }
 
 void CConnman::holdDandelionTx(const uint256& hash)
 {
     LOCK(m_dandelion_embargo_mutex);
-    if (mDandelionEmbargo.count(hash)) return;
+    // arg: one the embargo pass is publishing is about to be public, so it is not held either. Unlike
+    // insertDandelionEmbargo this needs no mempool check: both callers check the mempool in the same cs_main section
+    // as this call, and a transaction enters the mempool only under cs_main.
+    if (mDandelionEmbargo.count(hash) || m_dandelion_publishing.count(hash)) return;
     m_dandelion_held.insert(hash);
 }
 

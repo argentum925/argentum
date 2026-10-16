@@ -68,6 +68,13 @@ DANDELION_DISCOVERYHASH = 2**256 - 1
 EMBARGO_SECONDS = 25
 # What CountingDandelionPeer.forms() reports for a transaction that never reached the peer.
 NO_FORMS = {"dandeliontx": 0, "tx": 0, "inv": 0}
+# -dandelionpublishdelay for the last case, in milliseconds: how long node0's embargo pass is held between ending an
+# expired embargo and publishing the transaction. The case acts and reads inside the hold, about 2.5 s of work, so the
+# hold leaves room for a loaded host.
+PUBLISH_DELAY_MS = 15000
+# The lines CheckDandelionEmbargoes writes at the start and at the end of that hold.
+HOLD_START = "CheckDandelionEmbargoes: -dandelionpublishdelay hold start"
+HOLD_END = "CheckDandelionEmbargoes: -dandelionpublishdelay hold end"
 
 
 class CountingDandelionPeer(P2PInterface):
@@ -176,10 +183,21 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_relayed_tx_is_not_rerouted_to_a_second_edge(node0)
         self.test_resend_is_not_handed_to_a_second_destination(node0)
         self.test_resend_after_no_destination_is_not_handed_on(node0)
+        # Last two: the first restarts node0 with the test-only -dandelionpublishdelay, which holds every expiry fluff
+        # after it, and the second runs inside such a hold.
+        self.test_resend_during_publish_is_not_handed_to_a_second_destination(node0)
+        self.test_relay_during_publish_stays_in_the_stempool(node0)
 
     def log_has(self, node, needle):
         with open(node.debug_log_path, encoding="utf-8", errors="replace") as dl:
             return needle in dl.read()
+
+    def log_index(self, node, needle, start):
+        """Byte offset of the first needle at or after byte offset start in node's debug log, or -1."""
+        with open(node.debug_log_path, "rb") as dl:
+            dl.seek(start)
+            found = dl.read().find(needle.encode())
+        return -1 if found < 0 else start + found
 
     def stemming(self, node):
         return node.getnetworkinfo()["dandelion"]["stemming"]
@@ -654,9 +672,86 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
         node0.disconnect_p2ps()
 
+    def test_resend_during_publish_is_not_handed_to_a_second_destination(self, node0):
+        self.log.info("A transaction sent again while its embargo pass is publishing it is not handed to a second destination")
+        # The case above, at the end of the embargo. The embargo pass erases an expired entry under the embargo lock and
+        # publishes the transaction only after it releases the lock, because the publish takes cs_main. In between the
+        # transaction has no embargo entry and is not in the mempool, so a second send recorded a new embargo and handed
+        # the transaction to the current stem destination: a second stem edge whenever that destination had changed
+        # since the first send. The node now marks the transaction as being published for that moment, and a second
+        # send declines as it does during the embargo. The moment is about one mempool accept long, so the test-only
+        # -dandelionpublishdelay (read on regtest only) holds the pass inside it, and the second send lands there on
+        # every run.
+        self.generate(self.wallet, 1, sync_fun=self.no_op)
+        self.restart_node(0, extra_args=self.extra_args[0] + ["-dandelionpublishdelay={}".format(PUBLISH_DELAY_MS)])
+        # Every log offset below is read from here on, in bytes.
+        base = node0.debug_log_size(mode="rb")
+        # Transactions still in their stem phase are not kept across a restart; read the wallet's coins again.
+        self.wallet.rescan_utxos()
+        # The listen ports of the case above, free again: p2p_idx 10 and 11 would take node1's and node0's own ports.
+        dest_a = node0.add_outbound_p2p_connection(CountingDandelionPeer(), p2p_idx=6)
+        dest_b = node0.add_outbound_p2p_connection(CountingDandelionPeer(), p2p_idx=7)
+        self.wait_until(lambda: self.stemming(node0), timeout=20)
+
+        tx = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(tx["hex"])
+        self.wait_until(lambda: dest_a.forms(tx)["tx"] + dest_b.forms(tx)["tx"] >= 1, timeout=10)
+        time.sleep(2)
+        assert_equal(dest_a.forms(tx)["tx"] + dest_b.forms(tx)["tx"], 1)
+        holder, other = (dest_a, dest_b) if dest_a.forms(tx)["tx"] else (dest_b, dest_a)
+
+        peers_before = len(node0.getpeerinfo())
+        holder.peer_disconnect()
+        self.wait_until(lambda: len(node0.getpeerinfo()) == peers_before - 1, timeout=10)
+
+        # CONTROL (a): a new transaction now goes to the surviving destination, so its silence below about the first
+        # one means something.
+        control = self.wallet.create_self_transfer(fee=FEE)
+        node0.sendrawtransaction(control["hex"])
+        self.wait_until(lambda: other.forms(control)["tx"] == 1, timeout=10)
+
+        # Wait until the pass that ends the first transaction's embargo is held between the erase and the publish.
+        expired = "CheckDandelionEmbargoes: dandeliontx {} embargo expired".format(tx["txid"])
+        self.wait_until(lambda: self.log_index(node0, expired, base) >= 0, timeout=2 * EMBARGO_SECONDS)
+        expired_at = self.log_index(node0, expired, base)
+        self.wait_until(lambda: self.log_index(node0, HOLD_START, expired_at) >= 0, timeout=10)
+        hold_start = self.log_index(node0, HOLD_START, expired_at)
+
+        # The first transaction is sent again by hand, inside the hold.
+        node0.sendrawtransaction(tx["hex"])
+        time.sleep(2)
+        other.sync_with_ping()
+        seen = other.forms(tx)
+        # The read must come before the publish: a public transaction is announced to every peer. The send's RPC had
+        # returned before this, so the send was done before the hold ended too.
+        assert self.log_index(node0, HOLD_END, hold_start) < 0, "the hold ended before the read; the read proves nothing"
+        assert tx["txid"] not in node0.getrawmempool(), "published before the read; the read proves nothing"
+
+        # It is still published, by the pass that was held.
+        moved = "CheckDandelionEmbargoes: Successfully moved tx {} to mempool".format(tx["txid"])
+        self.wait_until(lambda: self.log_index(node0, moved, base) >= 0, timeout=PUBLISH_DELAY_MS // 1000 + 30)
+        assert tx["txid"] in node0.getrawmempool()
+
+        # CONTROL (b): the second send ran inside the hold. Its first log line, which only a send of a transaction
+        # already in the stempool writes, follows the start of the hold; the check above showed the send was done before
+        # the end of the hold; and the publish follows the end of the hold.
+        resent = self.log_index(node0, "BroadcastTransaction: Transaction {} already in stempool".format(tx["txid"]), base)
+        hold_end = self.log_index(node0, HOLD_END, hold_start)
+        published = self.log_index(node0, moved, base)
+        assert 0 <= hold_start < resent < hold_end < published, (hold_start, resent, hold_end, published)
+
+        # THE ASSERTION: the second send put nothing on the new edge, in any form.
+        assert seen == NO_FORMS, "SECOND STEM EDGE: the send during the publish reached the new destination: {}".format(seen)
+        # It declined because the transaction was being published, and it recorded no new embargo.
+        assert self.log_index(node0, "insertDandelionEmbargo: {} is being published; no new embargo".format(tx["txid"]), base) >= 0
+        with open(node0.debug_log_path, "rb") as dl:
+            dl.seek(base)
+            assert_equal(dl.read().count("dandeliontx {} embargoed for".format(tx["txid"]).encode()), 1)
+        node0.disconnect_p2ps()
+
     def test_resend_after_no_destination_is_not_handed_on(self, node0):
         self.log.info("A transaction whose first send found no destination is not handed to one that connects later")
-        # The cost of the case above, pinned: the second send declines on the embargo entry alone,
+        # The cost of test_resend_is_not_handed_to_a_second_destination, pinned: the second send declines on the embargo entry alone,
         # so a transaction that found no destination when it was first sent is not handed to a
         # destination that connects before it is sent again. It waits out its embargo and this node
         # publishes it itself.
@@ -683,6 +778,83 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
 
         # It goes out when its embargo expires.
         self.wait_until(lambda: tx["txid"] in node0.getrawmempool(), timeout=2 * EMBARGO_SECONDS)
+        node0.disconnect_p2ps()
+
+    def served_as_stem_transaction(self, peer, tx):
+        """Whether node0 answers peer's Dandelion getdata for tx with the transaction.
+
+        That getdata is the only serve that reads the stempool (BIP 156: "Receive GETDATA for Dandelion TX"). For an
+        outbound peer node0 pushed tx to, once tx's embargo has ended, the stempool alone decides the answer: the
+        transaction while the stempool holds it, NOTFOUND once it does not. Exactly one of the two must come back."""
+        txid = int(tx["txid"], 16)
+        before = peer.dandelion_count(tx["txid"])
+        with p2p_lock:
+            peer.last_message.pop("notfound", None)
+        peer.send_and_ping(msg_getdata([CInv(MSG_DANDELION_TX, txid)]))
+        with p2p_lock:
+            notfound = peer.last_message.get("notfound")
+            refused = notfound is not None and any(i.type == MSG_DANDELION_TX and i.hash == txid for i in notfound.vec)
+        served = peer.dandelion_count(tx["txid"]) - before
+        assert_equal(served + int(refused), 1)
+        return served == 1
+
+    def test_relay_during_publish_stays_in_the_stempool(self, node0):
+        self.log.info("A transaction that arrives by ordinary relay while its embargo pass is publishing it stays in the stempool")
+        # BIP 156: "When a typical Bitcoin transaction arrives, the transaction MUST be added to the mempool and MUST be
+        # added to the stempool." The embargo pass checks the mempool, ends an expired embargo, and tries its own
+        # mempool accept only later. A transaction that arrives as an ordinary one in between enters both pools, so
+        # that accept fails with txn-already-in-mempool, and the pass dropped the transaction from the stempool as a
+        # rejected one, its stem descendants with it: the stempool no longer held a mempool transaction. The node now
+        # treats it as published. Node0 still runs with the hold that
+        # test_resend_during_publish_is_not_handed_to_a_second_destination set up, and the transaction arrives inside
+        # it. The observer is the Dandelion getdata (served_as_stem_transaction).
+        # p2p_idx 0 is free again: its peer left in the first relay-count case. The mock listens on
+        # p2p_port(MAX_NODES - 1 - p2p_idx), so 10 and 11 would fall on node1's and node0's own ports.
+        holder = self.add_stem_destination(node0, p2p_idx=0)
+        # The ordinary transaction comes from an inbound peer, connected now so that nothing slow happens in the hold.
+        feeder = node0.add_p2p_connection(P2PInterface())
+        # A confirmed coin, so the transaction depends on nothing an earlier case left unconfirmed.
+        tx = self.wallet.create_self_transfer(utxo_to_spend=self.wallet.get_utxo(confirmed_only=True), fee=FEE)
+        base = node0.debug_log_size(mode="rb")
+        node0.sendrawtransaction(tx["hex"])
+        self.wait_until(lambda: holder.dandelion_count(tx["txid"]) >= 1, timeout=10)
+
+        # Wait until the pass that ends its embargo is held between the erase and the publish.
+        expired = "CheckDandelionEmbargoes: dandeliontx {} embargo expired".format(tx["txid"])
+        self.wait_until(lambda: self.log_index(node0, expired, base) >= 0, timeout=2 * EMBARGO_SECONDS)
+        expired_at = self.log_index(node0, expired, base)
+        self.wait_until(lambda: self.log_index(node0, HOLD_START, expired_at) >= 0, timeout=10)
+        hold_start = self.log_index(node0, HOLD_START, expired_at)
+
+        # CONTROL (a): the observer sees the transaction in the stempool now, before it arrives as an ordinary one.
+        # The running embargo refused this read until the erase; from here on the stempool alone decides it.
+        assert tx["txid"] not in node0.getrawmempool(), "published before the hold; the case proves nothing"
+        assert self.served_as_stem_transaction(holder, tx), "the observer does not see the stempool; the read below proves nothing"
+
+        # Inside the hold, the transaction arrives as an ordinary one and enters the mempool.
+        feeder.send_and_ping(msg_tx(tx["tx"]))
+        assert tx["txid"] in node0.getrawmempool()
+        assert self.log_index(node0, HOLD_END, hold_start) < 0, "the hold ended before the arrival; the case proves nothing"
+
+        # The pass resumes, and its own accept finds the transaction in the mempool already.
+        self.wait_until(lambda: self.log_index(node0, HOLD_END, hold_start) >= 0, timeout=30)
+        hold_end = self.log_index(node0, HOLD_END, hold_start)
+        dropped = "CheckDandelionEmbargoes: Failed to move tx {} to mempool: txn-already-in-mempool; dropping it from the stempool".format(tx["txid"])
+        kept = "CheckDandelionEmbargoes: {} is in the mempool already (txn-already-in-mempool); keeping it in the stempool".format(tx["txid"])
+        self.wait_until(lambda: max(self.log_index(node0, dropped, hold_end), self.log_index(node0, kept, hold_end)) >= 0, timeout=30)
+        outcome = max(self.log_index(node0, dropped, hold_end), self.log_index(node0, kept, hold_end))
+        # The pass writes either line under cs_main and changes the stempool before it releases cs_main. This call
+        # takes cs_main, so it returns only after that.
+        node0.getbestblockhash()
+
+        # CONTROL (b): the arrival came after the start of the hold and before its end, and the pass's accept after both.
+        delivered = self.log_index(node0, ": accepted {} (wtxid={})".format(tx["txid"], tx["wtxid"]), base)
+        assert 0 <= hold_start < delivered < hold_end < outcome, (hold_start, delivered, hold_end, outcome)
+
+        # THE ASSERTION: the transaction is still in the stempool.
+        assert self.served_as_stem_transaction(holder, tx), "STEMPOOL DROP: the pass dropped a transaction the mempool holds from the stempool"
+        assert self.log_index(node0, kept, hold_end) >= 0
+        assert tx["txid"] in node0.getrawmempool()
         node0.disconnect_p2ps()
 
 

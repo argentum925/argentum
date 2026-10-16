@@ -303,7 +303,7 @@ class DandelionQuietResubmitTest(DigiByteTestFramework):
                           options={"inputs": [{"txid": stem, "vout": vout}], "add_inputs": False})["txid"]
         held_msg = (f"BroadcastTransaction: {child} spends a transaction held in the stempool; "
                     "holding it with that parent")
-        drop_msg = f"Failed to move tx {child} to mempool: missing inputs and no embargoed parent"
+        drop_msg = f"Failed to move tx {child} to mempool: missing inputs and no embargoed parent; dropping it from the stempool"
         # Wait the whole quiet period: a push, a fluff or a drop must all have their chance to happen.
         self.quiet(lambda: self.sent(dest, child) or drop_msg in self.log_since(node, offset) or child in node.getrawmempool())
         clog = self.log_since(node, offset)

@@ -19,6 +19,7 @@
 #include <test/fuzz/util/net.h>
 #include <test/util/net.h>
 #include <test/util/setup_common.h>
+#include <txmempool.h>
 #include <uint256.h>
 
 #include <cassert>
@@ -66,7 +67,7 @@ FUZZ_TARGET(dandelion_embargo, .init = initialize_dandelion)
             [&] {
                 const uint256 hash = ConsumeHash(fdp);
                 auto embargo = std::chrono::microseconds{fdp.ConsumeIntegral<int64_t>()};
-                (void)connman.insertDandelionEmbargo(hash, embargo);
+                (void)connman.insertDandelionEmbargo(hash, embargo, *g_dandelion_setup->m_node.mempool);
                 inserted.push_back(hash);
                 // An embargo just inserted with a future expiry must read as embargoed; the
                 // stem phase's whole refusal to serve rests on this answer.
@@ -211,7 +212,7 @@ FUZZ_TARGET(dandelion_stem, .init = initialize_dandelion)
         hashes.push_back(hash);
 
         auto embargo = std::chrono::microseconds{fdp.ConsumeIntegral<int64_t>()};
-        (void)connman.insertDandelionEmbargo(hash, embargo);
+        (void)connman.insertDandelionEmbargo(hash, embargo, *g_dandelion_setup->m_node.mempool);
         (void)connman.isTxDandelionEmbargoed(hash);
 
         (void)connman.localDandelionDestinationPushInventory(
