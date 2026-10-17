@@ -24,12 +24,14 @@
 // a stempool eviction.
 
 #include <common/args.h>
+#include <common/bloom.h>
 #include <consensus/amount.h>
 #include <key.h>
 #include <net.h>
 #include <net_processing.h>
 #include <netmessagemaker.h>
 #include <node/transaction.h>
+#include <policy/feerate.h>
 #include <primitives/transaction.h>
 #include <protocol.h>
 #include <script/standard.h>
@@ -773,9 +775,10 @@ BOOST_AUTO_TEST_CASE(stopnodes_clears_the_dandelion_routing_tables)
 // before diffusing". It sends nothing when the destination asked for no transactions or cannot
 // parse the transaction's witness -- the transaction then waits out its embargo -- or when the
 // stempool no longer holds the transaction. In each case below, the only stem destination is an
-// outbound full-relay peer that has finished its handshake and never answered the probe, and a
-// stem transaction is queued for it as a relayed one is. What SendMessages sends that peer is read
-// through the -capturemessages hook, as net_tests.cpp reads it.
+// outbound full-relay peer that has finished its handshake and has not answered the probe, unless
+// the case makes it answer first, and a stem transaction is queued for it as a relayed one is.
+// What SendMessages sends that peer is read through the -capturemessages hook, as net_tests.cpp
+// reads it.
 namespace {
 /** Records the messages that PushMessage sends while it lives. The hook is a global, so the
  *  destructor puts the previous one back, and no later case can reach this object through it. */
@@ -1175,6 +1178,227 @@ BOOST_AUTO_TEST_CASE(stem_tx_lost_from_the_stempool_is_not_sent)
     CheckCaptureIsLive(sent, connman, *edge.dest);
     BOOST_CHECK_EQUAL(missing_line.Count(), 1);
     BOOST_CHECK_EQUAL(sent_line.Count(), 0);
+}
+
+// A destination's fee filter (BIP 133) shapes what this node announces to it. It does not stop the
+// push: a destination whose filter is above the stem transaction's feerate is still sent the
+// transaction once, as one "tx". The filter arrives before the transaction is queued, so the case
+// also fails if the filter is checked at queue time.
+BOOST_AUTO_TEST_CASE(non_dandelion_destination_is_sent_the_tx_below_its_fee_filter)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CTxMemPool& stempool = *m_node.stempool;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION,
+                                     /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a07", /*with_witness=*/true)};
+    {
+        TestMemPoolEntryHelper entry;
+        LOCK2(cs_main, stempool.cs);
+        stempool.addUnchecked(entry.Fee(10000).FromTx(tx));
+    }
+
+    const CAmount fee_filter{1000000};
+    {
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*edge.dest);
+        (void)connman.ReceiveMsgFrom(*edge.dest, mm.Make(NetMsgType::FEEFILTER, fee_filter));
+        edge.dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*edge.dest);
+    }
+    // The filter is in force: the field that the announcement trickle reads holds it.
+    CNodeStateStats stats;
+    BOOST_REQUIRE(peerman.GetNodeStateStats(edge.dest->GetId(), stats));
+    BOOST_REQUIRE_EQUAL(stats.m_fee_filter_received, fee_filter);
+    // The trickle's own test would withhold the transaction: its fee in the stempool is below the
+    // filter's fee for its size.
+    const TxMempoolInfo info{stempool.info(GenTxid::Txid(tx->GetHash()))};
+    BOOST_REQUIRE(info.tx != nullptr);
+    BOOST_REQUIRE(info.fee < CFeeRate{fee_filter}.GetFee(info.vsize));
+    QueueStemTx(peerman, edge, *tx);
+
+    SentMessages sent;
+    LogLineCounter sent_line{SentLine(*edge.dest, *tx)};
+    peerman.SendMessages(edge.dest);
+    const CTransactionRef got{ParseTx(OnlyTxPayload(sent, *edge.dest), /*reads_witness=*/true)};
+    BOOST_CHECK_EQUAL(got->GetHash(), tx->GetHash());
+    BOOST_CHECK_EQUAL(got->GetWitnessHash(), tx->GetWitnessHash());
+    BOOST_CHECK_EQUAL(sent_line.Count(), 1);
+}
+
+// The same for a bloom filter (BIP 37). NODE_BLOOM is offered, or the filterload would disconnect the
+// destination. A destination whose filter matches nothing in the stem transaction is still sent the
+// transaction once, as one "tx".
+BOOST_AUTO_TEST_CASE(non_dandelion_destination_is_sent_the_tx_outside_its_bloom_filter)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS | NODE_BLOOM),
+                                     PROTOCOL_VERSION, /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a08", /*with_witness=*/true)};
+    AddToStempool(*m_node.stempool, tx);
+
+    // One unrelated element. The trickle's own test would withhold the transaction: the filter holds
+    // neither its txid nor the outpoint it spends, and its scripts push no data.
+    CBloomFilter filter{/*nElements=*/10, /*nFPRate=*/0.000001, /*nTweak=*/0, /*nFlagsIn=*/BLOOM_UPDATE_NONE};
+    filter.insert(uint256S("0x5b08"));
+    BOOST_REQUIRE(!filter.IsRelevantAndUpdate(*tx));
+    {
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*edge.dest);
+        (void)connman.ReceiveMsgFrom(*edge.dest, mm.Make(NetMsgType::FILTERLOAD, filter));
+        edge.dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*edge.dest);
+    }
+    // Loaded: the filterload handler sets this flag where it installs the filter. The destination is
+    // still connected.
+    BOOST_REQUIRE(edge.dest->m_bloom_filter_loaded.load());
+    BOOST_REQUIRE(edge.dest->fDisconnect == false);
+    QueueStemTx(peerman, edge, *tx);
+
+    SentMessages sent;
+    LogLineCounter sent_line{SentLine(*edge.dest, *tx)};
+    peerman.SendMessages(edge.dest);
+    const CTransactionRef got{ParseTx(OnlyTxPayload(sent, *edge.dest), /*reads_witness=*/true)};
+    BOOST_CHECK_EQUAL(got->GetHash(), tx->GetHash());
+    BOOST_CHECK_EQUAL(got->GetWitnessHash(), tx->GetWitnessHash());
+    BOOST_CHECK_EQUAL(sent_line.Count(), 1);
+}
+
+// A destination that has answered the discovery probe is sent a stem transaction as a "dandeliontx",
+// and its fee filter does not stop that push either: a destination whose filter is above the stem
+// transaction's feerate is still sent the transaction once, as one "dandeliontx". It answers the
+// probe as a Dandelion node does, with a getdata for the discovery hash. The filter arrives after
+// the answer and before the transaction is queued.
+BOOST_AUTO_TEST_CASE(dandelion_destination_is_sent_the_dandeliontx_below_its_fee_filter)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CTxMemPool& stempool = *m_node.stempool;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION,
+                                     /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a09", /*with_witness=*/true)};
+    {
+        TestMemPoolEntryHelper entry;
+        LOCK2(cs_main, stempool.cs);
+        stempool.addUnchecked(entry.Fee(10000).FromTx(tx));
+    }
+
+    {
+        const std::vector<CInv> answer{CInv(MSG_DANDELION_TX, DANDELION_DISCOVERYHASH)};
+        LogLineCounter answered_line{strprintf("ProcessGetData: Peer %d requested Dandelion discovery hash, marking as Dandelion-capable",
+                                               edge.dest->GetId())};
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*edge.dest);
+        (void)connman.ReceiveMsgFrom(*edge.dest, mm.Make(NetMsgType::GETDATA, answer));
+        edge.dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*edge.dest);
+        // Answered: the getdata handler logs this line where it marks the destination as
+        // Dandelion-capable.
+        BOOST_REQUIRE_EQUAL(answered_line.Count(), 1);
+    }
+    const CAmount fee_filter{1000000};
+    {
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*edge.dest);
+        (void)connman.ReceiveMsgFrom(*edge.dest, mm.Make(NetMsgType::FEEFILTER, fee_filter));
+        edge.dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*edge.dest);
+    }
+    // The filter is in force: the field that the announcement trickle reads holds it.
+    CNodeStateStats stats;
+    BOOST_REQUIRE(peerman.GetNodeStateStats(edge.dest->GetId(), stats));
+    BOOST_REQUIRE_EQUAL(stats.m_fee_filter_received, fee_filter);
+    // The trickle's own test would withhold the transaction: its fee in the stempool is below the
+    // filter's fee for its size.
+    const TxMempoolInfo info{stempool.info(GenTxid::Txid(tx->GetHash()))};
+    BOOST_REQUIRE(info.tx != nullptr);
+    BOOST_REQUIRE(info.fee < CFeeRate{fee_filter}.GetFee(info.vsize));
+    QueueStemTx(peerman, edge, *tx);
+
+    SentMessages sent;
+    LogLineCounter dandelion_line{strprintf("SendMessages: Sending MSG_DANDELION_TX %s to peer=%d", tx->GetHash().ToString(),
+                                            edge.dest->GetId())};
+    peerman.SendMessages(edge.dest);
+    // The queue drain took the Dandelion branch. The branch logs this line before it looks the
+    // transaction up, so the line shows which branch ran even when nothing is sent.
+    BOOST_CHECK_EQUAL(dandelion_line.Count(), 1);
+    const auto dandelion_txs{sent.Payloads(*edge.dest, NetMsgType::DANDELIONTX)};
+    BOOST_CHECK(sent.Payloads(*edge.dest, NetMsgType::TX).empty());
+    BOOST_CHECK(sent.Payloads(*edge.dest, NetMsgType::INV).empty());
+    BOOST_REQUIRE_EQUAL(dandelion_txs.size(), 1U);
+    const CTransactionRef got{ParseTx(dandelion_txs[0], /*reads_witness=*/true)};
+    BOOST_CHECK_EQUAL(got->GetHash(), tx->GetHash());
+    BOOST_CHECK_EQUAL(got->GetWitnessHash(), tx->GetWitnessHash());
+}
+
+// The same for a bloom filter, with NODE_BLOOM offered as above: a destination that has answered the
+// probe, and whose filter matches nothing in the stem transaction, is still sent the transaction
+// once, as one "dandeliontx".
+BOOST_AUTO_TEST_CASE(dandelion_destination_is_sent_the_dandeliontx_outside_its_bloom_filter)
+{
+    const SegwitCacheRestore segwit_cache{*m_node.chainman};
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    const StemEdge edge{MakeStemEdge(peerman, connman, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                                     /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS | NODE_BLOOM),
+                                     PROTOCOL_VERSION, /*relay_txs=*/true, /*wtxid_relay=*/false)};
+    const CTransactionRef tx{StemTx("0x5a0a", /*with_witness=*/true)};
+    AddToStempool(*m_node.stempool, tx);
+
+    {
+        const std::vector<CInv> answer{CInv(MSG_DANDELION_TX, DANDELION_DISCOVERYHASH)};
+        LogLineCounter answered_line{strprintf("ProcessGetData: Peer %d requested Dandelion discovery hash, marking as Dandelion-capable",
+                                               edge.dest->GetId())};
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*edge.dest);
+        (void)connman.ReceiveMsgFrom(*edge.dest, mm.Make(NetMsgType::GETDATA, answer));
+        edge.dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*edge.dest);
+        // Answered, as above.
+        BOOST_REQUIRE_EQUAL(answered_line.Count(), 1);
+    }
+    // One unrelated element. The trickle's own test would withhold the transaction: the filter holds
+    // neither its txid nor the outpoint it spends, and its scripts push no data.
+    CBloomFilter filter{/*nElements=*/10, /*nFPRate=*/0.000001, /*nTweak=*/0, /*nFlagsIn=*/BLOOM_UPDATE_NONE};
+    filter.insert(uint256S("0x5b0a"));
+    BOOST_REQUIRE(!filter.IsRelevantAndUpdate(*tx));
+    {
+        const CNetMsgMaker mm{0};
+        connman.FlushSendBuffer(*edge.dest);
+        (void)connman.ReceiveMsgFrom(*edge.dest, mm.Make(NetMsgType::FILTERLOAD, filter));
+        edge.dest->fPauseSend = false;
+        connman.ProcessMessagesOnce(*edge.dest);
+    }
+    // Loaded: the filterload handler sets this flag where it installs the filter. The destination is
+    // still connected.
+    BOOST_REQUIRE(edge.dest->m_bloom_filter_loaded.load());
+    BOOST_REQUIRE(edge.dest->fDisconnect == false);
+    QueueStemTx(peerman, edge, *tx);
+
+    SentMessages sent;
+    LogLineCounter dandelion_line{strprintf("SendMessages: Sending MSG_DANDELION_TX %s to peer=%d", tx->GetHash().ToString(),
+                                            edge.dest->GetId())};
+    peerman.SendMessages(edge.dest);
+    // The queue drain took the Dandelion branch, as above.
+    BOOST_CHECK_EQUAL(dandelion_line.Count(), 1);
+    const auto dandelion_txs{sent.Payloads(*edge.dest, NetMsgType::DANDELIONTX)};
+    BOOST_CHECK(sent.Payloads(*edge.dest, NetMsgType::TX).empty());
+    BOOST_CHECK(sent.Payloads(*edge.dest, NetMsgType::INV).empty());
+    BOOST_REQUIRE_EQUAL(dandelion_txs.size(), 1U);
+    const CTransactionRef got{ParseTx(dandelion_txs[0], /*reads_witness=*/true)};
+    BOOST_CHECK_EQUAL(got->GetHash(), tx->GetHash());
+    BOOST_CHECK_EQUAL(got->GetWitnessHash(), tx->GetWitnessHash());
 }
 
 // A stem transaction mined before its embargo ends leaves the stempool on block connect alone: its stem child stays,
