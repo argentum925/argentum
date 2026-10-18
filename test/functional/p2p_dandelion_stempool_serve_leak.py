@@ -6,8 +6,10 @@
 
 BIP 156 states one serve rule -- "Receive GETDATA for Dandelion TX: If the peer is not
 inbound and the Dandelion transaction has been advertised to this peer, then reply with
-the Dandelion transaction" -- and the reference implementation answers a plain getdata
-from the relay path alone. Answering one from the stempool hands out a transaction this
+the Dandelion transaction" -- and this node answers a plain getdata from the relay path
+alone, as the reference implementation's fifteen-commit branch does. Its squashed branch
+also answers one from the stempool, for a peer without Dandelion support that it
+announced the transaction to. Answering one from the stempool hands out a transaction this
 node holds but never accepted into its mempool.
 
 The stempool-only state used here is a stem transaction under its embargo, held long

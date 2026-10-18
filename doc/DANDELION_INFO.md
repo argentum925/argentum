@@ -34,7 +34,8 @@ wrong here, argentum keeps. **The BIP text is normative.**
 
 **The reference implementation** is the fork the BIP names, at
 `github.com/dandelion-org/bitcoin`, on two branches — `dandelion-feature-commits` (the work
-as fifteen commits) and `dandelion` (the same work squashed into one). It is a **2018 fork of
+as fifteen commits) and `dandelion` (that work squashed into one commit, plus a probe for
+Dandelion support and an ordinary-transaction path for peers without it). It is a **2018 fork of
 Bitcoin Core**, and that date is the important part: it predates wtxid relay (BIP 339),
 package relay, and most of the relay-layer machinery this tree inherited from a modern Core
 base. Several of its choices are right for its era and wrong for ours — it names a stem
