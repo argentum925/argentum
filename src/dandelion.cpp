@@ -72,6 +72,13 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
         
         hasDandelionPeers = !vDandelionDestination.empty();
         
+        // arg: while no origination destination is set -- from start-up until the first shuffle, or after it left with no
+        // replacement -- the push picks one as the BIP 156 reference does, through setLocalDandelionDestination:
+        // uniformly at random among the destinations carrying the fewest routes (d043e36bb net.cpp:1504-1514). Taking the
+        // first slot that accepts, in connection order, gave a peer that connected first every transaction this node made
+        // until the first shuffle. m_nodes_mutex is recursive.
+        if (!localDandelionDestination) setLocalDandelionDestination();
+
         // Try the current local destination first
         // arg: every line in this function fires once per stem push, so at default level
         // its timing alone tells a log reader the moment this node handed a transaction

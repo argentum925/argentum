@@ -1007,7 +1007,105 @@ void QueueStemTx(PeerManager& peerman, const StemEdge& edge, const CTransaction&
     gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
     BOOST_REQUIRE_EQUAL(queued.Count(), 1);
 }
+
+/** An outbound full-relay peer that has finished its handshake and takes transactions, so a stem push to it is
+ *  queued. The connman owns it and deletes it in StopNodes(). */
+CNode* MakeRelayingDestination(ConnmanTestMsg& connman, NodeId id) EXCLUSIVE_LOCKS_REQUIRED(NetEventsInterface::g_msgproc_mutex)
+{
+    in_addr raw;
+    raw.s_addr = 0xa0b0c001 + static_cast<uint32_t>(id);
+    CNode* dest = new CNode{id, /*sock=*/nullptr, CAddress{CService{raw, 7777}, NODE_NETWORK},
+                            /*nKeyedNetGroupIn=*/0, /*nLocalHostNonceIn=*/0, CAddress(),
+                            /*addrNameIn=*/"", ConnectionType::OUTBOUND_FULL_RELAY, /*inbound_onion=*/false};
+    connman.AddTestNode(*dest);
+    connman.Handshake(*dest, /*successfully_connected=*/true, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                      /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION, /*relay_txs=*/true);
+    TestOnlyResetTimeData();
+    BOOST_REQUIRE(dest->fSuccessfullyConnected == true);
+    BOOST_REQUIRE(dest->fDisconnect == false);
+    return dest;
+}
 } // namespace
+
+// While no origination destination is set (from start-up until the first shuffle), the origination push picks one as
+// the BIP 156 reference does (setLocalDandelionDestination): uniformly at random among the destinations carrying the
+// fewest routes. Here the first slot already carries an inbound route and the second carries none, so the pick must be
+// the second. Taking the first slot in connection order gave a peer that connected first every transaction this node
+// made until the first shuffle.
+BOOST_AUTO_TEST_CASE(first_origination_push_picks_the_least_loaded_destination)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* source = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* first = MakeRelayingDestination(connman, /*id=*/1);
+    CNode* second = MakeRelayingDestination(connman, /*id=*/2);
+    connman.AddDandelionInboundTest(source);
+    connman.AddDandelionDestinationTest(first);
+    connman.AddDandelionDestinationTest(second);
+    connman.AddDandelionRouteTest(source, first);
+    BOOST_REQUIRE(!connman.isLocalDandelionDestinationSet());
+
+    const CInv inv{MSG_DANDELION_TX, uint256S("0x5c01")};
+    BOOST_CHECK(connman.localDandelionDestinationPushInventory(inv));
+    BOOST_CHECK(connman.LocalDandelionDestinationTest() == second);
+
+    // Queued for the second destination, and not for the first.
+    LogLineCounter already_second{strprintf("PushDandelionInventory: %s already queued for peer %d", inv.hash.ToString(), second->GetId())};
+    LogLineCounter fresh_first{strprintf("Queued Dandelion transaction %s for peer %d", inv.hash.ToString(), first->GetId())};
+    BOOST_CHECK(peerman.PushDandelionInventory(second, inv));
+    BOOST_CHECK(peerman.PushDandelionInventory(first, inv));
+    BOOST_CHECK_EQUAL(already_second.Count(), 1);
+    BOOST_CHECK_EQUAL(fresh_first.Count(), 1);
+}
+
+// With no inbound routes, as on a node that takes no inbound peers, both destinations carry the fewest routes, so each
+// is the pick half the time. Forty fresh picks land on both; a rule that broke the tie by slot, first or last, would
+// pick the same one forty times. A wrong failure has odds of 2^-39.
+BOOST_AUTO_TEST_CASE(origination_push_picks_among_tied_destinations_at_random)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    CNode* first = MakeRelayingDestination(connman, /*id=*/1);
+    CNode* second = MakeRelayingDestination(connman, /*id=*/2);
+    connman.AddDandelionDestinationTest(first);
+    connman.AddDandelionDestinationTest(second);
+
+    int first_picks{0};
+    for (int i = 0; i < 40; ++i) {
+        connman.ResetLocalDandelionDestinationTest();
+        BOOST_REQUIRE(connman.localDandelionDestinationPushInventory(CInv(MSG_DANDELION_TX, uint256S(strprintf("0x5d%02x", i)))));
+        CNode* pick{connman.LocalDandelionDestinationTest()};
+        BOOST_REQUIRE(pick == first || pick == second);
+        if (pick == first) ++first_picks;
+    }
+    BOOST_CHECK(first_picks > 0);
+    BOOST_CHECK(first_picks < 40);
+}
+
+// The pick can be a destination that takes no transactions yet, one whose version message is still to come. The push
+// then falls back to the other destination and makes it the origination destination. Here the destination without
+// routes has no transaction-relay state and the other carries the only route, so the pick is the first and the push
+// must end on the second.
+BOOST_AUTO_TEST_CASE(origination_push_falls_back_when_the_pick_takes_no_transactions)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* source = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* silent = MakeConnectedNode(peerman, connman, /*id=*/1, ConnectionType::OUTBOUND_FULL_RELAY);
+    CNode* relaying = MakeRelayingDestination(connman, /*id=*/2);
+    connman.AddDandelionInboundTest(source);
+    connman.AddDandelionDestinationTest(relaying);
+    connman.AddDandelionDestinationTest(silent);
+    connman.AddDandelionRouteTest(source, relaying);
+
+    const CInv inv{MSG_DANDELION_TX, uint256S("0x5e01")};
+    LogLineCounter refused{strprintf("PushDandelionInventory: peer %d has no tx_relay", silent->GetId())};
+    BOOST_CHECK(connman.localDandelionDestinationPushInventory(inv));
+    BOOST_CHECK_EQUAL(refused.Count(), 1);
+    BOOST_CHECK(connman.LocalDandelionDestinationTest() == relaying);
+}
 
 // A destination that offers NODE_WITNESS is sent the transaction once, as one "tx" with its
 // witness, and is announced nothing. The send records both hash forms as known to the peer, so a

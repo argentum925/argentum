@@ -57,6 +57,32 @@ struct ConnmanTestMsg : public CConnman {
         vDandelionInbound.push_back(pnode);
     }
 
+    // arg: a destination slot filled the way a connecting peer fills it, which sets no origination destination, and a
+    // route placed directly, so a case can give the slots known loads.
+    void AddDandelionDestinationTest(CNode* pnode)
+    {
+        LOCK(m_nodes_mutex);
+        vDandelionDestination.push_back(pnode);
+    }
+
+    void AddDandelionRouteTest(CNode* inbound, CNode* destination)
+    {
+        LOCK(m_nodes_mutex);
+        mDandelionRoutes.emplace(inbound, destination);
+    }
+
+    CNode* LocalDandelionDestinationTest() const
+    {
+        LOCK(m_nodes_mutex);
+        return localDandelionDestination;
+    }
+
+    void ResetLocalDandelionDestinationTest()
+    {
+        LOCK(m_nodes_mutex);
+        localDandelionDestination = nullptr;
+    }
+
     void DandelionShuffleTest()
     {
         DandelionShuffle();

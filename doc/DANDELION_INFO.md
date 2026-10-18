@@ -203,7 +203,8 @@ same inbound peer always gets the same answer — BIP 156's per-inbound-edge req
 ```cpp
 bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
 ```
-Queues inventory for our origination edge, trying alternates if the primary cannot take it.
+Queues inventory for our origination edge, picking that edge first if none is set
+(`setLocalDandelionDestination`) and trying alternates if it cannot take it.
 Returns false when no destination takes it: there is none, or each one is gone or keeps no
 transaction-relay state. The caller then only logs; the transaction stays embargoed and fluffs
 when its timer expires (§6.1).
