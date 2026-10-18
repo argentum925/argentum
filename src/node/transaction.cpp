@@ -257,15 +257,15 @@ TransactionError BroadcastTransaction(NodeContext& node, const CTransactionRef t
             bool pushed = node.connman->localDandelionDestinationPushInventory(embargoTx);
             if (!pushed) {
                 // arg: having nowhere to stem to is not a reason to announce. When no destination
-                // takes the push -- there is none, or none has finished its handshake or keeps
-                // transaction-relay state -- the transaction stays embargoed in the stempool and
+                // takes the push -- there is none, or none keeps transaction-relay state and takes
+                // transactions -- the transaction stays embargoed in the stempool and
                 // fluffs when its timer expires. That is the failsafe BIP156 defines for a stem that
                 // dies, and the way its "decays to that of a Bitcoin node without Dandelion support
                 // due to the Dandelion transaction embargoes" plays out here. A destination that has
-                // not answered the discovery probe still takes the push and is sent the transaction
-                // as an ordinary one, so a node does not come here just because its destinations do
-                // not support Dandelion. The reference implementation has no branch here at all: it
-                // returns the failed push and lets the timer fluff the transaction.
+                // not answered the discovery probe still takes the push if it takes transactions, and
+                // is sent the transaction as an ordinary one, so a node does not come here just because
+                // its destinations do not support Dandelion. The reference implementation has no branch
+                // here at all: it returns the failed push and lets the timer fluff the transaction.
                 //
                 // Announcing immediately would be worst exactly where it happens. An observer
                 // watching a poorly connected node sees a transaction with no plausible upstream

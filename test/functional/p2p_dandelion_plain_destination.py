@@ -13,9 +13,10 @@ transactions is sent none, and a destination that neither relays by wtxid nor of
 NODE_WITNESS is sent no witness transaction. The embargo stays as the failsafe throughout.
 
 The nodes run on mock time. An embargo ends only when the test moves the clock past it, and
-an announcement goes out only when the test moves the clock past the peer's trickle timer. No
-node has more than one peer in its outbound Dandelion pool at a time, so a periodic shuffle can
-only draw that peer again.
+an announcement goes out only when the test moves the clock past the peer's trickle timer. A
+periodic shuffle also runs only after the clock moves. Only node1 ever has two peers in its
+outbound Dandelion pool, and it connects the second and sends it a transaction before its clock
+first moves, so no shuffle redraws the destinations a step relies on.
 
 node0: destination D relays by wtxid and offers NODE_WITNESS. Two inbound peers (S feeds the
 relayed transaction; Y answers the probe) and an addr-fetch peer F are not destinations.
@@ -36,8 +37,9 @@ relayed transaction; Y answers the probe) and an addr-fetch peer F are not desti
  8. SERVED AS SENT -- after the embargo, D's Dandelion getdata is served, by txid without the
     witness and by wtxid with it. F's and Y's are still refused.
 node1 offers NODE_BLOOM, so a peer whose version said relay=0 keeps transaction-relay state:
- 9. NONE TO A PEER THAT TAKES NO TRANSACTIONS -- the push is queued for such a destination and
-    the send path sends it nothing. The transaction fluffs at its embargo.
+ 9. NONE TO A PEER THAT TAKES NO TRANSACTIONS -- the push refuses such a destination, so it is
+    sent nothing; it is the only destination, so the transaction fluffs at its embargo. With a
+    second destination that takes transactions, the node's next transaction goes there.
 node2:
 10. THE ACCEPTED RACE -- a destination is sent an ordinary tx until its probe answer arrives,
     and a dandeliontx, not a tx, after it.
@@ -407,23 +409,40 @@ class DandelionPlainDestinationTest(DigiByteTestFramework):
         self.log.info("9. A destination whose version asked for no transactions is sent none")
         dest = Recorder(relay=False)
         dest_id = self.attach_destination(node, dest, lambda: node.add_outbound_p2p_connection(dest, p2p_idx=2))
-        # The node offers NODE_BLOOM, so the peer keeps transaction-relay state: the push is
-        # queued for it, and the send path is what holds the transaction back.
+        # The node offers NODE_BLOOM, so the peer keeps transaction-relay state, but the push
+        # refuses it: nothing is queued for it, and as the only destination it leaves the
+        # transaction with no stem hop to make.
         assert_equal(self.peer_info(node, dest)["relaytxes"], False)
         start = node.mocktime
         tx = wallet.create_self_transfer(confirmed_only=True)
         with node.assert_debug_log(expected_msgs=[
-                "Queued Dandelion transaction {} for peer {}\n".format(tx["txid"], dest_id),
-                "SendMessages: peer {} does not support Dandelion and takes no transactions; leaving {} embargoed".format(dest_id, tx["txid"])]):
+                "PushDandelionInventory: peer {} does not support Dandelion and takes no transactions\n".format(dest_id),
+                "BroadcastTransaction: no stem destination for {}; leaving it embargoed to fluff on its timer".format(tx["txid"])],
+                unexpected_msgs=["Queued Dandelion transaction {} for peer {}\n".format(tx["txid"], dest_id)]):
             node.sendrawtransaction(tx["hex"])
         dest.sync_with_ping()
         self.check_sent_nothing([dest], [tx])
         assert tx["txid"] not in node.getrawmempool(), "the transaction is no longer embargoed"
 
-        self.log.info("9. The embargo is the failsafe")
-        self.pass_embargo(node, start, [tx])
+        # The clock has not moved on this node yet, so no shuffle can redraw the destinations
+        # while it has two: dest stays the first choice, and the push tries it first.
+        self.log.info("9. With a second destination that takes transactions, the next one goes there")
+        other = Recorder()
+        with node.assert_debug_log(expected_msgs=["to Dandelion destinations at connect (total: 2)"]):
+            node.add_outbound_p2p_connection(other, p2p_idx=3)
+        other_id = self.peer_info(node, other)["id"]
+        moved = wallet.create_self_transfer(confirmed_only=True)
+        with node.assert_debug_log(expected_msgs=[
+                "PushDandelionInventory: peer {} does not support Dandelion and takes no transactions\n".format(dest_id)]):
+            node.sendrawtransaction(moved["hex"])
+        self.check_plain_send(node, other, other_id, moved)
         dest.sync_with_ping()
-        self.check_sent_nothing([dest], [tx])
+        self.check_sent_nothing([dest], [moved])
+
+        self.log.info("9. The embargo is the failsafe")
+        self.pass_embargo(node, start, [tx, moved])
+        dest.sync_with_ping()
+        self.check_sent_nothing([dest], [tx, moved])
 
     def test_probe_race(self, node, wallet):
         self.log.info("10. A destination is sent an ordinary tx until its probe answer arrives")

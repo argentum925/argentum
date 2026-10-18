@@ -91,7 +91,7 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
                     LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Successfully pushed to peer=%d\n", localDandelionDestination->GetId());
                     return true;
                 }
-                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Failed to push to peer=%d (likely no tx_relay)\n", localDandelionDestination->GetId());
+                LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: Failed to push to peer=%d (no tx_relay, or it takes no transactions)\n", localDandelionDestination->GetId());
                 triedDestinations.push_back(localDandelionDestination);
             }
         }
@@ -135,7 +135,7 @@ bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
     if (!hasDandelionPeers) {
         LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: No stem destination available; the transaction stays embargoed and fluffs when its timer expires\n");
     } else {
-        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay support); the transaction stays embargoed and fluffs when its timer expires\n",
+        LogPrint(BCLog::DANDELION, "localDandelionDestinationPushInventory: All %d Dandelion destinations failed (no tx_relay, or none takes transactions); the transaction stays embargoed and fluffs when its timer expires\n",
                  triedDestinations.size());
     }
     return false;

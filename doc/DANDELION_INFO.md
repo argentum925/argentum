@@ -301,7 +301,11 @@ bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
 Queues a stem transaction for one peer, skipping one this node has already sent or queued to
 that peer. Returns **true** for such a transaction. A false return reads as "this destination
 is unusable": for this node's own transaction the caller would then try the other destinations
-and keep the first that accepts it, putting the transaction on a second stem edge.
+and keep the first that accepts it, putting the transaction on a second stem edge. It returns
+false for a peer that has not answered the discovery probe and asked for no transactions; nothing
+has gone to that peer, so the destination that accepts is the transaction's only stem edge. Such
+a peer keeps transaction-relay state only under `-peerbloomfilters`, and the push takes it again
+once a filterload or filterclear turns its relay on.
 
 ## Message Flow and Processing
 
@@ -382,7 +386,9 @@ A destination that has not answered is sent the transaction **itself**, as an or
 relays it as one: the worst case BIP 156 describes, in which "transactions make at least one hop
 before diffusing". It is pushed, never announced, because a plain `getdata` is never answered
 from the stempool (see The Serve Rule). The embargo stays as the failsafe. A peer whose `version`
-asked for no transactions is sent none, and a peer that neither relays by wtxid nor offers
+asked for no transactions is sent none: the push refuses it, so this node's own transaction goes
+to another destination that takes it, while a relayed one routed to it, or an own one with no
+such destination, waits out its embargo. A peer that neither relays by wtxid nor offers
 `NODE_WITNESS` is sent no transaction that has a witness; such a transaction waits out its
 embargo. The push skips the peer's fee filter and bloom filter, which shape only announcements, so
 a destination whose fee filter is above the transaction's feerate may refuse it; the embargo then

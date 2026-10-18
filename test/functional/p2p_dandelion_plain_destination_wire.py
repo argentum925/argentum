@@ -25,12 +25,12 @@ transaction itself. node0 announces neither transaction back to node1, which it 
 
 BLOCKSONLY -- node3 asked for no transactions. As node0's only outbound peer it still takes the
 destination slot as it connects, and node0 sends it nothing: with -peerbloomfilters=1 node0 keeps
-transaction-relay state for it and withholds the transaction, and without it node0 keeps none and
-the transaction finds no destination. node3 logs no protocol violation and stays connected, and
+transaction-relay state for it but the push refuses it, and without it node0 keeps none; either
+way the transaction finds no destination. node3 logs no protocol violation and stays connected, and
 node0 fluffs the transaction when its embargo expires.
 
 NODEBUG -- at default logging, node0's debug.log names neither a transaction it sent to node1 nor
-one it withheld from node3. With the dandelion category on, the same withhold is logged.
+one it withheld from node3. With the dandelion category on, the same refusal is logged.
 
 No node scores another, and only node0 fills a destination slot.
 """
@@ -143,6 +143,14 @@ def pushed_line(peer_id, tx):
 
 def withheld_line(peer_id, tx):
     return "SendMessages: peer {} does not support Dandelion and takes no transactions; leaving {} embargoed".format(peer_id, tx["txid"])
+
+
+def refused_line(peer_id):
+    return "PushDandelionInventory: peer {} does not support Dandelion and takes no transactions".format(peer_id)
+
+
+def no_destination_line(tx):
+    return "BroadcastTransaction: no stem destination for {}; leaving it embargoed to fluff on its timer".format(tx["txid"])
 
 
 class Recorder(P2PInterface):
@@ -409,13 +417,14 @@ class DandelionPlainDestinationWireTest(DigiByteTestFramework):
         # The receiver's own record decides first.
         self.assert_sent_nothing(node0, node3_id, node3, node0_on_node3, offset3)
         if peerbloomfilters:
-            # node0 keeps transaction-relay state for node3, so the transaction reaches the send
-            # path and is withheld there.
-            assert log_has(node0, withheld_line(node3_id, tx), offset0)
+            # node0 keeps transaction-relay state for node3, but the push refuses a peer that takes
+            # no transactions, so nothing reaches the send path.
+            assert log_has(node0, refused_line(node3_id), offset0)
+            assert not log_has(node0, withheld_line(node3_id, tx), offset0)
         else:
             # node0 keeps none, so the only destination cannot take the transaction.
             assert log_has(node0, "PushDandelionInventory: peer {} has no tx_relay".format(node3_id), offset0)
-            assert log_has(node0, "BroadcastTransaction: no stem destination for {}; leaving it embargoed to fluff on its timer".format(tx["txid"]), offset0)
+        assert log_has(node0, no_destination_line(tx), offset0)
         assert tx["txid"] not in node0.getrawmempool()
 
         self.log.info("BLOCKSONLY ({} -peerbloomfilters): node0 fluffs it when its embargo expires".format(label))
@@ -464,12 +473,13 @@ class DandelionPlainDestinationWireTest(DigiByteTestFramework):
             for h in (tx["txid"], tx["wtxid"]):
                 assert h not in text, "node0's debug.log names {} at default logging".format(h)
 
-        self.log.info("NODEBUG: control -- with the dandelion category on, node0 logs the same withhold")
+        self.log.info("NODEBUG: control -- with the dandelion category on, node0 logs the same refusal")
         offset_on = log_offset(node0)
         node0.logging(include=["dandelion"])
         probe = self.wallet.create_self_transfer(confirmed_only=True)
         node0.sendrawtransaction(probe["hex"])
-        self.wait_until(lambda: log_has(node0, withheld_line(node3_id, probe), offset_on), timeout=SHORT_PUSH_TIMEOUT)
+        self.wait_until(lambda: log_has(node0, no_destination_line(probe), offset_on), timeout=SHORT_PUSH_TIMEOUT)
+        assert log_has(node0, refused_line(node3_id), offset_on)
 
     def test_whole_run(self):
         self.log.info("No node scored another, and only node0 filled a destination slot")

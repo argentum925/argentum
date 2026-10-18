@@ -914,6 +914,11 @@ std::string NoTxsLine(const CNode& dest, const CTransaction& tx)
                      dest.GetId(), tx.GetHash().ToString());
 }
 
+std::string RefusedNoTxsLine(const CNode& dest)
+{
+    return strprintf("PushDandelionInventory: peer %d does not support Dandelion and takes no transactions", dest.GetId());
+}
+
 std::string NoWitnessLine(const CNode& dest, const CTransaction& tx)
 {
     return strprintf("SendMessages: peer %d does not support Dandelion and cannot parse the witness of %s; leaving it embargoed",
@@ -1008,9 +1013,12 @@ void QueueStemTx(PeerManager& peerman, const StemEdge& edge, const CTransaction&
     BOOST_REQUIRE_EQUAL(queued.Count(), 1);
 }
 
-/** An outbound full-relay peer that has finished its handshake and takes transactions, so a stem push to it is
- *  queued. The connman owns it and deletes it in StopNodes(). */
-CNode* MakeRelayingDestination(ConnmanTestMsg& connman, NodeId id) EXCLUSIVE_LOCKS_REQUIRED(NetEventsInterface::g_msgproc_mutex)
+/** An outbound full-relay peer that has finished its handshake, by default one that takes transactions, so a stem
+ *  push to it is queued. With relay_txs false its version asks for no transactions; it keeps transaction-relay state
+ *  only if local_services offers NODE_BLOOM. The connman owns it and deletes it in StopNodes(). */
+CNode* MakeRelayingDestination(ConnmanTestMsg& connman, NodeId id, bool relay_txs = true,
+                               ServiceFlags local_services = ServiceFlags(NODE_NETWORK | NODE_WITNESS))
+    EXCLUSIVE_LOCKS_REQUIRED(NetEventsInterface::g_msgproc_mutex)
 {
     in_addr raw;
     raw.s_addr = 0xa0b0c001 + static_cast<uint32_t>(id);
@@ -1019,7 +1027,7 @@ CNode* MakeRelayingDestination(ConnmanTestMsg& connman, NodeId id) EXCLUSIVE_LOC
                             /*addrNameIn=*/"", ConnectionType::OUTBOUND_FULL_RELAY, /*inbound_onion=*/false};
     connman.AddTestNode(*dest);
     connman.Handshake(*dest, /*successfully_connected=*/true, /*remote_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS),
-                      /*local_services=*/ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION, /*relay_txs=*/true);
+                      local_services, PROTOCOL_VERSION, relay_txs);
     TestOnlyResetTimeData();
     BOOST_REQUIRE(dest->fSuccessfullyConnected == true);
     BOOST_REQUIRE(dest->fDisconnect == false);
@@ -1105,6 +1113,89 @@ BOOST_AUTO_TEST_CASE(origination_push_falls_back_when_the_pick_takes_no_transact
     BOOST_CHECK(connman.localDandelionDestinationPushInventory(inv));
     BOOST_CHECK_EQUAL(refused.Count(), 1);
     BOOST_CHECK(connman.LocalDandelionDestinationTest() == relaying);
+}
+
+// With NODE_BLOOM offered (-peerbloomfilters), a destination whose version asked for no transactions keeps
+// transaction-relay state but takes none, and it has not answered the discovery probe. The push must call it
+// unusable, so this node's own transaction goes to the other destination. A push that reported success left the
+// transaction with that peer, which takes none: it waited out its embargo and fluffed from this node, the first hop
+// it made, which marks this node as its origin.
+BOOST_AUTO_TEST_CASE(origination_push_skips_a_destination_that_takes_no_txs)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* source = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* no_txs = MakeRelayingDestination(connman, /*id=*/1, /*relay_txs=*/false,
+                                            ServiceFlags(NODE_NETWORK | NODE_WITNESS | NODE_BLOOM));
+    CNode* relaying = MakeRelayingDestination(connman, /*id=*/2);
+    connman.AddDandelionInboundTest(source);
+    connman.AddDandelionDestinationTest(relaying);
+    connman.AddDandelionDestinationTest(no_txs);
+    connman.AddDandelionRouteTest(source, relaying);
+
+    const CInv inv{MSG_DANDELION_TX, uint256S("0x5e02")};
+    LogLineCounter refused{RefusedNoTxsLine(*no_txs)};
+    BOOST_CHECK(connman.localDandelionDestinationPushInventory(inv));
+    BOOST_CHECK_EQUAL(refused.Count(), 1);
+    BOOST_CHECK(connman.LocalDandelionDestinationTest() == relaying);
+}
+
+// The same peer may turn transaction relay on later: with NODE_BLOOM offered, a filterclear (or a filterload) sets it.
+// From then on the push takes it again.
+BOOST_AUTO_TEST_CASE(destination_that_turns_relay_on_takes_the_push_again)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* no_txs = MakeRelayingDestination(connman, /*id=*/1, /*relay_txs=*/false,
+                                            ServiceFlags(NODE_NETWORK | NODE_WITNESS | NODE_BLOOM));
+    const CInv inv{MSG_DANDELION_TX, uint256S("0x5e03")};
+    BOOST_CHECK(!peerman.PushDandelionInventory(no_txs, inv));
+
+    connman.FlushSendBuffer(*no_txs);
+    (void)connman.ReceiveMsgFrom(*no_txs, CNetMsgMaker{no_txs->GetCommonVersion()}.Make(NetMsgType::FILTERCLEAR));
+    no_txs->fPauseSend = false;
+    connman.ProcessMessagesOnce(*no_txs);
+    BOOST_REQUIRE(no_txs->fDisconnect == false);
+    BOOST_CHECK(peerman.PushDandelionInventory(no_txs, inv));
+}
+
+// A transaction relayed from an inbound peer goes only along that peer's route: BIP 156 sends every Dandelion
+// transaction from one inbound connection to the same destination. When the route leads to a destination that takes
+// no transactions, the push refuses it and nothing moves it to the other destination, which is sent nothing.
+BOOST_AUTO_TEST_CASE(relayed_tx_stays_on_its_route_when_the_destination_takes_no_txs)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* source = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* no_txs = MakeRelayingDestination(connman, /*id=*/1, /*relay_txs=*/false,
+                                            ServiceFlags(NODE_NETWORK | NODE_WITNESS | NODE_BLOOM));
+    CNode* relaying = MakeRelayingDestination(connman, /*id=*/2);
+    connman.AddDandelionInboundTest(source);
+    connman.AddDandelionDestinationTest(no_txs);
+    connman.AddDandelionDestinationTest(relaying);
+    connman.AddDandelionRouteTest(source, no_txs);
+
+    const CTransactionRef tx{StemTx("0x5e04", /*with_witness=*/false)};
+    AddToStempool(*m_node.stempool, tx);
+    {
+        LogLineCounter refused{RefusedNoTxsLine(*no_txs)};
+        LogLineCounter queued{strprintf("Queued dandelion stem transaction %s", tx->GetHash().ToString())};
+        gArgs.ForceSetArg("-dandelionfluff", "0");
+        WITH_LOCK(::cs_main, peerman.RelayDandelionTransaction(*tx, source));
+        gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
+        BOOST_CHECK_EQUAL(refused.Count(), 1);
+        BOOST_CHECK_EQUAL(queued.Count(), 0);
+    }
+
+    SentMessages sent;
+    LogLineCounter sent_line{SentLine(*relaying, *tx)};
+    peerman.SendMessages(relaying);
+    CheckSentNoTx(sent, *relaying);
+    CheckCaptureIsLive(sent, connman, *relaying);
+    BOOST_CHECK_EQUAL(sent_line.Count(), 0);
 }
 
 // A destination that offers NODE_WITNESS is sent the transaction once, as one "tx" with its
@@ -1223,7 +1314,8 @@ BOOST_AUTO_TEST_CASE(non_dandelion_legacy_destination_is_sent_only_txs_without_w
 }
 
 // A destination whose VERSION asked for no transactions is sent nothing. NODE_BLOOM, offered to it
-// here, still gives it transaction-relay state, so the stem transaction is queued for it.
+// here, still gives it transaction-relay state, so the push itself refuses the stem transaction:
+// nothing is queued for it, and SendMessages has nothing to hold back.
 BOOST_AUTO_TEST_CASE(non_dandelion_destination_that_takes_no_txs_is_sent_nothing)
 {
     const SegwitCacheRestore segwit_cache{*m_node.chainman};
@@ -1235,7 +1327,15 @@ BOOST_AUTO_TEST_CASE(non_dandelion_destination_that_takes_no_txs_is_sent_nothing
                                      PROTOCOL_VERSION, /*relay_txs=*/false, /*wtxid_relay=*/false)};
     const CTransactionRef tx{StemTx("0x5a05", /*with_witness=*/true)};
     AddToStempool(*m_node.stempool, tx);
-    QueueStemTx(peerman, edge, *tx);
+    {
+        LogLineCounter refused{RefusedNoTxsLine(*edge.dest)};
+        LogLineCounter queued{strprintf("Queued dandelion stem transaction %s for peer=%d", tx->GetHash().ToString(), edge.dest->GetId())};
+        gArgs.ForceSetArg("-dandelionfluff", "0");
+        WITH_LOCK(::cs_main, peerman.RelayDandelionTransaction(*tx, edge.source));
+        gArgs.ForceSetArg("-dandelionfluff", strprintf("%d", DANDELION_FLUFF));
+        BOOST_CHECK_EQUAL(refused.Count(), 1);
+        BOOST_CHECK_EQUAL(queued.Count(), 0);
+    }
 
     SentMessages sent;
     LogLineCounter no_txs_line{NoTxsLine(*edge.dest, *tx)};
@@ -1243,7 +1343,7 @@ BOOST_AUTO_TEST_CASE(non_dandelion_destination_that_takes_no_txs_is_sent_nothing
     peerman.SendMessages(edge.dest);
     CheckSentNoTx(sent, *edge.dest);
     CheckCaptureIsLive(sent, connman, *edge.dest);
-    BOOST_CHECK_EQUAL(no_txs_line.Count(), 1);
+    BOOST_CHECK_EQUAL(no_txs_line.Count(), 0);
     BOOST_CHECK_EQUAL(sent_line.Count(), 0);
 }
 

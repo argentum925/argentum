@@ -2009,6 +2009,22 @@ bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
                 LogPrint(BCLog::DANDELION, "PushDandelionInventory: %s already queued for peer %d\n", inv.hash.ToString(), pnode->GetId());
                 return true;
             }
+            // arg: a destination that has not answered the discovery probe is sent the transaction itself, and one
+            // whose VERSION asked for no transactions takes none: SendMessages would withhold it there (that branch
+            // stays, as a guard) and it would fluff from this node at its embargo, with no stem hop. Such a peer
+            // keeps transaction-relay state only if this node offers NODE_BLOOM (-peerbloomfilters), and then it
+            // can turn relay on later with a filterload or filterclear, so the flag is read here, at each push. Until
+            // it does, the peer is unusable: for this node's own transaction the caller then tries the other
+            // destinations. The BIP 156 text has no rule for such a peer. Its reference implementation announces the
+            // transaction to it anyway (d043e36bb net_processing.cpp:3614-3627), and so does DigiByte (v8.26.2
+            // net_processing.cpp:6179-6181); this code diverges from both. Announcing ignores what the peer asked
+            // for: a -blocksonly peer running this code disconnects the node that does it, unless that node has the
+            // relay permission there, and an older one logs a protocol violation.
+            if (!peer_ptr->fSupportsDandelion.load() &&
+                !WITH_LOCK(tx_relay->m_bloom_filter_mutex, return tx_relay->m_relay_txs)) {
+                LogPrint(BCLog::DANDELION, "PushDandelionInventory: peer %d does not support Dandelion and takes no transactions\n", pnode->GetId());
+                return false;
+            }
         }
         tx_relay->vInventoryDandelionTxToSend.push_back(inv.hash);
         LogPrint(BCLog::DANDELION, "Queued Dandelion transaction %s for peer %d\n", inv.hash.ToString(), pnode->GetId());
@@ -6731,7 +6747,8 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                         // even if the peer doesn't want regular transaction relay
                         // arg: that holds for the Dandelion transaction sent to a peer that answered the
                         // discovery probe. A peer that has not answered is sent an ordinary transaction
-                        // instead, and the Dandelion block below withholds that from this peer as well.
+                        // instead; the push refuses such a peer when it takes no transactions, and the
+                        // Dandelion block below withholds it from this peer as well, as a guard.
                     }
                 }
 
@@ -6795,7 +6812,8 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                             // expires and this node fluffs the transaction. fSupportsDandelion stays
                             // false until the peer answers the probe, so a capable peer we have only just
                             // connected to is sent an ordinary TX too. Nothing is sent to a peer that
-                            // asked to be sent no transactions, nor a witness transaction to a peer that
+                            // asked to be sent no transactions (the push already refuses it; this check
+                            // stays as a guard), nor a witness transaction to a peer that
                             // cannot parse the witness; the transaction then waits for its embargo. The
                             // peer's fee filter and bloom filter shape announcements only and are not
                             // consulted here: a destination that refuses the transaction leaves it to the
