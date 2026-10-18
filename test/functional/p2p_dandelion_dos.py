@@ -172,8 +172,9 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.test_embargo_is_not_bypassable_by_plain_tx_getdata(node0)
 
         # The relay-count cases need this test's mocks to be the ONLY stem
-        # destinations, and node1 is a real peer that answers the discovery
-        # probe and takes a destination slot. Detach it first.
+        # destinations. node1 dialled node0, so it is an inbound peer here and
+        # holds no destination slot; it is detached anyway, and the wait checks
+        # that node0 holds no destination before the cases add their own.
         self.disconnect_nodes(0, 1)
         self.wait_until(lambda: not self.stemming(node0), timeout=20)
 
@@ -233,9 +234,9 @@ class P2PDandelionDoSTest(DigiByteTestFramework):
         self.log.info("A stem transaction conflicting with the mempool is refused, not relayed, and not revalidated on resend")
         coin = self.wallet.get_utxo()
         tx_first = self.wallet.create_self_transfer(utxo_to_spend=coin, fee=FEE)
-        # A locally submitted transaction is stemmed too while a Dandelion destination
-        # exists, so it reaches the mempool only once its own embargo expires. The
-        # conflict below has to be raced against the mempool, not the stempool.
+        # A locally submitted transaction is embargoed too, so it reaches the
+        # mempool only once its own embargo expires. The conflict below has to be
+        # raced against the mempool, not the stempool.
         node0.sendrawtransaction(tx_first["hex"])
         self.wait_until(lambda: tx_first["txid"] in node0.getrawmempool(), timeout=180)
 

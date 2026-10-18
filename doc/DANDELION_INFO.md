@@ -204,7 +204,9 @@ same inbound peer always gets the same answer — BIP 156's per-inbound-edge req
 bool CConnman::localDandelionDestinationPushInventory(const CInv& inv)
 ```
 Queues inventory for our origination edge, trying alternates if the primary cannot take it.
-Returns false only when no destination exists, which triggers the fallback in §6.1.
+Returns false when no destination takes it: there is none, or each one is gone or keeps no
+transaction-relay state. The caller then only logs; the transaction stays embargoed and fluffs
+when its timer expires (§6.1).
 
 #### SelectFromDandelionDestinations
 ```cpp
@@ -295,9 +297,10 @@ destination. Never re-routes.
 ```cpp
 bool PeerManagerImpl::PushDandelionInventory(CNode* pnode, const CInv& inv)
 ```
-Queues a stem transaction for one peer, skipping anything that peer already holds by either
-set. Returns **true** for an already-delivered transaction: callers read false as "this
-destination is unusable" and would fall back to relaying in the open.
+Queues a stem transaction for one peer, skipping one this node has already sent or queued to
+that peer. Returns **true** for such a transaction. A false return reads as "this destination
+is unusable": for this node's own transaction the caller would then try the other destinations
+and keep the first that accepts it, putting the transaction on a second stem edge.
 
 ## Message Flow and Processing
 
@@ -533,9 +536,9 @@ Both conditions are enforced, and the second is narrower than it looks:
 - **Advertised to this peer** means *this node advertised it*. `setDandelionInventoryKnown`
   records only what we sent; `setDandelionInventoryReceived` records what a peer announced and
   answers the INV rule's "has not been received from this peer". Recording both in one set
-  lets a peer authorise its own fetch — announce a transaction, then ask for it back. Either
-  record means the peer holds it, so inventory de-duplication consults both; only the first
-  authorises a serve.
+  lets a peer authorise its own fetch — announce a transaction, then ask for it back. A stem
+  push is skipped only for a transaction the first records or the send queue holds, and only
+  the first authorises a serve.
 - **The embargo is checked first**, resolved to the txid.
 
 **A plain transaction getdata is never answered from the stempool.** The specification defines
