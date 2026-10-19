@@ -526,11 +526,16 @@ void CConnman::AddDandelionDestination(CNode* pnode)
             vDandelionInbound.push_back(pnode);
             isInbound = true;
             LogPrint(BCLog::DANDELION, "Added peer %d to vDandelionInbound during discovery\n", pnode->GetId());
-        } else {
+        } else if (pnode->IsManualOrFullOutboundConn()) {
             vDandelionOutbound.push_back(pnode);
             isOutbound = true;
             LogPrint(BCLog::DANDELION, "Added peer %d to vDandelionOutbound during discovery\n", pnode->GetId());
         }
+        // arg: an ephemeral outbound (addr-fetch, feeler) is NOT added to vDandelionOutbound. The
+        // shuffle draws destinations from that pool without re-checking the connection type, so a
+        // peer parked here by a probe answer could be granted a slot the eligibility check below
+        // would refuse -- the slot the comment there says the shuffle "would never grant". It is
+        // left out of both lists; the inbound and full-relay checks below then return.
     }
     
     LogPrint(BCLog::DANDELION, "AddDandelionDestination: Peer %d confirmed to support Dandelion - inbound=%d, outbound=%d, current destinations=%d\n",

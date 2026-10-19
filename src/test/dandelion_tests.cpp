@@ -820,6 +820,27 @@ BOOST_AUTO_TEST_CASE(clear_test_nodes_empties_the_dandelion_tables)
     BOOST_CHECK(!connman.isLocalDandelionDestinationSet());
 }
 
+// A probe answer over an ephemeral outbound connection (addr-fetch, feeler) must not put the peer in the pool the
+// shuffle draws stem destinations from. Only manual and full-relay outbound peers belong there, as at connect time;
+// otherwise a transaction could be routed to a connection that exists to ask one question and then drop.
+BOOST_AUTO_TEST_CASE(discovery_over_an_ephemeral_outbound_stays_out_of_the_pool)
+{
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* ephemeral = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::ADDR_FETCH);
+    CNode* full = MakeConnectedNode(peerman, connman, /*id=*/1, ConnectionType::OUTBOUND_FULL_RELAY);
+
+    // The ephemeral peer answers the discovery probe: it joins no Dandelion table.
+    connman.AddDandelionDestination(ephemeral);
+    BOOST_CHECK_EQUAL(connman.DandelionOutboundCountTest(), 0U);
+    BOOST_CHECK(!connman.DandelionTablesHoldTest(ephemeral));
+
+    // Control: a full-relay outbound peer answering the same probe does join the pool and takes a slot.
+    connman.AddDandelionDestination(full);
+    BOOST_CHECK_EQUAL(connman.DandelionOutboundCountTest(), 1U);
+    BOOST_CHECK(connman.DandelionTablesHoldTest(full));
+}
+
 // arg: a stem destination that does not support Dandelion -- it has not answered the discovery
 // probe -- cannot take a Dandelion transaction, so SendMessages sends it each stem transaction
 // itself, as an ordinary "tx": BIP 156's worst case, in which "transactions make at least one hop
