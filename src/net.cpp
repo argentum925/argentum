@@ -3442,6 +3442,13 @@ void CConnman::StopNodes()
 void CConnman::DeleteNode(CNode* pnode)
 {
     assert(pnode);
+    // arg: the Dandelion routing tables hold raw CNode*, so none may still name a peer freed here. Every path takes
+    // the peer out of them first -- CloseDandelionConnections in DisconnectNodes, the clears in StopNodes -- and a
+    // path that skipped that step would leave a pointer to freed memory, as StopNodes once did. Running on from that
+    // is not safe, so this aborts, as FinalizeNode's consistency check does after the last peer is removed. The lock
+    // is released before FinalizeNode, which takes cs_main: the stem path takes cs_main, then m_nodes_mutex.
+    const bool held{WITH_LOCK(m_nodes_mutex, return DandelionTablesHold(pnode))};
+    assert(!held);
     m_msgproc->FinalizeNode(*pnode);
     delete pnode;
 }

@@ -35,6 +35,13 @@ struct ConnmanTestMsg : public CConnman {
     void ClearTestNodes()
     {
         LOCK(m_nodes_mutex);
+        // arg: the Dandelion routing tables hold raw CNode*, and the loop below frees the peers they may name, so
+        // empty them first, as StopNodes does.
+        mDandelionRoutes.clear();
+        vDandelionDestination.clear();
+        vDandelionInbound.clear();
+        vDandelionOutbound.clear();
+        localDandelionDestination = nullptr;
         for (CNode* node : m_nodes) {
             delete node;
         }
@@ -81,6 +88,18 @@ struct ConnmanTestMsg : public CConnman {
     {
         LOCK(m_nodes_mutex);
         localDandelionDestination = nullptr;
+    }
+
+    void SetLocalDandelionDestinationTest(CNode* pnode)
+    {
+        LOCK(m_nodes_mutex);
+        localDandelionDestination = pnode;
+    }
+
+    bool DandelionTablesHoldTest(const CNode* pnode) const
+    {
+        LOCK(m_nodes_mutex);
+        return DandelionTablesHold(pnode);
     }
 
     void DandelionShuffleTest()

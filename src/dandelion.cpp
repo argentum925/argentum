@@ -281,6 +281,21 @@ CNode* CConnman::SelectFromDandelionDestinations() const
     return dandelionDestination;
 }
 
+// arg: true while any Dandelion table still names pnode -- the inbound, outbound and destination lists, either side
+// of a route, or the origination destination. CloseDandelionConnections removes it from all of them.
+bool CConnman::DandelionTablesHold(const CNode* pnode) const
+{
+    AssertLockHeld(m_nodes_mutex);
+    if (localDandelionDestination == pnode) return true;
+    for (const auto& [inbound, destination] : mDandelionRoutes) {
+        if (inbound == pnode || destination == pnode) return true;
+    }
+    for (const std::vector<CNode*>* table : {&vDandelionInbound, &vDandelionOutbound, &vDandelionDestination}) {
+        if (std::find(table->begin(), table->end(), pnode) != table->end()) return true;
+    }
+    return false;
+}
+
 void CConnman::CloseDandelionConnections(const CNode* const pnode)
 {
     AssertLockHeld(m_nodes_mutex);

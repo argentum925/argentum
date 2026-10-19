@@ -1762,6 +1762,7 @@ private:
     std::vector<CNode*> vDandelionInbound GUARDED_BY(m_nodes_mutex);
     std::vector<CNode*> vDandelionOutbound GUARDED_BY(m_nodes_mutex);
     void CloseDandelionConnections(const CNode* const pnode) EXCLUSIVE_LOCKS_REQUIRED(m_nodes_mutex);
+    bool DandelionTablesHold(const CNode* pnode) const EXCLUSIVE_LOCKS_REQUIRED(m_nodes_mutex);
     void DandelionShuffle();
 
     // Dandelion++ thread

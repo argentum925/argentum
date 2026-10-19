@@ -769,6 +769,57 @@ BOOST_AUTO_TEST_CASE(stopnodes_clears_the_dandelion_routing_tables)
     BOOST_CHECK(!connman.localDandelionDestinationPushInventory(CInv(MSG_DANDELION_TX, uint256S("0x5b"))));
 }
 
+// DeleteNode refuses to free a peer that any Dandelion table still names. The check behind it counts a peer as named
+// in each table, and on both sides of a route, and does not count a peer that no table names.
+BOOST_AUTO_TEST_CASE(dandelion_tables_hold_a_peer_named_in_any_table)
+{
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* unnamed = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* inbound = MakeConnectedNode(peerman, connman, /*id=*/1, ConnectionType::INBOUND);
+    CNode* outbound = MakeConnectedNode(peerman, connman, /*id=*/2, ConnectionType::OUTBOUND_FULL_RELAY);
+    CNode* destination = MakeConnectedNode(peerman, connman, /*id=*/3, ConnectionType::OUTBOUND_FULL_RELAY);
+    CNode* route_from = MakeConnectedNode(peerman, connman, /*id=*/4, ConnectionType::INBOUND);
+    CNode* route_to = MakeConnectedNode(peerman, connman, /*id=*/5, ConnectionType::OUTBOUND_FULL_RELAY);
+    CNode* origination = MakeConnectedNode(peerman, connman, /*id=*/6, ConnectionType::OUTBOUND_FULL_RELAY);
+    BOOST_CHECK(!connman.DandelionTablesHoldTest(inbound));
+
+    connman.AddDandelionInboundTest(inbound);
+    connman.AddDandelionOutboundTest(outbound);
+    connman.AddDandelionDestinationTest(destination);
+    connman.AddDandelionRouteTest(route_from, route_to);
+    connman.SetLocalDandelionDestinationTest(origination);
+    for (CNode* named : {inbound, outbound, destination, route_from, route_to, origination}) {
+        BOOST_CHECK_MESSAGE(connman.DandelionTablesHoldTest(named), "peer " << named->GetId() << " is named but not held");
+    }
+    BOOST_CHECK(!connman.DandelionTablesHoldTest(unnamed));
+}
+
+// ClearTestNodes frees the test peers, so it empties the Dandelion tables first, as StopNodes does; otherwise the
+// tables would name freed peers until the fixture's StopNodes clears them.
+BOOST_AUTO_TEST_CASE(clear_test_nodes_empties_the_dandelion_tables)
+{
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    PeerManager& peerman = *m_node.peerman;
+    CNode* inbound = MakeConnectedNode(peerman, connman, /*id=*/0, ConnectionType::INBOUND);
+    CNode* outbound = MakeConnectedNode(peerman, connman, /*id=*/1, ConnectionType::OUTBOUND_FULL_RELAY);
+    connman.AddDandelionInboundTest(inbound);
+    connman.AddDandelionOutboundTest(outbound);
+    connman.AddDandelionDestinationTest(outbound);
+    connman.AddDandelionRouteTest(inbound, outbound);
+    connman.SetLocalDandelionDestinationTest(outbound);
+
+    peerman.FinalizeNode(*inbound);
+    peerman.FinalizeNode(*outbound);
+    connman.ClearTestNodes();
+
+    BOOST_CHECK_EQUAL(connman.DandelionInboundCountTest(), 0U);
+    BOOST_CHECK_EQUAL(connman.DandelionOutboundCountTest(), 0U);
+    BOOST_CHECK(connman.getAllDandelionDestinations().empty());
+    BOOST_CHECK_EQUAL(connman.DandelionRouteCountTest(), 0U);
+    BOOST_CHECK(!connman.isLocalDandelionDestinationSet());
+}
+
 // arg: a stem destination that does not support Dandelion -- it has not answered the discovery
 // probe -- cannot take a Dandelion transaction, so SendMessages sends it each stem transaction
 // itself, as an ordinary "tx": BIP 156's worst case, in which "transactions make at least one hop
