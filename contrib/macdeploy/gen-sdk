@@ -38,7 +38,7 @@ def run():
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
 
     parser.add_argument('xcode_app', metavar='XCODEAPP', nargs=1)
-    parser.add_argument("-o", metavar='OUTSDKTGZ', nargs=1, dest='out_sdktgz', required=False)
+    parser.add_argument("-o", metavar='OUTSDKTGZ', dest='out_sdktgz', type=pathlib.Path, required=False)
 
     args = parser.parse_args()
 
@@ -65,11 +65,7 @@ def run():
     xcode_libcxx_dir = xcode_app.joinpath("Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/include/c++/v1")
     assert xcode_libcxx_dir.is_dir()
 
-    if args.out_sdktgz:
-        out_sdktgz_path = pathlib.Path(args.out_sdktgz_path)
-    else:
-        # Construct our own out_sdktgz if not specified on the command line
-        out_sdktgz_path = pathlib.Path("./{}.tar.gz".format(out_name))
+    out_sdktgz_path = args.out_sdktgz or pathlib.Path("./{}.tar.gz".format(out_name))
 
     def tarfp_add_with_base_change(tarfp, dir_to_add, alt_base_dir):
         """Add all files in dir_to_add to tarfp, but prepent MEMBERPREFIX to the files'
