@@ -1,9 +1,9 @@
-DigiByte Core
-=============
+argentum
+========
 
 Intro
 -----
-DigiByte is a free open source peer-to-peer electronic cash system that is
+argentum is a free open source peer-to-peer electronic cash system that is
 completely decentralized, without the need for a central server or trusted
 parties.  Users hold the crypto keys to their own money and transact directly
 with each other, with the help of a P2P network to check for double-spending.
@@ -11,16 +11,16 @@ with each other, with the help of a P2P network to check for double-spending.
 
 Setup
 -----
-Unpack the files into a directory and run digibyte-qt.exe.
+Unpack the files into a directory and run argentum-qt.exe.
 
-DigiByte Core is the original DigiByte client and it builds the backbone of the network.
-However, it downloads and stores the entire history of DigiByte transactions;
+argentum downloads and stores the entire history of argentum transactions;
 depending on the speed of your computer and network connection, the synchronization
 process can take anywhere from a few hours to a day or more.
 
-See the digibyte wiki at:
-  https://en.digibyte.it/wiki/Main_Page
+See the project website at:
+  https://argentum925.github.io
 for more help and information.
+
 Upgrading from Argentum 4.14.x
 ------------------------------
 On Windows this wallet and the 4.14.x wallet store their settings under the
