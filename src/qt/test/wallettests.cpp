@@ -108,6 +108,20 @@ uint256 SendCoins(wallet::CWallet& wallet, SendCoinsDialog& sendCoinsDialog, con
     return txid;
 }
 
+//! Sum the outputs of a wallet transaction that pay to address.
+CAmount AmountPaidTo(wallet::CWallet& wallet, const uint256& txid, const CTxDestination& address)
+{
+    const CScript script{GetScriptForDestination(address)};
+    LOCK(wallet.cs_wallet);
+    const wallet::CWalletTx* wtx{wallet.GetWalletTx(txid)};
+    assert(wtx);
+    CAmount paid{0};
+    for (const CTxOut& out : wtx->tx->vout) {
+        if (out.scriptPubKey == script) paid += out.nValue;
+    }
+    return paid;
+}
+
 //! Find index of txid in transaction list.
 QModelIndex FindTx(const QAbstractItemModel& model, const uint256& txid)
 {
@@ -454,6 +468,8 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<wallet::CWallet>& wal
     // Send two transactions, and verify they are added to transaction list.
     TransactionTableModel* transactionTableModel = walletModel.getTransactionTableModel();
     QCOMPARE(transactionTableModel->rowCount({}), 105);
+    // VerifyUseAvailableBalance left "Subtract fee from amount" ticked; the first send clears the form.
+    QVERIFY(sendCoinsDialog.findChild<QCheckBox*>("checkboxSubtractFeeFromAmount")->isChecked());
     uint256 txid1 = SendCoins(*wallet.get(), sendCoinsDialog, PKHash(), 5 * COIN);
     uint256 txid2 = SendCoins(*wallet.get(), sendCoinsDialog, PKHash(), 10 * COIN);
     // Transaction table model updates on a QueuedConnection, so process events to ensure it's updated.
@@ -461,6 +477,12 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<wallet::CWallet>& wal
     QCOMPARE(transactionTableModel->rowCount({}), 107);
     QVERIFY(FindTx(*transactionTableModel, txid1).isValid());
     QVERIFY(FindTx(*transactionTableModel, txid2).isValid());
+
+    // Verify the dialog paid the address what was entered. The fee came out of the first send only.
+    const CAmount paid1{AmountPaidTo(*wallet, txid1, PKHash())};
+    QVERIFY(paid1 < 5 * COIN);
+    QVERIFY(paid1 > 4 * COIN);
+    QCOMPARE(AmountPaidTo(*wallet, txid2, PKHash()), CAmount{10 * COIN});
 
     // Check current balance on OverviewPage
     OverviewPage overviewPage(platformStyle.get());
