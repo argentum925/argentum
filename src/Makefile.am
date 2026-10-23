@@ -1228,10 +1228,8 @@ check-symbols: $(bin_PROGRAMS)
 	$(AM_V_at) $(PYTHON) $(top_srcdir)/contrib/devtools/symbol-check.py $(bin_PROGRAMS)
 
 check-security: $(bin_PROGRAMS)
-if HARDEN
 	@echo "Checking binary security..."
 	$(AM_V_at) $(PYTHON) $(top_srcdir)/contrib/devtools/security-check.py $(bin_PROGRAMS)
-endif
 
 libdigibyte_ipc_mpgen_input = \
   ipc/capnp/echo.capnp \
