@@ -1031,7 +1031,15 @@ dnl These are used for daemonization in argentumd
 AC_CHECK_DECLS([fork])
 AC_CHECK_DECLS([setsid])
 
-AC_CHECK_DECLS([pipe2])
+dnl Avoid pipe2 on macOS for now: an SDK that declares it gives binaries
+dnl that crash on older macOS versions, which lack it at runtime.
+case $host in
+  *darwin*)
+    ;;
+  *)
+    AC_CHECK_DECLS([pipe2])
+    ;;
+esac
 
 AC_CHECK_FUNCS([timingsafe_bcmp])
 
