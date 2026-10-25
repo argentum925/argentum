@@ -9,6 +9,9 @@
 #include <util/vector.h>
 #include <validation.h> // arg: CheckArgentumHeaderPoW (the per-header PoW rule, applied in presync)
 
+#include <algorithm>
+#include <utility>
+
 // The two constants below are computed using the simulation script in
 // contrib/devtools/headerssync-params.py.
 
@@ -258,6 +261,12 @@ bool HeadersSyncState::ValidateAndStoreRedownloadedHeader(const CBlockHeader& he
         return false;
     }
 
+    // arg: the same per-header rule as the first phase, because this phase counts the work too.
+    if (!CheckArgentumHeaderPoW(header, m_consensus_params, next_height)) {
+        LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: invalid proof of work at height=%i (redownload phase)\n", m_id, next_height);
+        return false;
+    }
+
     // Track work on the redownloaded chain
     m_redownload_chain_work += GetBlockProof(CBlockIndex(header));
 
@@ -332,4 +341,25 @@ CBlockLocator HeadersSyncState::NextHeadersRequestLocator() const
     locator.insert(locator.end(), chain_start_locator.begin(), chain_start_locator.end());
 
     return CBlockLocator{std::move(locator)};
+}
+
+bool HeadersProveWork(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start,
+                      const arith_uint256& minimum_work, const Consensus::Params& params)
+{
+    arith_uint256 proved{chain_start.nChainWork};
+    if (proved >= minimum_work) return true;
+
+    std::vector<std::pair<arith_uint256, size_t>> claims;
+    claims.reserve(headers.size());
+    for (size_t i{0}; i < headers.size(); ++i) {
+        claims.emplace_back(GetBlockProof(CBlockIndex(headers[i])), i);
+    }
+    std::stable_sort(claims.begin(), claims.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+
+    for (const auto& [work, index] : claims) {
+        if (!CheckArgentumHeaderPoW(headers[index], params, chain_start.nHeight + 1 + index)) return false;
+        proved += work;
+        if (proved >= minimum_work) return true;
+    }
+    return false;
 }

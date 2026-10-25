@@ -4,9 +4,17 @@
 #include <auxpow.h>
 #include <chain.h>
 #include <chainparams.h>
+#include <arith_uint256.h>
 #include <consensus/params.h>
+#include <core_io.h>
 #include <headerssync.h>
+#include <net.h>
+#include <net_processing.h>
+#include <netmessagemaker.h>
+#include <protocol.h>
 #include <pow.h>
+#include <test/util/logging.h>
+#include <test/util/net.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
 #include <algorithm>
@@ -119,6 +127,19 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     // Try to sneakily feed back the second chain.
     result = hss->ProcessNextHeaders(second_chain, true);
     BOOST_CHECK(!result.success); // foiled!
+    BOOST_CHECK(hss->GetState() == HeadersSyncState::State::FINAL);
+
+    // A header whose claim does not prove is refused in the second phase too.
+    hss.reset(new HeadersSyncState(0, Params().GetConsensus(), chain_start, chain_work));
+    (void)hss->ProcessNextHeaders(first_chain, true);
+    BOOST_CHECK(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
+    std::vector<CBlockHeader> unproved_batch(first_chain.begin(), first_chain.begin() + 100);
+    CBlockHeader unproved_header{first_chain[99]};
+    unproved_header.hashPrevBlock = first_chain[99].GetHash();
+    unproved_header.nBits = 0x03000001;
+    unproved_batch.push_back(unproved_header);
+    result = hss->ProcessNextHeaders(unproved_batch, false);
+    BOOST_CHECK(!result.success);
     BOOST_CHECK(hss->GetState() == HeadersSyncState::State::FINAL);
 
     // Now try again, this time feeding the first chain twice.
@@ -470,6 +491,234 @@ BOOST_AUTO_TEST_CASE(compressed_header_auxpow_field_roundtrip)
                         "\"flag set but no auxpow data\"");
     BOOST_CHECK(aux_rebuilt.auxpow == aux.auxpow);
     BOOST_CHECK(aux_rebuilt.GetHash() == aux.GetHash());
+}
+
+// arg: HeadersProveWork proves claimed work before the low-work check believes it. The wire behaviour is in
+// p2p_headers_work_claim.py; this covers what the wire cannot show: the order of the walk, where it stops,
+// and that each header is checked at its own height.
+BOOST_AUTO_TEST_CASE(headers_prove_work)
+{
+    const Consensus::Params& params = Params().GetConsensus();
+    const CBlockIndex* start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+    BOOST_REQUIRE(start);
+
+    std::vector<CBlockHeader> solved;
+    GenerateHeaders(solved, 6, Params().GenesisBlock().GetHash(), Params().GenesisBlock().nVersion,
+            Params().GenesisBlock().nTime, ArithToUint256(0), Params().GenesisBlock().nBits);
+
+    // The same header, with a nonce that fails proof of work.
+    const auto unsolved = [&](CBlockHeader header) {
+        while (CheckProofOfWork(GetPoWAlgoHash(header), header.nBits, params)) ++header.nNonce;
+        return header;
+    };
+    std::vector<CBlockHeader> all_unsolved;
+    for (const CBlockHeader& header : solved) all_unsolved.push_back(unsolved(header));
+
+    // A claim that cannot prove.
+    CBlockHeader unproved{solved.back()};
+    unproved.nBits = 0x03000001;
+    // A larger claim that proves.
+    CBlockHeader larger{solved.back()};
+    larger.nBits = 0x2000ffff;
+    FindProofOfWork(larger);
+
+    const arith_uint256 base{start->nChainWork};
+    const arith_uint256 small_claim{GetBlockProof(CBlockIndex(solved[0]))};
+    const arith_uint256 larger_claim{GetBlockProof(CBlockIndex(larger))};
+    const arith_uint256 unproved_claim{GetBlockProof(CBlockIndex(unproved))};
+    BOOST_REQUIRE(larger_claim > small_claim);
+    BOOST_REQUIRE(unproved_claim > larger_claim);
+
+    using Headers = std::vector<CBlockHeader>;
+    const auto six{arith_uint256{6}};
+
+    // Work the chain already has needs no proof, so no header is checked at all.
+    BOOST_CHECK(HeadersProveWork(all_unsolved, *start, base, params));
+
+    // Honest headers prove what they claim, and no more than that.
+    BOOST_CHECK(HeadersProveWork(solved, *start, base + six * small_claim, params));
+    BOOST_CHECK(!HeadersProveWork(solved, *start, base + six * small_claim + 1, params));
+
+    // A claim that cannot prove fails, wherever it sits and however little work is needed.
+    Headers batch{solved};
+    batch.push_back(unproved);
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + 1, params));
+    batch.assign(1, unproved);
+    batch.insert(batch.end(), solved.begin(), solved.end());
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + 1, params));
+
+    // The largest claim goes first and the walk stops once the minimum is reached. Walking in order or
+    // smallest first would meet an unsolved header and fail.
+    batch = all_unsolved;
+    batch.push_back(larger);
+    BOOST_CHECK(HeadersProveWork(batch, *start, base + larger_claim, params));
+
+    // The walk goes on when the largest claim is not enough, and then the next header counts.
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + larger_claim + 1, params));
+
+    // Each header is checked at its own height. Only the sixth header, at height 6, has no work, and it is
+    // pinned at that height inside a one-height window. A pin one height away must not rescue it.
+    Consensus::Params window_params{params};
+    batch = solved;
+    batch.back() = unsolved(solved.back());
+    while (CheckProofOfWork(batch.back().GetPoWHash(ALGO_SHA256D, params), batch.back().nBits, params)) ++batch.back().nNonce;
+    while (CheckProofOfWork(GetPoWAlgoHash(batch.back()), batch.back().nBits, params) ||
+           CheckProofOfWork(batch.back().GetPoWHash(ALGO_SHA256D, params), batch.back().nBits, params)) ++batch.back().nNonce;
+    window_params.nPowWindowStart = 6;
+    window_params.nPowWindowEnd = 6;
+    window_params.mapPowPinnedBlocks = {{6, batch.back().GetHash()}};
+    BOOST_CHECK(HeadersProveWork(batch, *start, base + six * small_claim, window_params));
+    window_params.nPowWindowStart = 5;
+    window_params.nPowWindowEnd = 5;
+    window_params.mapPowPinnedBlocks = {{5, batch.back().GetHash()}};
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + six * small_claim, window_params));
+    window_params.nPowWindowStart = 7;
+    window_params.nPowWindowEnd = 7;
+    window_params.mapPowPinnedBlocks = {{7, batch.back().GetHash()}};
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + six * small_claim, window_params));
+
+    // The same again from a chain start that is not genesis: the height counts from that start.
+    CBlockIndex later_start;
+    later_start.nHeight = 1000;
+    later_start.nChainWork = base;
+    window_params.nPowWindowStart = 1006;
+    window_params.nPowWindowEnd = 1006;
+    window_params.mapPowPinnedBlocks = {{1006, batch.back().GetHash()}};
+    BOOST_CHECK(HeadersProveWork(batch, later_start, base + six * small_claim, window_params));
+    window_params.mapPowPinnedBlocks = {{6, batch.back().GetHash()}};
+    BOOST_CHECK(!HeadersProveWork(batch, later_start, base + six * small_claim, window_params));
+
+    // The height comes from a header's place in the batch, not from its place in the walk. The larger
+    // claim goes first, which moves the others down, and the pinned first header must still pass.
+    Headers shuffled{batch.back(), solved[1], larger};
+    window_params.nPowWindowStart = 1001;
+    window_params.nPowWindowEnd = 1001;
+    window_params.mapPowPinnedBlocks = {{1001, batch.back().GetHash()}};
+    BOOST_CHECK(HeadersProveWork(shuffled, later_start, base + larger_claim + small_claim + small_claim, window_params));
+}
+
+// arg: mainnet settings, because this is where a header's claim and the work stored for it differ. A real
+// merge-mined sha256d header from height 7,406,663 and its parent. The stored work is the real difference
+// between their chainwork values. The limit sits between that and the claim. It is set through the tip's
+// stored work, by way of the buffer below the tip, because this fixture's chainman does not read
+// -minimumchainwork and mainnet's minimum is zero.
+struct MainnetSetup : public TestingSetup {
+    MainnetSetup() : TestingSetup{ChainType::MAIN} {}
+};
+
+BOOST_FIXTURE_TEST_CASE(known_headers_count_once, MainnetSetup)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    const Consensus::Params& params = Params().GetConsensus();
+
+    CBlockHeader parent;
+    BOOST_REQUIRE(DecodeHexBlockHeader(parent,
+        "0401a324d10e4c242db098dd243a90f22f4766490c5f5c10ef1f196cfa870ad27c225ae2ec134ff2564a5bb5f0d240ba"
+        "8366ed6cf7fbfbe49c2dd65dcceec37d24ed6cdb5d3ee96a5ff7081b0000000001000000010000000000000000000000"
+        "000000000000000000000000000000000000000000ffffffff490376880704383fe96a0881000035aad10000aad10000"
+        "067969696d7000fabe6d6d781290b9768f32f85cf6360b6cf33d57ee39ee121e3af0dd0587fb631c7277a38000000000"
+        "0000000000000001df620d55000000001976a9147a4feca4c5f1539370c138be5e09d14d4969071588ac000000000000"
+        "000000000000000000000000000000000000000000000000000000000000000000000007000000000000000000000000"
+        "00000000000000000000000000000000000000003221745c27292b45a23c228c0b618b42c494285ba440c6df7a8964a6"
+        "f6de191443a85eef9ec3f4eac8ad646cb3318a4924fe7d30fd4319b9eeda63aa19b10f72dffc42a41a6dc7ee443072f6"
+        "5e12520d39314c8637260ac69445d245b185a6c52c51eec132ede0c4a02732bc8e34a7f1926e6c5510612edac342018d"
+        "60a6991b898d665f4ef1014aa33a1512d0e0e0b330b3b74c70c6844a5c782befb06bb6b95d1efc532048420e3903ad3f"
+        "8394e4a0d9f54903513f9ff5d47e440b9f7aaf36650000000000002060c1cba1d1f5eb6c6adc999d45d3dacac657b446"
+        "f667ec4473844f2483929f8f3ec4e928c1d1ae386ca7a55f6e427b2f968d957bd1714f99f59e15cda84e34c0383fe96a"
+        "faa3001c2ee41e27"));
+    CBlockHeader known;
+    BOOST_REQUIRE(DecodeHexBlockHeader(known,
+        "0403df23984ff0d3d3466069fbe6f963a13cf78d1a7719bb2c7781aac2f9f231504badd7ebd9fae39130fac4edb369b7"
+        "7330ea753d88c810bf404cc5eb55f83f6d57bab4543fe96acd9c06190000000001000000010000000000000000000000"
+        "000000000000000000000000000000000000000000ffffffff4e03ebf500046c3fe96a088004abd5230000002f7a706f"
+        "6f6c2e63612f2efc8bfe2f00fabe6d6dbd73b985250d86104a2740e6da81d4f5573c98924679d445bf9936fda363016e"
+        "800000000000000000000000020000000000000000266a24aa21a9ed8eab86f8ec6fc793bcda30bfb79fe80bb854bff9"
+        "3800a00870c527024bdddd1ac6f5052a010000001976a914ff7708c584d9233eeee7c63f312546d6e7c0df5988ac0000"
+        "0000000000000000000000000000000000000000000000000000000000000000000002addb303d2200e5077b1c06e2d7"
+        "78152d54ae6c70972994925ab08c468bf2e389c80e8c3de7b0cabfe0c49292e820ea2d0ed830002677b444880f498539"
+        "7250db00000000070000000000000000000000000000000000000000000000000000000000000000e2f61c3f71d1defd"
+        "3fa999dfa36953755c690689799962b48bebd836974e8cf97d24db2bfa41474bfb2f877d688fac5faa5e10a2808cf9de"
+        "307370b93352e54894857d3e08918f70395d9206410fbfa942f1a889aa5ab8188ec33c2f6e207dc7cd62af95fa5d585e"
+        "f924f52f717af8a6dbb6d9db029f980435d6849cefd06119e7e1d180d0de60396e8634c2ac390bbbb17e614abe31f638"
+        "7a65b60a31d29e3473dac3966e96d279f1360319d2b92ff7d1cb23c833a3d32e6acfd92b78d693787100000000803b21"
+        "45ecdae554bf8e7c1e38f817121d2e217f25cfd4d808afc90000000000000000f6f0ec518b8b2195dc08d84d41b95464"
+        "67e087506f2e3010c0e070332f188f096c3fe96aefac01199404f710"));
+    BOOST_REQUIRE(known.GetHash() == uint256S("f056b5c56bafebdb1f163783915815769ba35358779cea834954d0d54da8cbb0"));
+    BOOST_REQUIRE(known.hashPrevBlock == parent.GetHash());
+    BOOST_REQUIRE(CheckArgentumHeaderPoW(known, params, 7406663));
+
+    const arith_uint256 minimum{UintToArith256(uint256S("1000000000000000"))};
+    const arith_uint256 stored_work{UintToArith256(uint256S("dcb7a9d000"))};
+    BOOST_REQUIRE(GetBlockProof(CBlockIndex(known)) >= minimum);
+    BOOST_REQUIRE(stored_work < minimum);
+
+    auto& chainman = *m_node.chainman;
+    {
+        LOCK(cs_main);
+        CBlockIndex* tip{chainman.ActiveChain().Tip()};
+        tip->nChainWork = minimum + 144 * GetBlockProof(*tip);
+    }
+    const auto add_known = [&](const CBlockHeader& header, CBlockIndex* prev, int height, const arith_uint256& work) {
+        LOCK(cs_main);
+        auto [it, inserted] = chainman.m_blockman.m_block_index.try_emplace(header.GetHash(), header);
+        BOOST_REQUIRE(inserted);
+        it->second.phashBlock = &it->first;
+        it->second.pprev = prev;
+        it->second.nHeight = height;
+        it->second.nChainWork = work;
+        return &it->second;
+    };
+    CBlockIndex* parent_index{add_known(parent, nullptr, 7406662, arith_uint256{4096})};
+    add_known(known, parent_index, 7406663, arith_uint256{4096} + stored_work);
+
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    in_addr raw;
+    raw.s_addr = 0xa0b0c0a0;
+    CNode* peer = new CNode{/*id=*/0, /*sock=*/nullptr, CAddress{CService{raw, 7777}, NODE_NETWORK},
+                            /*nKeyedNetGroupIn=*/0, /*nLocalHostNonceIn=*/0, CAddress(),
+                            /*addrNameIn=*/"", ConnectionType::INBOUND, /*inbound_onion=*/false};
+    connman.AddTestNode(*peer);
+    connman.Handshake(*peer, /*successfully_connected=*/true, ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                      ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION, /*relay_txs=*/true);
+    const auto send = [&](const std::vector<CBlockHeader>& headers) EXCLUSIVE_LOCKS_REQUIRED(NetEventsInterface::g_msgproc_mutex) {
+        std::vector<CBlock> blocks;
+        for (const CBlockHeader& header : headers) blocks.emplace_back(header);
+        connman.FlushSendBuffer(*peer);
+        (void)connman.ReceiveMsgFrom(*peer, CNetMsgMaker{PROTOCOL_VERSION}.Make(NetMsgType::HEADERS, blocks));
+        peer->fPauseSend = false;
+        connman.ProcessMessagesOnce(*peer);
+        (void)m_node.peerman->SendMessages(peer); // where a punished peer is disconnected
+    };
+
+    // A new header on top of the known one, with a small claim of its own.
+    CBlockHeader next;
+    next.nVersion = parent.nVersion;
+    next.SetAuxpowVersion(false);
+    next.hashPrevBlock = known.GetHash();
+    next.hashMerkleRoot = ArithToUint256(arith_uint256{1});
+    next.nTime = known.nTime + 60;
+    next.nBits = 0x1e0fffff;
+    BOOST_REQUIRE(GetBlockProof(CBlockIndex(next)) < minimum);
+
+    // The known header counts as what is stored for it, so the batch stays below the minimum.
+    {
+        ASSERT_DEBUG_LOG("Ignoring low-work chain (height=7406664)");
+        send({known, next});
+    }
+    BOOST_CHECK(!peer->fDisconnect);
+
+    // Control: the check is live on this route. A new header whose claim reaches the minimum must prove it.
+    CBlockHeader unproved{next};
+    unproved.nBits = 0x03000001;
+    BOOST_REQUIRE(GetBlockProof(CBlockIndex(unproved)) >= minimum);
+    {
+        ASSERT_DEBUG_LOG("header with invalid proof of work");
+        send({known, unproved});
+    }
+    BOOST_CHECK(peer->fDisconnect);
+
+    m_node.peerman->FinalizeNode(*peer);
+    connman.ClearTestNodes();
 }
 
 BOOST_AUTO_TEST_SUITE_END()

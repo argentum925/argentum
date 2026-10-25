@@ -301,4 +301,19 @@ private:
     State m_download_state{State::PRESYNC};
 };
 
+/** arg: whether these headers prove enough of the work they claim to reach minimum_work.
+ *
+ * The work a headers message adds is what each header's nBits claims. Upstream's
+ * HasValidProofOfWork proves every claim, but ours has no height there, and the historical
+ * PoW window needs one (see CheckArgentumHeaderPoW). Here the height is known. The largest claims
+ * go first and the walk stops once enough is proved. What is left unproved is still checked at
+ * acceptance.
+ *
+ * @param[in] headers      A continuous chain of headers.
+ * @param[in] chain_start  The block index entry the first header connects to.
+ * @return True if chain_start's work plus the proved claims reach minimum_work.
+ */
+bool HeadersProveWork(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start,
+                      const arith_uint256& minimum_work, const Consensus::Params& params);
+
 #endif // DIGIBYTE_HEADERSSYNC_H

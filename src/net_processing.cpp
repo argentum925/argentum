@@ -674,7 +674,7 @@ private:
      *              acceptance by the caller).
      */
     bool IsContinuationOfLowWorkHeadersSync(Peer& peer, CNode& pfrom,
-            std::vector<CBlockHeader>& headers)
+            std::vector<CBlockHeader>& headers, std::optional<bool> full_message = std::nullopt)
         EXCLUSIVE_LOCKS_REQUIRED(peer.m_headers_sync_mutex, !m_headers_presync_mutex, g_msgproc_mutex);
     /** Check work on a headers chain to be processed, and if insufficient,
      * initiate our anti-DoS headers sync mechanism.
@@ -684,8 +684,8 @@ private:
      * @param[in]   chain_start_header  Where these headers connect in our index.
      * @param[in,out]   headers             The headers to be processed.
      *
-     * @return      True if chain was low work (headers will be empty after
-     *              calling); false otherwise.
+     * @return      True if chain was low work, or its claimed work failed to
+     *              prove (headers will be empty after calling); false otherwise.
      */
     bool TryLowWorkHeadersSync(Peer& peer, CNode& pfrom,
                                   const CBlockIndex* chain_start_header,
@@ -3218,10 +3218,10 @@ bool PeerManagerImpl::IsHeadersListMax(const CNode& pfrom, const std::vector<CBl
     return nSize >= m_opts.threshold_headers_size;
 }
 
-bool PeerManagerImpl::IsContinuationOfLowWorkHeadersSync(Peer& peer, CNode& pfrom, std::vector<CBlockHeader>& headers)
+bool PeerManagerImpl::IsContinuationOfLowWorkHeadersSync(Peer& peer, CNode& pfrom, std::vector<CBlockHeader>& headers, std::optional<bool> full_message)
 {
     if (peer.m_headers_sync) {
-        auto result = peer.m_headers_sync->ProcessNextHeaders(headers, IsHeadersListMax(pfrom, headers));
+        auto result = peer.m_headers_sync->ProcessNextHeaders(headers, full_message.value_or(IsHeadersListMax(pfrom, headers)));
         if (result.request_more) {
             auto locator = peer.m_headers_sync->NextHeadersRequestLocator();
             // If we were instructed to ask for a locator, it should not be empty.
@@ -3306,12 +3306,36 @@ bool PeerManagerImpl::IsContinuationOfLowWorkHeadersSync(Peer& peer, CNode& pfro
 
 bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlockIndex* chain_start_header, std::vector<CBlockHeader>& headers)
 {
+    // arg: a header we already have is already in its chain's work, so count from the last leading one we have.
+    size_t known_headers{0};
+    {
+        LOCK(cs_main);
+        for (; known_headers < headers.size(); ++known_headers) {
+            const CBlockIndex* known{m_chainman.m_blockman.LookupBlockIndex(headers[known_headers].GetHash())};
+            if (!known) break;
+            chain_start_header = known;
+        }
+    }
+    // Nothing here is new, so these headers will not use any more memory.
+    if (known_headers == headers.size()) return false;
+    std::vector<CBlockHeader> trimmed;
+    if (known_headers > 0) trimmed.assign(headers.begin() + known_headers, headers.end());
+    const std::vector<CBlockHeader>& new_headers{known_headers > 0 ? trimmed : headers};
+
     // Calculate the total work on this chain.
-    arith_uint256 total_work = chain_start_header->nChainWork + CalculateHeadersWork(headers);
+    arith_uint256 total_work = chain_start_header->nChainWork + CalculateHeadersWork(new_headers);
 
     // Our dynamic anti-DoS threshold (minimum work required on a headers chain
     // before we'll store it)
     arith_uint256 minimum_chain_work = GetAntiDoSWorkThreshold();
+
+    // arg: total_work is what these headers claim, so prove it before relying on it. See HeadersProveWork.
+    if (total_work >= minimum_chain_work &&
+        !HeadersProveWork(new_headers, *chain_start_header, minimum_chain_work, m_chainparams.GetConsensus())) {
+        Misbehaving(peer, 100, "header with invalid proof of work");
+        headers = {};
+        return true;
+    }
 
     // Avoid DoS via low-difficulty-headers by only processing if the headers
     // are part of a chain with sufficient work.
@@ -3322,15 +3346,6 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
         // arg: size-aware -- a new peer's batch can hit the byte cap below 20,000 headers; that still
         // means "may have more", so use IsHeadersListMax, not an exact count compare.
         if (IsHeadersListMax(pfrom, headers)) {
-            // Note: we could advance to the last header in this set that is
-            // known to us, rather than starting at the first header (which we
-            // may already have); however this is unlikely to matter much since
-            // ProcessHeadersMessage() already handles the case where all
-            // headers in a received message are already known and are
-            // ancestors of m_best_header or chainActive.Tip(), by skipping
-            // this logic in that case. So even if the first header in this set
-            // of headers is known, some header in this set must be new, so
-            // advancing to the first unknown header would be a small effect.
             LOCK(peer.m_headers_sync_mutex);
             peer.m_headers_sync.reset(new HeadersSyncState(peer.m_id, m_chainparams.GetConsensus(),
                 chain_start_header, minimum_chain_work));
@@ -3338,9 +3353,12 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
             // Now a HeadersSyncState object for tracking this synchronization
             // is created, process the headers using it as normal. Failures are
             // handled inside of IsContinuationOfLowWorkHeadersSync.
-            (void)IsContinuationOfLowWorkHeadersSync(peer, pfrom, headers);
+            // arg: the sync starts after the headers we already have. The message was full before they
+            // came off, which the state needs to know to ask for more.
+            std::vector<CBlockHeader> sync_headers{new_headers};
+            (void)IsContinuationOfLowWorkHeadersSync(peer, pfrom, sync_headers, /*full_message=*/true);
         } else {
-            LogPrint(BCLog::NET, "Ignoring low-work chain (height=%u) from peer=%d\n", chain_start_header->nHeight + headers.size(), pfrom.GetId());
+            LogPrint(BCLog::NET, "Ignoring low-work chain (height=%u) from peer=%d\n", chain_start_header->nHeight + new_headers.size(), pfrom.GetId());
         }
 
         // The peer has not yet given us a chain that meets our work threshold,
@@ -3528,6 +3546,10 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
         return;
     }
 
+    // arg: a headers sync below can swap `headers` for the batch it releases, so ask now whether the
+    // message as it came in was full.
+    const bool full_message{IsHeadersListMax(pfrom, headers)};
+
     // Before we do any processing, make sure these pass basic sanity checks.
     // We'll rely on headers having valid proof-of-work further down, as an
     // anti-DoS criteria (note: this check is required before passing any
@@ -3652,7 +3674,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     assert(pindexLast);
 
     // Consider fetching more headers if we are not using our headers-sync mechanism.
-    if (!have_headers_sync && IsHeadersListMax(pfrom, headers)) {
+    if (!have_headers_sync && full_message) {
         // Headers message had its maximum size; the peer may have more headers.
         if (MaybeSendGetHeaders(pfrom, GetLocator(pindexLast), peer)) {
             LogPrint(BCLog::NET, "more getheaders (%d) to end to peer=%d (startheight:%d)\n",
@@ -3663,7 +3685,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     // arg: size-aware "may have more headers" -- matches the IsHeadersListMax check at the
     // MaybeSendGetHeaders sibling above. A byte-capped (sub-20,000) batch from a new peer must not read
     // as "peer reached its tip", or it feeds a spurious no-more-headers signal to the anti-DoS path.
-    UpdatePeerStateForReceivedHeaders(pfrom, peer, *pindexLast, received_new_header, IsHeadersListMax(pfrom, headers));
+    UpdatePeerStateForReceivedHeaders(pfrom, peer, *pindexLast, received_new_header, full_message);
 
     // Consider immediately downloading blocks.
     HeadersDirectFetchBlocks(pfrom, peer, *pindexLast);
