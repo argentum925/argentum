@@ -13,7 +13,7 @@ export USE_VALGRIND=1
 export NO_DEPENDS=1
 export BUILD_BDB_5129=true
 export BDB_CONFIGURE_EXTRA="CC=clang CXX=clang++"
-export TEST_RUNNER_EXTRA="--exclude feature_init,rpc_bind,feature_bind_extra"  # Excluded for now, see https://github.com/digibyte/digibyte/issues/17765#issuecomment-602068547
+export TEST_RUNNER_EXTRA="--exclude feature_init,rpc_bind,feature_bind_extra"  # Excluded for now, see https://github.com/bitcoin/bitcoin/issues/17765#issuecomment-602068547
 export GOAL="install"
 # Temporarily pin dwarf 4, until using Valgrind 3.20 or later
 export DIGIBYTE_CONFIG="--enable-zmq --with-bdb BDB_CFLAGS=-I${BASE_ROOT_DIR}/db5/include BDB_LIBS='-L${BASE_ROOT_DIR}/db5/lib -ldb_cxx-5.1' --with-gui=no CC='clang -gdwarf-4' CXX='clang++ -gdwarf-4'"  # TODO enable GUI

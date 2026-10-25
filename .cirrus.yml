@@ -18,7 +18,7 @@ env:  # Global defaults
 # - apt-get is required due to PACKAGE_MANAGER_INSTALL
 # - podman-docker-4.1+ is required due to the use of `podman` when
 #   RESTART_CI_DOCKER_BEFORE_RUN is set and 4.1+ due to the bugfix in 4.1
-#   (https://github.com/digibyte/digibyte/pull/21652#issuecomment-1657098200)
+#   (https://github.com/bitcoin/bitcoin/pull/21652#issuecomment-1657098200)
 # - The ./ci/ depedencies (with cirrus-cli) should be installed:
 #
 #   ```
@@ -106,7 +106,7 @@ task:
   << : *GLOBAL_TASK_TEMPLATE
   persistent_worker:
     labels:
-      type: arm64  # Use arm64 worker to sidestep qemu and avoid a slow CI: https://github.com/digibyte/digibyte/pull/28087#issuecomment-1649399453
+      type: arm64  # Use arm64 worker to sidestep qemu and avoid a slow CI: https://github.com/bitcoin/bitcoin/pull/28087#issuecomment-1649399453
   env:
     FILE_ENV: "./ci/test/00_setup_env_arm.sh"
 

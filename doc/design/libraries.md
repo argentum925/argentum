@@ -100,5 +100,5 @@ class digibyte-qt,digibyted,digibyte-cli,digibyte-wallet bold
 
 ## Work in progress
 
-- Validation code is moving from *libdigibyte_node* to *libdigibyte_kernel* as part of [The libdigibytekernel Project #24303](https://github.com/digibyte/digibyte/issues/24303)
-- Source code organization is discussed in general in [Library source code organization #15732](https://github.com/digibyte/digibyte/issues/15732)
+- Validation code is moving from *libdigibyte_node* to *libdigibyte_kernel* as part of [The libdigibytekernel Project #24303](https://github.com/bitcoin/bitcoin/issues/24303)
+- Source code organization is discussed in general in [Library source code organization #15732](https://github.com/bitcoin/bitcoin/issues/15732)
