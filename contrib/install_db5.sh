@@ -154,6 +154,10 @@ chmod +x dist/config.guess dist/config.sub
 
 cd build_unix/
 
+# BDB's configure tests are old C that recent compilers reject as errors. These are the flags
+# depends/packages/bdb.mk uses. They go in CPPFLAGS because setting CFLAGS would drop BDB's
+# default optimization.
+CPPFLAGS="${CPPFLAGS:-} -Wno-error=implicit-function-declaration -Wno-error=format-security -Wno-error=implicit-int" \
 "${BDB_PREFIX}/${BDB_VERSION}/dist/configure" \
   --enable-cxx --disable-shared --disable-replication --with-pic --prefix="${BDB_PREFIX}" \
   "${@}"
