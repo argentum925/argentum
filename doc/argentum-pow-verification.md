@@ -106,8 +106,9 @@ the window trustlessly from genesis (next section) — for anchored light client
 ## Verifying the window trustlessly (full nodes; rarely, from-genesis light clients)
 
 Only relevant if you validate from genesis without trusting a checkpoint past the window (full nodes do
-this). Implement the three-part rule above: declared-algo, then — in-window only — auxpow-aware sha256d,
-then the exact pin. `nPowWindowStart`/`nPowWindowEnd` and `mapPowPinnedBlocks` in
+this). Implement the three-part rule above: declared-algo, or — in-window only — auxpow-aware sha256d, or
+the exact pin. The order does not change the answer. sha256d is the cheapest, so try it first in the window.
+`nPowWindowStart`/`nPowWindowEnd` and `mapPowPinnedBlocks` in
 `src/kernel/chainparams.cpp` are the authoritative bounds and pin set.
 
 ## Reference values (mainnet)

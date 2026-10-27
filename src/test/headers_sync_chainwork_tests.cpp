@@ -18,6 +18,7 @@
 #include <test/util/setup_common.h>
 #include <validation.h>
 #include <algorithm>
+#include <ctime>
 #include <map>
 #include <memory>
 #include <vector>
@@ -355,6 +356,10 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
         return !CheckProofOfWork(GetPoWAlgoHash(h), h.nBits, params)
             && CheckProofOfWork(h.GetPoWHash(ALGO_SHA256D, params), h.nBits, params);
     };
+    auto declared_only = [&](const CBlockHeader& h) {  // PASSES declared but fails sha256d
+        return CheckProofOfWork(GetPoWAlgoHash(h), h.nBits, params)
+            && !CheckProofOfWork(h.GetPoWHash(ALGO_SHA256D, params), h.nBits, params);
+    };
     auto run = [&](std::vector<CBlockHeader>& chain) {
         HeadersSyncState hss(0, params, chain_start, unreachable_work);
         const bool ok = hss.ProcessNextHeaders(chain, true).success;
@@ -413,6 +418,61 @@ BOOST_AUTO_TEST_CASE(headers_sync_pow_height_gate)
       auto [ok, st] = run(c); params.mapPowPinnedBlocks.clear();
       BOOST_CHECK_MESSAGE(!ok, "a pinned height with a non-matching hash must be rejected");
       BOOST_CHECK(st == St::FINAL); }
+
+    // (j) IN-WINDOW, declared valid, sha256d fails -> ACCEPTED: the ordinary block in the window, which the sha256d arm
+    //     must not shadow.
+    { auto c = make_tip(5, declared_only); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(ok, "an in-window header valid under its declared algo must be accepted");
+      BOOST_CHECK(st == St::PRESYNC); }
+
+    // (k) The same outside the window -> ACCEPTED, the normal rule.
+    { auto c = make_tip(11, declared_only); auto [ok, st] = run(c);
+      BOOST_CHECK_MESSAGE(ok, "an above-window header valid under its declared algo must be accepted");
+      BOOST_CHECK(st == St::PRESYNC); }
+
+    // (l) The window's edges: its first and last heights are inside it, the next height up is not.
+    for (const auto& [height, inside] : std::vector<std::pair<size_t, bool>>{{3, true}, {6, true}, {7, false}}) {
+        auto c = make_tip(height, sha_only);
+        auto [ok, st] = run(c);
+        BOOST_CHECK_MESSAGE(ok == inside, "sha256d-valid header at height " << height);
+        BOOST_CHECK(st == (inside ? St::PRESYNC : St::FINAL));
+    }
+}
+
+// arg: inside the PoW window a header that meets target under sha256d must not make the node run its declared algorithm,
+// which can cost thousands of times more, or a peer can spend the node's CPU with headers solved only under sha256d. The
+// answer is the same in either order (headers_sync_pow_height_gate pins it), so only the cost can show the order. Measured
+// in CPU time against the declared hash itself: 200 headers that each ran argon2d would cost ten times the reference.
+BOOST_AUTO_TEST_CASE(headers_sync_window_tries_sha256d_first)
+{
+    Consensus::Params params = Params().GetConsensus();
+    params.nPowWindowStart = 1;
+    params.nPowWindowEnd = 1000;
+
+    constexpr int HEADERS{200};
+    constexpr int REFERENCE_HASHES{20};
+    std::vector<CBlockHeader> headers(HEADERS);
+    uint32_t nonce{0};
+    for (CBlockHeader& h : headers) {
+        h.nVersion = (Params().GenesisBlock().nVersion & ~BLOCK_VERSION_ALGO) | BLOCK_VERSION_ARGON2D;
+        h.nTime = Params().GenesisBlock().nTime;
+        h.nBits = Params().GenesisBlock().nBits;
+        h.nNonce = nonce++;
+        while (!CheckProofOfWork(h.GetPoWHash(ALGO_SHA256D, params), h.nBits, params)) h.nNonce = nonce++;
+    }
+    BOOST_REQUIRE_EQUAL(headers[0].GetAlgo(), ALGO_ARGON2D);
+
+    std::clock_t start{std::clock()};
+    for (int i = 0; i < REFERENCE_HASHES; ++i) (void)headers[i].GetPoWHash(ALGO_ARGON2D, params);
+    const std::clock_t reference{std::clock() - start};
+
+    int accepted{0};
+    start = std::clock();
+    for (const CBlockHeader& h : headers) accepted += CheckArgentumHeaderPoW(h, params, /*nHeight=*/500);
+    const std::clock_t spent{std::clock() - start};
+
+    BOOST_CHECK_EQUAL(accepted, HEADERS);
+    BOOST_CHECK_MESSAGE(spent < reference, "checking " << HEADERS << " headers took " << spent << " clock ticks, " << REFERENCE_HASHES << " argon2d hashes took " << reference);
 }
 
 // arg: CompressedHeader must round-trip EVERY algo-gated field, or the presync redownload phase

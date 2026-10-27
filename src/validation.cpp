@@ -4028,7 +4028,9 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
 // window only the declared-algo arm applies -- new blocks get no leniency. See
 // doc/argentum-pow-verification.md. Structure (chain-ID / auxpow consistency / allowed algo) is checked
 // once via CheckAuxPowProofOfWork(fCheckHash=false); the hash arms call CheckProofOfWork directly so an
-// in-window declared-algo miss does not log a spurious per-block error.
+// in-window declared-algo miss does not log a spurious per-block error. Inside the window sha256d goes first:
+// the answer is the same in either order, and a header solved only under sha256d must not make the node run
+// its declared algorithm, which can cost over a thousand times more.
 bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight)
 {
     if (!CheckAuxPowProofOfWork(block, params, /*fCheckHash=*/false))
@@ -4038,15 +4040,15 @@ bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& 
                                              : block.GetPoWHash(algo, params);
         return CheckProofOfWork(powHash, block.nBits, params);
     };
-    if (meetsTarget(block.GetAlgo()))                        // normal rule: declared algorithm
-        return true;
     const bool inWindow = params.nPowWindowEnd >= params.nPowWindowStart
                        && nHeight >= params.nPowWindowStart
                        && nHeight <= params.nPowWindowEnd;
+    if (inWindow && meetsTarget(ALGO_SHA256D))               // window: valid sha256d, mis-set algo field
+        return true;
+    if (meetsTarget(block.GetAlgo()))                        // normal rule: declared algorithm
+        return true;
     if (!inWindow)
         return false;
-    if (meetsTarget(ALGO_SHA256D))                           // window: valid sha256d, mis-set algo field
-        return true;
     const auto it = params.mapPowPinnedBlocks.find(nHeight); // window: exact pin (work-less residual)
     return it != params.mapPowPinnedBlocks.end() && it->second == block.GetHash();
 }
