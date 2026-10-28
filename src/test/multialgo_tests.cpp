@@ -40,6 +40,8 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <limits>
+
 using node::BlockAssembler;
 
 namespace {
@@ -403,6 +405,26 @@ BOOST_AUTO_TEST_CASE(reserved_algo_values_are_not_decoded)
         BOOST_CHECK_EQUAL(GetAlgo(GetVersionForAlgo(algo)), algo);
         BOOST_CHECK(GetAlgo(GetVersionForAlgo(algo)) != ALGO_VERUSHASH);
         BOOST_CHECK(GetAlgo(GetVersionForAlgo(algo)) != ALGO_EQUIHASH);
+    }
+}
+
+// arg: which values of the algo field are assigned. Six are; bits outside the field make no difference.
+BOOST_AUTO_TEST_CASE(algo_value_assigned)
+{
+    for (int value{0}; value < 8; ++value) {
+        const bool assigned{value <= 5};
+        BOOST_CHECK_EQUAL(IsAlgoValueAssigned(value << 9), assigned);
+        for (const int other : {0x20000004, 1 << 8, 1 << 12, 1 << 13, (1 << 14) | (1 << 15), 0x1FFF0000, std::numeric_limits<int>::min()}) {
+            BOOST_CHECK_EQUAL(IsAlgoValueAssigned((value << 9) | other), assigned);
+        }
+    }
+}
+
+// arg: the rule's height is parked on every network until it is scheduled.
+BOOST_AUTO_TEST_CASE(strict_algo_field_height)
+{
+    for (const ChainType chain : {ChainType::MAIN, ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
+        BOOST_CHECK_EQUAL(CreateChainParams(*m_node.args, chain)->GetConsensus().nStrictAlgoFieldHeight, 0x7FFFFFFF);
     }
 }
 

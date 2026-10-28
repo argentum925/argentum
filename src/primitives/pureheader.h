@@ -116,6 +116,13 @@ inline int GetVersionForAlgo(int algo)
     }
 }
 
+/** arg: whether bits 9-11 hold a value GetAlgo has a case for (scrypt's value is 0). GetAlgo reads any other
+ *  value as scrypt. Wiring a reserved value into GetAlgo and GetVersionForAlgo makes it assigned here too. */
+inline bool IsAlgoValueAssigned(int nVersion)
+{
+    return GetVersionForAlgo(GetAlgo(nVersion)) == (nVersion & BLOCK_VERSION_ALGO);
+}
+
 /**
  * A block header without auxpow information. This "intermediate step" in
  * constructing the full header breaks the cyclic dependency between auxpow

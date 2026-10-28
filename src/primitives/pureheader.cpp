@@ -29,6 +29,7 @@ uint256 CPureBlockHeader::GetHash() const
 // primitives/pureheader.cpp. The dead `case 1:` (the algo mask can never yield
 // 1) and the SCRYPT default are preserved EXACTLY: any unrecognized version
 // pattern decodes as SCRYPT, which is consensus-critical for historical blocks.
+// From nStrictAlgoFieldHeight ContextualCheckBlockHeader refuses an unassigned value.
 int GetAlgo(int nVersion)
 {
     switch (nVersion & BLOCK_VERSION_ALGO)

@@ -141,6 +141,7 @@ BASE_SCRIPTS = [
     'feature_argentum_taproot_activation.py',
     'feature_argentum_taproot_threshold.py',
     'feature_argentum_algo_field_parity.py',
+    'feature_argentum_algo_field_strict.py',
     'feature_argentum_checkpoint_ordering.py',
     'p2p_argentum_witness_services.py',
     'p2p_argentum_taproot_output_relay.py',  # two nodes: a relayed P2TR payment is refused before Taproot, accepted after

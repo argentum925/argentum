@@ -4385,6 +4385,12 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-for-height", "algorithm not valid at this height");
     }
 
+    // arg: from nStrictAlgoFieldHeight a value with no algorithm is refused, not read as scrypt. Below it GetAlgo's
+    // default stays, so this client and the v14 reference tree agree on every block there.
+    if (nHeight >= consensusParams.nStrictAlgoFieldHeight && !IsAlgoValueAssigned(block.nVersion)) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-value", "algorithm field holds no assigned value");
+    }
+
     // arg: checkpoint test -- HOISTED above GetNextWorkRequired. It is O(1) and already has the
     // height, while the multi-algo retarget below is not; cheap height-based rejections run first.
     // ACCEPTANCE-NEUTRAL: the checks are conjunctive, so the same headers are accepted -- only the

@@ -219,6 +219,7 @@ public:
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup (64-byte ban + per-tx sigop cap) NOT scheduled (placeholder; decoupled from the algo swap)
         consensus.nDsBootstrapBlocks = 700800;   // 1 yr @ 45s — flat 3.0 ARG for miners
         consensus.nDsStepBlocks = 700800;     // 1 yr @ 45s per step
+        consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked, not scheduled
         consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
         consensus.nBlockSequentialAlgoRuleStart2 = 2032000;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -496,6 +497,7 @@ public:
         // plus the four steps now complete at block 10,600 -- under six days.
         consensus.nDsBootstrapBlocks = 1920;
         consensus.nDsStepBlocks = 1920;
+        consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked, not scheduled
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -674,6 +676,7 @@ public:
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup parked (signet de-branded)
         consensus.nDsBootstrapBlocks = 700800;
         consensus.nDsStepBlocks = 700800;
+        consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked with DigitalSilver (signet de-branded)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -800,6 +803,7 @@ public:
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup parked by default (existing tests unaffected); -consensuscleanupheight override activates it
         consensus.nDsBootstrapBlocks = 4;        // tiny: the boundary test walks boot->4 steps->floor in a few blocks
         consensus.nDsStepBlocks = 2;
+        consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked by default; -strictalgofieldheight override activates it
         consensus.nBlockSequentialAlgoRuleStart1 = 200;
         consensus.nBlockSequentialAlgoRuleStart2 = 250;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -865,6 +869,7 @@ public:
         if (opts.bip146_height) consensus.nBIP146Height = *opts.bip146_height;
         // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P accept/reject tests).
         if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
+        if (opts.strict_algo_field_height) consensus.nStrictAlgoFieldHeight = *opts.strict_algo_field_height;
         // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).
         if (opts.pow_window_start) consensus.nPowWindowStart = *opts.pow_window_start;
         if (opts.pow_window_end)   consensus.nPowWindowEnd   = *opts.pow_window_end;

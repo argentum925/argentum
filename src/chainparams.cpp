@@ -48,6 +48,7 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
 
     // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P tests).
     if (args.IsArgSet("-digitalsilverheight")) options.digital_silver_height = static_cast<int>(args.GetIntArg("-digitalsilverheight", 0));
+    if (args.IsArgSet("-strictalgofieldheight")) options.strict_algo_field_height = static_cast<int>(args.GetIntArg("-strictalgofieldheight", 0));
     if (args.IsArgSet("-consensuscleanupheight")) options.consensus_cleanup_height = static_cast<int>(args.GetIntArg("-consensuscleanupheight", 0));
     // arg: regtest-only override of the BIP146 (LOW_S/NULLFAIL) boundary, so a test can stage
     // pre-BIP146 script rules (e.g. exercise DERSIG activation with LOW_S out of range).

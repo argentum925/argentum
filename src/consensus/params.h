@@ -188,6 +188,9 @@ struct Params {
                                         // different height). main = far-future placeholder until scheduled.
     int nDsBootstrapBlocks;             // arg: DigitalSilver bootstrap length (main 700,800 = 1yr@45s; flat 3.0 for miners)
     int nDsStepBlocks;                  // arg: DigitalSilver step length (main 700,800 = 1yr@45s)
+    int nStrictAlgoFieldHeight;         // arg: >= H a block's algo field (nVersion bits 9-11) must hold an
+                                        // assigned value. Below H any other value reads as scrypt, as on the
+                                        // v14 reference tree, which still makes blocks there.
     int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)
     int nBlockSequentialAlgoRuleStart2;
     int nBlockSequentialAlgoMaxCount1;

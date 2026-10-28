@@ -11,7 +11,8 @@ BIP320 rolling mask (`0x1fffe000` = bits 13-28), so ordinary version-rolling set
 intent -- this is live behaviour, not a future concern.
 
 This proves it end-to-end on the wire rather than at the unit level: such a block is not merely
-*decoded* as scrypt, it is ACCEPTED, extends the chain, and the RPC reports it as scrypt.
+*decoded* as scrypt, it is ACCEPTED, extends the chain, and the RPC reports it as scrypt. Regtest parks
+nStrictAlgoFieldHeight; feature_argentum_algo_field_strict.py covers the rule at and above it.
 
 Each block is crafted deterministically (submitblock, coinbase-only, solved as scrypt through the
 framework's digibyte_scrypt PoW binding) so the nVersion under test is exact.

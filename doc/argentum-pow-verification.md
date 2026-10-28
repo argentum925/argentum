@@ -9,7 +9,8 @@ sync past them.
 ## Normal rule (every height except the window below)
 
 Argentum is multi-algo. Each block names its PoW algorithm in the `nVersion` algo field (bits 9–11;
-see `doc/argentum-version-bits.md`). A block is valid when:
+see `doc/argentum-version-bits.md`, which also says when a value with no algorithm is refused). A block
+is valid when:
 
     PoW_hash(block, declared_algo)  ≤  target(block.nBits)
 

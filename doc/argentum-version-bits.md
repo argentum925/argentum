@@ -50,6 +50,11 @@ change; see the activation checklist beside `nVerusSwapHeight` in `src/kernel/ch
 Their height RESTRICTION (mineable only ≥ `nVerusSwapHeight`) lives in the acceptance rule
 `IsAlgoAllowedAtHeight`, never in the decode — the decode stays context-free at every height.
 
+**From `nStrictAlgoFieldHeight` a value with no algorithm is refused.** That height is parked on every
+network for now. At and above it a block whose field holds an unassigned value is invalid
+(`bad-algo-value`). Below it such a block stays valid and reads as scrypt, as on the v14 reference tree.
+Bits outside the field are no part of this rule.
+
 **"Assigned" ≠ "mineable", and assigned values can NEVER be reclaimed.** The algo-swap retires
 lyra2re2/groestl/argon2d/yescrypt (values 2, 3, 4, 5) from *mining* at `nVerusSwapHeight`, but those values
 stay permanently assigned — historical blocks carry them and `GetAlgo` must keep decoding them for replay.
