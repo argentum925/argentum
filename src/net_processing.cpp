@@ -4007,8 +4007,8 @@ void PeerManagerImpl::ProcessCompactBlockTxns(CNode& pfrom, Peer& peer, const Bl
             // Block is either okay, or possibly we received
             // READ_STATUS_CHECKBLOCK_FAILED.
             // Note that CheckBlock can only fail for one of a few reasons:
-            // 1. bad-proof-of-work (impossible here, because we've already
-            //    accepted the header)
+            // 1. bad-proof-of-work (arg: a merge-mining proof's structure only here, which this
+            //    header's proof can fail even though the header is accepted; punished in ProcessBlock)
             // 2. merkleroot doesn't match the transactions given (already
             //    caught in FillBlock with READ_STATUS_FAILED, so
             //    impossible here)

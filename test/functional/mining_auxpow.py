@@ -38,7 +38,7 @@ from test_framework.util import (
 )
 
 
-def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None):
+def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None, padding=0):
     """Build a serialized CAuxPow (hex) committing to aux_hash_hex.
 
     With parent_nonce=None the SHA256D parent is solved against target_hex (used for
@@ -46,13 +46,13 @@ def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce
     NOT solved -- used to grind a SCRYPT parent by trial submission, since Python has
     no scrypt binding and only the daemon can judge scrypt(parent) <= target.
     commit_hash_hex overrides what the parent coinbase commits to (to forge an
-    invalid auxpow for negative tests)."""
+    invalid auxpow for negative tests). padding adds that many bytes to the coinbase's script."""
     commit = bytes.fromhex(commit_hash_hex if commit_hash_hex else aux_hash_hex)
     # createAuxPow format (no merged-mining header): the chain merkle root (= the
     # aux hash, empty chain branch) byte-reversed, then LE32 tree size (1) and
     # LE32 nonce (0). RPC "hash" is already big-endian, matching the reversed root.
     commitment = commit + struct.pack("<I", 1) + struct.pack("<I", 0)
-    script_sig = bytes([len(commitment)]) + commitment  # direct push (< OP_PUSHDATA1)
+    script_sig = bytes([len(commitment)]) + commitment + bytes(padding)  # direct push (< OP_PUSHDATA1)
 
     coinbase = CTransaction()
     coinbase.nVersion = 1

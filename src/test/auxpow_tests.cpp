@@ -669,6 +669,46 @@ BOOST_AUTO_TEST_CASE(auxpow_serialization)
 
 /* ************************************************************************** */
 
+// arg: a witness in the proof's coinbase is covered by nothing, so it is dropped on reading, on every input. What comes
+// back is the proof without it, byte for byte, and it still checks.
+BOOST_AUTO_TEST_CASE(auxpow_coinbase_witness_dropped_on_read)
+{
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::REGTEST);
+    const Consensus::Params& params = chainParams->GetConsensus();
+    const int ourChainId = params.nAuxpowChainId;
+    const uint256 hashAux = ArithToUint256(arith_uint256(12345));
+
+    CAuxpowBuilder builder(5, 42);
+    const valtype auxRoot = builder.buildAuxpowChain(hashAux, 0, 0);
+    const valtype data = builder.buildCoinbaseData(true, auxRoot, 0, 0);
+    builder.setCoinbase(CScript() << data);
+
+    CMutableTransaction plain{*builder.parentBlock.vtx[0]};
+    plain.vin.emplace_back(COutPoint{ArithToUint256(arith_uint256(1)), 0});
+    builder.parentBlock.vtx[0] = MakeTransactionRef(plain);
+    builder.parentBlock.hashMerkleRoot = BlockMerkleRoot(builder.parentBlock);
+    CMutableTransaction witnessed{plain};
+    witnessed.vin[0].scriptWitness.stack.emplace_back(1000, 0x01);
+    witnessed.vin[1].scriptWitness.stack.emplace_back(1000, 0x02);
+
+    const CAuxPow without{builder.get(MakeTransactionRef(plain))};
+    const CAuxPow with{builder.get(MakeTransactionRef(witnessed))};
+    BOOST_CHECK(with.check(hashAux, ourChainId, params));
+
+    DataStream sent, expected;
+    sent << with;
+    expected << without;
+    BOOST_CHECK_GT(sent.size(), expected.size() + 2000);
+
+    CAuxPow received;
+    sent >> received;
+    BOOST_CHECK(sent.empty());
+    DataStream again;
+    again << received;
+    BOOST_CHECK(again.str() == expected.str());
+    BOOST_CHECK(received.check(hashAux, ourChainId, params));
+}
+
 BOOST_AUTO_TEST_CASE(auxpow_parent_header_equihash_algo_stays_base)
 {
     // arg: RESTORE-WITH-ALGO-SWAP -- HIGH PRIORITY. This guards a real regression that stalled

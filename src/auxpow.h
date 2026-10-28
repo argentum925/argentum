@@ -76,6 +76,15 @@ private:
                                      const std::vector<uint256>& vMerkleBranch,
                                      int nIndex);
 
+    /** arg: remove any witness from the coinbase. Its txid, all the proof depends on, does not change. */
+    void DropCoinbaseWitness()
+    {
+        if (!coinbaseTx->HasWitness()) return;
+        CMutableTransaction stripped{*coinbaseTx};
+        for (CTxIn& in : stripped.vin) in.scriptWitness.SetNull();
+        coinbaseTx = MakeTransactionRef(std::move(stripped));
+    }
+
 public:
 
     /* Prevent accidental conversion. */
@@ -106,6 +115,11 @@ public:
            transactions the old way (witness keyed on the stream flag, no
            TX_WITH_WITNESS), exactly as CBlock::vtx is serialised. */
         READWRITE(obj.coinbaseTx, hashBlock, obj.vMerkleBranch, nIndex);
+
+        /* arg: a witness here is covered by nothing: the parent commits only to the coinbase's txid, and the block's hash
+           not at all. So anyone could add one to a valid proof, at no cost. Drop it on reading: nothing is refused, and
+           what is stored, served and weighed is the proof without it. */
+        SER_READ(obj, obj.DropCoinbaseWitness());
 
         /* Additional data for the auxpow itself. arg: the parent header is a FOREIGN chain header
            (Bitcoin for sha256d, Litecoin for scrypt) whose version bits are outside our control --

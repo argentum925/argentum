@@ -406,8 +406,8 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
  * merkle, algo restriction) always run; fCheckHash gates only the hash<=target leaf
  * comparison. Context-free callers (CheckBlockHeader / HasValidProofOfWork / disk-read)
  * pass fCheckHash=false because the authoritative hash<=target enforcement needs the block
- * height and lives in CheckArgentumHeaderPoW (called from ContextualCheckBlockHeader and
- * from headers-sync presync) -- which uses the STRUCTURE result from here (fCheckHash=false)
+ * height and lives in CheckArgentumHeaderPoW (called from ContextualCheckBlockHeader, AcceptBlock
+ * and headers-sync presync) -- which uses the STRUCTURE result from here (fCheckHash=false)
  * and applies the declared/sha256d/pin hash arms itself. The fCheckHash=true default is
  * retained for the auxpow unit tests.
  */
@@ -418,7 +418,7 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
 /** arg: the complete Argentum header proof-of-work rule at a known height -- hash<=target under the
  *  declared algorithm, plus (in the historical PoW window only) an auxpow-aware sha256d
  *  recovery arm and an exact (height,hash) pin. The authoritative acceptance check (ContextualCheckBlock-
- *  Header) and the presync anti-DoS check both call it. See validation.cpp + doc/argentum-pow-verification.md. */
+ *  Header), AcceptBlock for a block's own proof, and the presync anti-DoS check all call it. See validation.cpp + doc/argentum-pow-verification.md. */
 bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight);
 
 /** arg: verify the Equihash 144,5 Wagner solution committed in an equihash block header. A pure

@@ -4093,7 +4093,8 @@ static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& st
 {
     // arg: auxpow STRUCTURE check only (chain ID / flag-pointer guards / merkle / algo
     // restriction). hash<=target is intentionally NOT enforced here -- it is height-GATED
-    // and lives in ContextualCheckBlockHeader, which runs on every accepted header. This
+    // and lives in ContextualCheckBlockHeader, which runs on every accepted header (and in AcceptBlock
+    // for the block's own proof, which may differ from its header's). This
     // context-free site has no block height, so it defers the hash check by passing
     // fCheckHash=false (in-window recovery needs the height: historical blocks inside the
     // PoW window [nPowWindowStart..nPowWindowEnd] may not meet target under their declared algo).
@@ -4191,8 +4192,9 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
     if (block.fChecked)
         return true;
 
-    // Check that the header is valid (particularly PoW).  This is mostly
-    // redundant with the call in AcceptBlockHeader.
+    // Check that the header is valid.
+    // arg: the proof's structure only. Its work needs the height: AcceptBlockHeader checks a new header's proof,
+    // AcceptBlock the block's own, which may differ.
     if (!CheckBlockHeader(block, state, consensusParams, fCheckPOW))
         return false;
 
@@ -4560,7 +4562,11 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     // the block hash, so we couldn't mark the block as permanently
     // failed).
     if (GetBlockWeight(block) > MAX_BLOCK_WEIGHT) {
-        return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-weight", strprintf("%s : weight limit failed", __func__));
+        // arg: the same holds for a merge-mining proof, which the hash does not commit to either. A block over the limit
+        // only because of its proof is refused without marking the hash: it may yet come with a lighter proof.
+        const int64_t proof_weight{block.auxpow ? int64_t(::GetSerializeSize(*block.auxpow, PROTOCOL_VERSION)) * WITNESS_SCALE_FACTOR : 0};
+        const auto result{GetBlockWeight(block) - proof_weight > MAX_BLOCK_WEIGHT ? BlockValidationResult::BLOCK_CONSENSUS : BlockValidationResult::BLOCK_MUTATED};
+        return state.Invalid(result, "bad-blk-weight", strprintf("%s : weight limit failed", __func__));
     }
 
     return true;
@@ -4782,6 +4788,13 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     }
 
     const CChainParams& params{GetParams()};
+
+    // arg: a block's hash does not commit to its merge-mining proof, so the block can come with another proof than
+    // its header did, and AcceptBlockHeader does not look at a known header again. Check this proof's work here, at
+    // the block's own height. No mark on the block: the same hash with a good proof is still the real block.
+    if (block.auxpow && !CheckArgentumHeaderPoW(block, params.GetConsensus(), pindex->nHeight)) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+    }
 
     if (!CheckBlock(block, state, params.GetConsensus()) ||
         !ContextualCheckBlock(block, state, *this, pindex->pprev)) {
