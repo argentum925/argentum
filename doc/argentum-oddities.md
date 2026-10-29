@@ -272,10 +272,8 @@ encrypted packet length field is 4 bytes little-endian, not 3** (`BIP324Cipher::
 **Why.** Stock BIP324's 3-byte field caps one packet's contents at 16,777,215 bytes — sized to
 Bitcoin's 4 MB message cap. argentum's wire envelope is **64 MiB**
 (`MAX_PROTOCOL_MESSAGE_LENGTH` == `MAX_SIZE`; see §9 — this is decoupled from the 10 MB block cap),
-and real traffic exceeds the 3-byte ceiling: **a full batch of 20,000 auxpow `headers` is ~57 MiB**
-(each header carries its complete `CAuxPow` — parent header + coinbase + merkle branches;
-serving caps `THRESHOLD_HEADERS_SIZE` 62 MiB soft / `MAX_HEADERS_SIZE` 64 MiB hard). With 3
-bytes, v2 headers-first IBD would break over the auxpow region. 4 bytes (ceiling 2^32−1) is the
+and real traffic exceeds the 3-byte ceiling: **a block can be 40 MB**. With 3
+bytes, v2 could not carry it. 4 bytes (ceiling 2^32−1) is the
 minimal byte width that clears the envelope; the binding limit becomes `MAX_CONTENTS_LEN`
 (= 13-byte type prefix + 64 MiB, net.cpp), enforced on receive **before** any allocation, so the
 attacker-forced allocation bound stays ~the v1 64 MiB class.
@@ -293,15 +291,14 @@ Full spec + implementer guidance: [`doc/argentum-v2-transport.md`](argentum-v2-t
 
 ## 9. The P2P message envelope (64 MiB) is DECOUPLED from the block size (10 MB)
 
-Three limits that BTC/DGB keep numerically equal are, in argentum, deliberately **different sizes**,
-because the largest thing on argentum's wire is not a block — it's an auxpow `headers` batch.
+Three limits that BTC/DGB keep numerically equal are, in argentum, deliberately **different sizes**.
 
 | Limit | Value | What it bounds |
 |---|---|---|
 | `MAX_BLOCK_WEIGHT` / `MAX_BLOCK_SERIALIZED_SIZE` (`consensus/consensus.h`) | **40,000,000** | Consensus block size: **10 MB base** (== v14 `MAX_BLOCK_BASE_SIZE` × `WITNESS_SCALE_FACTOR`) |
 | `MAX_PROTOCOL_MESSAGE_LENGTH` (`net.h`) == `MAX_SIZE` (`serialize.h`) | **64 MiB** | Largest single P2P message |
-| `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **64 / 62 MiB** | Hard / soft byte cap on a `headers` message (new peers) |
-| `LEGACY_MAX_HEADERS_SIZE` / `LEGACY_THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **32 / 30 MiB** | Hard / soft byte cap on a `headers` batch **served to a v14 peer** (v14's own wire cap) |
+| `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **16 / 4 MiB** | Hard / soft byte cap on a `headers` message (new peers) |
+| `LEGACY_MAX_HEADERS_SIZE` / `LEGACY_THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **32 MiB less 8,003 bytes / 30 MiB** | Hard / soft byte cap on a `headers` batch **served to a v14 peer** (v14's wire cap, less the bytes a batch's sum leaves out: one per header and the count) |
 | `MAX_HEADERS_RESULTS` / `MAX_HEADERS_RESULTS_LEGACY` (`net_processing.h`) | **20,000 / 8,000** | Headers per batch, **version-gated** (new / legacy) |
 
 **Block = 10 MB base.** `MAX_BLOCK_WEIGHT = 40,000,000` restores v14's flat 10 MB block cap as
@@ -310,11 +307,11 @@ the segwit-weight generalisation (base ≤ 10 MB, witness discounted 4:1, exactl
 consensus rule stays dead code. Sigops stay `MAX_BLOCK_SIGOPS_COST = 4,000,000` (v14's 1M =10MB/10,
 × `WITNESS_SCALE_FACTOR`). Replay-safe: the largest block in all history is 2.5 MB ≪ 10 MB.
 
-**Envelope = 64 MiB, bigger than a block.** Each merge-mined header carries a full `CAuxPow`, so an
-auxpow `headers` batch dwarfs a block: a **20,000-header** batch is **~57 MiB** — larger than the
-40 MB max block. The message envelope is sized to that batch (64 MiB), not to the block; a 40 MB
-block therefore always fits one message with room to spare. This is why v2 needed the 4-byte packet
-length (§8): its ceiling must clear 64 MiB, not just the block.
+**Envelope = 64 MiB, bigger than a block.** A 40 MB block always fits one message with room to spare. This
+is why v2 needed the 4-byte packet length (§8). Each merge-mined header carries a full `CAuxPow`, so a
+`headers` batch stops by bytes as well as by count: at **4 MiB** where the headers carry proofs, as on
+Namecoin, while a batch of 80-byte headers reaches its 20,000 at 1.6 MB. The hard cap is 12 MiB above the
+soft one, more than any one header can be.
 
 **20,000 headers is version-gated for v14 compatibility.** Header-batch caps are per peer: new peers
 (`nVersion >= SIZE_HEADERS_LIMIT_VERSION`) use **20,000**, live v14 mainnet peers keep **8,000**.
@@ -328,7 +325,7 @@ at the algo fork (legacy sunset), leaving a flat 20,000.
 **Serving a v14 peer is ALSO byte-bounded, at v14's own cap.** v14's wire cap is 32 MiB and it
 disconnects on anything larger, so an 8,000-batch of auxpow headers averaging over 4 KiB would
 wedge a v14 peer in a disconnect-retry loop. Batches served to a legacy peer therefore soft-stop
-at 30 MiB with a 32 MiB hard guard (`LEGACY_THRESHOLD/MAX_HEADERS_SIZE`). The short batch costs
+at 30 MiB with a hard guard just under 32 MiB (`LEGACY_THRESHOLD/MAX_HEADERS_SIZE`). The short batch costs
 only a pause: v14 resumes from its locator on the next tip announcement (its continuation needs a
 full 8,000-count batch, so a truncated one reads as "done" until then) — a crawl in a
 would-overflow region, instead of a permanent wedge. Receive-side legacy handling stays
@@ -336,8 +333,8 @@ count-only: a real v14 sender has no size-stop, so a short batch from one still 
 
 **Flow-control buffers** (`DEFAULT_MAXRECEIVEBUFFER` / `DEFAULT_MAXSENDBUFFER`, `net.h`) are **kept at
 the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the completed-message queue
-(`fPauseRecv`/`fPauseSend`), **not** per-message caps: a full 64 MiB message (including a ~57 MiB
-20,000-header batch) is reassembled and delivered in full regardless, because the pause check runs only
+(`fPauseRecv`/`fPauseSend`), **not** per-message caps: a full 64 MiB message is reassembled and delivered
+in full regardless, because the pause check runs only
 after a whole message is reassembled. Raising them would buy only marginal inter-message pipelining at a
 large per-peer × `-maxconnections` memory cost, so they are left at baseline. Runtime-tunable
 (`-maxreceivebuffer`/`-maxsendbuffer`).

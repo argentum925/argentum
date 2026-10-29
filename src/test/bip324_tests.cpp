@@ -18,7 +18,7 @@
 
 // arg: argentum's v2 (BIP324) transport DEVIATES from stock BIP324 BY DESIGN:
 //   (1) the encrypted packet length field is 4 bytes (LENGTH_LEN=4, EXPANSION=21) instead of 3, so v2
-//       can carry the 64 MiB message envelope (a single 20,000-header auxpow batch is ~57 MiB); and
+//       can carry the 64 MiB message envelope (a single block can be 40 MB); and
 //   (2) the HKDF salt is coin-scoped ("argentum_v2_shared_secret") so v2 keys are network-specific.
 // Because of (1)+(2), the STOCK BIP324 KDF/session-id/ciphertext vectors CANNOT anchor argentum's
 // cipher -- every session id and ciphertext differs. External-standard anchoring is therefore

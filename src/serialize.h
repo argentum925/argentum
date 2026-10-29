@@ -29,7 +29,7 @@
  * (for eg vectors) when the size is encoded as CompactSize.
  * arg: 0x04000000 == 64 MiB == MAX_PROTOCOL_MESSAGE_LENGTH (raised from the DGB/BTC 0x02000000
  * 32 MiB). Both must move together: the P2P message cap and the v2 MAX_CONTENTS_LEN take the
- * min() of the two, and the envelope is sized to carry a ~57 MiB 20,000-header auxpow batch.
+ * min() of the two, and one object in a 40 MB block can be nearly that long.
  * This is a serialization DoS backstop only (not a consensus rule); no historical object is near it.
  */
 static constexpr uint64_t MAX_SIZE = 0x04000000;

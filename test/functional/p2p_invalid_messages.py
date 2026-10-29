@@ -7,7 +7,7 @@
 arg: test_resource_exhaustion floods one peer with maximum-size junk while checking that other
 peers are still served. Upstream fixes that flood at 80 messages, sized against its 4 MB
 MAX_PROTOCOL_MESSAGE_LENGTH -- 320 MB, which its 400 s deadline allows for. Argentum's cap is
-64 MiB (16.8x, for a ~57 MiB 20,000-header auxpow batch), so the inherited count would push
+64 MiB (16.8x), so the inherited count would push
 5.37 GB and need ~530 s: a deadline failure, not a node fault. The count is therefore derived
 from a byte budget, keeping the load upstream-equivalent and self-correcting if the cap moves.
 

@@ -64,16 +64,14 @@ static constexpr std::chrono::minutes TIMEOUT_INTERVAL{20};
 static constexpr auto FEELER_INTERVAL = 2min;
 /** Run the extra block-relay-only connection loop once every 5 minutes. **/
 static constexpr auto EXTRA_BLOCK_RELAY_ONLY_PEER_INTERVAL = 5min;
-/** Maximum length of incoming protocol messages. arg: 64 MiB (== MAX_SIZE). Sized to carry a full
- *  20,000-header auxpow 'headers' batch (~57 MiB -- each merge-mined header carries its CAuxPow), which
- *  is the largest P2P message on the argentum network. DECOUPLED from the 10 MB block cap
- *  (MAX_BLOCK_WEIGHT): a 40 MB max serialized block still fits comfortably. The v2 (BIP324) transport
- *  uses a 4-byte packet-length field to match this envelope (see doc/argentum-v2-transport.md).
+/** Maximum length of incoming protocol messages. arg: 64 MiB (== MAX_SIZE). DECOUPLED from the 10 MB block
+ *  cap (MAX_BLOCK_WEIGHT): a 40 MB max serialized block, the largest P2P message on the argentum network, fits
+ *  comfortably. The v2 (BIP324) transport uses a 4-byte packet-length field to match this envelope (see
+ *  doc/argentum-v2-transport.md).
  *  arg: this larger-than-v14 envelope needs NO per-peer send clamp: a v26 node structurally cannot
  *  deliver a legacy v14 peer (32 MiB cap) a >32 MiB message -- v14 gets witness-STRIPPED blocks
- *  (base <= MAX_BLOCK_WEIGHT/4 = 10 MB), the legacy 8,000-count headers response (not the size-based
- *  ~57 MiB batch, which is gated to nVersion >= SIZE_HEADERS_LIMIT_VERSION), and never speaks v2 (v1
- *  only). Full argument: doc/argentum-v2-transport.md ("The 64 MiB envelope never reaches a legacy (v14) peer"). */
+ *  (base <= MAX_BLOCK_WEIGHT/4 = 10 MB), the legacy 8,000-count headers response, bounded to 32 MiB
+ *  when it is served, and never speaks v2 (v1 only). Full argument: doc/argentum-v2-transport.md ("The 64 MiB envelope never reaches a legacy (v14) peer"). */
 static const unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 64 * 1024 * 1024;
 /** Maximum length of the user agent string in `version` message */
 static const unsigned int MAX_SUBVERSION_LENGTH = 256;
@@ -103,8 +101,8 @@ static constexpr bool DEFAULT_DNSSEED{true};
 static constexpr bool DEFAULT_FIXEDSEEDS{true};
 // arg: KEPT at DGB/BTC baseline (5 MB / 1 MB). These are per-peer BACKPRESSURE thresholds on the
 // completed-message queue (fPauseRecv/fPauseSend), NOT per-message caps: a single message up to
-// MAX_PROTOCOL_MESSAGE_LENGTH (64 MiB) -- including a ~57 MiB 20,000-header auxpow batch -- is always
-// received/sent in full regardless, because the pause check runs after a whole message is reassembled.
+// MAX_PROTOCOL_MESSAGE_LENGTH (64 MiB) is always received/sent in full regardless, because the pause check runs
+// after a whole message is reassembled.
 // Raising these buys only marginal inter-message pipelining (header processing is fast, so the pause is
 // brief) at the cost of a large per-peer * -maxconnections memory ceiling, so we do NOT raise them.
 // Runtime-tunable via -maxreceivebuffer / -maxsendbuffer (in kB). Values are in units of 1000 bytes.

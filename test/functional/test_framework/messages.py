@@ -75,7 +75,7 @@ MAX_MONEY = 47000000 * COIN  # arg: 47 million ARG (src/consensus/amount.h, Digi
 
 SEQUENCE_FINAL = 0xffffffff  # Sequence number that disables nLockTime if set for every input of a tx
 
-MAX_PROTOCOL_MESSAGE_LENGTH = 64 * 1024 * 1024  # arg: Argentum 64 MiB (src/net.h), sized to a ~57 MiB 20k-header auxpow batch; DGB/Bitcoin used 4000000
+MAX_PROTOCOL_MESSAGE_LENGTH = 64 * 1024 * 1024  # arg: Argentum 64 MiB (src/net.h); DGB/Bitcoin used 4000000
 MAX_HEADERS_RESULTS = 20000  # arg: Argentum new-peer count cap (src/net_processing.h); legacy v14 peers keep 8000
 MAX_INV_SIZE = 50000  # Maximum number of entries in an 'inv' protocol message
 

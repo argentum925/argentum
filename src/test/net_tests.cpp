@@ -1570,7 +1570,7 @@ BOOST_AUTO_TEST_CASE(v2transport_test)
 BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
 {
     // arg: argentum widened the v2 packet length field to 4 bytes so a single message can exceed
-    // stock BIP324's 3-byte / 16,777,215-byte ceiling (auxpow `headers` batches reach ~57 MiB;
+    // stock BIP324's 3-byte / 16,777,215-byte ceiling (a block can be 40 MB;
     // see doc/argentum-v2-transport.md). Prove a >16.7 MiB message round-trips through the real
     // V2Transport receive AND send state machines in BOTH directions, and that a length claim
     // above MAX_CONTENTS_LEN is rejected before allocation -- a safety check that was UNREACHABLE

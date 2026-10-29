@@ -173,12 +173,8 @@ strings where they differ from Bitcoin, but the *encoding* is stock. (argentum: 
 The v2 length field bounds a single P2P message. Bitcoin sized its field to 3 bytes because its largest
 message is ~4 MB (16.7 MiB gives headroom). **argentum's message envelope is 64 MiB**
 (`MAX_PROTOCOL_MESSAGE_LENGTH` == `MAX_SIZE`; DECOUPLED from the 40 MB block cap
-`MAX_BLOCK_SERIALIZED_SIZE` == `MAX_BLOCK_WEIGHT` — the largest argentum message is a headers batch, not a
-block), and real traffic exceeds the 3-byte ceiling: **a full batch of 20,000 auxpow `headers` is
-~57 MiB** (each argentum header carries its complete `CAuxPow` — the merge-mining parent header,
-coinbase, and merkle branches — not just 80 bytes). Over stock BIP324, a v2 peer doing headers-first IBD
-across the auxpow region would hit >16.7 MiB `headers` messages that cannot fit one packet, and v2 sync
-would break. 4 bytes is the minimal width that clears the 64 MiB envelope (and removes the 3-byte
+`MAX_BLOCK_SERIALIZED_SIZE` == `MAX_BLOCK_WEIGHT`), and real traffic exceeds the 3-byte ceiling: **a block
+can be 40 MB**. Over stock BIP324, such a block cannot fit one packet, and v2 sync would break. 4 bytes is the minimal width that clears the 64 MiB envelope (and removes the 3-byte
 length-wraparound hazard entirely — no message < 4 GiB can wrap the field).
 
 ## Interoperability
@@ -217,10 +213,10 @@ required:
   all (no witness → weight = size×4), and post-segwit the full >32 MiB witness block is delivered only to
   `NODE_WITNESS` (v26) peers, whose envelope is 64 MiB. The 40 MB `MAX_BLOCK_SERIALIZED_SIZE` bounds only
   the full witness block, never what a v14 peer receives.
-- **Headers.** The largest single message on the network — the ~57 MiB, 20,000-header auxpow batch — is
-  size-based and gated to `nVersion ≥ SIZE_HEADERS_LIMIT_VERSION` (1,100,000 = v26). A v14 peer gets the
-  legacy count cap `MAX_HEADERS_RESULTS_LEGACY = 8,000` (`HeadersCountCap`), the same response v14 nodes
-  have served each other on the live network for years, within their own 32 MiB.
+- **Headers.** The byte-stopped batch is gated to `nVersion ≥ SIZE_HEADERS_LIMIT_VERSION` (1,100,000 = v26).
+  A v14 peer gets the legacy count cap `MAX_HEADERS_RESULTS_LEGACY = 8,000` (`HeadersCountCap`), the same
+  response v14 nodes have served each other on the live network for years, and the send stops by bytes
+  within its 32 MiB.
 - **v2 transport.** The 4-byte packet length that the 64 MiB envelope drives (this document's subject) is a
   v2/BIP324 feature, and v2 is v26-only; v14 speaks v1 exclusively and never negotiates it.
 
@@ -239,14 +235,13 @@ can exceed 32 MiB.
   detection, garbage/terminator, AAD-of-garbage, decoy handling) and the `MAX_CONTENTS_LEN` reject.
 - `src/net.h` — `MAX_PROTOCOL_MESSAGE_LENGTH` (64 MiB envelope), `MAX_GARBAGE_LEN`, `V1_PREFIX_LEN`,
   `VERSION_CONTENTS`.
-- `src/net_processing.h` — `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (64/62 MiB) +
-  `MAX_HEADERS_RESULTS` (20,000) — the ~57 MiB auxpow headers batches that drove the 4-byte change.
+- `src/net_processing.h` — `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (16/4 MiB) +
+  `MAX_HEADERS_RESULTS` (20,000).
 - Tests: `src/test/net_tests.cpp` `v2transport_argentum_large_message` (an 18 MiB message round-trips
   through the real `V2Transport` in BOTH directions + an oversized-length reject + `LENGTH_LEN`/
   `EXPANSION` invariants); the exhaustive upstream `v2transport_test` (same file) exercises the full
   handshake + message exchange under the 4-byte framing; `test/functional/p2p_v2_transport.py`
-  (real 2-node v2 handshake / sync / v1-downgrade). The full-size ~57 MiB auxpow-headers batches are
-  exercised end-to-end by a full mainnet IBD with a `-v2transport` peer across the auxpow region.
+  (real 2-node v2 handshake / sync / v1-downgrade).
   `src/test/bip324_tests.cpp` was reworked for argentum and IS registered: the upstream BIP324 KAT vectors
   cannot pass under the network-scoped salt+magic, so it now holds self-contained 4-byte-framing checks —
   `LENGTH_LEN`/`EXPANSION` invariants (4 / 21) + handshake session-id self-consistency,

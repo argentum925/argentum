@@ -30,23 +30,22 @@ static const int DISCOURAGEMENT_THRESHOLD{100};
 /** Maximum number of outstanding CMPCTBLOCK requests for the same block. */
 static const unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
 /** Maximum byte size of a 'headers' message. Enforced (send + receive) only against peers at
- *  nVersion >= SIZE_HEADERS_LIMIT_VERSION; bounds very large auxpow headers. A full batch of 20,000
- *  honest auxpow headers can reach ~57 MiB (each merge-mined header carries its CAuxPow), so this hard
- *  cap is set to the 64 MiB MAX_PROTOCOL_MESSAGE_LENGTH wire ceiling -- any headers message that fits
- *  in a protocol message is accepted; a larger one is already rejected at the wire layer. The send
- *  and receive sums add up the serialized headers only, not the tx count after each header or the
- *  list's count prefix, so the wire payload exceeds the sum by at least one byte per header plus that
+ *  nVersion >= SIZE_HEADERS_LIMIT_VERSION. It must exceed THRESHOLD_HEADERS_SIZE by more than the largest
+ *  header there can be, since the send loop stops only after the header that reaches the threshold. A
+ *  merge-mined header carries its CAuxPow, which weighs four times against MAX_BLOCK_WEIGHT, so at most about
+ *  10 MB. The getheaders send sum and the receive sums add up the serialized headers only, not the tx count after
+ *  each header or the list's count prefix, so the wire payload exceeds the sum by at least one byte per header plus that
  *  prefix. */
-static const unsigned int MAX_HEADERS_SIZE = (64 << 20); // 64 MiB = MAX_PROTOCOL_MESSAGE_LENGTH
+static const unsigned int MAX_HEADERS_SIZE = (16 << 20); // 16 MiB
 /** Soft byte-size "has-more" target: a NEW peer whose served batch reaches this is assumed to have
  *  more headers even with < MAX_HEADERS_RESULTS of them, and the send loop stops here. Must be
  *  < MAX_HEADERS_SIZE so a batch that stops at the soft target never trips the hard receive reject. */
-static const unsigned int THRESHOLD_HEADERS_SIZE = (62 << 20); // 62 MiB soft
+static const unsigned int THRESHOLD_HEADERS_SIZE = (4 << 20); // 4 MiB soft, as Namecoin
 /** Number of headers sent in one getheaders result. We rely on the assumption that if a peer sends
  *  fewer than its cap, we reached its tip (nCount == cap => "has more, keep asking"). Version-gated:
  *   - NEW peers (nVersion >= SIZE_HEADERS_LIMIT_VERSION): MAX_HEADERS_RESULTS = 20,000, cutting
- *     headers-sync round-trips ~2.5x between new nodes. A full 20,000-header auxpow batch is ~57 MiB,
- *     which is why the message envelope (MAX_PROTOCOL_MESSAGE_LENGTH/MAX_SIZE) is 64 MiB.
+ *     headers-sync round-trips ~2.5x between new nodes where headers carry no proof. Where they do,
+ *     THRESHOLD_HEADERS_SIZE stops the batch first.
  *   - LEGACY v14 peers (nVersion == 1090000): MAX_HEADERS_RESULTS_LEGACY = 8,000, v14's own
  *     value -- it MUST stay 8,000 or the count-only "has-more" heuristic misfires and legacy sync stalls.
  *  History: the DGB base shipped a FLAT 20,000 for every peer; against legacy 8,000-batches that read as
@@ -62,11 +61,12 @@ static const unsigned int MAX_HEADERS_RESULTS_LEGACY = 8000;
  *  zero progress. v14 asks for more only after a full 8,000-count batch, so a size-stopped
  *  short batch merely pauses its sync until the next tip announcement re-triggers getheaders
  *  from its locator -- a crawl, not a wedge, and only in a region that would overflow anyway.
- *  The threshold leaves 2 MiB for the final header; the hard cap equals v14's receive cap
- *  and the post-loop guard refuses the push outright. Receive-side legacy handling stays
+ *  The hard cap leaves room under v14's receive cap for the rest of the message, a byte per
+ *  header and the count of headers, which the byte sums leave out. The send loop stops before
+ *  a header that would pass it. Receive-side legacy handling stays
  *  count-only: a real v14 SENDER has no size-stop, so a short batch from one still means
  *  "done" (the asymmetry is derived, not accidental). */
-static const unsigned int LEGACY_MAX_HEADERS_SIZE = (32 << 20);       // v14 MAX_PROTOCOL_MESSAGE_LENGTH
+static const unsigned int LEGACY_MAX_HEADERS_SIZE = (32 << 20) - MAX_HEADERS_RESULTS_LEGACY - 3; // v14 MAX_PROTOCOL_MESSAGE_LENGTH, less the rest of the message
 static const unsigned int LEGACY_THRESHOLD_HEADERS_SIZE = (30 << 20); // 30 MiB soft send-stop
 
 struct CNodeStateStats {
@@ -114,7 +114,7 @@ public:
         //! Per-'headers'-message COUNT cap for LEGACY (v14, nVersion == 1090000) peers, which
         //! must stay at v14's 8,000 for the count-only "has-more" heuristic (test-only override).
         uint32_t legacy_max_headers_results{MAX_HEADERS_RESULTS_LEGACY};
-        //! Hard byte cap on a 'headers' batch SERVED to a legacy v14 peer -- v14's own 32 MiB
+        //! Hard byte cap on a 'headers' batch SERVED to a legacy v14 peer -- just under v14's 32 MiB
         //! wire cap, above which it disconnects (this is a test-only override).
         uint32_t legacy_max_headers_size{LEGACY_MAX_HEADERS_SIZE};
         //! Soft byte send-stop for a legacy v14 peer's served batch (test-only override).

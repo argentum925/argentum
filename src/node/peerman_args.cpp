@@ -25,9 +25,8 @@ void ApplyArgsManOptions(const ArgsManager& argsman, PeerManager::Options& optio
     if (auto value{argsman.GetBoolArg("-blocksonly")}) options.ignore_incoming_txs = *value;
 
     // arg/auxpow: test-only knobs to shrink the size-limit 'headers' thresholds so the
-    // size-based send/receive paths (which the 20,000 count cap keeps dormant for honest
-    // batches: a full 20,000-header auxpow batch is ~57 MiB, under the 62 MiB soft threshold)
-    // can be exercised cheaply with small headers. See p2p_headers_size_limit.py.
+    // size-based send/receive paths can be exercised cheaply with small headers. See
+    // p2p_headers_size_limit.py.
     if (auto value{argsman.GetIntArg("-maxheaderssize")}) {
         options.max_headers_size = uint32_t((std::clamp<int64_t>(*value, 0, std::numeric_limits<uint32_t>::max())));
     }

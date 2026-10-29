@@ -110,7 +110,7 @@ static constexpr auto BLOCK_STALLING_TIMEOUT_DEFAULT{2s};
 /** Maximum timeout for stalling block download. */
 static constexpr auto BLOCK_STALLING_TIMEOUT_MAX{64s};
 // The 'headers' COUNT caps (MAX_HEADERS_RESULTS = 20000 new / MAX_HEADERS_RESULTS_LEGACY = 8000
-// legacy) and the byte-SIZE caps (MAX_HEADERS_SIZE 64 MiB hard / THRESHOLD_HEADERS_SIZE 62 MiB soft)
+// legacy) and the byte-SIZE caps (MAX_HEADERS_SIZE 16 MiB hard / THRESHOLD_HEADERS_SIZE 4 MiB soft)
 // all live in net_processing.h so PeerManager::Options can default its (test-only overridable)
 // m_opts.max_headers_results / m_opts.legacy_max_headers_results / m_opts.max_headers_size /
 // m_opts.threshold_headers_size to them; the code below reads the m_opts fields, not the constants.
@@ -647,6 +647,11 @@ private:
      *  bytes >= THRESHOLD_HEADERS_SIZE). Used so a NEW peer whose batch was size-limited below its
      *  count cap is still asked for more, and a legacy peer's full 8,000-batch still means "has more". */
     bool IsHeadersListMax(const CNode& pfrom, const std::vector<CBlockHeader>& headers) const;
+    /** arg: the most bytes of headers this peer takes in one message. */
+    uint32_t HeadersHardCap(const CNode& pfrom) const
+    {
+        return pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION ? m_opts.max_headers_size : m_opts.legacy_max_headers_size;
+    }
     /** Calculate an anti-DoS work threshold for headers chains */
     arith_uint256 GetAntiDoSWorkThreshold();
     /** Deal with state tracking and headers sync for peers that send the
@@ -4932,6 +4937,7 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // threshold below (see the send-loop guard) so a run of large auxpow headers stays under the cap.
         int nLimit = HeadersCountCap(pfrom);
         unsigned int nSize = 0;
+        const uint32_t hard_cap{HeadersHardCap(pfrom)};
         LogPrint(BCLog::NET, "getheaders %d to %s from peer=%d\n", (pindex ? pindex->nHeight : -1), hashStop.IsNull() ? "end" : hashStop.ToString(), pfrom.GetId());
         for (; pindex; pindex = m_chainman.ActiveChain().Next(pindex))
         {
@@ -4945,12 +4951,18 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 LogPrint(BCLog::NET, "ignoring getheaders from peer=%d for a block not on disk yet\n", pfrom.GetId());
                 return;
             }
-            nSize += GetSerializeSize(header);
+            // arg: a peer cuts us off over its cap, so stop before a header that would pass it: what comes before
+            // it is still progress. The default sizes leave no way to get here for a new peer.
+            const unsigned int header_size = GetSerializeSize(header);
+            if (!vHeaders.empty() && nSize + header_size > hard_cap) {
+                pindex = pindex->pprev;
+                break;
+            }
+            nSize += header_size;
             vHeaders.emplace_back(header);
             if (--nLimit <= 0 || pindex->GetBlockHash() == hashStop)
                 break;
-            // arg/auxpow: BOTH tiers stop at a version-appropriate soft byte threshold. A NEW
-            // peer's bounds keep a run of large merge-mined headers under OUR 64 MiB envelope.
+            // arg/auxpow: BOTH tiers stop at a version-appropriate soft byte threshold.
             // A LEGACY v14 peer DISCONNECTS any message over ITS 32 MiB wire cap, so serving a
             // batch that large wedges it in a disconnect-retry loop with zero progress; it gets
             // a threshold sized to that cap instead. The cost is bounded and derived: v14 asks
@@ -4963,18 +4975,12 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                               : m_opts.legacy_threshold_headers_size))
                 break;
         }
-        // arg/auxpow belt-and-suspenders: if the batch somehow exceeded the peer's hard cap --
-        // only possible if a single header is larger than the gap between that tier's
-        // threshold and cap -- don't push the oversized message at all. For a legacy peer the
-        // cap is v14's own 32 MiB receive limit; pushing past it disconnects the peer.
-        {
-            const uint32_t hard_cap = pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION
-                                          ? m_opts.max_headers_size
-                                          : m_opts.legacy_max_headers_size;
-            if (nSize > hard_cap) {
-                LogPrint(BCLog::NET, "not pushing oversized 'headers' (%u bytes) to peer=%d\n", nSize, pfrom.GetId());
-                return;
-            }
+        // arg/auxpow belt-and-suspenders: only possible if a single header is larger than the
+        // peer's hard cap. For a legacy peer the cap is just under v14's 32 MiB receive limit;
+        // pushing past that disconnects the peer.
+        if (nSize > hard_cap) {
+            LogPrint(BCLog::NET, "not pushing oversized 'headers' (%u bytes) to peer=%d\n", nSize, pfrom.GetId());
+            return;
         }
         // pindex can be nullptr either if we sent m_chainman.ActiveChain().Tip() OR
         // if our peer has m_chainman.ActiveChain().Tip() (and thus we are sending an empty
@@ -6660,6 +6666,13 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                         break;
                     }
                 }
+            }
+            // arg: merge-mined headers carry their proofs, so a few can pass what a peer takes in one message. Announce
+            // by inv then: the peer asks for the headers, and gets them in batches.
+            if (!fRevertToInv && vHeaders.size() > 1) {
+                uint64_t size{0};
+                for (const CBlock& header : vHeaders) size += GetSerializeSize(header);
+                if (size > HeadersHardCap(*pto)) fRevertToInv = true;
             }
             if (!fRevertToInv && !vHeaders.empty()) {
                 if (vHeaders.size() == 1 && state.m_requested_hb_cmpctblocks) {

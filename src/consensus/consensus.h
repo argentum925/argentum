@@ -17,8 +17,7 @@ static const unsigned int MAX_BLOCK_SERIALIZED_SIZE = 40000000; // arg: == MAX_B
 // discounted 4:1, exactly as BTC's 1 MB base -> 4 MB weight). We keep serialized == weight (BTC/DGB
 // structure), so since serialized <= weight the separate serialized-size consensus rule stays dead code.
 // The block cap is DECOUPLED from the P2P message envelope: MAX_SIZE / MAX_PROTOCOL_MESSAGE_LENGTH are
-// 64 MiB (sized to carry ~57 MiB 20,000-header auxpow batches), well above the 40 MB max serialized
-// block, so a valid block always fits one P2P message. Replay-safe: the largest block in all of Argentum
+// 64 MiB, well above the 40 MB max serialized block, so a valid block always fits one P2P message. Replay-safe: the largest block in all of Argentum
 // history is 2.5 MB (full block-file scan) << the 10 MB base cap, so 0 historical blocks are rejected.
 // Sigops stay MAX_BLOCK_SIGOPS_COST = 4,000,000 == v14's 1,000,000 (=10MB/10) * WITNESS_SCALE_FACTOR
 // (exact for a 10 MB base).

@@ -9,11 +9,11 @@ Background
 ARG headers carry an optional auxpow blob (CBlockHeader, keyed on nVersion bit 8), so a
 merge-mined header serializes to far more than 80 bytes. A pure count cap (20000 new /
 8000 legacy, see below) bounds COUNT but not BYTES, so a run of large auxpow headers
-threatens two different wire ceilings: OUR 64 MiB envelope (new peers) and a v14 peer's own
+threatens two different wire ceilings: OUR hard cap (new peers) and a v14 peer's own
 32 MiB cap, above which v14 disconnects. This change adds, against peers that advertise
 nVersion >= SIZE_HEADERS_LIMIT_VERSION (1100000 = "new"), a byte-size bound:
-  * SEND   : the getheaders serve loop stops at THRESHOLD_HEADERS_SIZE (soft), and a
-             post-loop guard refuses to push a batch over MAX_HEADERS_SIZE (hard).
+  * SEND   : the getheaders serve loop stops at THRESHOLD_HEADERS_SIZE (soft), and before a
+             header that would take the batch over MAX_HEADERS_SIZE (hard).
   * RECEIVE: a 'headers' message whose running byte sum exceeds MAX_HEADERS_SIZE is
              rejected (Misbehaving).
   * HAS-MORE: IsHeadersListMax() treats a batch >= THRESHOLD_HEADERS_SIZE as "peer has
@@ -36,9 +36,8 @@ one genuinely means "done" (legs 2 and 3 pin that deliberate asymmetry).
 
 Why the test-only knobs
 -----------------------
-With the count caps (20000 new / 8000 legacy), an honest batch stays BELOW the soft size
-defaults (62 MiB new, 30 MiB legacy; a full 20,000-header auxpow batch is ~57 MiB), so the
-size branches never engage on honest traffic and can't be exercised with normal headers. The daemon exposes two hidden DEBUG_TEST knobs
+Ordinary 80-byte regtest headers stay far below the soft size defaults (4 MiB new, 30 MiB legacy),
+so the size branches can't be exercised with them. The daemon exposes two hidden DEBUG_TEST knobs
 (-thresholdheaderssize / -maxheaderssize; node/peerman_args.cpp) that shrink the thresholds
 so a handful of ordinary 80-byte regtest headers trip every size branch -- and let us prove
 new (1100000) behaves differently from legacy (1090000).
@@ -54,6 +53,7 @@ from test_framework.messages import (
     from_hex,
     msg_getheaders,
     msg_headers,
+    msg_sendheaders,
 )
 from test_framework.p2p import P2PInterface, P2P_SERVICES
 from test_framework.util import assert_equal
@@ -187,30 +187,60 @@ class HeadersSizeLimitTest(DigiByteTestFramework):
         assert "getheaders" not in p_legacy.last_message, \
             "legacy peer (no size awareness) should NOT have been asked for more"
 
-        # ---- (4) SEND hard-guard: with a soft/hard gap smaller than one header, the
-        #          soft-break overshoots the hard cap and the post-loop guard refuses to
-        #          push at all (the belt-and-suspenders branch). ----
-        self.log.info("(4) SEND: post-loop hard guard refuses to push an over-cap batch")
-        # soft 1950 -> serve stops at 25 headers (25*80 = 2000); 2000 > hard 1990 -> guard fires.
-        # Same trick per tier: legacy soft 3150 -> stops at 40 (3200); 3200 > legacy hard 3190.
+        # ---- (4) SEND: with a soft/hard gap smaller than one header, the soft-break would
+        #          overshoot the hard cap, so the loop stops before that header. ----
+        self.log.info("(4) SEND: the loop stops before a header that would pass the hard cap, and sends what comes before it")
+        # soft 1950 -> serve would stop at 25 headers (25*80 = 2000); 2000 > hard 1990 -> it stops at 24.
+        # Same trick per tier: legacy soft 3150 -> would stop at 40 (3200); 3200 > legacy hard 3190 -> 39.
         self.restart_node(0, extra_args=[
             "-dandelion=0", "-whitelist=127.0.0.1", "-debug=net",
             "-thresholdheaderssize=1950", "-maxheaderssize=1990",
             "-legacythresholdheaderssize=3150", "-legacymaxheaderssize=3190",
         ])
-        with node.assert_debug_log(expected_msgs=["not pushing oversized 'headers'"]):
+        with node.assert_debug_log(expected_msgs=[], unexpected_msgs=["not pushing oversized 'headers'"]):
             p_guard = self.new_peer()
-            p_guard.send_getheaders([genesis])
-            p_guard.sync_with_ping()
-        assert p_guard.last_headers is None, "hard guard should have suppressed the 'headers' push"
+            served = p_guard.get_served_headers([genesis])
+            assert_equal(len(served), SOFT_HEADERS - 1)
+            # The next request picks up at the header held back.
+            served[-1].rehash()
+            more = p_guard.get_served_headers([served[-1].hash])
+            assert_equal(len(more), SOFT_HEADERS - 1)
+            more[0].rehash()
+            assert_equal(more[0].hashPrevBlock, served[-1].sha256)
 
-        # ---- (4b) SEND hard-guard, LEGACY tier: the guard protects a v14 peer at ITS cap ----
-        self.log.info("(4b) SEND: legacy hard guard refuses an over-cap batch for a v14 peer")
-        with node.assert_debug_log(expected_msgs=["not pushing oversized 'headers'"]):
+        # ---- (4b) the same for the LEGACY tier: a v14 peer at ITS cap ----
+        self.log.info("(4b) SEND: the same for a v14 peer at its own cap")
+        with node.assert_debug_log(expected_msgs=[], unexpected_msgs=["not pushing oversized 'headers'"]):
             p_lguard = self.legacy_peer()
-            p_lguard.send_getheaders([genesis])
-            p_lguard.sync_with_ping()
-        assert p_lguard.last_headers is None, "legacy hard guard should have suppressed the push"
+            assert_equal(len(p_lguard.get_served_headers([genesis])), LEGACY_SOFT_HEADERS - 1)
+
+        # ---- (4 continued) the header held back is not counted as sent ----
+        self.log.info("(4) A header held back is not counted as sent: the next block is announced by inv, not as a header that does not connect")
+        self.restart_node(0, extra_args=[
+            "-dandelion=0", "-whitelist=127.0.0.1", "-debug=net",
+            "-thresholdheaderssize=3950", "-maxheaderssize=3990",
+        ])
+        p_held = self.new_peer()
+        p_held.send_message(msg_sendheaders())
+        assert_equal(len(p_held.get_served_headers([genesis])), CHAIN_LEN - 1)
+        p_held.last_headers = None
+        p_held.last_message.pop("inv", None)
+        new_block = self.generate(node, 1, sync_fun=self.no_op)[0]
+        p_held.wait_until(lambda: "inv" in p_held.last_message and p_held.last_message["inv"].inv[0].hash == int(new_block, 16))
+        assert p_held.last_headers is None
+
+        # ---- (4c) SEND hard-guard: one header alone over the cap is not pushed ----
+        self.log.info("(4c) SEND: a single header over the hard cap is not pushed")
+        self.restart_node(0, extra_args=[
+            "-dandelion=0", "-whitelist=127.0.0.1", "-debug=net",
+            "-maxheaderssize=70", "-legacymaxheaderssize=70",
+        ])
+        for make_peer in [self.new_peer, self.legacy_peer]:
+            with node.assert_debug_log(expected_msgs=["not pushing oversized 'headers'"]):
+                p_single = make_peer()
+                p_single.send_getheaders([genesis])
+                p_single.sync_with_ping()
+            assert p_single.last_headers is None, "the hard guard should have suppressed the 'headers' push"
 
         # ==================== COUNT gate (version-gated 20000 new / 8000 legacy) ====================
         # Shrink both count caps and set the size thresholds huge so COUNT is the binding limit.
