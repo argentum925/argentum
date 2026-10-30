@@ -43,7 +43,7 @@ from test_framework.messages import (
     uint256_from_str,
 )
 from test_framework.p2p import P2PInterface
-from test_framework.script import CScript, OP_2, OP_TRUE
+from test_framework.script import CScript, OP_2, OP_RETURN, OP_TRUE
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 from test_framework.wallet import MiniWallet
@@ -175,25 +175,32 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
         assert_equal(node.getbestblockhash(), block.hash)
 
     def witness_in_proof_arm(self, node):
-        for witness_len in [40_000_100, 30_000_000]:
-            self.log.info(f"The same valid proof with a {witness_len} byte witness in its coinbase: dropped on reading, and the block is taken")
-            block, good, _ = self.good_and_bad(node)
+        # The first is over the weight limit if its witness counts: 1 MB of proof weighs 4 MB. Neither is over the message limit.
+        for padding, witness_len in [(1_000_000, 38_900_000), (0, 30_000_000)]:
+            self.log.info(f"The same valid proof with a {witness_len} byte witness in its coinbase: dropped on reading, the block is taken, and the peer stays")
+            block, _, _ = self.good_and_bad(node)
+            self.attach_padded_proof(block, padding)
+            good = block.auxpow
             plain = block.serialize().hex()
             peer = self.announce(node, block, good)
-            peer.send_message(RawBlock(with_witness_in_proof(block, witness_len)))
-            peer.sync_with_ping(timeout=120)
+            with node.assert_debug_log(["received: block"], unexpected_msgs=[PUNISHED], timeout=120):
+                peer.send_message(RawBlock(with_witness_in_proof(block, witness_len)))
+                peer.sync_with_ping(timeout=120)
+            assert peer.is_connected
             assert_equal(node.getbestblockhash(), block.hash)
             assert_equal(node.getblock(block.hash, 0), plain)
             node.disconnect_p2ps()
 
-    def heavy_block(self, node, witness_len, *, spend_utxo=True):
-        """A merge-mined block with a transaction carrying that much witness, and no proof attached yet."""
+    def heavy_block(self, node, witness_len, *, spend_utxo=True, filler=0):
+        """A merge-mined block with a transaction carrying that much witness and filler outside it, and no proof attached yet."""
         funding = self.wallet.create_self_transfer(utxo_to_spend=self.wallet.get_utxo(mark_as_spent=spend_utxo))["tx"]
         funding.vout[0].scriptPubKey = CScript([OP_2, b"\x01" * 32])  # a witness version with no rules yet: any witness spends it
         funding.rehash()
         spend = CTransaction()
         spend.vin = [CTxIn(COutPoint(funding.sha256, 0))]
         spend.vout = [CTxOut(funding.vout[0].nValue, CScript([OP_TRUE]))]
+        if filler:
+            spend.vout.append(CTxOut(0, CScript([OP_RETURN, bytes(filler)])))
         spend.wit.vtxinwit = [CTxInWitness()]
         spend.wit.vtxinwit[0].scriptWitness.stack = [bytes(witness_len)]
         spend.rehash()
@@ -204,6 +211,23 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
         block.hashMerkleRoot = block.calc_merkle_root()
         block.rehash()
         return block
+
+    def own_and_proof_witness_arm(self, node):
+        self.log.info("A block with a witness of its own and one in its proof's coinbase: only the proof's is dropped")
+        block = self.heavy_block(node, 1000)
+        self.attach_padded_proof(block, 0)
+        plain = block.serialize().hex()
+        peer = self.announce(node, block, block.auxpow)
+        with node.assert_debug_log(["received: block"], unexpected_msgs=[PUNISHED], timeout=120):
+            peer.send_message(RawBlock(with_witness_in_proof(block, 100_000)))
+            peer.sync_with_ping(timeout=120)
+        assert peer.is_connected
+        # Taken, so its witness commitment matched: the block's own witness was kept.
+        assert_equal(node.getbestblockhash(), block.hash)
+        # Stored: the block with its own witness, the proof without its witness.
+        assert_equal(node.getblock(block.hash, 0), plain)
+        assert_equal(node.getblock(block.hash, 2)["tx"][2]["vin"][0]["txinwitness"], [bytes(1000).hex()])
+        node.disconnect_p2ps()
 
     def attach_padded_proof(self, block, padding):
         target = bytes.fromhex("%064x" % uint256_from_compact(block.nBits))[::-1].hex()
@@ -234,12 +258,14 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
 
         self.log.info("Over the weight limit by its own transactions: refused and marked")
         tip = node.getbestblockhash()
-        # Just over without its proof, and with a proof whose bytes must not be what saves it or what decides it.
-        utxo_block = self.heavy_block(node, 40_100_000, spend_utxo=False)
+        # Just over without its proof, and with a proof whose bytes must not be what saves it or what decides it. Filler
+        # outside the witness, which weighs four times, keeps the message under the limit a block is read to.
+        filler = 1_100_000
+        utxo_block = self.heavy_block(node, 37_000_000, spend_utxo=False, filler=filler)
         self.attach_padded_proof(utxo_block, 50_000)
         no_witness, full = len(utxo_block.serialize(with_witness=False)), len(utxo_block.serialize())
         without_proof = no_witness * 3 + full - 4 * len(utxo_block.auxpow.serialize())
-        block = self.heavy_block(node, 40_100_000 - (without_proof - 40_000_100))
+        block = self.heavy_block(node, 37_000_000 - (without_proof - 40_000_100), filler=filler)
         self.attach_padded_proof(block, 50_000)
         peer = self.announce(node, block, block.auxpow)
         with node.assert_debug_log(["bad-blk-weight", PUNISHED], timeout=120):
@@ -356,6 +382,7 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
         self.submitblock_arm(node)
         self.witness_in_proof_arm(node)
         self.weight_arm(node)
+        self.own_and_proof_witness_arm(node)
         self.blocktxn_arm(node)
 
         self.log.info("A fresh node syncs from it, with no complaint: what it stored is the good proof")

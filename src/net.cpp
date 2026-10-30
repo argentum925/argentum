@@ -647,6 +647,8 @@ bool CNode::ReceiveMsgBytes(Span<const uint8_t> msg_bytes, bool& complete)
             // Serious transport problem, disconnect from the peer.
             return false;
         }
+        // arg: a V2 packet skipped unread produces no message; count it as a skipped V1 message is counted below.
+        mapRecvBytesPerMsgType.at(NET_MESSAGE_TYPE_OTHER) += m_transport->TakeSkippedBytes();
 
         if (m_transport->ReceivedMessageComplete()) {
             // decompose a transport agnostic CNetMessage from the deserializer
@@ -692,6 +694,42 @@ Transport::Info V1Transport::GetInfo() const noexcept
     return {.transport_type = TransportProtocolType::V1, .session_id = {}};
 }
 
+/** arg: whether a message of this type and size may be read. See MAX_UNASKED_MESSAGE_LENGTH. */
+static bool MessageAllowed(const std::string& type, uint32_t size, bool large_headers_allowed, bool large_blocks_allowed)
+{
+    if (size <= MAX_UNASKED_MESSAGE_LENGTH) return true;
+    if (type == NetMsgType::HEADERS) return large_headers_allowed && size <= MAX_READ_HEADERS_LENGTH;
+    if (type == NetMsgType::BLOCK || type == NetMsgType::BLOCKTXN || type == NetMsgType::CMPCTBLOCK) {
+        return large_blocks_allowed && size <= MAX_BLOCK_SERIALIZED_SIZE;
+    }
+    return false;
+}
+
+void V1Transport::SkipIfNotAllowed()
+{
+    AssertLockHeld(m_recv_mutex);
+    if (!in_data || m_skip_message || MessageAllowed(hdr.GetCommand(), hdr.nMessageSize, m_large_headers_allowed, m_large_blocks_allowed)) return;
+    LogPrint(BCLog::NET, "Not reading a message over the limit (%s, %u bytes), peer=%d\n", SanitizeString(hdr.GetCommand()), hdr.nMessageSize, m_node_id);
+    m_skip_message = true;
+    vRecv = CDataStream{vRecv.GetType(), vRecv.GetVersion()}; // frees what was held
+}
+
+void V1Transport::SetLargeHeadersAllowed(bool allowed)
+{
+    AssertLockNotHeld(m_recv_mutex);
+    LOCK(m_recv_mutex);
+    m_large_headers_allowed = allowed;
+    SkipIfNotAllowed();
+}
+
+void V1Transport::SetLargeBlocksAllowed(bool allowed)
+{
+    AssertLockNotHeld(m_recv_mutex);
+    LOCK(m_recv_mutex);
+    m_large_blocks_allowed = allowed;
+    SkipIfNotAllowed();
+}
+
 int V1Transport::readHeader(Span<const uint8_t> msg_bytes)
 {
     AssertLockHeld(m_recv_mutex);
@@ -729,6 +767,7 @@ int V1Transport::readHeader(Span<const uint8_t> msg_bytes)
 
     // switch state to reading message data
     in_data = true;
+    SkipIfNotAllowed();
 
     return nCopy;
 }
@@ -738,6 +777,11 @@ int V1Transport::readData(Span<const uint8_t> msg_bytes)
     AssertLockHeld(m_recv_mutex);
     unsigned int nRemaining = hdr.nMessageSize - nDataPos;
     unsigned int nCopy = std::min<unsigned int>(nRemaining, msg_bytes.size());
+
+    if (m_skip_message) {
+        nDataPos += nCopy;
+        return nCopy;
+    }
 
     if (vRecv.size() < nDataPos + nCopy) {
         // Allocate up to 256 KiB ahead, but never more than the total message size.
@@ -774,6 +818,12 @@ CNetMessage V1Transport::GetReceivedMessage(const std::chrono::microseconds time
     msg.m_time = time;
     msg.m_message_size = hdr.nMessageSize;
     msg.m_raw_message_size = hdr.nMessageSize + CMessageHeader::HEADER_SIZE;
+
+    if (m_skip_message) {
+        reject_message = true;
+        Reset();
+        return msg;
+    }
 
     uint256 hash = GetMessageHash();
 
@@ -1169,6 +1219,49 @@ bool V2Transport::ProcessReceivedGarbageBytes() noexcept
     return true;
 }
 
+size_t V2Transport::MaxContentsAllowed() const noexcept
+{
+    AssertLockHeld(m_recv_mutex);
+    const size_t max_message{m_large_blocks_allowed ? MAX_BLOCK_SERIALIZED_SIZE :
+                             m_large_headers_allowed ? MAX_READ_HEADERS_LENGTH : MAX_UNASKED_MESSAGE_LENGTH};
+    return 1 + CMessageHeader::COMMAND_SIZE + max_message;
+}
+
+void V2Transport::SkipPacketIfNotAllowed() noexcept
+{
+    AssertLockHeld(m_recv_mutex);
+    if (m_recv_state != RecvState::APP || m_recv_buffer.size() < BIP324Cipher::LENGTH_LEN || m_recv_len <= MaxContentsAllowed()) return;
+    LogPrint(BCLog::NET, "Not reading a packet over the limit (%u bytes), peer=%d\n", m_recv_len, m_nodeid);
+    m_recv_skip_size = m_recv_len + BIP324Cipher::EXPANSION;
+    m_recv_skip = m_recv_skip_size - m_recv_buffer.size();
+    ClearShrink(m_recv_buffer); // frees what was held
+}
+
+size_t V2Transport::TakeSkippedBytes() noexcept
+{
+    AssertLockNotHeld(m_recv_mutex);
+    LOCK(m_recv_mutex);
+    return std::exchange(m_recv_skipped, 0);
+}
+
+void V2Transport::SetLargeHeadersAllowed(bool allowed)
+{
+    AssertLockNotHeld(m_recv_mutex);
+    LOCK(m_recv_mutex);
+    m_v1_fallback.SetLargeHeadersAllowed(allowed);
+    m_large_headers_allowed = allowed;
+    SkipPacketIfNotAllowed();
+}
+
+void V2Transport::SetLargeBlocksAllowed(bool allowed)
+{
+    AssertLockNotHeld(m_recv_mutex);
+    LOCK(m_recv_mutex);
+    m_v1_fallback.SetLargeBlocksAllowed(allowed);
+    m_large_blocks_allowed = allowed;
+    SkipPacketIfNotAllowed();
+}
+
 bool V2Transport::ProcessReceivedPacketBytes() noexcept
 {
     AssertLockHeld(m_recv_mutex);
@@ -1189,6 +1282,12 @@ bool V2Transport::ProcessReceivedPacketBytes() noexcept
             LogPrint(BCLog::NET, "V2 transport error: packet too large (%u bytes), peer=%d\n", m_recv_len, m_nodeid);
             return false;
         }
+        // arg: a packet before the version cannot be skipped, it may carry the AAD, and none is ever this long.
+        if (m_recv_state == RecvState::VERSION && m_recv_len > MaxContentsAllowed()) {
+            LogPrint(BCLog::NET, "V2 transport error: first packet too large (%u bytes), peer=%d\n", m_recv_len, m_nodeid);
+            return false;
+        }
+        SkipPacketIfNotAllowed();
     } else if (m_recv_buffer.size() > BIP324Cipher::LENGTH_LEN && m_recv_buffer.size() == m_recv_len + BIP324Cipher::EXPANSION) {
         // Ciphertext received, decrypt it into m_recv_decode_buffer.
         // Note that it is impossible to reach this branch without hitting the branch above first,
@@ -1301,6 +1400,17 @@ bool V2Transport::ReceivedBytes(Span<const uint8_t>& msg_bytes) noexcept
     // appended to m_recv_buffer. Then, depending on the receiver state, one of the
     // ProcessReceived*Bytes functions is called to process the bytes in that buffer.
     while (!msg_bytes.empty()) {
+        if (m_recv_skip > 0) {
+            const size_t skipped{std::min(m_recv_skip, msg_bytes.size())};
+            msg_bytes = msg_bytes.subspan(skipped);
+            m_recv_skip -= skipped;
+            if (m_recv_skip == 0) {
+                m_cipher.SkipPacket();
+                m_recv_skipped += m_recv_skip_size;
+            }
+            continue;
+        }
+
         // Decide how many bytes to copy from msg_bytes to m_recv_buffer.
         size_t max_read = GetMaxBytesToProcess();
 
@@ -1430,7 +1540,10 @@ CNetMessage V2Transport::GetReceivedMessage(std::chrono::microseconds time, bool
     CNetMessage msg{std::move(ret)};
     // Note that BIP324Cipher::EXPANSION also includes the length descriptor size.
     msg.m_raw_message_size = m_recv_decode_buffer.size() + BIP324Cipher::EXPANSION;
-    if (msg_type) {
+    if (msg_type && !MessageAllowed(*msg_type, contents.size(), m_large_headers_allowed, m_large_blocks_allowed)) {
+        LogPrint(BCLog::NET, "Not reading a message over the limit (%s, %u bytes), peer=%d\n", *msg_type, contents.size(), m_nodeid);
+        reject_message = true;
+    } else if (msg_type) {
         reject_message = false;
         msg.m_type = std::move(*msg_type);
         msg.m_time = time;
@@ -3766,6 +3879,10 @@ CNode::CNode(NodeId idIn,
       m_i2p_sam_session{std::move(node_opts.i2p_sam_session)}
 {
     if (inbound_onion) assert(conn_type_in == ConnectionType::INBOUND);
+
+    // arg: see MAX_UNASKED_MESSAGE_LENGTH.
+    m_transport->SetLargeHeadersAllowed(conn_type_in != ConnectionType::INBOUND || HasPermission(NetPermissionFlags::NoBan));
+    SetBlockAwaited(false);
 
     for (const std::string &msg : getAllNetMessageTypes())
         mapRecvBytesPerMsgType[msg] = 0;

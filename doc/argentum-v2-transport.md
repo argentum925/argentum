@@ -136,7 +136,10 @@ All lengths below are exact. `‖` is concatenation.
 - Receivers **MUST reject** any packet whose decoded length exceeds `MAX_CONTENTS_LEN`
   (= 1 + `COMMAND_SIZE`(12) + 64 MiB envelope = **67,108,877**) **before allocating** the contents buffer,
   so a hostile 4-byte length claim (up to 4 GiB) cannot force a large allocation. (argentum: `net.cpp`
-  `MAX_CONTENTS_LEN`.) The attacker-forced buffer bound is thus ~the same as the v1 64 MiB message cap.
+  `MAX_CONTENTS_LEN`.) A receiver also skips a packet longer than it reads from that peer, without decrypting
+  it, and the connection stays up: 10 MiB from most peers, more from a peer it chose or is waiting on for a block
+  (argentum: `MaxContentsAllowed`). Until the version packet has arrived, a packet over that limit closes the
+  connection. A shorter packet whose type may not be that long is dropped after decrypting.
 
 ## Message-type encoding (stock BIP324)
 

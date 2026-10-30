@@ -275,8 +275,7 @@ Bitcoin's 4 MB message cap. argentum's wire envelope is **64 MiB**
 and real traffic exceeds the 3-byte ceiling: **a block can be 40 MB**. With 3
 bytes, v2 could not carry it. 4 bytes (ceiling 2^32−1) is the
 minimal byte width that clears the envelope; the binding limit becomes `MAX_CONTENTS_LEN`
-(= 13-byte type prefix + 64 MiB, net.cpp), enforced on receive **before** any allocation, so the
-attacker-forced allocation bound stays ~the v1 64 MiB class.
+(= 13-byte type prefix + 64 MiB, net.cpp), enforced on receive **before** any allocation.
 
 **Interop consequence (for third-party implementers).** argentum v2 is non-interoperable with a
 stock (Bitcoin) BIP324 peer for **two** independent reasons: (1) the v2 HKDF salt is
@@ -296,7 +295,7 @@ Three limits that BTC/DGB keep numerically equal are, in argentum, deliberately 
 | Limit | Value | What it bounds |
 |---|---|---|
 | `MAX_BLOCK_WEIGHT` / `MAX_BLOCK_SERIALIZED_SIZE` (`consensus/consensus.h`) | **40,000,000** | Consensus block size: **10 MB base** (== v14 `MAX_BLOCK_BASE_SIZE` × `WITNESS_SCALE_FACTOR`) |
-| `MAX_PROTOCOL_MESSAGE_LENGTH` (`net.h`) == `MAX_SIZE` (`serialize.h`) | **64 MiB** | Largest single P2P message |
+| `MAX_PROTOCOL_MESSAGE_LENGTH` (`net.h`) == `MAX_SIZE` (`serialize.h`) | **64 MiB** | Over this a peer is cut off |
 | `MAX_HEADERS_SIZE` / `THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **16 / 4 MiB** | Hard / soft byte cap on a `headers` message (new peers) |
 | `LEGACY_MAX_HEADERS_SIZE` / `LEGACY_THRESHOLD_HEADERS_SIZE` (`net_processing.h`) | **32 MiB less 8,003 bytes / 30 MiB** | Hard / soft byte cap on a `headers` batch **served to a v14 peer** (v14's wire cap, less the bytes a batch's sum leaves out: one per header and the count) |
 | `MAX_HEADERS_RESULTS` / `MAX_HEADERS_RESULTS_LEGACY` (`net_processing.h`) | **20,000 / 8,000** | Headers per batch, **version-gated** (new / legacy) |
@@ -333,8 +332,8 @@ count-only: a real v14 sender has no size-stop, so a short batch from one still 
 
 **Flow-control buffers** (`DEFAULT_MAXRECEIVEBUFFER` / `DEFAULT_MAXSENDBUFFER`, `net.h`) are **kept at
 the 5 MB / 1 MB baseline**. They are per-peer backpressure thresholds on the completed-message queue
-(`fPauseRecv`/`fPauseSend`), **not** per-message caps: a full 64 MiB message is reassembled and delivered
-in full regardless, because the pause check runs only
+(`fPauseRecv`/`fPauseSend`), **not** per-message caps: a message that may be read is reassembled and
+delivered in full regardless, because the pause check runs only
 after a whole message is reassembled. Raising them would buy only marginal inter-message pipelining at a
 large per-peer × `-maxconnections` memory cost, so they are left at baseline. Runtime-tunable
 (`-maxreceivebuffer`/`-maxsendbuffer`).

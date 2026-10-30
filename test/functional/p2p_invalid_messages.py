@@ -4,26 +4,18 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test node responses to invalid network messages.
 
-arg: test_resource_exhaustion floods one peer with maximum-size junk while checking that other
-peers are still served. Upstream fixes that flood at 80 messages, sized against its 4 MB
-MAX_PROTOCOL_MESSAGE_LENGTH -- 320 MB, which its 400 s deadline allows for. Argentum's cap is
-64 MiB (16.8x), so the inherited count would push
-5.37 GB and need ~530 s: a deadline failure, not a node fault. The count is therefore derived
-from a byte budget, keeping the load upstream-equivalent and self-correcting if the cap moves.
+arg: test_resource_exhaustion floods one peer with large junk while checking that other peers are
+still served. Upstream sends 80 messages at its 4 MB MAX_PROTOCOL_MESSAGE_LENGTH, 320 MB in all.
+This node reads no junk over MAX_UNASKED_MESSAGE_LENGTH (10 MiB) from that peer: it skips such a
+message unread, as p2p_large_messages.py tests with other message types. So the junk here is 10 MiB,
+the largest the node still reads in full and rejects, and the count comes from the same 320 MB. Note
+the junk is rejected at the transport layer (the IsCommandValid check in net.cpp), not in
+net_processing, since its message type carries a non-printable byte.
 
-The node itself was verified healthy before the test was changed: every message size from 1 KiB
-to 64 MiB drains, and every burst from 1 to 80 messages drains completely with the connection
-alive and responding throughout -- no stall at any size, and the peer is never dropped. Note the
-junk is rejected at the transport layer (IsCommandValid in net.cpp), not in net_processing, since
-its message type carries a non-printable byte.
-
-The (b) deadline is likewise a scaling artefact. Upstream allows 2 s to service the second peer,
-ample when one message is 4 MB (~0.1 s to ingest); ingesting 64 MiB pushes the tail past it, so (b)
-failed intermittently at EVERY message count tested and no count makes it deterministic. Measured
-over 240 pings on a loaded machine: p50 0.05 s, p90 0.31 s, p99 1.99 s, p100 2.70 s -- 0.8% of pings
-breach 2 s, which over 20 pings per run is a ~15% failure rate, matching what was observed. None
-breach 5 s. The deadline is therefore 5 s, still a far tighter bound relative to message size than
-upstream's 2 s. If it ever flakes again, investigate net-thread fairness rather than raising it.
+The (b) deadline is 5 s, not upstream's 2 s. Measured when the junk was 64 MiB, over 240 pings on a
+loaded machine: p50 0.05 s, p90 0.31 s, p99 1.99 s, p100 2.70 s, so 2 s failed about one run in
+seven and none breached 5 s. If it ever flakes again, investigate net-thread fairness rather than
+raising it.
 """
 
 import random
@@ -56,6 +48,7 @@ from test_framework.util import (
 )
 
 VALID_DATA_LIMIT = MAX_PROTOCOL_MESSAGE_LENGTH - 5  # Account for the 5-byte length prefix
+MAX_UNASKED_MESSAGE_LENGTH = 10 * 1024 * 1024  # arg: src/net.h; larger junk is skipped unread
 
 
 class msg_unrecognized:
@@ -342,26 +335,30 @@ class InvalidMessagesTest(DigiByteTestFramework):
         self.log.info("Test node stays up despite many large junk messages")
         conn = self.nodes[0].add_p2p_connection(P2PDataStore())
         conn2 = self.nodes[0].add_p2p_connection(P2PDataStore())
-        msg_at_size = msg_unrecognized(str_data="b" * VALID_DATA_LIMIT)
-        assert len(msg_at_size.serialize()) == MAX_PROTOCOL_MESSAGE_LENGTH
-
-        # arg: scale the flood by BYTES, not message count -- see the module docstring.
+        # arg: the largest junk the node still reads from this peer, and a flood of upstream's bytes -- see the module
+        # docstring.
+        msg_at_size = msg_unrecognized(str_data="b" * (MAX_UNASKED_MESSAGE_LENGTH - 5))  # 5 bytes of length prefix
+        assert len(msg_at_size.serialize()) == MAX_UNASKED_MESSAGE_LENGTH
         UPSTREAM_FLOOD_BYTES = 320_000_000  # 80 x DGB/Bitcoin's 4 MB cap
-        num_msgs = max(2, UPSTREAM_FLOOD_BYTES // MAX_PROTOCOL_MESSAGE_LENGTH)
+        num_msgs = UPSTREAM_FLOOD_BYTES // MAX_UNASKED_MESSAGE_LENGTH
+        rejected = f"Header error: Invalid message type (badmsg, {MAX_UNASKED_MESSAGE_LENGTH} bytes)"
 
-        self.log.info("(a) Send %d messages, each of maximum valid data size (%d MiB)"
-                      % (num_msgs, MAX_PROTOCOL_MESSAGE_LENGTH // (1024 * 1024)))
-        for _ in range(num_msgs):
-            conn.send_message(msg_at_size)
+        with self.nodes[0].assert_debug_log([rejected], unexpected_msgs=["Not reading a message over the limit"], timeout=400):
+            self.log.info("(a) Send %d messages, each of the largest size read (%d MiB)"
+                          % (num_msgs, MAX_UNASKED_MESSAGE_LENGTH // (1024 * 1024)))
+            for _ in range(num_msgs):
+                conn.send_message(msg_at_size)
 
-        # Check that, even though the node is being hammered by nonsense from one
-        # connection, it can still service other peers in a timely way.
-        self.log.info("(b) Check node still services peers in a timely way")
-        for _ in range(20):
-            conn2.sync_with_ping(timeout=5)  # arg: 2 s assumes a 4 MB cap -- see the module docstring
+            # Check that, even though the node is being hammered by nonsense from one
+            # connection, it can still service other peers in a timely way.
+            self.log.info("(b) Check node still services peers in a timely way")
+            for _ in range(20):
+                conn2.sync_with_ping(timeout=5)  # arg: 2 s was measured too short -- see the module docstring
 
-        self.log.info("(c) Wait for node to drop junk messages, while remaining connected")
-        conn.sync_with_ping(timeout=400)
+            self.log.info("(c) Wait for node to drop junk messages, while remaining connected")
+            conn.sync_with_ping(timeout=400)
+        with open(self.nodes[0].debug_log_path, encoding="utf-8", errors="replace") as log:
+            assert_equal(log.read().count(rejected), num_msgs)
 
         # Despite being served up a bunch of nonsense, the peers should still be connected.
         assert conn.is_connected

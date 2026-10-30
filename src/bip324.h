@@ -94,6 +94,10 @@ public:
      */
     bool Decrypt(Span<const std::byte> input, Span<const std::byte> aad, bool& ignore, Span<std::byte> contents) noexcept;
 
+    /** arg: move past the packet whose length was just decrypted, without decrypting it. Not for the first packet,
+     *  which carries the AAD. Only after Initialize(). */
+    void SkipPacket() noexcept;
+
     /** Get the Session ID. Only after Initialize(). */
     Span<const std::byte> GetSessionID() const noexcept { return m_session_id; }
 

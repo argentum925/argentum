@@ -1251,6 +1251,7 @@ void PeerManagerImpl::RemoveBlockRequest(const uint256& hash, std::optional<Node
         if (state.vBlocksInFlight.empty()) {
             // Last validated block on the queue for this peer was received.
             m_peers_downloading_from--;
+            m_connman.ForNode(node_id, [](CNode* node) { node->SetBlockAwaited(false); return true; });
         }
         state.m_stalling_since = 0us;
 
@@ -1286,6 +1287,7 @@ bool PeerManagerImpl::BlockRequested(NodeId nodeid, const CBlockIndex& block, st
         // We're starting a block download (batch) from this peer.
         state->m_downloading_since = GetTime<std::chrono::microseconds>();
         m_peers_downloading_from++;
+        m_connman.ForNode(nodeid, [](CNode* node) { node->SetBlockAwaited(true); return true; });
     }
     auto itInFlight = mapBlocksInFlight.insert(std::make_pair(hash, std::make_pair(nodeid, it)));
     if (pit) {
@@ -4938,6 +4940,10 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         int nLimit = HeadersCountCap(pfrom);
         unsigned int nSize = 0;
         const uint32_t hard_cap{HeadersHardCap(pfrom)};
+        // arg: a new peer that we connected to did not choose us, so it reads headers from us only up to
+        // MAX_UNASKED_MESSAGE_LENGTH, the whole message counted, as for announcements in SendMessages. A legacy peer
+        // has no such limit.
+        const bool peer_reads_unasked_only{!pfrom.IsInboundConn() && pfrom.nVersion >= SIZE_HEADERS_LIMIT_VERSION};
         LogPrint(BCLog::NET, "getheaders %d to %s from peer=%d\n", (pindex ? pindex->nHeight : -1), hashStop.IsNull() ? "end" : hashStop.ToString(), pfrom.GetId());
         for (; pindex; pindex = m_chainman.ActiveChain().Next(pindex))
         {
@@ -4951,10 +4957,14 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
                 LogPrint(BCLog::NET, "ignoring getheaders from peer=%d for a block not on disk yet\n", pfrom.GetId());
                 return;
             }
-            // arg: a peer cuts us off over its cap, so stop before a header that would pass it: what comes before
-            // it is still progress. The default sizes leave no way to get here for a new peer.
+            // arg: a peer cuts us off over its cap, and skips a message over what it reads from us, so stop before a
+            // header that would pass either: what comes before it is still progress, except to a peer in a low-work
+            // headers sync, which a short reply ends. The default sizes leave no way to pass the cap for a new peer; the
+            // unasked limit can be passed when a large header follows smaller ones.
             const unsigned int header_size = GetSerializeSize(header);
-            if (!vHeaders.empty() && nSize + header_size > hard_cap) {
+            if (!vHeaders.empty() && (nSize + header_size > hard_cap ||
+                                      (peer_reads_unasked_only && nSize + header_size + vHeaders.size() + 1 +
+                                       GetSizeOfCompactSize(vHeaders.size() + 1) > MAX_UNASKED_MESSAGE_LENGTH))) {
                 pindex = pindex->pprev;
                 break;
             }
@@ -5473,7 +5483,9 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // Bypass the normal CBlock deserialization, as we don't want to risk deserializing full blocks.
         // Reject over-cap 'headers' before allocating: accept up to the NEW-peer count cap (20,000) from
         // any peer (a legacy peer never legitimately sends >8,000; a new peer never sends >20,000). The
-        // aggregate byte size is separately bounded by the 64 MiB message envelope at the wire layer.
+        // aggregate byte size is bounded at the wire layer: a headers message is read only up to
+        // MAX_UNASKED_MESSAGE_LENGTH from a peer that connected to us, and MAX_READ_HEADERS_LENGTH from one we chose
+        // or with NoBan.
         unsigned int nCount = ReadCompactSize(vRecv);
         if (nCount > m_opts.max_headers_results) {
             Misbehaving(*peer, 20, strprintf("headers message size = %u", nCount));
@@ -6065,6 +6077,9 @@ bool PeerManagerImpl::ProcessMessages(CNode* pfrom, std::atomic<bool>& interrupt
         if (m_orphanage.HaveTxToReconsider(peer->m_id)) fMoreWork = true;
     } catch (const std::exception& e) {
         LogPrint(BCLog::NET, "%s(%s, %u bytes): Exception '%s' (%s) caught\n", __func__, SanitizeString(msg.m_type), msg.m_message_size, e.what(), typeid(e).name());
+        // arg: reading it cost us all of it, and no honest peer sends a large malformed message. A small one keeps
+        // Bitcoin Core's no penalty.
+        if (msg.m_message_size > MAX_UNASKED_MESSAGE_LENGTH) Misbehaving(*peer, 100, "large malformed message");
     } catch (...) {
         LogPrint(BCLog::NET, "%s(%s, %u bytes): Unknown exception caught\n", __func__, SanitizeString(msg.m_type), msg.m_message_size);
     }
@@ -6673,6 +6688,9 @@ bool PeerManagerImpl::SendMessages(CNode* pto)
                 uint64_t size{0};
                 for (const CBlock& header : vHeaders) size += GetSerializeSize(header);
                 if (size > HeadersHardCap(*pto)) fRevertToInv = true;
+                // arg: a peer we connected to did not choose us, so it reads headers from us unasked only up to
+                // MAX_UNASKED_MESSAGE_LENGTH, the whole message counted.
+                if (!pto->IsInboundConn() && size + GetSizeOfCompactSize(vHeaders.size()) > MAX_UNASKED_MESSAGE_LENGTH) fRevertToInv = true;
             }
             if (!fRevertToInv && !vHeaders.empty()) {
                 if (vHeaders.size() == 1 && state.m_requested_hb_cmpctblocks) {

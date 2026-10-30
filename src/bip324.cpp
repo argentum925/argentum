@@ -104,6 +104,11 @@ uint32_t BIP324Cipher::DecryptLength(Span<const std::byte> input) noexcept
     return uint32_t(buf[0]) + (uint32_t(buf[1]) << 8) + (uint32_t(buf[2]) << 16) + (uint32_t(buf[3]) << 24);
 }
 
+void BIP324Cipher::SkipPacket() noexcept
+{
+    m_recv_p_cipher->SkipPacket();
+}
+
 bool BIP324Cipher::Decrypt(Span<const std::byte> input, Span<const std::byte> aad, bool& ignore, Span<std::byte> contents) noexcept
 {
     assert(input.size() + LENGTH_LEN == contents.size() + EXPANSION);

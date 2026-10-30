@@ -152,6 +152,7 @@ BASE_SCRIPTS = [
     'feature_fee_estimation.py',
     'feature_taproot.py',
     'feature_block.py',
+    'p2p_large_messages.py',
     # vv Tests less than 2m vv
     'mining_getblocktemplate_longpoll.py',
     'mining_auxpow.py',
@@ -231,6 +232,8 @@ BASE_SCRIPTS = [
     'wallet_labels.py --descriptors',
     'p2p_compactblocks.py',
     'p2p_compactblocks_blocksonly.py',
+    'p2p_block_race.py',
+    'p2p_block_race.py --v2transport',
     'p2p_block_sync.py --v2transport',
     'wallet_hd.py --legacy-wallet',
     'wallet_hd.py --descriptors',

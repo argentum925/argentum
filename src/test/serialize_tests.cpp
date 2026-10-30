@@ -8,8 +8,11 @@
 #include <test/util/setup_common.h>
 #include <util/strencodings.h>
 
+#include <array>
+#include <ios>
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
 
@@ -395,6 +398,48 @@ BOOST_AUTO_TEST_CASE(with_params_derived)
 
     BOOST_CHECK_EQUAL(stream.str(), "\x0F\x02xy"
                                     "0f\x02XY");
+}
+
+namespace {
+/** arg: one byte on the wire, a kilobyte in memory, and a count of how often a vector moved one. */
+struct CountedItem {
+    static inline size_t moves{0};
+    std::array<unsigned char, 1024> data{};
+    CountedItem() = default;
+    CountedItem(CountedItem&& other) noexcept : data{other.data} { ++moves; }
+    template <typename Stream>
+    void Unserialize(Stream& s) { s >> data[0]; }
+};
+} // namespace
+
+// arg: reading a long vector moves its items a number of times in proportion to the items, not to their square.
+BOOST_AUTO_TEST_CASE(vector_read_moves_items_linearly)
+{
+    const size_t count{100'000};
+    DataStream stream;
+    WriteCompactSize(stream, count);
+    const std::vector<std::byte> items(count);
+    stream.write(items);
+    std::vector<CountedItem> read;
+    CountedItem::moves = 0;
+    stream >> Using<VectorFormatter<DefaultFormatter>>(read);
+    BOOST_CHECK_EQUAL(read.size(), count);
+    BOOST_CHECK_LT(CountedItem::moves, 2 * count);
+}
+
+// arg: a forged count allocates one step, and later only in proportion to the data that has come.
+BOOST_AUTO_TEST_CASE(vector_read_allocates_with_the_data)
+{
+    const size_t step{MAX_VECTOR_ALLOCATE / sizeof(CountedItem)};
+    for (const size_t provided : {size_t{1}, step, step + 1, 3 * step + 1}) {
+        DataStream stream;
+        WriteCompactSize(stream, MAX_SIZE);
+        const std::vector<std::byte> items(provided);
+        stream.write(items);
+        std::vector<CountedItem> read;
+        BOOST_CHECK_THROW(stream >> Using<VectorFormatter<DefaultFormatter>>(read), std::ios_base::failure);
+        BOOST_CHECK_LE(read.capacity(), std::max(step, 2 * provided));
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

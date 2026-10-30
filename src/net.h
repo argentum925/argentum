@@ -73,6 +73,16 @@ static constexpr auto EXTRA_BLOCK_RELAY_ONLY_PEER_INTERVAL = 5min;
  *  (base <= MAX_BLOCK_WEIGHT/4 = 10 MB), the legacy 8,000-count headers response, bounded to 32 MiB
  *  when it is served, and never speaks v2 (v1 only). Full argument: doc/argentum-v2-transport.md ("The 64 MiB envelope never reaches a legacy (v14) peer"). */
 static const unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 64 * 1024 * 1024;
+/** arg: above this, a message is read only if it is one of: headers from a peer we chose, or with NoBan, up to
+ *  MAX_READ_HEADERS_LENGTH; block, blocktxn or cmpctblock from a peer we are waiting on for a block, or with NoBan, up to
+ *  MAX_BLOCK_SERIALIZED_SIZE. Any other is dropped, unread where the transport can tell in time, and the peer stays
+ *  connected: it may just be late. 10 MiB holds whatever announces a block: one header with the largest proof a valid
+ *  block can carry (its bytes weigh four times, so under 10 MB), or a compact block, which a block's own non-witness
+ *  bytes bound the same way. */
+static const unsigned int MAX_UNASKED_MESSAGE_LENGTH = 10 * 1024 * 1024;
+/** arg: the largest headers message read. It is what a v14 peer takes, so the most v14 nodes can serve each other; a
+ *  new peer's batches stop well under it. */
+static const unsigned int MAX_READ_HEADERS_LENGTH = 32 * 1024 * 1024;
 /** Maximum length of the user agent string in `version` message */
 static const unsigned int MAX_SUBVERSION_LENGTH = 256;
 /** Maximum number of automatic outgoing nodes over which we'll relay everything (blocks, tx, addrs, etc) */
@@ -100,9 +110,9 @@ static constexpr bool DEFAULT_FORCEDNSSEED{false};
 static constexpr bool DEFAULT_DNSSEED{true};
 static constexpr bool DEFAULT_FIXEDSEEDS{true};
 // arg: KEPT at DGB/BTC baseline (5 MB / 1 MB). These are per-peer BACKPRESSURE thresholds on the
-// completed-message queue (fPauseRecv/fPauseSend), NOT per-message caps: a single message up to
-// MAX_PROTOCOL_MESSAGE_LENGTH (64 MiB) is always received/sent in full regardless, because the pause check runs
-// after a whole message is reassembled.
+// completed-message queue (fPauseRecv/fPauseSend), NOT per-message caps: a single message that may be read (see
+// MAX_UNASKED_MESSAGE_LENGTH) is received/sent in full regardless, because the pause check runs after a whole
+// message is reassembled.
 // Raising these buys only marginal inter-message pipelining (header processing is fast, so the pause is
 // brief) at the cost of a large per-peer * -maxconnections memory ceiling, so we do NOT raise them.
 // Runtime-tunable via -maxreceivebuffer / -maxsendbuffer (in kB). Values are in units of 1000 bytes.
@@ -342,6 +352,17 @@ public:
      */
     virtual CNetMessage GetReceivedMessage(std::chrono::microseconds time, bool& reject_message) = 0;
 
+    /** arg: whether messages over MAX_UNASKED_MESSAGE_LENGTH may be read: headers, and block, blocktxn and cmpctblock.
+     *  Both start allowed; CNode narrows them. When one is no longer allowed, a message of that kind being received
+     *  is dropped. V1 knows the type from the header, so it drops it at once and skips the rest. V2 cannot see the type
+     *  before the whole packet is in, so a packet longer than what is still allowed is skipped whatever its type, and
+     *  a shorter one is read to its end and then dropped. */
+    virtual void SetLargeHeadersAllowed(bool allowed) = 0;
+    virtual void SetLargeBlocksAllowed(bool allowed) = 0;
+    /** arg: bytes of messages skipped unread since the last call, so CNode counts them as V1's skipped messages are
+     *  counted. V1 hands those over through GetReceivedMessage instead, so it has none here. */
+    virtual size_t TakeSkippedBytes() noexcept { return 0; }
+
     // 2. Sending side functions, for converting messages into bytes to be sent over the wire.
 
     /** Set the next message to send.
@@ -433,8 +454,12 @@ private:
     CDataStream vRecv GUARDED_BY(m_recv_mutex); // received message data
     unsigned int nHdrPos GUARDED_BY(m_recv_mutex);
     unsigned int nDataPos GUARDED_BY(m_recv_mutex);
+    bool m_large_headers_allowed GUARDED_BY(m_recv_mutex) {true};
+    bool m_large_blocks_allowed GUARDED_BY(m_recv_mutex) {true};
+    bool m_skip_message GUARDED_BY(m_recv_mutex) {false}; //!< The current message is counted, not stored.
 
     const uint256& GetMessageHash() const EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
+    void SkipIfNotAllowed() EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
     int readHeader(Span<const uint8_t> msg_bytes) EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
     int readData(Span<const uint8_t> msg_bytes) EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
 
@@ -446,6 +471,7 @@ private:
         in_data = false;
         nHdrPos = 0;
         nDataPos = 0;
+        m_skip_message = false;
         data_hash.SetNull();
         hasher.Reset();
     }
@@ -493,6 +519,8 @@ public:
     }
 
     CNetMessage GetReceivedMessage(std::chrono::microseconds time, bool& reject_message) override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
+    void SetLargeHeadersAllowed(bool allowed) override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
+    void SetLargeBlocksAllowed(bool allowed) override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
 
     bool SetMessageToSend(CSerializedNetMsg& msg) noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_send_mutex);
     BytesToSend GetBytesToSend(bool have_next_message) const noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_send_mutex);
@@ -641,6 +669,13 @@ private:
     /** In {VERSION, APP}, the decrypted packet length, if m_recv_buffer.size() >=
      *  BIP324Cipher::LENGTH_LEN. Unspecified otherwise. */
     uint32_t m_recv_len GUARDED_BY(m_recv_mutex) {0};
+    bool m_large_headers_allowed GUARDED_BY(m_recv_mutex) {true};
+    bool m_large_blocks_allowed GUARDED_BY(m_recv_mutex) {true};
+    /** arg: bytes left of a packet that is counted, not stored, because it is longer than this peer may send. */
+    size_t m_recv_skip GUARDED_BY(m_recv_mutex) {0};
+    /** arg: the whole size of the packet being skipped, and the bytes of skipped packets not yet taken. */
+    size_t m_recv_skip_size GUARDED_BY(m_recv_mutex) {0};
+    size_t m_recv_skipped GUARDED_BY(m_recv_mutex) {0};
     /** Receive buffer; meaning is determined by m_recv_state. */
     std::vector<uint8_t> m_recv_buffer GUARDED_BY(m_recv_mutex);
     /** AAD expected in next received packet (currently used only for garbage). */
@@ -688,6 +723,10 @@ private:
     bool ProcessReceivedGarbageBytes() noexcept EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
     /** Process bytes in m_recv_buffer, while in VERSION/APP state. */
     bool ProcessReceivedPacketBytes() noexcept EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
+    /** arg: the longest packet contents this peer may send at the moment. The type is known only after decrypting. */
+    size_t MaxContentsAllowed() const noexcept EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
+    /** arg: stop storing the packet being received if it is now longer than that. */
+    void SkipPacketIfNotAllowed() noexcept EXCLUSIVE_LOCKS_REQUIRED(m_recv_mutex);
 
 public:
     static constexpr uint32_t MAX_GARBAGE_LEN = 4095;
@@ -708,6 +747,9 @@ public:
     bool ReceivedMessageComplete() const noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
     bool ReceivedBytes(Span<const uint8_t>& msg_bytes) noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex, !m_send_mutex);
     CNetMessage GetReceivedMessage(std::chrono::microseconds time, bool& reject_message) noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
+    void SetLargeHeadersAllowed(bool allowed) override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
+    void SetLargeBlocksAllowed(bool allowed) override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
+    size_t TakeSkippedBytes() noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_recv_mutex);
 
     // Send side functions.
     bool SetMessageToSend(CSerializedNetMsg& msg) noexcept override EXCLUSIVE_LOCKS_REQUIRED(!m_send_mutex);
@@ -733,8 +775,9 @@ struct CNodeOptions
 class CNode
 {
 public:
-    /** Transport serializer/deserializer. The receive side functions are only called under cs_vRecv, while
-     * the sending side functions are only called under cs_vSend. */
+    /** Transport serializer/deserializer. The receive side functions are only called under cs_vRecv, except
+     * those setting what may be read, which take only the transport's own lock, while the sending side
+     * functions are only called under cs_vSend. */
     const std::unique_ptr<Transport> m_transport;
 
     const NetPermissionFlags m_permission_flags;
@@ -785,6 +828,12 @@ public:
     const bool m_prefer_evict{false}; // This peer is preferred for eviction.
     bool HasPermission(NetPermissionFlags permission) const {
         return NetPermissions::HasFlag(m_permission_flags, permission);
+    }
+
+    /** arg: we are, or are no longer, waiting on this peer for a block. See MAX_UNASKED_MESSAGE_LENGTH. */
+    void SetBlockAwaited(bool awaited)
+    {
+        m_transport->SetLargeBlocksAllowed(HasPermission(NetPermissionFlags::NoBan) || awaited);
     }
     /** fSuccessfullyConnected is set to true on receiving VERACK from the peer. */
     std::atomic_bool fSuccessfullyConnected{false};

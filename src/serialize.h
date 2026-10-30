@@ -35,10 +35,10 @@
 static constexpr uint64_t MAX_SIZE = 0x04000000;
 
 /** Maximum amount of memory (in bytes) to allocate at once when deserializing vectors.
- * arg: deliberately NOT scaled with the 64 MiB MAX_SIZE/envelope — this is an incremental
- * allocation batch, not a size cap: any vector up to MAX_SIZE still deserializes fully, in
- * 5 MB reserve() steps as data actually arrives. Raising it would only weaken the DoS bound
- * (a forged length claim could pin more memory per byte provided) for negligible speedup. */
+ * arg: deliberately NOT scaled with the 64 MiB MAX_SIZE/envelope — this is the first allocation
+ * batch, not a size cap: any vector up to MAX_SIZE still deserializes fully, in steps that grow
+ * as data actually arrives (VectorFormatter). Raising it would only weaken the DoS bound (a forged
+ * length claim could pin more memory per byte provided) for negligible speedup. */
 static const unsigned int MAX_VECTOR_ALLOCATE = 5000000;
 
 /**
@@ -705,10 +705,12 @@ struct VectorFormatter
         size_t allocated = 0;
         while (allocated < size) {
             // For DoS prevention, do not blindly allocate as much as the stream claims to contain.
-            // Instead, allocate in 5MiB batches, so that an attacker actually needs to provide
-            // X MiB of data to make us allocate X+5 Mib.
+            // Instead, allocate in batches, so that an attacker actually needs to provide
+            // X MiB of data to make us allocate 2X+5 Mib.
+            // arg: each batch at least doubles what is held. With 5MiB batches, as in Bitcoin Core, a large
+            // vector of small items is moved so often that the read takes quadratic time.
             static_assert(sizeof(typename V::value_type) <= MAX_VECTOR_ALLOCATE, "Vector element size too large");
-            allocated = std::min(size, allocated + MAX_VECTOR_ALLOCATE / sizeof(typename V::value_type));
+            allocated = std::min(size, allocated + std::max(allocated, size_t{MAX_VECTOR_ALLOCATE / sizeof(typename V::value_type)}));
             v.reserve(allocated);
             while (v.size() < allocated) {
                 v.emplace_back();

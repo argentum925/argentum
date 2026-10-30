@@ -113,6 +113,9 @@ public:
     FSChaCha20Poly1305(Span<const std::byte> key, uint32_t rekey_interval) noexcept :
         m_aead(key), m_rekey_interval(rekey_interval) {}
 
+    /** arg: move past one packet without decrypting it. The state does not depend on the packet's bytes. */
+    void SkipPacket() noexcept { NextPacket(); }
+
     /** Encrypt a message with a specified aad.
      *
      * Requires cipher.size() = plain.size() + EXPANSION.

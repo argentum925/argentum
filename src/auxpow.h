@@ -80,8 +80,12 @@ private:
     void DropCoinbaseWitness()
     {
         if (!coinbaseTx->HasWitness()) return;
-        CMutableTransaction stripped{*coinbaseTx};
-        for (CTxIn& in : stripped.vin) in.scriptWitness.SetNull();
+        // Not a copy of the whole: the witness can be most of a message, in far more memory than its bytes on the wire.
+        CMutableTransaction stripped;
+        stripped.nVersion = coinbaseTx->nVersion;
+        stripped.nLockTime = coinbaseTx->nLockTime;
+        stripped.vout = coinbaseTx->vout;
+        for (const CTxIn& in : coinbaseTx->vin) stripped.vin.emplace_back(in.prevout, in.scriptSig, in.nSequence);
         coinbaseTx = MakeTransactionRef(std::move(stripped));
     }
 

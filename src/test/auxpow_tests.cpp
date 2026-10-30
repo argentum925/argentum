@@ -685,6 +685,10 @@ BOOST_AUTO_TEST_CASE(auxpow_coinbase_witness_dropped_on_read)
 
     CMutableTransaction plain{*builder.parentBlock.vtx[0]};
     plain.vin.emplace_back(COutPoint{ArithToUint256(arith_uint256(1)), 0});
+    // None of these is the default, so that losing one on the way shows.
+    plain.vin[1].nSequence = 7;
+    plain.vout.emplace_back(1000, CScript() << OP_TRUE);
+    plain.nLockTime = 12345;
     builder.parentBlock.vtx[0] = MakeTransactionRef(plain);
     builder.parentBlock.hashMerkleRoot = BlockMerkleRoot(builder.parentBlock);
     CMutableTransaction witnessed{plain};

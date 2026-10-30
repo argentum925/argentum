@@ -15,6 +15,7 @@
 #include <serialize.h>
 #include <span.h>
 #include <streams.h>
+#include <test/util/logging.h>
 #include <test/util/random.h>
 #include <test/util/setup_common.h>
 #include <test/util/validation.h>
@@ -1117,6 +1118,17 @@ public:
     /** Expose the cipher. */
     BIP324Cipher& GetCipher() { return m_cipher; }
 
+    /** arg: expose the transport, to set what it may read. */
+    V2Transport& GetTransport() { return m_transport; }
+
+    /** arg: keep back all but the first n bytes queued to send, to send them later. */
+    std::vector<uint8_t> HoldBack(size_t n)
+    {
+        std::vector<uint8_t> rest(m_to_send.begin() + n, m_to_send.end());
+        m_to_send.resize(n);
+        return rest;
+    }
+
     /** Schedule bytes to be sent to the transport. */
     void Send(Span<const uint8_t> data)
     {
@@ -1567,6 +1579,406 @@ BOOST_AUTO_TEST_CASE(v2transport_test)
     }
 }
 
+/** arg: a whole V1 message on the wire. */
+static std::vector<uint8_t> V1Wire(const std::string& type, const std::vector<uint8_t>& payload)
+{
+    CMessageHeader hdr{Params().MessageStart(), type.c_str(), static_cast<unsigned int>(payload.size())};
+    const uint256 hash{Hash(payload)};
+    memcpy(hdr.pchChecksum, hash.begin(), CMessageHeader::CHECKSUM_SIZE);
+    CDataStream stream{SER_NETWORK, INIT_PROTO_VERSION};
+    stream << hdr;
+    std::vector<uint8_t> wire{UCharCast(stream.data()), UCharCast(stream.data() + stream.size())};
+    wire.insert(wire.end(), payload.begin(), payload.end());
+    return wire;
+}
+
+/** arg: feed bytes to a V1 transport; the size of the message it read, or nothing if it did not read it. */
+static std::optional<size_t> V1Feed(V1Transport& transport, Span<const uint8_t> wire)
+{
+    while (!wire.empty()) BOOST_REQUIRE(transport.ReceivedBytes(wire));
+    BOOST_REQUIRE(transport.ReceivedMessageComplete());
+    bool reject{false};
+    CNetMessage msg{transport.GetReceivedMessage({}, reject)};
+    if (reject) {
+        BOOST_CHECK_EQUAL(msg.m_recv.size(), 0U); // nothing was kept
+        return std::nullopt;
+    }
+    return msg.m_recv.size();
+}
+
+// arg: which large messages a V1 transport reads; what it does not read leaves the next message readable.
+BOOST_AUTO_TEST_CASE(v1transport_large_messages)
+{
+    const std::vector<uint8_t> small(10);
+    const std::vector<uint8_t> at_limit(MAX_UNASKED_MESSAGE_LENGTH);
+    const std::vector<uint8_t> over_limit(MAX_UNASKED_MESSAGE_LENGTH + 1);
+    const std::vector<uint8_t> at_block_limit(MAX_BLOCK_SERIALIZED_SIZE);
+    const std::vector<uint8_t> over_block_limit(MAX_BLOCK_SERIALIZED_SIZE + 1);
+    const std::vector<uint8_t> at_headers_limit(MAX_READ_HEADERS_LENGTH);
+    const std::vector<uint8_t> over_headers_limit(MAX_READ_HEADERS_LENGTH + 1);
+    const std::vector<std::string> block_types{NetMsgType::BLOCK, NetMsgType::BLOCKTXN, NetMsgType::CMPCTBLOCK};
+
+    V1Transport transport{0, SER_NETWORK, INIT_PROTO_VERSION};
+    const auto read{[&](const std::string& type, const std::vector<uint8_t>& payload) { return V1Feed(transport, V1Wire(type, payload)); }};
+    const auto next_is_read{[&]() { BOOST_CHECK(read(NetMsgType::PING, small) == small.size()); }};
+
+    // Neither allowed: up to the limit everything is read, above it nothing is, and the next message is read.
+    transport.SetLargeHeadersAllowed(false);
+    transport.SetLargeBlocksAllowed(false);
+    for (const std::string& type : {std::string{NetMsgType::TX}, std::string{NetMsgType::HEADERS}, std::string{NetMsgType::BLOCK}, std::string{"unknown"}}) {
+        BOOST_CHECK(read(type, at_limit) == at_limit.size());
+        BOOST_CHECK(!read(type, over_limit));
+        next_is_read();
+    }
+    for (const std::string& type : block_types) BOOST_CHECK(!read(type, over_limit));
+
+    // Blocks allowed: the three block messages up to the block limit, and no other.
+    transport.SetLargeBlocksAllowed(true);
+    for (const std::string& type : block_types) {
+        BOOST_CHECK(read(type, at_block_limit) == at_block_limit.size());
+        BOOST_CHECK(!read(type, over_block_limit));
+        next_is_read();
+    }
+    BOOST_CHECK(!read(NetMsgType::HEADERS, over_limit));
+    BOOST_CHECK(!read(NetMsgType::TX, over_limit));
+
+    // Headers allowed: headers up to their limit, and no other.
+    transport.SetLargeHeadersAllowed(true);
+    transport.SetLargeBlocksAllowed(false);
+    BOOST_CHECK(read(NetMsgType::HEADERS, at_headers_limit) == at_headers_limit.size());
+    BOOST_CHECK(!read(NetMsgType::HEADERS, over_headers_limit));
+    next_is_read();
+    BOOST_CHECK(!read(NetMsgType::BLOCK, over_limit));
+    BOOST_CHECK(!read(NetMsgType::TX, over_limit));
+    next_is_read();
+
+    // Both allowed: each up to its own limit.
+    transport.SetLargeBlocksAllowed(true);
+    BOOST_CHECK(read(NetMsgType::BLOCK, over_headers_limit) == over_headers_limit.size());
+    BOOST_CHECK(!read(NetMsgType::HEADERS, over_headers_limit));
+    next_is_read();
+
+    // Over the message limit is a transport error, whatever is allowed.
+    {
+        V1Transport other{0, SER_NETWORK, INIT_PROTO_VERSION};
+        const std::vector<uint8_t> wire{V1Wire(NetMsgType::HEADERS, std::vector<uint8_t>(MAX_PROTOCOL_MESSAGE_LENGTH + 1))};
+        Span<const uint8_t> bytes{wire};
+        BOOST_CHECK(!other.ReceivedBytes(bytes));
+    }
+
+    // No longer allowed in the middle of a message: dropped, the rest is skipped, the next message is read.
+    transport.SetLargeBlocksAllowed(true);
+    const std::vector<uint8_t> wire{V1Wire(NetMsgType::BLOCK, over_limit)};
+    Span<const uint8_t> bytes{wire};
+    Span<const uint8_t> first{bytes.first(wire.size() / 2)};
+    while (!first.empty()) BOOST_REQUIRE(transport.ReceivedBytes(first));
+    BOOST_CHECK(!transport.ReceivedMessageComplete());
+    transport.SetLargeBlocksAllowed(false);
+    BOOST_CHECK(!V1Feed(transport, bytes.subspan(wire.size() / 2)));
+    next_is_read();
+
+    // Allowed again, the same message is read in full.
+    transport.SetLargeBlocksAllowed(true);
+    BOOST_CHECK(V1Feed(transport, wire) == over_limit.size());
+}
+
+// arg: who may send what, as a CNode sets it on its transport. A message pushed to the queue is one that was read.
+BOOST_AUTO_TEST_CASE(cnode_large_messages)
+{
+    const std::vector<uint8_t> over_limit(MAX_UNASKED_MESSAGE_LENGTH + 1);
+    const std::vector<uint8_t> headers{V1Wire(NetMsgType::HEADERS, over_limit)};
+    const std::vector<uint8_t> block{V1Wire(NetMsgType::BLOCK, over_limit)};
+    const auto read{[](CNode& node, const std::vector<uint8_t>& wire) {
+        bool complete{false};
+        BOOST_REQUIRE(node.ReceiveMsgBytes(wire, complete));
+        return complete;
+    }};
+    const auto make{[](ConnectionType type, CNodeOptions&& options) {
+        return std::make_unique<CNode>(/*id=*/0, /*sock=*/nullptr, CAddress(CService{}, NODE_NONE), /*nKeyedNetGroupIn=*/0,
+                                       /*nLocalHostNonceIn=*/0, CAddress(), /*pszDest=*/std::string{}, type, /*inbound_onion=*/false, std::move(options));
+    }};
+
+    auto inbound{make(ConnectionType::INBOUND, {})};
+    BOOST_CHECK(!read(*inbound, headers));
+    BOOST_CHECK(!read(*inbound, block));
+    inbound->SetBlockAwaited(true);
+    BOOST_CHECK(read(*inbound, block));
+    BOOST_CHECK(!read(*inbound, headers));
+    inbound->SetBlockAwaited(false);
+    BOOST_CHECK(!read(*inbound, block));
+
+    auto outbound{make(ConnectionType::OUTBOUND_FULL_RELAY, {})};
+    BOOST_CHECK(read(*outbound, headers));
+    BOOST_CHECK(!read(*outbound, block));
+    outbound->SetBlockAwaited(true);
+    BOOST_CHECK(read(*outbound, block));
+
+    auto noban{make(ConnectionType::INBOUND, CNodeOptions{.permission_flags = NetPermissionFlags::NoBan})};
+    BOOST_CHECK(read(*noban, headers));
+    BOOST_CHECK(read(*noban, block));
+    noban->SetBlockAwaited(false);
+    BOOST_CHECK(read(*noban, block));
+
+    // A peer that was discouraged when it connected is read like any other while it is awaited.
+    auto discouraged{make(ConnectionType::INBOUND, CNodeOptions{.prefer_evict = true})};
+    BOOST_CHECK(!read(*discouraged, block));
+    discouraged->SetBlockAwaited(true);
+    BOOST_CHECK(read(*discouraged, block));
+}
+
+// arg: a message skipped unread is counted under *other*, whole, on V1 and on V2 alike.
+BOOST_AUTO_TEST_CASE(cnode_skipped_bytes_counted)
+{
+    // The smallest payload V2 skips too: one byte past the longest message type plus the limit.
+    const std::vector<uint8_t> skipped(MAX_UNASKED_MESSAGE_LENGTH + CMessageHeader::COMMAND_SIZE + 1);
+    const std::vector<uint8_t> small(8);
+    const auto counted{[](CNode& node, const std::string& type = NET_MESSAGE_TYPE_OTHER) {
+        CNodeStats stats;
+        node.CopyStats(stats);
+        return stats.mapRecvBytesPerMsgType.at(type);
+    }};
+    const auto make{[](bool v2) {
+        return std::make_unique<CNode>(/*id=*/0, /*sock=*/nullptr, CAddress(CService{}, NODE_NONE), /*nKeyedNetGroupIn=*/0,
+                                       /*nLocalHostNonceIn=*/0, CAddress(), /*pszDest=*/std::string{}, ConnectionType::INBOUND,
+                                       /*inbound_onion=*/false, CNodeOptions{.use_v2transport = v2});
+    }};
+    bool complete{false};
+
+    // V1: the skipped message completes and is handed over as refused, its header counted with it.
+    auto v1{make(false)};
+    {
+        ASSERT_DEBUG_LOG("Not reading a message over the limit");
+        BOOST_REQUIRE(v1->ReceiveMsgBytes(V1Wire(NetMsgType::BLOCK, skipped), complete));
+    }
+    BOOST_CHECK(!complete);
+    BOOST_CHECK_EQUAL(counted(*v1), skipped.size() + CMessageHeader::HEADER_SIZE);
+    // Counted once: the next message adds nothing to *other*, and is counted under its own type.
+    BOOST_REQUIRE(v1->ReceiveMsgBytes(V1Wire(NetMsgType::PING, small), complete));
+    BOOST_CHECK(complete);
+    BOOST_CHECK_EQUAL(counted(*v1), skipped.size() + CMessageHeader::HEADER_SIZE);
+    BOOST_CHECK_EQUAL(counted(*v1, NetMsgType::PING), small.size() + CMessageHeader::HEADER_SIZE);
+
+    // V2: the skipped packet makes no message; it is counted when the skip ends, as the whole packet.
+    auto v2{make(true)};
+    V2Transport peer(/*nodeid=*/1, /*initiating=*/true, SER_NETWORK, INIT_PROTO_VERSION);
+    const auto exchange{[&]() {
+        for (bool moved{true}; moved;) {
+            moved = false;
+            for (;;) {
+                const auto& [bytes, more, type] = peer.GetBytesToSend(/*have_next_message=*/false);
+                if (bytes.empty()) break;
+                BOOST_REQUIRE(v2->ReceiveMsgBytes(bytes, complete));
+                peer.MarkBytesSent(bytes.size());
+                moved = true;
+            }
+            for (;;) {
+                const auto& [bytes, more, type] = v2->m_transport->GetBytesToSend(/*have_next_message=*/false);
+                if (bytes.empty()) break;
+                Span<const uint8_t> received{bytes};
+                BOOST_REQUIRE(peer.ReceivedBytes(received));
+                v2->m_transport->MarkBytesSent(bytes.size());
+                moved = true;
+            }
+        }
+    }};
+    exchange();
+    BOOST_REQUIRE(v2->m_transport->GetInfo().transport_type == TransportProtocolType::V2);
+    const uint64_t before{counted(*v2)};
+    CSerializedNetMsg block;
+    block.data = skipped;
+    block.m_type = NetMsgType::BLOCK;
+    BOOST_REQUIRE(peer.SetMessageToSend(block));
+    {
+        ASSERT_DEBUG_LOG("Not reading a packet over the limit");
+        exchange();
+    }
+    BOOST_CHECK(!complete);
+    // One byte for the short message type, then the length, header and tag the cipher adds.
+    BOOST_CHECK_EQUAL(counted(*v2) - before, skipped.size() + 1 + BIP324Cipher::EXPANSION);
+    // Counted once: the next message adds nothing to *other*, and is counted under its own type.
+    CSerializedNetMsg ping;
+    ping.data = small;
+    ping.m_type = NetMsgType::PING;
+    BOOST_REQUIRE(peer.SetMessageToSend(ping));
+    exchange();
+    BOOST_CHECK_EQUAL(counted(*v2) - before, skipped.size() + 1 + BIP324Cipher::EXPANSION);
+    BOOST_CHECK_EQUAL(counted(*v2, NetMsgType::PING), small.size() + 1 + BIP324Cipher::EXPANSION);
+}
+
+// arg: the same for V2, where a packet is skipped without decrypting it, and the cipher stays in step.
+BOOST_AUTO_TEST_CASE(v2transport_large_messages)
+{
+    const std::vector<uint8_t> small(10);
+    const std::vector<uint8_t> at_limit(MAX_UNASKED_MESSAGE_LENGTH);
+    const std::vector<uint8_t> over_limit(MAX_UNASKED_MESSAGE_LENGTH + 1);
+    const std::vector<uint8_t> at_block_limit(MAX_BLOCK_SERIALIZED_SIZE);
+    const std::vector<uint8_t> over_block_limit(MAX_BLOCK_SERIALIZED_SIZE + 1);
+    const std::vector<uint8_t> at_headers_limit(MAX_READ_HEADERS_LENGTH);
+    const std::vector<uint8_t> over_headers_limit(MAX_READ_HEADERS_LENGTH + 1);
+    const uint8_t short_id_block{2};
+    const uint8_t short_id_headers{13};
+
+    V2TransportTester tester(true);
+    auto ret = tester.Interact();
+    BOOST_REQUIRE(ret && ret->empty());
+    tester.SendKey();
+    tester.SendGarbage();
+    tester.ReceiveKey();
+    tester.SendGarbageTerm();
+    tester.SendVersion();
+    ret = tester.Interact();
+    BOOST_REQUIRE(ret && ret->empty());
+    tester.ReceiveGarbage();
+    tester.ReceiveVersion();
+
+    const auto read_as{[&](size_t expected) {
+        auto result = tester.Interact();
+        BOOST_REQUIRE(result && result->size() == 1 && (*result)[0]);
+        BOOST_CHECK_EQUAL((*result)[0]->m_recv.size(), expected);
+    }};
+    const auto refused_after_reading{[&]() {
+        auto result = tester.Interact();
+        BOOST_REQUIRE(result && result->size() == 1);
+        BOOST_CHECK(!(*result)[0]);
+    }};
+    const auto skipped{[&]() {
+        auto result = tester.Interact();
+        BOOST_REQUIRE(result && result->empty());
+    }};
+    const auto next_is_read{[&]() {
+        tester.SendMessage(NetMsgType::PING, small);
+        read_as(small.size());
+    }};
+
+    // Neither allowed: a packet over the limit is skipped; one under it by the short form is refused by its type.
+    tester.GetTransport().SetLargeHeadersAllowed(false);
+    tester.GetTransport().SetLargeBlocksAllowed(false);
+    tester.SendMessage(NetMsgType::BLOCK, at_limit);
+    read_as(at_limit.size());
+    tester.SendMessage(NetMsgType::BLOCK, over_limit);
+    skipped();
+    next_is_read();
+    tester.SendMessage(short_id_block, over_limit);
+    refused_after_reading();
+    next_is_read();
+
+    // Blocks allowed.
+    tester.GetTransport().SetLargeBlocksAllowed(true);
+    tester.SendMessage(NetMsgType::BLOCK, over_limit);
+    read_as(over_limit.size());
+    tester.SendMessage(NetMsgType::BLOCK, at_block_limit);
+    read_as(at_block_limit.size());
+    tester.SendMessage(NetMsgType::TX, over_limit);
+    refused_after_reading();
+    tester.SendMessage(NetMsgType::BLOCK, over_block_limit);
+    skipped();
+    next_is_read();
+
+    // Headers allowed: over their limit a packet is skipped; by the short form it is refused by its type.
+    tester.GetTransport().SetLargeHeadersAllowed(true);
+    tester.GetTransport().SetLargeBlocksAllowed(false);
+    tester.SendMessage(NetMsgType::HEADERS, over_limit);
+    read_as(over_limit.size());
+    tester.SendMessage(NetMsgType::HEADERS, at_headers_limit);
+    read_as(at_headers_limit.size());
+    tester.SendMessage(NetMsgType::HEADERS, over_headers_limit);
+    skipped();
+    next_is_read();
+    tester.SendMessage(short_id_headers, over_headers_limit);
+    refused_after_reading();
+    next_is_read();
+    tester.SendMessage(NetMsgType::BLOCK, over_limit);
+    refused_after_reading();
+    next_is_read();
+
+    // Both allowed: the larger limit holds for the packet, and each type then has its own.
+    tester.GetTransport().SetLargeBlocksAllowed(true);
+    tester.SendMessage(NetMsgType::BLOCK, over_headers_limit);
+    read_as(over_headers_limit.size());
+    tester.SendMessage(NetMsgType::HEADERS, over_headers_limit);
+    refused_after_reading();
+    next_is_read();
+
+    // No longer allowed in the middle of a packet.
+    tester.GetTransport().SetLargeHeadersAllowed(false);
+    tester.GetTransport().SetLargeBlocksAllowed(true);
+    tester.SendMessage(NetMsgType::BLOCK, over_limit);
+    const std::vector<uint8_t> rest{tester.HoldBack(over_limit.size() / 2)};
+    skipped();
+    tester.GetTransport().SetLargeBlocksAllowed(false);
+    tester.Send(rest);
+    skipped();
+    next_is_read();
+}
+
+// arg: a skipped packet counts for the rekey, and one can fall on it: every later packet still decrypts.
+BOOST_AUTO_TEST_CASE(v2transport_large_messages_rekey)
+{
+    const std::vector<uint8_t> small(10);
+    const std::vector<uint8_t> over_limit(MAX_UNASKED_MESSAGE_LENGTH + 1);
+
+    V2TransportTester tester(true);
+    auto ret = tester.Interact();
+    BOOST_REQUIRE(ret && ret->empty());
+    tester.SendKey();
+    tester.SendGarbage();
+    tester.ReceiveKey();
+    tester.SendGarbageTerm();
+    tester.SendVersion();
+    ret = tester.Interact();
+    BOOST_REQUIRE(ret && ret->empty());
+    tester.ReceiveGarbage();
+    tester.ReceiveVersion();
+    tester.GetTransport().SetLargeHeadersAllowed(false);
+    tester.GetTransport().SetLargeBlocksAllowed(false);
+
+    const auto read_small{[&]() {
+        tester.SendMessage(NetMsgType::PING, small);
+        auto result = tester.Interact();
+        BOOST_REQUIRE(result && result->size() == 1 && (*result)[0]);
+    }};
+    // The version was the first packet, so the rekey after REKEY_INTERVAL packets falls on the fifth one skipped.
+    for (unsigned i{0}; i < BIP324Cipher::REKEY_INTERVAL - 6; ++i) read_small();
+    for (int i{0}; i < 12; ++i) {
+        tester.SendMessage(NetMsgType::BLOCK, over_limit);
+        auto result = tester.Interact();
+        BOOST_REQUIRE(result && result->empty());
+    }
+    for (int i{0}; i < 8; ++i) read_small();
+}
+
+// arg: a first packet over the limit is refused: it cannot be skipped. And a transport that falls back to V1 obeys too.
+BOOST_AUTO_TEST_CASE(v2transport_large_messages_first_packet_and_fallback)
+{
+    {
+        V2TransportTester tester(true);
+        auto ret = tester.Interact();
+        BOOST_REQUIRE(ret && ret->empty());
+        tester.GetTransport().SetLargeHeadersAllowed(false);
+        tester.GetTransport().SetLargeBlocksAllowed(false);
+        tester.SendKey();
+        tester.SendGarbage();
+        tester.ReceiveKey();
+        tester.SendGarbageTerm();
+        tester.SendVersion(std::vector<uint8_t>(MAX_UNASKED_MESSAGE_LENGTH + 100));
+        BOOST_CHECK(!tester.Interact());
+    }
+    {
+        V2TransportTester tester(false);
+        tester.GetTransport().SetLargeHeadersAllowed(false);
+        tester.GetTransport().SetLargeBlocksAllowed(false);
+        tester.Send(V1Wire(NetMsgType::VERSION, std::vector<uint8_t>(126)));
+        auto ret = tester.Interact();
+        BOOST_REQUIRE(ret && ret->size() == 1 && (*ret)[0]);
+        for (const std::string& type : {std::string{NetMsgType::BLOCK}, std::string{NetMsgType::HEADERS}}) {
+            tester.Send(V1Wire(type, std::vector<uint8_t>(MAX_UNASKED_MESSAGE_LENGTH + 1)));
+            ret = tester.Interact();
+            BOOST_REQUIRE(ret && ret->size() == 1);
+            BOOST_CHECK(!(*ret)[0]);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
 {
     // arg: argentum widened the v2 packet length field to 4 bytes so a single message can exceed
@@ -1606,10 +2018,11 @@ BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
         handshake(tester);
         tester.CompareSessionIDs();
         auto payload = g_insecure_rand_ctx.randbytes<uint8_t>(big);
-        tester.SendMessage(big_msg_type, payload);
+        // Of what is received, only headers and block messages are read at this size (MAX_UNASKED_MESSAGE_LENGTH).
+        tester.SendMessage(NetMsgType::HEADERS, payload);
         auto ret = tester.Interact();
         BOOST_REQUIRE(ret && ret->size() == 1);
-        BOOST_CHECK((*ret)[0] && (*ret)[0]->m_type == big_msg_type &&
+        BOOST_CHECK((*ret)[0] && (*ret)[0]->m_type == NetMsgType::HEADERS &&
                     Span{(*ret)[0]->m_recv} == MakeByteSpan(payload));
     }
 
@@ -1636,7 +2049,7 @@ BOOST_AUTO_TEST_CASE(v2transport_argentum_large_message)
         tester.GetCipher().Encrypt(contents, {}, /*ignore=*/false, packet);
         tester.Send(Span{packet}.first(BIP324Cipher::LENGTH_LEN));
         auto ret = tester.Interact();
-        BOOST_CHECK(ret && ret->empty()); // length accepted; the transport now waits for the contents
+        BOOST_CHECK(ret && ret->empty()); // length accepted: at this size the packet is not read, and the transport stays up
     }
 
     // oversized reject: a decoded length above MAX_CONTENTS_LEN must fail the transport before it
