@@ -1779,12 +1779,12 @@ static int arg_generateMTRandom(unsigned int s, int range)
 
 // arg: DigitalSilver economics — the forward block-subsidy schedule active at height >= nDigitalSilverHeight
 // (a future hard fork; INERT below H so history replays byte-identically). Explicit step table (NOT a
-// geometric halving): a 1-year flat-3 miner bootstrap, then 4 fixed one-year steps, then a perpetual
-// 0.25 floor. Regime lengths come from params (regtest scales them down for tests). See the
-// the "DigitalSilver economics fork" consensus parameters.
+// geometric halving): a flat-3 miner bootstrap (half a year on mainnet), then 4 fixed steps (about a
+// year each), then a perpetual 0.25 floor. Regime lengths come from params (testnet and regtest scale
+// them down). See the "DigitalSilver economics fork" consensus parameters.
 CAmount GetDigitalSilverSubsidy(int nHeight, const Consensus::Params& consensusParams)
 {
-    static constexpr CAmount BOOT  = 300000000;   // 3.0  ARG (bootstrap year, for miners)
+    static constexpr CAmount BOOT  = 300000000;   // 3.0  ARG (bootstrap, for miners)
     static constexpr CAmount FLOOR =  25000000;   // 0.25 ARG (perpetual tail)
     static constexpr CAmount STEP[] = {
         200000000,  // step 1: 2.0 ARG

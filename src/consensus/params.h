@@ -186,8 +186,8 @@ struct Params {
                                         // (BIP53) + per-tx legacy sigop cap (BIP54, MAX_TX_LEGACY_SIGOPS).
                                         // Own field, decoupled from the algo swap (may activate on a
                                         // different height). main = far-future placeholder until scheduled.
-    int nDsBootstrapBlocks;             // arg: DigitalSilver bootstrap length (main 700,800 = 1yr@45s; flat 3.0 for miners)
-    int nDsStepBlocks;                  // arg: DigitalSilver step length (main 700,800 = 1yr@45s)
+    int nDsBootstrapBlocks;             // arg: DigitalSilver bootstrap length (main 350,000 = 0.5yr@45s; flat 3.0 for miners)
+    int nDsStepBlocks;                  // arg: DigitalSilver step length (main 700,000 = about 1yr@45s)
     int nStrictAlgoFieldHeight;         // arg: >= H a block's algo field (nVersion bits 9-11) must hold an
                                         // assigned value. Below H any other value reads as scrypt, as on the
                                         // v14 reference tree, which still makes blocks there.

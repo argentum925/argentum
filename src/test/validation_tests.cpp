@@ -82,8 +82,8 @@ BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
 {
     Consensus::Params p = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
     const int H    = 3000000;            // representative fork height (> nStartAuxPow = 1,825,000)
-    const int boot = 700800;             // mainnet bootstrap length (1 yr @ 45s)
-    const int step = 700800;             // mainnet step length (1 yr @ 45s)
+    const int boot = 350000;             // mainnet bootstrap length (half a year @ 45s)
+    const int step = 700000;             // mainnet step length (about 1 yr @ 45s)
     p.nDigitalSilverHeight = H;
     p.nDsBootstrapBlocks   = boot;
     p.nDsStepBlocks        = step;
@@ -113,12 +113,36 @@ BOOST_AUTO_TEST_CASE(digitalsilver_subsidy_test)
     BOOST_CHECK_EQUAL(GetBlockSubsidy(H + boot, p, anyPrev), 2 * COIN);
 }
 
+// arg: the SHIPPED mainnet schedule, asserted on the real parameters and heights. Pinned deliberately:
+// changing a shipped mainnet schedule value must fail a test, not pass silently.
+BOOST_AUTO_TEST_CASE(digitalsilver_mainnet_schedule_test)
+{
+    const Consensus::Params mn = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
+    BOOST_CHECK_EQUAL(mn.nDigitalSilverHeight, 7300000);
+    BOOST_CHECK_EQUAL(mn.nDsBootstrapBlocks, 350000);
+    BOOST_CHECK_EQUAL(mn.nDsStepBlocks, 700000);
+
+    // The first and last block of each regime, at the real heights.
+    const std::pair<int, CAmount> expect[] = {
+        {7299999, 3 * COIN}, {7300000, 3 * COIN}, {7649999, 3 * COIN}, // legacy flat 3, then the bootstrap
+        {7650000, 2 * COIN}, {8349999, 2 * COIN},                      // step 1, from the first step-down
+        {8350000, 150000000}, {9049999, 150000000},                     // step 2
+        {9050000, 100000000}, {9749999, 100000000},                     // step 3
+        {9750000, 50000000}, {10449999, 50000000},                      // step 4
+        {10450000, 25000000}, {30000000, 25000000},                     // the perpetual floor
+    };
+    for (const auto& [height, subsidy] : expect) {
+        BOOST_CHECK_EQUAL(GetBlockSubsidy(height, mn), subsidy);
+    }
+}
+
 // arg: the SHIPPED testnet schedule, asserted on the real parameters rather than synthetic ones.
 // Testnet exists to exercise the whole curve before mainnet reaches it, so its regime lengths are
 // scaled to testnet's day unit (1,920 blocks = 86,400 / 45), the same unit nMinerConfirmationWindow
-// uses -- one testnet day per phase where mainnet takes one year. Carrying mainnet's 700,800-block
-// regimes here put the first step boundary a year of wall-clock away and the floor about five years
-// away, so no step-down and no floor block could ever be mined on testnet.
+// uses -- one testnet day per phase where a mainnet step takes about a year. Carrying mainnet's
+// regimes here (350,000 and 700,000 blocks) would put the first step boundary half a year of
+// wall-clock away and the floor about four and a half years away, so no step-down and no floor block
+// could ever be mined on testnet.
 BOOST_AUTO_TEST_CASE(digitalsilver_testnet_schedule_test)
 {
     const Consensus::Params tn = CreateChainParams(*m_node.args, ChainType::TESTNET)->GetConsensus();

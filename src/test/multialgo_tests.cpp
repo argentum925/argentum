@@ -420,10 +420,11 @@ BOOST_AUTO_TEST_CASE(algo_value_assigned)
     }
 }
 
-// arg: the rule's height is parked on every network until it is scheduled.
+// arg: on mainnet the rule comes with the first subsidy step-down; on the other networks it is parked.
 BOOST_AUTO_TEST_CASE(strict_algo_field_height)
 {
-    for (const ChainType chain : {ChainType::MAIN, ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
+    BOOST_CHECK_EQUAL(CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus().nStrictAlgoFieldHeight, 7650000);
+    for (const ChainType chain : {ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
         BOOST_CHECK_EQUAL(CreateChainParams(*m_node.args, chain)->GetConsensus().nStrictAlgoFieldHeight, 0x7FFFFFFF);
     }
 }

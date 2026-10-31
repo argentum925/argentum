@@ -99,7 +99,7 @@ replay accepts these legacy version-signal patterns exactly as v14 did.
   nor produces them. The decode is context-free at
   every height — no height gate anywhere in it. Their *height* restriction (not valid below
   `nVerusSwapHeight`) lives in `IsAlgoAllowedAtHeight` in `ContextualCheckBlockHeader`. From
-  `nStrictAlgoFieldHeight`, parked for now, a block whose field holds an unassigned value is
+  `nStrictAlgoFieldHeight` (block 7,650,000 on mainnet), a block whose field holds an unassigned value is
   refused there too; below it the block stays valid and reads as scrypt. Wiring the
   values up is an upgrade-only change; see the activation checklist beside `nVerusSwapHeight` in
   `src/kernel/chainparams.cpp`.

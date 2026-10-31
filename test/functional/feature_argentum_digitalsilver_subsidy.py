@@ -5,8 +5,8 @@
 """Argentum DigitalSilver economics — block-subsidy boundary (regtest, 1 node).
 
 arg: the DigitalSilver hard fork switches the block subsidy at nDigitalSilverHeight from the legacy
-schedule (premine, ramp, MT-random, then flat 3) to a forward schedule -- a 1-year flat-3 miner
-bootstrap, 4 explicit steps, then a perpetual 0.25 floor. On regtest the economics
+schedule (premine, ramp, MT-random, then flat 3) to a forward schedule -- a flat-3 miner
+bootstrap (half a year on mainnet), 4 explicit steps, then a perpetual 0.25 floor. On regtest the economics
 fork is PARKED (0x7FFFFFFF) by default; this test activates it low via -digitalsilverheight and relies on
 the tiny regtest regime lengths (nDsBootstrapBlocks=4, nDsStepBlocks=2, src/kernel/chainparams.cpp) so
 a few blocks walk the whole curve. Mining is daemon-side (the coinbase carries GetBlockSubsidy) and below
@@ -29,7 +29,7 @@ STEP = 2          # regtest nDsStepBlocks
 MAX_TRIES = 100_000_000
 
 PREMINE = Decimal("200000")  # regtest h1 premine
-BOOTSTRAP = Decimal("3")     # bootstrap year (== legacy regtest flat-3, so the boundary is continuous)
+BOOTSTRAP = Decimal("3")     # bootstrap (== legacy regtest flat-3, so the boundary is continuous)
 STEPS = [Decimal("2"), Decimal("1.5"), Decimal("1"), Decimal("0.5")]
 FLOOR = Decimal("0.25")      # perpetual tail
 

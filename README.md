@@ -80,10 +80,11 @@ legacy 4.14.x client. Highlights:
   the four-algorithm decision is at
   [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/).
 - **DigitalSilver activates at block 7,300,000**, independently of the swap
-  above: the block subsidy leaves the flat 3 ARG for a stepped glide-path down
-  to a perpetual 0.25 ARG floor, reached five years later at block 10,804,000.
-  That takes annual inflation from ~9.6% today to ~0.63% at the floor, and
-  lower every year after. The bootstrap regime pays the same 3 ARG miners
+  above: the block subsidy leaves the flat 3 ARG for a stepped glide-path,
+  stepping down first at block 7,650,000, to a perpetual 0.25 ARG floor at
+  block 10,450,000, about four and a half years later at the 45-second target.
+  That takes annual inflation from ~9.5% at activation to ~0.66% at the floor,
+  and lower every year after. The bootstrap regime pays the same 3 ARG miners
   earn today, so there is no reward shock at activation. Full schedule in
   [doc/argentum-digitalsilver.md](doc/argentum-digitalsilver.md).
 - **Consensus cleanup** (BIP53/54): at a dedicated activation height, 64-byte

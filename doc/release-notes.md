@@ -127,21 +127,27 @@ unaffected until then.
   data behind the four-algorithm decision: <https://plutus47.github.io/ARG-algo-upgrade/>.
 - **DigitalSilver economics** (ARG): at **block 7,300,000** — its own height,
   independent of the parked algorithm swap — the block
-  subsidy changes from the flat 3 ARG to a stepped schedule — a one-year
-  bootstrap at 3.0 ARG, then yearly steps of 2.0, 1.5, 1.0 and 0.5 ARG,
-  settling to a perpetual 0.25 ARG floor at block 10,804,000, five years after
-  activation. Annual inflation falls from ~9.6% today to ~0.63% at the floor,
-  and keeps falling as the supply grows beneath a fixed issuance. Because the
-  bootstrap regime pays the same flat 3 ARG that miners earn today, v14 nodes
-  remain in consensus for the whole bootstrap year and first diverge at the
-  step-1 boundary (block 8,000,800). Rationale and the full glide-path:
-  `doc/argentum-digitalsilver.md`.
+  subsidy changes from the flat 3 ARG to a stepped schedule — a 350,000-block
+  bootstrap at 3.0 ARG, then steps of 700,000 blocks at 2.0, 1.5, 1.0 and 0.5
+  ARG from block 7,650,000, settling to a perpetual 0.25 ARG floor at block
+  10,450,000, about four and a half years after activation at the 45-second
+  target. Annual inflation falls from ~9.5% at activation to ~0.66% at the
+  floor, and keeps falling as the supply grows beneath a fixed issuance.
+  Because the bootstrap regime pays the same flat 3 ARG that miners earn
+  today, v14 nodes remain in consensus for the whole bootstrap and first
+  diverge at the step-1 boundary (block 7,650,000). Rationale and the full
+  glide-path: `doc/argentum-digitalsilver.md`.
   `MAX_MONEY` is 47,000,000 ARG — the atomic number of silver, the metal
   argentum is named for. It is a value-range bound rather than a supply cap, and
   unlike the schedule above it is **not** staged: it applies from this release,
   unconditionally, at every height. It is also not the meaningful number — the
-  supply settles near 27.71M and the floor would take about 110 years to
+  supply settles near 26.65M and the floor would take about 116 years to
   approach 47M. The emission floor, not the ceiling, is what bounds inflation.
+- **Algorithm field values with no algorithm** (ARG): from **block 7,650,000**,
+  the DigitalSilver step-1 boundary, a block whose algorithm field holds a
+  value that no algorithm uses is rejected (`bad-algo-value`). Below that
+  height such a block stays valid and reads as scrypt, as on v14. Details:
+  `doc/argentum-version-bits.md`.
 - **64-byte transaction ban (BIP53)** (ARG): from a dedicated consensus-cleanup
   activation height (announced separately from the algo swap),
   transactions whose serialized size without witness data is exactly 64

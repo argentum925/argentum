@@ -217,9 +217,11 @@ public:
         // they already pay -- and first diverge at the step-1 boundary, nDsBootstrapBlocks later.
         consensus.nDigitalSilverHeight = 7300000;
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup (64-byte ban + per-tx sigop cap) NOT scheduled (placeholder; decoupled from the algo swap)
-        consensus.nDsBootstrapBlocks = 700800;   // 1 yr @ 45s — flat 3.0 ARG for miners
-        consensus.nDsStepBlocks = 700800;     // 1 yr @ 45s per step
-        consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked, not scheduled
+        consensus.nDsBootstrapBlocks = 350000;   // half a year @ 45s — flat 3.0 ARG; first step-down at 7,650,000
+        consensus.nDsStepBlocks = 700000;     // about 1 yr @ 45s per step: 2.0, 1.5, 1.0, then 0.5 ARG
+        // arg: the perpetual 0.25 ARG floor starts at block 10,450,000: about 2031-03-08 (+/- 60 days) if
+        // blocks keep the 45s target from 2026-11; at the 71s average of 2022-2026, about 2033-09.
+        consensus.nStrictAlgoFieldHeight = 7650000; // arg: with the first step-down; the algo swap stays parked
         consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
         consensus.nBlockSequentialAlgoRuleStart2 = 2032000;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -491,10 +493,10 @@ public:
         consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; independent of the parked nVerusSwapHeight)
         consensus.nConsensusCleanupHeight = 1000; // arg: BIP54 consensus cleanup (fresh testnet -- exercises the 64-byte ban + per-tx sigop cap)
         // arg: one testnet day per regime (86,400 / 45 = 1,920), the unit nMinerConfirmationWindow uses
-        // here, where mainnet takes a year. Testnet exists to exercise the whole curve before mainnet
-        // reaches it; at mainnet's 700,800 the first step boundary sits a year of wall-clock out and the
-        // floor about five, so no step-down and no floor block could ever be mined on testnet. Bootstrap
-        // plus the four steps now complete at block 10,600 -- under six days.
+        // here, where a mainnet step takes about a year. Testnet exists to exercise the whole curve before
+        // mainnet reaches it; at mainnet's lengths the first step boundary sits half a year of wall-clock
+        // out and the floor about four and a half years, so no step-down and no floor block could ever be
+        // mined on testnet. Bootstrap plus the four steps now complete at block 10,600 -- under six days.
         consensus.nDsBootstrapBlocks = 1920;
         consensus.nDsStepBlocks = 1920;
         consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked, not scheduled
@@ -674,8 +676,8 @@ public:
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap parked (signet de-branded)
         consensus.nDigitalSilverHeight = 0x7FFFFFFF; // arg: DigitalSilver economics parked (signet de-branded)
         consensus.nConsensusCleanupHeight = 0x7FFFFFFF; // arg: BIP54 consensus cleanup parked (signet de-branded)
-        consensus.nDsBootstrapBlocks = 700800;
-        consensus.nDsStepBlocks = 700800;
+        consensus.nDsBootstrapBlocks = 350000;
+        consensus.nDsStepBlocks = 700000;
         consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked with DigitalSilver (signet de-branded)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;

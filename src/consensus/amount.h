@@ -23,9 +23,10 @@ static constexpr CAmount COIN = 100000000;
  * circumstances like a(nother) overflow bug that allowed for the creation of
  * coins out of thin air modification could lead to a fork.
  * */
-// arg: element 47 guardrail. Supply reaches ~27.71M by the end of the DigitalSilver
-// step schedule (five years past height 7,300,000); 47M is a non-binding bug fuse
-// the 0.25 ARG floor would take ~110 years to approach. Legacy 64M retired.
+// arg: element 47 guardrail. Supply reaches ~26.65M by the end of the DigitalSilver
+// step schedule (block 10,450,000, about four and a half years past 7,300,000 at 45s);
+// 47M is a non-binding bug fuse the 0.25 ARG floor would take ~116 years to approach.
+// Legacy 64M retired.
 static constexpr CAmount MAX_MONEY = 47000000LL * COIN;
 inline bool MoneyRange(const CAmount& nValue) { return (nValue >= 0 && nValue <= MAX_MONEY); }
 
