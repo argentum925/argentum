@@ -367,6 +367,8 @@ BASE_SCRIPTS = [
     'p2p_invalid_locator.py',
     'p2p_invalid_block.py',
     'p2p_invalid_block.py --v2transport',
+    'p2p_invalid_block_script_checks.py',
+    'p2p_invalid_block_script_checks.py --v2transport',
     'p2p_invalid_tx.py',
     'p2p_invalid_tx.py --v2transport',
     'p2p_v2_transport.py',
