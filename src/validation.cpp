@@ -2379,7 +2379,7 @@ public:
     bool Condition(const CBlockIndex* pindex, const Consensus::Params& params) const override
     {
         // arg: auxpow/algo/chain-ID fields are stamped on every block, never signalling --
-        // masked by position so any chain-ID value passes (fStrictChainId=false). Bit 2
+        // masked by position, whatever the chain-ID field holds. Bit 2
         // (BLOCK_VERSION_DEFAULT) is already suppressed by the ComputeBlockVersion clause.
         if ((int32_t{1} << m_bit) & BLOCK_VERSION_STRUCTURAL_MASK) return false;
         return pindex->nHeight >= params.MinBIP9WarningHeight &&
@@ -4053,6 +4053,29 @@ bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& 
     return it != params.mapPowPinnedBlocks.end() && it->second == block.GetHash();
 }
 
+// arg: the BIP9 top bits sit inside the chain ID field (nVersion bits 16-31), so our blocks carry nAuxpowChainId there
+// with those bits folded in. The rule below depends on that layout; a change to the top bits must not build unseen.
+static_assert(VERSIONBITS_TOP_BITS == 0x20000000, "the strict chain ID rule assumes the BIP9 top bits 001");
+
+int32_t StrictChainIdField(const Consensus::Params& params)
+{
+    return params.nAuxpowChainId | (VERSIONBITS_TOP_BITS >> 16);
+}
+
+bool CheckStrictChainId(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight)
+{
+    if (nHeight < params.nStrictChainIdHeight) return true;
+    const int32_t ours{StrictChainIdField(params)};
+    if (!block.IsLegacy() && block.GetChainId() != ours) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-chain-id", "block does not carry our chain ID");
+    }
+    // A merge-mining proof header may not carry our chain ID.
+    if (block.auxpow && block.auxpow->getParentBlock().GetChainId() == ours) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-parent-chain-id", "merge-mining proof carries our chain ID");
+    }
+    return true;
+}
+
 // arg: verify the Equihash 144,5 Wagner solution carried by an equihash block header. This is a
 // SEPARATE proof-of-work leaf from hash<=target: the solution proves work over the header pre-image
 // I (every serialized field EXCEPT nSolution), while hash<=target binds that same solution because
@@ -4390,6 +4413,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     if (nHeight >= consensusParams.nStrictAlgoFieldHeight && !IsAlgoValueAssigned(block.nVersion)) {
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-value", "algorithm field holds no assigned value");
     }
+
+    // arg: from nStrictChainIdHeight our chain ID is required of every block and refused in a merge-mining proof.
+    if (!CheckStrictChainId(block, state, consensusParams, nHeight)) return false;
 
     // arg: checkpoint test -- HOISTED above GetNextWorkRequired. It is O(1) and already has the
     // height, while the multi-algo retarget below is not; cheap height-based rejections run first.
@@ -4801,6 +4827,9 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     if (block.auxpow && !CheckArgentumHeaderPoW(block, params.GetConsensus(), pindex->nHeight)) {
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
     }
+    // arg: the same for the chain ID rule (CheckStrictChainId, both halves), and no mark either. Its first half
+    // already ran in the header check, so here it only matters for a header stored before the rule applied.
+    if (block.auxpow && !CheckStrictChainId(block, state, params.GetConsensus(), pindex->nHeight)) return false;
 
     if (!CheckBlock(block, state, params.GetConsensus()) ||
         !ContextualCheckBlock(block, state, *this, pindex->pprev)) {

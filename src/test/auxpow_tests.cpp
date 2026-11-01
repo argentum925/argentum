@@ -254,9 +254,9 @@ BOOST_AUTO_TEST_CASE(check_auxpow)
     auxpow = builder.get(builder.parentBlock.vtx[1]);
     BOOST_CHECK(!auxpow.check(hashAux, ourChainId, params));
 
-    /* The parent chain can't have the same chain ID -- but this rule is only
-       enforced when fStrictChainId is set, which Argentum keeps false on every
-       net, so (unlike Namecoin) the collision is accepted. */
+    /* With fStrictChainId false (Argentum, every net), CAuxPow::check accepts a
+       parent that carries our chain ID. From its height, CheckStrictChainId refuses
+       a parent that carries our folded chain ID. */
     CAuxpowBuilder builder2(builder);
     builder2.parentBlock.SetChainId(100);
     BOOST_CHECK(builder2.get().check(hashAux, ourChainId, params));
@@ -894,6 +894,157 @@ BOOST_FIXTURE_TEST_CASE(auxpow_miner_cacheOverwriteAfterRefresh, TestChain100Set
     BOOST_REQUIRE(pblock3 != nullptr);
     BOOST_CHECK(pblock3 == pblock2);
     BOOST_CHECK(pblock3->GetHash() == hash2);
+}
+
+/* ************************************************************************** */
+
+// arg: strict chain ID (CheckStrictChainId): the value our blocks carry and the heights on every network, the
+// version the miner builds, the header half and the proof half around the height, and real mainnet versions.
+
+static CBlockHeader HeaderWithVersion(int32_t nVersion)
+{
+    CBlockHeader header;
+    header.nVersion = nVersion;
+    return header;
+}
+
+/** A merge-mined header with version ownVersion whose proof header has version parentVersion. */
+static CBlockHeader MergeMinedHeader(int32_t ownVersion, int32_t parentVersion)
+{
+    CAuxpowBuilder builder(4, 0);
+    builder.parentBlock.nVersion = parentVersion;
+    builder.setCoinbase(CScript() << OP_TRUE);
+    CBlockHeader header;
+    header.SetAuxpow(std::make_unique<CAuxPow>(builder.get()));
+    header.nVersion = ownVersion;
+    return header;
+}
+
+static void CheckStrict(const CBlockHeader& header, const Consensus::Params& p, int nHeight, const std::string& reason)
+{
+    BlockValidationState state;
+    const bool ok{CheckStrictChainId(header, state, p, nHeight)};
+    BOOST_CHECK_MESSAGE(ok == reason.empty(), "version " << std::hex << header.nVersion << " at height " << std::dec << nHeight);
+    if (!reason.empty()) {
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), reason);
+        // The kind decides the sender's punishment: a header refusal is punished even by compact block
+        // (MaybePunishNodeForBlock).
+        BOOST_CHECK(state.GetResult() == BlockValidationResult::BLOCK_INVALID_HEADER);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(strict_chain_id_params)
+{
+    const auto params = [&](ChainType chain) { return CreateChainParams(*m_node.args, chain)->GetConsensus(); };
+    BOOST_CHECK_EQUAL(params(ChainType::MAIN).nStrictChainIdHeight, 7650000);
+    BOOST_CHECK_EQUAL(params(ChainType::TESTNET).nStrictChainIdHeight, 0);
+    BOOST_CHECK_EQUAL(params(ChainType::SIGNET).nStrictChainIdHeight, 0);
+    BOOST_CHECK_EQUAL(params(ChainType::REGTEST).nStrictChainIdHeight, 0x7FFFFFFF);
+    BOOST_CHECK_EQUAL(StrictChainIdField(params(ChainType::MAIN)), 0x24A3);
+    BOOST_CHECK_EQUAL(StrictChainIdField(params(ChainType::TESTNET)), 0x24A3);
+    BOOST_CHECK_EQUAL(StrictChainIdField(params(ChainType::SIGNET)), 0x24A3);
+    BOOST_CHECK_EQUAL(StrictChainIdField(params(ChainType::REGTEST)), 0x205A);
+    ArgsManager args;
+    args.ForceSetArg("-strictchainidheight", "123");
+    BOOST_CHECK_EQUAL(CreateChainParams(args, ChainType::REGTEST)->GetConsensus().nStrictChainIdHeight, 123);
+    // arg: on mainnet the rule starts with the algo field rule, at the first subsidy step-down.
+    const auto mainnet{params(ChainType::MAIN)};
+    BOOST_CHECK_EQUAL(mainnet.nStrictChainIdHeight, mainnet.nStrictAlgoFieldHeight);
+    BOOST_CHECK_EQUAL(mainnet.nStrictChainIdHeight, mainnet.nDigitalSilverHeight + mainnet.nDsBootstrapBlocks);
+}
+
+// arg: the miner's version (ComputeBlockVersion, then SetBaseVersion with nAuxpowChainId, as node/miner.cpp builds it)
+// carries exactly StrictChainIdField, for every algorithm, on every network.
+BOOST_AUTO_TEST_CASE(strict_chain_id_miner_version)
+{
+    for (const ChainType chain : {ChainType::MAIN, ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
+        const auto chainparams{CreateChainParams(*m_node.args, chain)};
+        const Consensus::Params& p{chainparams->GetConsensus()};
+        VersionBitsCache cache;
+        for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT}) {
+            CBlockHeader header;
+            header.nVersion = cache.ComputeBlockVersion(nullptr, p, algo);
+            header.SetBaseVersion(header.nVersion, p.nAuxpowChainId);
+            BOOST_CHECK_EQUAL(header.GetChainId(), StrictChainIdField(p));
+        }
+    }
+}
+
+BOOST_FIXTURE_TEST_CASE(strict_chain_id_template, TestChain100Setup)
+{
+    const CBlock block{CreateBlock({}, CScript() << OP_TRUE, m_node.chainman->ActiveChainstate())};
+    BOOST_CHECK_EQUAL(block.GetChainId(), StrictChainIdField(m_node.chainman->GetConsensus()));
+}
+
+BOOST_AUTO_TEST_CASE(strict_chain_id_header)
+{
+    Consensus::Params p{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    const int H{1000};
+    p.nStrictChainIdHeight = H;
+    // The twelve distinct versions of mainnet blocks 7,300,000 to 7,416,008.
+    for (const uint32_t v : {0x24a30104u, 0x24a30a04u, 0x24a30404u, 0x24a30604u, 0x24a30304u, 0x24a30804u}) {
+        CheckStrict(HeaderWithVersion(v), p, H - 1, "");
+        CheckStrict(HeaderWithVersion(v), p, H, "");
+        CheckStrict(HeaderWithVersion(v), p, H + 1, "");
+    }
+    for (const uint32_t v : {0x23df0304u, 0x23df0604u, 0x23df0404u, 0x23df0a04u, 0x23df0804u, 0x23df0004u}) {
+        CheckStrict(HeaderWithVersion(v), p, H - 1, "");
+        CheckStrict(HeaderWithVersion(v), p, H, "bad-chain-id");
+        CheckStrict(HeaderWithVersion(v), p, H + 1, "bad-chain-id");
+    }
+    CheckStrict(HeaderWithVersion(1), p, H, "");                        // version 1 is exempt
+    CheckStrict(HeaderWithVersion(4), p, H, "bad-chain-id");            // chain ID field 0
+    CheckStrict(HeaderWithVersion(0x04a30004), p, H, "bad-chain-id");   // the bare nAuxpowChainId, top bits not folded in
+    CheckStrict(HeaderWithVersion(0x04a30004), p, H - 1, "");
+    CheckStrict(HeaderWithVersion(0x20000004), p, H, "bad-chain-id");
+    CheckStrict(HeaderWithVersion(0x34a30004), p, H, "bad-chain-id");   // one more top bit
+    CheckStrict(HeaderWithVersion(0xa4a30004u), p, H, "bad-chain-id");  // negative
+    CheckStrict(HeaderWithVersion(0x24a3e004), p, H, "");               // bits 13-15 lie outside the field
+}
+
+BOOST_AUTO_TEST_CASE(strict_chain_id_parent)
+{
+    Consensus::Params p{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    const int H{1000};
+    p.nStrictChainIdHeight = H;
+    // The proof headers of mainnet blocks 7,231,552 to 7,416,654 whose rolled version showed our chain ID.
+    for (const uint32_t v : {0x24a3a000u, 0x24a30000u, 0x24a3e000u, 0x24a34000u, 0x24a32000u}) {
+        CheckStrict(MergeMinedHeader(0x24a30304, v), p, H - 1, "");
+        CheckStrict(MergeMinedHeader(0x24a30304, v), p, H, "bad-parent-chain-id");
+        CheckStrict(MergeMinedHeader(0x24a30104, v), p, H + 1, "bad-parent-chain-id");
+    }
+    // Proof headers that do not carry our chain ID.
+    for (const uint32_t v : {0x04a30000u, 0x23df0000u, 0x20000000u, 0x00000000u, 0xa4a30000u, 0x20000202u, 0x205a0000u}) {
+        CheckStrict(MergeMinedHeader(0x24a30304, v), p, H, "");
+    }
+    // A wrong own chain ID is reported first.
+    CheckStrict(MergeMinedHeader(0x23df0304, 0x24a32000), p, H, "bad-chain-id");
+}
+
+// arg: from nStrictChainIdHeight the chain ID field (bits 16-31) is fixed, and bits 8-11 hold the auxpow flag and the
+// algo field: no deployment that can signal may use either, on any network.
+BOOST_AUTO_TEST_CASE(strict_chain_id_deployment_bits)
+{
+    for (const ChainType chain : {ChainType::MAIN, ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
+        const auto chainparams{CreateChainParams(*m_node.args, chain)};
+        for (const auto& dep : chainparams->GetConsensus().vDeployments) {
+            if (dep.nStartTime == Consensus::BIP9Deployment::NEVER_ACTIVE ||
+                dep.nStartTime == Consensus::BIP9Deployment::ALWAYS_ACTIVE) continue;
+            BOOST_CHECK_MESSAGE(dep.bit < 8 || (dep.bit >= 12 && dep.bit < 16), "deployment bit " << dep.bit);
+        }
+    }
+}
+
+// arg: CheckStrictChainId exempts version 1 (IsLegacy), as Namecoin's chain ID check does. The exemption must never
+// admit a block: BIP34 refuses version 1 (bad-version) at every height the rule covers, on every network. The genesis
+// block never reaches the header checks, so the first covered height is 1.
+BOOST_AUTO_TEST_CASE(strict_chain_id_legacy_version_refused)
+{
+    for (const ChainType chain : {ChainType::MAIN, ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
+        const auto chainparams{CreateChainParams(*m_node.args, chain)};
+        const Consensus::Params& p{chainparams->GetConsensus()};
+        BOOST_CHECK_LE(p.DeploymentHeight(Consensus::DEPLOYMENT_HEIGHTINCB), std::max(p.nStrictChainIdHeight, 1));
+    }
 }
 
 /* ************************************************************************** */

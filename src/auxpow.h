@@ -170,8 +170,8 @@ public:
     }
 
     /**
-     * Return parent block. Only used for the temporary parent-block auxpow
-     * version check. (FIXME: Remove after a hardfork.)
+     * Return parent block. Used by CheckStrictChainId, and by the temporary
+     * parent-block version check (FIXME: remove that check after a hardfork).
      */
     inline const CPureBlockHeader& getParentBlock() const
     {

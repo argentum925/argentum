@@ -26,7 +26,7 @@ census before assigning any new bit.
 | 12 | **RESERVED for algo-field expansion** | **verified never set on-chain** (census) and BELOW the BIP320 roll range (`0x1fffe000` = bits 13–28). The 3-bit field is full once values 6–7 are assigned, and widening into bit 12 is the only way to add a 9th algo — so do **NOT** spend it on a deployment. Bits 5–7 are equally roll-safe and are the ones to use |
 | 13 | **RESERVED for algo-field expansion** | **verified never set on-chain** (census); the bit after 12 if the field ever needs a 5th bit. Unusable for deployments in any case — it is inside the BIP320 roll range, so version-rolling would signal it unintentionally |
 | 14–15 | **free** | **verified never set on-chain** (census), but version-roll-exposed (inside `0x1fffe000`), so a deployment on either would be signalled by miners that never opted in |
-| 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in. ⚠️ a further population stamps `0x23DF` from ~7,219,232 — three historical chain-ID populations (`0x0062` era, `0x24A3`, `0x23DF`) make this field permanently unusable for anything else |
+| 16–28 | **auxpow chain ID** | registered seed `0x004A3`; on-wire `0x24A3` once the BIP9 top bit is folded in. ⚠️ a further population stamps `0x23DF` from ~7,219,232 — three historical chain-ID populations (`0x0062` era, `0x24A3`, `0x23DF`) make this field permanently unusable for anything else; from `nStrictChainIdHeight` every block but a version-1 one must carry `0x24A3` |
 | 29–31 | **BIP9 versionbits top bits** | fixed `001` |
 
 **CSV is resolved (not an open versionbits item):** CSV (BIP68/112/113) signaled on bit 0 and
@@ -102,14 +102,21 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
 
 ## For mining pools / Stratum servers / miners — IMPORTANT
 
+**From block 7,650,000 every block must carry the chain ID `0x24A3` in version bits 16–31**,
+or the network refuses it. Blocks built from `getblocktemplate`, or for merge mining from
+`createauxblock`, already do. A merge-mining setup that builds its own merkle tree must also
+use the `chainid` that `createauxblock` returns, 9379 (`0x24A3`), to place our block in it.
+To check, look at the version of one of your recent blocks: it must start with `24a3` (for
+example `24a30304`). A version that starts with `23df` is refused from that block.
+
 1. **Use the `version` from `getblocktemplate` verbatim.** It already carries the algo,
    auxpow flag, chain ID, and top bits. Software that recomputes or overwrites the version
    (assuming plain Bitcoin versionbits) will drop the chain ID / algo → the node rejects or
    mis-files the block.
 2. **Do NOT version-roll (BIP310/BIP320) bits 8–31.** The common version-rolling mask
    `0x1fffe000` (bits 13–28) **overlaps the chain-ID field (16–28)** — rolling it corrupts
-   the chain ID. A wider mask touching bits 8–13 would corrupt the auxpow flag / algo /
-   algo-expansion bits.
+   the chain ID, and from `nStrictChainIdHeight` such a block is invalid. A wider mask
+   touching bits 8–13 would corrupt the auxpow flag / algo / algo-expansion bits.
    - For a **native** block (bit 8 clear — any algo: scrypt/sha256d mined solo, or one of the
      native-only algos lyra2re2/groestl/argon2d/yescrypt): disable version rolling on the
      argentum `nVersion`, or restrict the mask to the genuinely-free bits only (5–7). Bits 3–4
@@ -118,7 +125,8 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
    - For a **merge-mined** block (bit 8 set — only scrypt or sha256d): AsicBoost / version
      rolling happens on the **parent** block (Bitcoin for sha256d, Litecoin for scrypt), never
      on the argentum `nVersion`. The argentum `nVersion` only carries the algo + auxpow flag +
-     chain ID and is left untouched. That is fine and unaffected.
+     chain ID and is left untouched. From `nStrictChainIdHeight`, the parent's version may not
+     carry our chain ID `0x24A3` in bits 16–31 (leave bit 16 out of the rolling mask).
 
 ## For future soft-fork (BIP9) authors
 
@@ -129,7 +137,8 @@ Verified on-chain (fully-synced node): **native** scrypt at heights 1,000,000
   lock in during replay or live mining), **not** bits 9–11 (the algo-selector field — historical
   algos on 9–11), and **not** bits 16–28 (chain ID —
   live/historical populations occupy 11 of its 13 bits; only bits 27–28 are unset, and they are
-  still off-limits: they sit inside the chain-ID field, so setting them corrupts the on-wire chain ID).
+  still off-limits: they sit inside the chain-ID field, so setting them changes the on-wire chain ID, and from
+  `nStrictChainIdHeight` that makes the block invalid).
 - **Prefer bits 5–7.** They sit *below* the BIP320 version-rolling mask `0x1fffe000` (bits
   13–28), so a miner rolling versions cannot randomize their signaling. Bits 14–15 are free
   but roll-exposed.
@@ -158,9 +167,10 @@ alone runs 100,403 heights with the bare seed in the majority for most of it. Be
 versionbits signaling folds the top bit into the chain-ID field, modern blocks report `0x24A3`,
 not the seed `0x004A3`, so a strict equality check would reject the entire live chain. Exact
 spans, counts and the safe height gate for any future strict check are in
-[`argentum-oddities.md` §10](argentum-oddities.md#strict-chain-id). The auxpow chain ID is still
-enforced where it matters — via the merkle position (`getExpectedIndex`), independent of
-`fStrictChainId`.
+[`argentum-oddities.md` §10](argentum-oddities.md#strict-chain-id). The rule that enforces the
+chain ID is `nStrictChainIdHeight` (`CheckStrictChainId`): from it every block but a version-1
+one must carry the folded `0x24A3`, and a merge-mining proof whose header carries `0x24A3` is
+refused. On mainnet it applies from block 7,650,000, the first subsidy step-down.
 
 ## Soft-fork script-flag handling
 

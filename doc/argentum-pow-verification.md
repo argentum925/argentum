@@ -85,6 +85,11 @@ just after the algo fork at the network upgrade. **Recommended anchor: the most 
 above both the PoW window and (post-upgrade) the algo fork, so the client needs neither the window
 handling nor the retired algorithms.
 
+Light clients also apply the strict chain ID rule from `nStrictChainIdHeight` (block 7,650,000 on
+mainnet): every header except a version-1 one must carry `0x24A3` in `nVersion` bits 16–31,
+and the proof header of a merge-mined block may not. If a header fails only because of its proof, do
+not mark its hash as bad: the same block can still arrive with a valid proof.
+
 Per client type:
 
 - **Electrum (client + ElectrumX-style server):** ship a `checkpoints` list whose earliest entry is

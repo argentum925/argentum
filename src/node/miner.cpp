@@ -135,9 +135,9 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     // arg: stamp Argentum's registered auxpow chain ID into nVersion (bits 16+),
     // matching v14's SetBaseVersion(ComputeBlockVersion, nChainId). It ORs the
     // chain ID onto the BIP9-based version (keeping the top / signaling bits); the
-    // algo bits (9-13) are already set by ComputeBlockVersion(..., algo). The chain
-    // ID is only consensus-enforced when fStrictChainId is set (false on all nets) --
-    // mainnet IBD confirms the exact on-wire value. Applies to all mined blocks so
+    // algo bits (9-13) are already set by ComputeBlockVersion(..., algo). From
+    // nStrictChainIdHeight consensus requires exactly this on-wire value
+    // (StrictChainIdField). Applies to all mined blocks so
     // native and auxpow blocks share one version format, as v14 did.
     pblock->SetBaseVersion(pblock->nVersion, chainparams.GetConsensus().nAuxpowChainId);
     // -regtest only: allow overriding block.nVersion with

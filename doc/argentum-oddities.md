@@ -383,8 +383,8 @@ handover window — while the parent form catches no modern own-chain parent.
 `fStrictChainId` therefore stays `false` forever on argentum. Any
 future strict chain-ID check must be fold-aware (compare `0x24A3`, not the bare seed) and height-gated
 **above 2,976,981 — the last bare-seed block — NOT above the fold *start* 2,876,579**, which would
-reject 66,987 real historical blocks. Nothing enforces chain ID today: no such height gate exists in
-the tree, and `fStrictChainId` is `false` on every net.
+reject 66,987 real historical blocks. That gate is `nStrictChainIdHeight` (`CheckStrictChainId`),
+block 7,650,000 on mainnet; `fStrictChainId` stays `false` on every net.
 
 ## Where these live in code
 

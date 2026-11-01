@@ -191,6 +191,9 @@ struct Params {
     int nStrictAlgoFieldHeight;         // arg: >= H a block's algo field (nVersion bits 9-11) must hold an
                                         // assigned value. Below H any other value reads as scrypt, as on the
                                         // v14 reference tree, which still makes blocks there.
+    int nStrictChainIdHeight;           // arg: >= H every block but a version-1 one must carry the chain ID our
+                                        // blocks carry on the wire (StrictChainIdField), and a merge-mining
+                                        // proof whose header carries it is refused. Below H any value passes.
     int nBlockSequentialAlgoRuleStart1; // sequential-algo mining rule (validation)
     int nBlockSequentialAlgoRuleStart2;
     int nBlockSequentialAlgoMaxCount1;
@@ -201,7 +204,7 @@ struct Params {
                                         // rentals / coin-hopping (sharpest on sha256d/scrypt).
     int64_t nMaxAdjustDownV2;           // arg: DigiShield down-clamp >= nVerusSwapHeight (35); pre-swap
                                         // heights keep nMaxAdjustDown (22) for replay.
-    int nAuxpowChainId;                 // auxpow chain ID (read in CheckAuxPowProofOfWork and the miner)
+    int nAuxpowChainId;                 // auxpow chain ID (read in CheckAuxPowProofOfWork, the miner and StrictChainIdField)
     bool fStrictChainId;                // auxpow strict chain-ID (read in CheckAuxPowProofOfWork / CAuxPow::check)
 
     /** The best chain should have at least this much work */

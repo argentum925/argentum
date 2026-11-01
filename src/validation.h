@@ -421,6 +421,15 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
  *  Header), AcceptBlock for a block's own proof, and the presync anti-DoS check all call it. See validation.cpp + doc/argentum-pow-verification.md. */
 bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight);
 
+/** arg: the chain ID field (GetChainId()) our blocks carry on the wire: nAuxpowChainId with the BIP9 top bits folded
+ *  in. The inherited fStrictChainId compares the bare nAuxpowChainId, which modern blocks do not carry, and stays off. */
+int32_t StrictChainIdField(const Consensus::Params& params);
+
+/** arg: from nStrictChainIdHeight, a block that does not carry StrictChainIdField (version-1 blocks excepted) is
+ *  refused, and so is a merge-mined block whose proof header carries it. Called from ContextualCheckBlockHeader and,
+ *  because a block's hash does not cover its merge-mining proof, from AcceptBlock for the proof a block arrives with. */
+bool CheckStrictChainId(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight);
+
 /** arg: verify the Equihash 144,5 Wagner solution committed in an equihash block header. A pure
  *  predicate (no height context) -- ContextualCheckBlockHeader decides when to enforce it, gated
  *  like hash<=target. Returns false for a wrong-length or invalid solution. See validation.cpp. */

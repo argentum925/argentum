@@ -222,6 +222,7 @@ public:
         // arg: the perpetual 0.25 ARG floor starts at block 10,450,000: about 2031-03-08 (+/- 60 days) if
         // blocks keep the 45s target from 2026-11; at the 71s average of 2022-2026, about 2033-09.
         consensus.nStrictAlgoFieldHeight = 7650000; // arg: with the first step-down; the algo swap stays parked
+        consensus.nStrictChainIdHeight = 7650000; // arg: strict chain ID, with the first step-down
         consensus.nBlockSequentialAlgoRuleStart1 = 1930000;
         consensus.nBlockSequentialAlgoRuleStart2 = 2032000;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -236,8 +237,8 @@ public:
         // the BIP9 top bit into that field and reads 0x24A3, so setting it true would reject
         // EVERY honest block -- from genesis, with no height gate (own-ID check in
         // CheckAuxPowProofOfWork + parent check in CAuxPow::check). Do NOT flip it true to "enable
-        // strict chain ID": any real strict check must be FOLD-AWARE (compare the folded 0x24A3, not
-        // the bare seed) and height-gated -- a distinct mechanism, never this inherited boolean.
+        // strict chain ID": that rule is nStrictChainIdHeight (CheckStrictChainId), which compares the
+        // folded 0x24A3 and is height-gated -- a distinct mechanism, never this inherited boolean.
         consensus.fStrictChainId = false;
 
         // arg: difficulty adjustment parameters
@@ -280,9 +281,9 @@ public:
         //                [2,876,579..2,976,981], bare still the majority -- the fold is NOT a
         //                clean switch, so any future strict chain-ID check must gate above
         //                2,976,981, NOT the fold start 2,876,579 (which would reject 66,987
-        //                real blocks). All harmless (not consensus-checked;
-        //                fStrictChainId=false) but proof the field can never host anything
-        //                else. See doc/argentum-oddities.md section 10.
+        //                real blocks). Not checked below nStrictChainIdHeight; from it every
+        //                block must carry the folded value (CheckStrictChainId), so the field
+        //                can never host anything else. See doc/argentum-oddities.md section 10.
         //   bits 29-31 : BIP9 top bits (001)
         // => FREE for future deployments: bits 5-7 (PREFERRED -- below the BIP320 roll mask
         // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit), NOT 12-13
@@ -500,6 +501,7 @@ public:
         consensus.nDsBootstrapBlocks = 1920;
         consensus.nDsStepBlocks = 1920;
         consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked, not scheduled
+        consensus.nStrictChainIdHeight = 0; // arg: strict chain ID from the start (fresh net; the genesis block never reaches the check)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -509,7 +511,7 @@ public:
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
         // arg: keep false forever -- true rejects every honest block (compares the bare seed
-        // 0x004A3 while modern blocks fold to 0x24A3). See mainnet for why.
+        // 0x004A3 while modern blocks fold to 0x24A3). The strict rule is nStrictChainIdHeight.
         consensus.fStrictChainId = false;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
@@ -679,6 +681,7 @@ public:
         consensus.nDsBootstrapBlocks = 350000;
         consensus.nDsStepBlocks = 700000;
         consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked with DigitalSilver (signet de-branded)
+        consensus.nStrictChainIdHeight = 0; // arg: strict chain ID from the start (fresh net; the genesis block never reaches the check)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -688,7 +691,7 @@ public:
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x004A3;
         // arg: keep false forever -- true rejects every honest block (compares the bare seed
-        // 0x004A3 while modern blocks fold to 0x24A3). See mainnet for why.
+        // 0x004A3 while modern blocks fold to 0x24A3). The strict rule is nStrictChainIdHeight.
         consensus.fStrictChainId = false;
         
         consensus.nRuleChangeActivationThreshold = 1815; // 90% of 2016
@@ -806,6 +809,7 @@ public:
         consensus.nDsBootstrapBlocks = 4;        // tiny: the boundary test walks boot->4 steps->floor in a few blocks
         consensus.nDsStepBlocks = 2;
         consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked by default; -strictalgofieldheight override activates it
+        consensus.nStrictChainIdHeight = 0x7FFFFFFF; // arg: parked by default; -strictchainidheight override activates it
         consensus.nBlockSequentialAlgoRuleStart1 = 200;
         consensus.nBlockSequentialAlgoRuleStart2 = 250;
         consensus.nBlockSequentialAlgoMaxCount1 = 3;
@@ -815,7 +819,7 @@ public:
         consensus.nMaxAdjustDownV2 = 35; // arg: >= nVerusSwapHeight DigiShield down-clamp; pre-swap keeps nMaxAdjustDown
         consensus.nAuxpowChainId = 0x005A;
         // arg: keep false forever -- true rejects every honest block (compares the bare seed
-        // 0x005A while modern blocks fold to 0x205A on regtest). See mainnet for the full rationale.
+        // 0x005A while modern blocks fold to 0x205A on regtest). The strict rule is nStrictChainIdHeight.
         consensus.fStrictChainId = false;
         consensus.nRuleChangeActivationThreshold = 108; // 75% for testchains
         consensus.nMinerConfirmationWindow = 144; // Faster than normal for regtest (144 instead of 2016)
@@ -872,6 +876,7 @@ public:
         // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P accept/reject tests).
         if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
         if (opts.strict_algo_field_height) consensus.nStrictAlgoFieldHeight = *opts.strict_algo_field_height;
+        if (opts.strict_chain_id_height) consensus.nStrictChainIdHeight = *opts.strict_chain_id_height;
         // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).
         if (opts.pow_window_start) consensus.nPowWindowStart = *opts.pow_window_start;
         if (opts.pow_window_end)   consensus.nPowWindowEnd   = *opts.pow_window_end;

@@ -38,7 +38,7 @@ from test_framework.util import (
 )
 
 
-def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None, padding=0):
+def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None, padding=0, parent_version=1):
     """Build a serialized CAuxPow (hex) committing to aux_hash_hex.
 
     With parent_nonce=None the SHA256D parent is solved against target_hex (used for
@@ -46,7 +46,8 @@ def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce
     NOT solved -- used to grind a SCRYPT parent by trial submission, since Python has
     no scrypt binding and only the daemon can judge scrypt(parent) <= target.
     commit_hash_hex overrides what the parent coinbase commits to (to forge an
-    invalid auxpow for negative tests). padding adds that many bytes to the coinbase's script."""
+    invalid auxpow for negative tests). padding adds that many bytes to the coinbase's script. parent_version sets
+    the parent header's nVersion (a version with the auxpow flag would make the proof invalid)."""
     commit = bytes.fromhex(commit_hash_hex if commit_hash_hex else aux_hash_hex)
     # createAuxPow format (no merged-mining header): the chain merkle root (= the
     # aux hash, empty chain branch) byte-reversed, then LE32 tree size (1) and
@@ -62,7 +63,7 @@ def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce
     txid = uint256_from_str(hash256(coinbase.serialize_without_witness()))
 
     parent = CBlockHeader()
-    parent.nVersion = 1            # legacy: must NOT carry the auxpow version
+    parent.nVersion = parent_version  # default 1, legacy: must NOT carry the auxpow version
     parent.hashPrevBlock = 0
     parent.hashMerkleRoot = txid   # single-tx parent -> merkle root == coinbase txid
     parent.nTime = 0
