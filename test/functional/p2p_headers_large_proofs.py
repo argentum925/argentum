@@ -131,7 +131,8 @@ class HeadersLargeProofsTest(DigiByteTestFramework):
         node.disconnect_p2ps()
 
     def walk(self, node, version, hard_cap):
-        """Ask for headers as a peer of this version would, from genesis to the tip."""
+        """Ask for headers as a peer of this version would, from genesis to the tip. A new peer's batch is held to the
+        cap by its headers' own bytes, as the node counts them; a legacy peer's by the whole message, as v14 reads it."""
         peer = node.add_p2p_connection(SizeLimitPeer(version))
         tip = node.getblockcount()
         locator = node.getblockhash(0)
@@ -139,9 +140,11 @@ class HeadersLargeProofsTest(DigiByteTestFramework):
         batches = 0
         while served < tip:
             headers = peer.get_served_headers([locator], timeout=120)
-            assert len(headers) > 0, f"nothing served after {served} of {tip} headers"
-            size = len(msg_headers(headers).serialize())
-            assert size <= hard_cap, f"a message of {size} bytes is over the cap"
+            if version >= SIZE_HEADERS_LIMIT_VERSION:
+                size = sum(len(header.serialize()) for header in headers)
+            else:
+                size = len(msg_headers(headers).serialize())
+            assert size <= hard_cap, f"a batch of {size} bytes is over the cap"
             served += len(headers)
             batches += 1
             headers[-1].rehash()

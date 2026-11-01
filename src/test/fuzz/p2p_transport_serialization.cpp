@@ -1,7 +1,9 @@
 // Copyright (c) 2014-2025 The DigiByte Core developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+#include <bip324.h>
 #include <chainparams.h>
+#include <consensus/consensus.h>
 #include <hash.h>
 #include <net.h>
 #include <netmessagemaker.h>
@@ -12,8 +14,12 @@
 #include <test/util/xoroshiro128plusplus.h>
 #include <util/chaintype.h>
 
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstdint>
+#include <cstring>
+#include <deque>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -104,6 +110,46 @@ FUZZ_TARGET(p2p_transport_serialization, .init = initialize_p2p_transport_serial
 
 namespace {
 
+/** arg: what a receiving transport may read, restated from the rule at MAX_UNASKED_MESSAGE_LENGTH rather than taken
+ *  from net.cpp; both start allowed (see Transport::SetLargeHeadersAllowed). */
+struct Allowance
+{
+    bool headers{true};
+    bool blocks{true};
+
+    /** Whether a message of this type and payload size may be read. */
+    bool Allows(const std::string& type, size_t size) const
+    {
+        if (size <= MAX_UNASKED_MESSAGE_LENGTH) return true;
+        if (type == NetMsgType::HEADERS) return headers && size <= MAX_READ_HEADERS_LENGTH;
+        if (type == NetMsgType::BLOCK || type == NetMsgType::BLOCKTXN || type == NetMsgType::CMPCTBLOCK) {
+            return blocks && size <= MAX_BLOCK_SERIALIZED_SIZE;
+        }
+        return false;
+    }
+
+    /** The longest V2 packet contents that may be read, whatever its type: the longest type encoding (a zero byte and
+     *  12 characters) and the largest payload any type may still have. */
+    size_t MaxContents() const
+    {
+        size_t largest{MAX_UNASKED_MESSAGE_LENGTH};
+        if (headers) largest = std::max<size_t>(largest, MAX_READ_HEADERS_LENGTH);
+        if (blocks) largest = std::max<size_t>(largest, MAX_BLOCK_SERIALIZED_SIZE);
+        return 1 + CMessageHeader::COMMAND_SIZE + largest;
+    }
+};
+
+/** arg: where a sent message lies in its sender's byte stream, and what its receiver is to do with it. */
+struct WireMessage
+{
+    bool v2;             //!< A V2 packet; else a V1 message.
+    uint64_t start;      //!< Stream offset of its first byte.
+    uint64_t sized;      //!< Offset from which its receiver knows its size: past the V1 header or the V2 length.
+    uint64_t end;        //!< Offset past its last byte.
+    bool dropped{false}; //!< Its receiver will not hand it over.
+    bool unread{false};  //!< V2: skipped without decrypting it, so it never completes.
+};
+
 template<typename R>
 void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDataProvider& provider)
 {
@@ -131,6 +177,19 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
     // Whether more bytes to be sent are expected on transport[i], before and after
     // SetMessageToSend().
     std::array<std::optional<bool>, 2> expect_more, expect_more_next;
+
+    // arg: what transport[i] may read; where the messages in expected[i] lie on the wire (wire[i] runs alongside
+    // expected[i]); and how many bytes from transport[i] were sent, and received by transport[!i].
+    std::array<Allowance, 2> allowance;
+    std::array<std::deque<WireMessage>, 2> wire;
+    std::array<uint64_t, 2> sent_bytes{0, 0}, recv_bytes{0, 0};
+    // arg: how many more messages may have a size around a limit on what is read (they are slow: a few per input),
+    // and whether each side's first message, a version message, is queued.
+    int large_left{2};
+    std::array<bool, 2> version_queued{false, false};
+    // arg: of more than SAMPLED bytes reported to send (a large message), only the first and last SAMPLE are checked
+    // again on each call.
+    static constexpr size_t SAMPLED{1 << 20}, SAMPLE{4096};
 
     // Function to consume a message type.
     auto msg_type_fn = [&]() {
@@ -187,14 +246,20 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
         // Compare with expected more.
         if (expect_more[side].has_value()) assert(!bytes.empty() == *expect_more[side]);
         // Verify consistency between the two results.
-        assert(bytes == bytes_next);
+        assert(bytes.size() == bytes_next.size() && (bytes.data() == bytes_next.data() || bytes == bytes_next));
         assert(msg_type == msg_type_next);
         if (more_nonext) assert(more_next);
         // Compare with previously reported output.
         assert(to_send[side].size() <= bytes.size());
-        assert(to_send[side] == Span{bytes}.first(to_send[side].size()));
-        to_send[side].resize(bytes.size());
-        std::copy(bytes.begin(), bytes.end(), to_send[side].begin());
+        if (to_send[side].size() <= SAMPLED) {
+            assert(to_send[side] == Span{bytes}.first(to_send[side].size()));
+        } else {
+            // arg: what is reported of a large message is compared at its two ends, to keep the fuzzer fast.
+            const size_t old_size{to_send[side].size()};
+            assert(std::equal(to_send[side].begin(), to_send[side].begin() + SAMPLE, bytes.begin()));
+            assert(std::equal(to_send[side].end() - SAMPLE, to_send[side].end(), bytes.begin() + (old_size - SAMPLE)));
+        }
+        to_send[side].insert(to_send[side].end(), bytes.begin() + to_send[side].size(), bytes.end());
         // Remember 'more' results.
         last_more[side] = {more_nonext};
         last_more_next[side] = {more_next};
@@ -206,6 +271,8 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
     auto new_msg_fn = [&](int side) {
         // Don't do anything if there are too many unreceived messages already.
         if (expected[side].size() >= 16) return;
+        // arg: nor copy a large message for a transport that still has bytes to send, as it takes none then.
+        if (next_msg[side].data.size() > SAMPLED && !to_send[side].empty()) return;
         // Try to send (a copy of) the message in next_msg[side].
         CSerializedNetMsg msg = next_msg[side].Copy();
         bool queued = transports[side]->SetMessageToSend(msg);
@@ -215,6 +282,22 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
         // Verify consistency of GetBytesToSend after SetMessageToSend
         bytes_to_send_fn(/*side=*/side);
         if (queued) {
+            // arg: where it lies on the wire. A transport takes a message only once all before it is sent, and then
+            // has its first bytes ready: the whole V2 packet, or the V1 header.
+            const auto& msg_sent{next_msg[side]};
+            const bool v2{transports[side]->GetInfo().transport_type != TransportProtocolType::V1};
+            const uint64_t length{v2 ? to_send[side].size() : CMessageHeader::HEADER_SIZE + msg_sent.data.size()};
+            if (v2) {
+                assert(length == BIP324Cipher::EXPANSION + 1 + msg_sent.data.size() ||
+                       length == BIP324Cipher::EXPANSION + 1 + CMessageHeader::COMMAND_SIZE + msg_sent.data.size());
+            } else {
+                assert(to_send[side].size() == CMessageHeader::HEADER_SIZE);
+            }
+            const uint64_t start{sent_bytes[side]};
+            wire[side].push_back({.v2 = v2, .start = start,
+                                  .sized = start + (v2 ? BIP324Cipher::LENGTH_LEN : CMessageHeader::HEADER_SIZE),
+                                  .end = start + length});
+            version_queued[side] = true;
             // Remember that this message is now expected by the receiver.
             expected[side].emplace_back(std::move(next_msg[side]));
             // Construct a new next message to send.
@@ -232,6 +315,7 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
         // Add bytes to the in-flight queue, and mark those bytes as consumed.
         in_flight[side].insert(in_flight[side].end(), bytes.begin(), bytes.begin() + send_now);
         transports[side]->MarkBytesSent(send_now);
+        sent_bytes[side] += send_now;
         // If all to-be-sent bytes were sent, move last_more data to expect_more data.
         if (send_now == bytes.size()) {
             expect_more[side] = last_more[side];
@@ -244,6 +328,67 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
         bytes_to_send_fn(/*side=*/side);
         // Return whether anything was sent.
         return send_now > 0;
+    };
+
+    // arg: function to make the next message side sends a large one, and to give it to the transport at once: only on
+    // one value of a fuzzed byte and while large_left lasts, as large messages are slow; never the first message,
+    // which is a version message. Of a type with a limit of its own or of any other, from 16 bytes below to 15 above
+    // one of the limits on what is read, mostly the lowest, as it is the cheapest.
+    auto large_msg_fn = [&](int side) {
+        if (provider.ConsumeIntegral<uint8_t>() != 0xa7 || large_left == 0 || !version_queued[side]) return;
+        --large_left;
+        CSerializedNetMsg msg;
+        switch (provider.ConsumeIntegralInRange<int>(0, 4)) {
+        case 0: msg.m_type = NetMsgType::HEADERS; break;
+        case 1: msg.m_type = NetMsgType::BLOCK; break;
+        case 2: msg.m_type = NetMsgType::BLOCKTXN; break;
+        case 3: msg.m_type = NetMsgType::CMPCTBLOCK; break;
+        default: msg.m_type = msg_type_fn(); break;
+        }
+        static constexpr uint32_t AROUND{32};
+        static constexpr std::array<uint32_t, 6> LIMITS{MAX_UNASKED_MESSAGE_LENGTH, MAX_UNASKED_MESSAGE_LENGTH, MAX_UNASKED_MESSAGE_LENGTH,
+                                                        MAX_UNASKED_MESSAGE_LENGTH, MAX_READ_HEADERS_LENGTH, MAX_BLOCK_SERIALIZED_SIZE};
+        const uint32_t at{provider.ConsumeIntegralInRange<uint32_t>(0, AROUND * LIMITS.size() - 1)};
+        msg.data.resize(LIMITS[at / AROUND] + at % AROUND - AROUND / 2);
+        // Eight bytes per draw, written whole, so a large message is quick to make.
+        uint8_t* out{msg.data.data()};
+        size_t left{msg.data.size()};
+        for (; left >= 8; out += 8, left -= 8) {
+            const uint64_t r{rng()};
+            std::memcpy(out, &r, 8);
+        }
+        const uint64_t r{rng()};
+        std::memcpy(out, &r, left);
+        next_msg[side] = std::move(msg);
+        // Send what the transport still has to send, so it can take the message (a V2 one only once its handshake is
+        // done; until then it waits as the next message).
+        while (send_fn(side, /*everything=*/true)) {}
+        new_msg_fn(side);
+    };
+
+    // arg: function to change what transport[t] may read, as a CNode does, and what that does to the message it
+    // is receiving. A V1 message whose header is in, complete or not, is dropped if it is no longer allowed. A V2
+    // packet whose length is in, until its last byte, is skipped from there on if it is now longer than may be
+    // read; a complete one is judged by its type when it is taken.
+    auto allow_fn = [&](int t) {
+        const uint8_t pick{provider.ConsumeIntegral<uint8_t>()};
+        const bool blocks{(pick & 1) != 0}, allowed{(pick & 2) != 0};
+        Allowance& now{allowance[t]};
+        (blocks ? now.blocks : now.headers) = allowed;
+        const int side{!t};
+        if (!wire[side].empty() && !wire[side].front().dropped && wire[side].front().sized <= recv_bytes[side]) {
+            WireMessage& w{wire[side].front()};
+            if (!w.v2) {
+                if (!now.Allows(expected[side].front().m_type, expected[side].front().data.size())) w.dropped = true;
+            } else if (recv_bytes[side] < w.end && w.end - w.start - BIP324Cipher::EXPANSION > now.MaxContents()) {
+                w.dropped = w.unread = true;
+            }
+        }
+        if (blocks) {
+            transports[t]->SetLargeBlocksAllowed(allowed);
+        } else {
+            transports[t]->SetLargeHeadersAllowed(allowed);
+        }
     };
 
     // Function to make !side receive bytes (if any).
@@ -261,6 +406,28 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
             // Bytes must always be accepted, as this test does not introduce any errors in
             // communication.
             assert(ret);
+            // arg: the receiver judges each message whose size came in with these bytes, by what it may read now: a V1
+            // message by its type and size, a V2 packet by its length alone. A V2 packet skipped unread never
+            // completes; it is counted, whole, once its last byte is in.
+            const Allowance& now{allowance[!side]};
+            const uint64_t before{recv_bytes[side]};
+            recv_bytes[side] += old_len - to_recv.size();
+            for (size_t i = 0; i < wire[side].size() && wire[side][i].start < recv_bytes[side]; ++i) {
+                WireMessage& w{wire[side][i]};
+                if (w.sized <= before || w.sized > recv_bytes[side]) continue;
+                if (!w.v2) {
+                    w.dropped = !now.Allows(expected[side][i].m_type, expected[side][i].data.size());
+                } else if (w.end - w.start - BIP324Cipher::EXPANSION > now.MaxContents()) {
+                    w.dropped = w.unread = true;
+                }
+            }
+            uint64_t skipped{0};
+            while (!wire[side].empty() && wire[side].front().unread && wire[side].front().end <= recv_bytes[side]) {
+                skipped += wire[side].front().end - wire[side].front().start;
+                wire[side].pop_front();
+                expected[side].pop_front();
+            }
+            assert(transports[!side]->TakeSkippedBytes() == skipped);
             // Clear cached expected 'more' information: if certainly no more data was to be sent
             // before, receiving bytes makes this uncertain.
             if (expect_more[!side] == false) expect_more[!side] = std::nullopt;
@@ -269,25 +436,42 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
             bytes_to_send_fn(/*side=*/!side);
             bool progress = to_recv.size() < old_len;
             if (transports[!side]->ReceivedMessageComplete()) {
+                // arg: what may be read can change between a message completing and its being taken, as the
+                // setters take only the transport's own lock (see CNode::m_transport).
+                if (provider.ConsumeBool()) allow_fn(/*t=*/!side);
                 bool reject{false};
                 auto received = transports[!side]->GetReceivedMessage({}, reject);
-                // Receiving must succeed.
-                assert(!reject);
                 // There must be a corresponding expected message.
                 assert(!expected[side].empty());
-                // The m_message_size field must be correct.
-                assert(received.m_message_size == received.m_recv.size());
-                // The m_type must match what is expected.
-                assert(received.m_type == expected[side].front().m_type);
-                // The data must match what is expected.
-                assert(MakeByteSpan(received.m_recv) == MakeByteSpan(expected[side].front().data));
+                // arg: it is the next one, it ends where the receiver is, and it was not skipped unread. A V1
+                // message was judged when its header came in, or by a setter since; a V2 packet is judged now.
+                const WireMessage& w{wire[side].front()};
+                assert(w.end == recv_bytes[side] && !w.unread);
+                const bool dropped{w.v2 ? !allowance[!side].Allows(expected[side].front().m_type, expected[side].front().data.size()) : w.dropped};
+                // Receiving must succeed, unless the message may not be read.
+                assert(reject == dropped);
+                if (reject) {
+                    // arg: nothing of it is kept, and all of it is counted.
+                    assert(received.m_recv.size() == 0);
+                    assert(received.m_raw_message_size == w.end - w.start);
+                } else {
+                    // The m_message_size field must be correct.
+                    assert(received.m_message_size == received.m_recv.size());
+                    // The m_type must match what is expected.
+                    assert(received.m_type == expected[side].front().m_type);
+                    // The data must match what is expected.
+                    assert(MakeByteSpan(received.m_recv) == MakeByteSpan(expected[side].front().data));
+                }
                 expected[side].pop_front();
+                wire[side].pop_front();
                 progress = true;
             }
             // Progress must be made (by processing incoming bytes and/or returning complete
             // messages) until all received bytes are processed.
             assert(progress);
         }
+        // arg: what may be read can change at any time, most tellingly in the middle of a message.
+        if (provider.ConsumeBool()) allow_fn(/*t=*/!side);
         // Remove the processed bytes from the in_flight buffer.
         in_flight[side].erase(in_flight[side].begin(), in_flight[side].begin() + to_recv_len);
         // Return whether anything was received.
@@ -305,7 +489,13 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
             [&] { send_fn(/*side=*/1); },
             // (Try to) receive bytes from the network, converting to messages.
             [&] { recv_fn(/*side=*/0); },
-            [&] { recv_fn(/*side=*/1); }
+            [&] { recv_fn(/*side=*/1); },
+            // arg: change what a transport may read.
+            [&] { allow_fn(/*t=*/0); },
+            [&] { allow_fn(/*t=*/1); },
+            // arg: make the next message to send a large one.
+            [&] { large_msg_fn(/*side=*/0); },
+            [&] { large_msg_fn(/*side=*/1); }
         );
     }
 
@@ -327,6 +517,7 @@ void SimulationTest(Transport& initiator, Transport& responder, R& rng, FuzzedDa
     // Make sure all expected messages were received.
     assert(expected[0].empty());
     assert(expected[1].empty());
+    assert(wire[0].empty() && wire[1].empty());
 
     // Compare session IDs.
     assert(transports[0]->GetInfo().session_id == transports[1]->GetInfo().session_id);

@@ -1680,6 +1680,30 @@ BOOST_AUTO_TEST_CASE(v1transport_large_messages)
     // Allowed again, the same message is read in full.
     transport.SetLargeBlocksAllowed(true);
     BOOST_CHECK(V1Feed(transport, wire) == over_limit.size());
+
+    // arg: skipped from its header, then allowed in the middle: it stays skipped, nothing of it is kept, and the next
+    // message is read.
+    transport.SetLargeBlocksAllowed(false);
+    first = bytes.first(wire.size() / 2);
+    {
+        ASSERT_DEBUG_LOG("Not reading a message over the limit");
+        while (!first.empty()) BOOST_REQUIRE(transport.ReceivedBytes(first));
+    }
+    BOOST_CHECK(!transport.ReceivedMessageComplete());
+    transport.SetLargeBlocksAllowed(true);
+    BOOST_CHECK(!V1Feed(transport, bytes.subspan(wire.size() / 2)));
+    next_is_read();
+
+    // arg: no longer allowed once complete, before it is taken: dropped, nothing of it is kept, and the next message
+    // is read.
+    first = bytes;
+    while (!first.empty()) BOOST_REQUIRE(transport.ReceivedBytes(first));
+    BOOST_REQUIRE(transport.ReceivedMessageComplete());
+    transport.SetLargeBlocksAllowed(false);
+    bool reject{false};
+    BOOST_CHECK_EQUAL(transport.GetReceivedMessage({}, reject).m_recv.size(), 0U);
+    BOOST_CHECK(reject);
+    next_is_read();
 }
 
 // arg: who may send what, as a CNode sets it on its transport. A message pushed to the queue is one that was read.
@@ -1908,6 +1932,30 @@ BOOST_AUTO_TEST_CASE(v2transport_large_messages)
     tester.GetTransport().SetLargeBlocksAllowed(false);
     tester.Send(rest);
     skipped();
+    next_is_read();
+
+    // arg: skipped from its length, then allowed in the middle: it stays skipped, and the cipher stays in step.
+    tester.SendMessage(NetMsgType::BLOCK, over_limit);
+    const std::vector<uint8_t> rest_of_skipped{tester.HoldBack(over_limit.size() / 2)};
+    {
+        ASSERT_DEBUG_LOG("Not reading a packet over the limit");
+        skipped();
+    }
+    tester.GetTransport().SetLargeBlocksAllowed(true);
+    tester.Send(rest_of_skipped);
+    skipped();
+    next_is_read();
+
+    // arg: no longer allowed once complete, before it is taken: refused when taken, and the next message is read.
+    tester.SendMessage(NetMsgType::BLOCK, over_limit);
+    const std::vector<uint8_t> packet{tester.HoldBack(0)};
+    Span<const uint8_t> in{packet};
+    while (!in.empty() && !tester.GetTransport().ReceivedMessageComplete()) BOOST_REQUIRE(tester.GetTransport().ReceivedBytes(in));
+    BOOST_REQUIRE(in.empty() && tester.GetTransport().ReceivedMessageComplete());
+    tester.GetTransport().SetLargeBlocksAllowed(false);
+    bool reject{false};
+    BOOST_CHECK_EQUAL(tester.GetTransport().GetReceivedMessage({}, reject).m_recv.size(), 0U);
+    BOOST_CHECK(reject);
     next_is_read();
 }
 
