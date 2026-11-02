@@ -80,6 +80,39 @@ BOOST_AUTO_TEST_CASE(move_assignment)
     BOOST_CHECK(SocketIsClosed(s2));
 }
 
+BOOST_AUTO_TEST_CASE(wait_urgent_data)
+{
+    // arg: select(), which Windows uses, shows TCP urgent data as an exceptional condition, and a caller
+    // treats that as something to read. So it may only be watched for on a socket the caller reads from.
+    Sock listener{CreateSocket()};
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    BOOST_REQUIRE_EQUAL(listener.Bind(reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)), 0);
+    BOOST_REQUIRE_EQUAL(listener.Listen(1), 0);
+    socklen_t addr_len{sizeof(addr)};
+    BOOST_REQUIRE_EQUAL(listener.GetSockName(reinterpret_cast<sockaddr*>(&addr), &addr_len), 0);
+    Sock sender{CreateSocket()};
+    BOOST_REQUIRE_EQUAL(sender.Connect(reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)), 0);
+    const std::unique_ptr<Sock> receiver{listener.Accept(nullptr, nullptr)};
+    BOOST_REQUIRE(receiver);
+
+    BOOST_REQUIRE_EQUAL(sender.Send("a", 1, MSG_OOB), 1);
+
+    Sock::Event occurred{0};
+#ifndef USE_POLL
+    // A socket waiting to read is told, which also shows that the urgent data has arrived.
+    BOOST_REQUIRE(receiver->Wait(1min, Sock::RECV, &occurred));
+    BOOST_CHECK(occurred & Sock::ERR);
+#endif
+
+    // A socket waiting only to send, like a peer whose reads are paused, is not.
+    occurred = 0;
+    BOOST_REQUIRE(receiver->Wait(1min, Sock::SEND, &occurred));
+    BOOST_CHECK(occurred & Sock::SEND);
+    BOOST_CHECK(!(occurred & Sock::ERR));
+}
+
 #ifndef WIN32 // Windows does not have socketpair(2).
 
 static void CreateSocketPair(int s[2])
