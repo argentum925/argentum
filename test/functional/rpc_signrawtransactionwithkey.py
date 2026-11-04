@@ -161,10 +161,9 @@ class SignRawTransactionWithKeyTest(DigiByteTestFramework):
         """
         self.log.info("Test that the requested sighash type is the one encoded in the signatures")
         privkeys = ['cNbYx7rivCbqNfixTPcQYdnJwMfskoNKXpfdKA6zDhLZtgQBQwHb', 'cUGbuu8BFYY7MJAejQJPiZoot9w7tqm1XjTFAneHASVm75eqcEv3']
-        # Every input needs a corresponding output: under SINGLE, SignTransaction
-        # deliberately skips signing input i when i >= vout.size() ("Only sign
-        # SIGHASH_SINGLE if there's a corresponding output", script/sign.cpp), and
-        # the unsigned input surfaces as an error. Two inputs, so two outputs.
+        # Every input needs a corresponding output: under SINGLE, CreateSig refuses
+        # to sign input i when i >= vout.size() (script/sign.cpp), and the unsigned
+        # input surfaces as an error. Two inputs, so two outputs.
         sighash_outputs = {
             'muvhu98Fut7AtvAEH5w6xKsuF7gAAPU3be': 0.05,
             'mjn49T6MLAB55hWD9yuDVzDyawpqB2Ejzx': 0.05,
