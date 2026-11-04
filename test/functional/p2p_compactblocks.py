@@ -913,6 +913,17 @@ class CompactBlocksTest(DigiByteTestFramework):
             outbound_peer.clear_getblocktxn()
 
 
+    def test_empty_getblocktxn_disconnects(self):
+        self.log.info("Testing empty getblocktxn disconnects the peer...")
+        node = self.nodes[0]
+        block_hash = int(node.getbestblockhash(), 16)
+        peer = node.add_p2p_connection(P2PInterface())
+        msg = msg_getblocktxn()
+        msg.block_txn_request = BlockTransactionsRequest(blockhash=block_hash, indexes=[])
+        with node.assert_debug_log(['getblocktxn received with no transaction indexes']):
+            peer.send_message(msg)
+            peer.wait_for_disconnect()
+
     def run_test(self):
         self.wallet = MiniWallet(self.nodes[0])
 
@@ -971,6 +982,7 @@ class CompactBlocksTest(DigiByteTestFramework):
 
         self.log.info("Testing handling of invalid compact blocks...")
         self.test_invalid_tx_in_compactblock(self.segwit_node)
+        self.test_empty_getblocktxn_disconnects()
 
         self.log.info("Testing invalid index in cmpctblock message...")
         self.test_invalid_cmpctblock_message()
