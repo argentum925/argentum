@@ -449,36 +449,15 @@ BOOST_FIXTURE_TEST_CASE(LoadReceiveRequests, TestingSetup)
             auto requests = wallet->GetAddressReceiveRequests();
             auto erequests = {"val_rr11", "val_rr20"};
             BOOST_CHECK_EQUAL_COLLECTIONS(requests.begin(), requests.end(), std::begin(erequests), std::end(erequests));
-            {
-                WalletBatch batch{wallet->GetDatabase()};
-                // DigiByte fix: Use SetAddressPreviouslySpent to update both database and in-memory cache
-                BOOST_CHECK(wallet->SetAddressPreviouslySpent(batch, PKHash(), false));
-                // DigiByte fix: Manually erase ScriptHash data since EraseAddressData has issues
-                // Erase the "used" flag
-                BOOST_CHECK(wallet->SetAddressPreviouslySpent(batch, ScriptHash(), false));
-                // Erase the receive request
-                BOOST_CHECK(wallet->EraseAddressReceiveRequest(batch, ScriptHash(), "2"));
-                // Clear the in-memory cache
-                wallet->EraseAddressData(ScriptHash());
-            } // Force batch to flush by letting it go out of scope
-            // DigiByte fix: Ensure database changes are flushed
-            wallet->Flush();
+            WalletBatch batch{wallet->GetDatabase()};
+            BOOST_CHECK(batch.WriteAddressPreviouslySpent(PKHash(), false));
+            BOOST_CHECK(batch.EraseAddressData(ScriptHash()));
         });
         TestLoadWallet(name, format, [](std::shared_ptr<CWallet> wallet) EXCLUSIVE_LOCKS_REQUIRED(wallet->cs_wallet) {
-            // DigiByte debug: Add explicit checks to understand the state
-            bool pk_spent = wallet->IsAddressPreviouslySpent(PKHash());
-            bool script_spent = wallet->IsAddressPreviouslySpent(ScriptHash());
-            BOOST_TEST_MESSAGE("PKHash previously spent: " << pk_spent);
-            BOOST_TEST_MESSAGE("ScriptHash previously spent: " << script_spent);
-            
             BOOST_CHECK(!wallet->IsAddressPreviouslySpent(PKHash()));
             BOOST_CHECK(!wallet->IsAddressPreviouslySpent(ScriptHash()));
             auto requests = wallet->GetAddressReceiveRequests();
             auto erequests = {"val_rr11"};
-            BOOST_TEST_MESSAGE("Number of requests: " << requests.size() << " (expected 1)");
-            for (const auto& req : requests) {
-                BOOST_TEST_MESSAGE("Found request: " << req);
-            }
             BOOST_CHECK_EQUAL_COLLECTIONS(requests.begin(), requests.end(), std::begin(erequests), std::end(erequests));
         });
     }
