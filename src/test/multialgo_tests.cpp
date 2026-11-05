@@ -41,6 +41,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <limits>
+#include <set>
 
 using node::BlockAssembler;
 
@@ -726,6 +727,74 @@ BOOST_AUTO_TEST_CASE(last_algo_lookup_genesis_reload_slot)
     BOOST_CHECK(GetLastBlockIndexForAlgoFast(&buggy.back(), p, ALGO_SCRYPT) == nullptr);
     BOOST_CHECK(GetLastBlockIndexForAlgoFast(&buggy.back(), p, ALGO_SCRYPT)
                 != GetLastBlockIndexForAlgo(&buggy.back(), p, ALGO_SCRYPT));
+}
+
+// arg: fPowNoRetargeting must stay difficulty-NEUTRAL here. Bitcoin and DigiByte read it in
+// CalculateNextWorkRequired; Argentum has no such function and retargets through the four regimes in
+// pow.cpp, none of which consults it, so its only reader is MineBlocksOnDemand(). That is why testnet
+// was able to carry the flag while still retargeting normally, and why clearing it there changes no
+// difficulty at all -- the flag's whole effect is the sequential-algo bypass and two mining guards.
+// Pinned, because nothing asserted it: if a regime is ever written to honour the flag, or the deleted
+// function comes back, this fails and says the parameter has regained a meaning the chainparams
+// comments deny it.
+BOOST_AUTO_TEST_CASE(pow_no_retargeting_is_difficulty_neutral)
+{
+    const auto tn = CreateChainParams(*m_node.args, ChainType::TESTNET);
+    Consensus::Params on{tn->GetConsensus()};
+    Consensus::Params off{tn->GetConsensus()};
+    on.fPowNoRetargeting = true;
+    off.fPowNoRetargeting = false;
+    // the min-difficulty short circuit returns powLimit before the dispatch is reached, so switch it
+    // off on BOTH copies: what gets compared has to be the regimes, not the testnet escape hatch
+    on.fPowAllowMinDifficultyBlocks = off.fPowAllowMinDifficultyBlocks = false;
+
+    const int algos[6]{ALGO_SCRYPT, ALGO_SHA256D, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT};
+    const unsigned powlimit_compact{UintToArith256(on.powLimit).GetCompact()};
+    int compared{0}, differing{0}, nontrivial{0};
+    std::set<unsigned> seen;
+
+    // one synthetic run per regime, seeded at a height that selects it: Legacy (below
+    // nBlockDiffAdjustV2), DarkGravityWave3, StabilX, DigiShield
+    for (int base : {1000, 1700000, 2400000, 7000000}) {
+        const size_t n{300};
+        std::vector<CBlockIndex> chain(n);
+        for (size_t i = 0; i < n; i++) {
+            chain[i].nHeight = base + static_cast<int>(i);
+            chain[i].pprev = (i == 0) ? nullptr : &chain[i - 1];
+            chain[i].nVersion = GetVersionForAlgo(algos[i % 6]);
+            chain[i].nTime = 1700000000u + 45u * static_cast<uint32_t>(i);
+            chain[i].nBits = powlimit_compact;
+            // lastAlgoBlocks maintained as blockstorage maintains it: copy pprev's array, then
+            // self-point this block's own algo
+            if (chain[i].pprev) {
+                for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a) {
+                    chain[i].lastAlgoBlocks[a] = chain[i].pprev->lastAlgoBlocks[a];
+                }
+            }
+            chain[i].lastAlgoBlocks[chain[i].GetAlgo()] = &chain[i];
+        }
+        for (size_t i = 100; i < n; i++) {   // 100 blocks of warm-up so each regime has its window
+            for (int algo = 0; algo < 6; algo++) {
+                CBlockHeader hdr;
+                hdr.nVersion = GetVersionForAlgo(algo);
+                hdr.nTime = chain[i].nTime + 45;
+                const unsigned a{GetNextWorkRequired(&chain[i], &hdr, on, algo)};
+                const unsigned b{GetNextWorkRequired(&chain[i], &hdr, off, algo)};
+                compared++;
+                if (a != b) differing++;
+                seen.insert(a);
+                if (a != powlimit_compact) nontrivial++;
+            }
+        }
+    }
+
+    BOOST_CHECK_EQUAL(differing, 0);
+    // the equality above would be VACUOUS if every call had short-circuited to the easiest target, so
+    // prove the regimes computed: most outputs differ from powLimit, over more than one value. The
+    // ones that do equal it are the Legacy regime between its 250-block retargets.
+    BOOST_CHECK(nontrivial > compared / 2);
+    BOOST_CHECK(seen.size() > 1);
+    BOOST_CHECK_EQUAL(compared, 4800);   // 4 regimes * 200 heights * 6 algos; pins a loop that stops early
 }
 
 BOOST_AUTO_TEST_SUITE_END()

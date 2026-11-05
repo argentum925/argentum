@@ -169,6 +169,14 @@ void sanity_check_chainparams(const ArgsManager& args, ChainType chain_type)
         targ_max /= MAX_RETARGET_MULTIPLIER;
         BOOST_CHECK(UintToArith256(consensus.powLimit) < targ_max);
     }
+
+    // arg: mining on demand is a regtest-only mode, and nothing but regtest may claim it. It is the
+    // only thing fPowNoRetargeting drives in this tree, and it BYPASSES the sequential-algo rule in
+    // ContextualCheckBlockHeader -- a consensus rule the chain has enforced since block 1,930,000 --
+    // as well as relaxing the createauxblock peer and sync guards. The DigiByte base set it on
+    // testnet too, so a testnet started on those values would not have enforced the rule; nothing
+    // caught that, because no test asserted where the bypass may live. This is that assertion.
+    BOOST_CHECK_EQUAL(chainParams->MineBlocksOnDemand(), chain_type == ChainType::REGTEST);
 }
 
 BOOST_AUTO_TEST_CASE(ChainParams_MAIN_sanity)

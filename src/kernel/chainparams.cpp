@@ -460,7 +460,14 @@ public:
         consensus.nPowTargetSpacing = 45; // arg: = nPowTargetSpacingV2
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.fEasyPow = false;
-        consensus.fPowNoRetargeting = true;
+        // arg: NO mine-on-demand on testnet. This flag is read only by MineBlocksOnDemand()
+        // here -- no retarget consults it -- and that bypasses the sequential-algo consensus
+        // rule (ContextualCheckBlockHeader) and relaxes the createauxblock peer and sync
+        // guards. The DigiByte base sets testnet true, so a testnet started on those values
+        // would not have enforced a rule the chain has enforced since block 1,930,000 -- none has
+        // been started, and this client is unreleased. The v14 client and Bitcoin Core
+        // both leave testnet false. Revisit if a retarget is ever written to honour the flag.
+        consensus.fPowNoRetargeting = false;
         consensus.nRuleChangeActivationThreshold = 1440; // arg: 75% of 1920
         consensus.nMinerConfirmationWindow = 1920; // arg: 1 day of blocks on testnet (86,400 / 45)
         
