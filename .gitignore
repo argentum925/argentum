@@ -147,6 +147,9 @@ contrib/devtools/split-debug.sh
 # Output from running db4 installation
 db4/
 
+# Output from running db5 installation
+db5/
+
 # clang-check
 *.plist
 
