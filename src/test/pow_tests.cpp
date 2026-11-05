@@ -144,15 +144,30 @@ void sanity_check_chainparams(const ArgsManager& args, ChainType chain_type)
     BOOST_CHECK(!over);
     BOOST_CHECK(UintToArith256(consensus.powLimit) >= pow_compact);
 
-    // check max target * 4*nPowTargetTimespan doesn't overflow
-    if (!consensus.fPowNoRetargeting) {
-        // DigiByte: Skip this check for mainnet as DigiByte's powLimit is much larger (>> 20 vs Bitcoin's >> 32)
-        // and uses a different difficulty adjustment mechanism
-        if (chain_type != ChainType::MAIN) {
-            arith_uint256 targ_max("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF");
-            targ_max /= consensus.nPowTargetTimespan * 4;
-            BOOST_CHECK(UintToArith256(consensus.powLimit) < targ_max);
-        }
+    // arg: the easiest allowed target must leave room for the retarget multiply.
+    //
+    // The inherited form of this check read powLimit < 2^256 / (nPowTargetTimespan * 4), which is
+    // Bitcoin's bound for Bitcoin's CalculateNextWorkRequired. That function does not exist here,
+    // and no Argentum retarget reads nPowTargetTimespan: the four regimes in pow.cpp
+    // (GetNextWorkRequired_Legacy, DarkGravityWave3, StabilX, DigiShield) each form
+    // powLimit * nActualTimespan from their own constants. The widest nActualTimespan any of them
+    // can reach is the legacy regime's clamp, 4 * its 8000-second target timespan = 32'000; the
+    // others are smaller (72 * 32 = 2'304 in DarkGravityWave3, nAveragingInterval * 45 *
+    // NUM_ALGOS2 * 1.35 = 3'645 in DigiShield). The bound below is the next power of two above
+    // that, so it is stricter than the code needs and does not have to move for a small clamp
+    // change -- but it DOES have to move if a clamp is ever widened past it.
+    //
+    // Testnet is the tightest chain: its easiest target is 2^240 - 1 against a bound of 2^241 - 1,
+    // so one doubling of that target trips this check. Measured, not assumed: raising the
+    // multiplier one power of two makes testnet, and only testnet, fail.
+    constexpr int64_t MAX_RETARGET_MULTIPLIER{32768};
+    if (!consensus.fEasyPow) {
+        // Exempt by CODE PATH, not by a flag: with fEasyPow (regtest) GetNextWorkRequired returns
+        // powLimit before reaching any regime, so no product is ever formed and the bound cannot
+        // apply -- regtest's powLimit is deliberately far above it.
+        arith_uint256 targ_max("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF");
+        targ_max /= MAX_RETARGET_MULTIPLIER;
+        BOOST_CHECK(UintToArith256(consensus.powLimit) < targ_max);
     }
 }
 
