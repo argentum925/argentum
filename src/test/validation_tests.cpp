@@ -304,6 +304,12 @@ BOOST_AUTO_TEST_CASE(test_assumeutxo)
     const auto out299_2 = *params->AssumeutxoForBlockhash(uint256S("0x990ec6435aac14688278f2cb85868a439c5b1859c749ae712e9e2d5d1e464315"));
     BOOST_CHECK_EQUAL(out299_2.hash_serialized.ToString(), "518d81afa9b5b75c5301dfb71e008addb08c3dec67e68d99e24d206d4ce2cb25");
     BOOST_CHECK_EQUAL(out299_2.nChainTx, 300U);
+
+    // arg: the networks people run ship no values in this release, so loadtxoutset refuses
+    // every snapshot file there. The heights checked are the ones that used to carry values.
+    BOOST_CHECK(!CreateChainParams(*m_node.args, ChainType::MAIN)->AssumeutxoForHeight(7'200'000));
+    BOOST_CHECK(!CreateChainParams(*m_node.args, ChainType::SIGNET)->AssumeutxoForHeight(160'000));
+    BOOST_CHECK(!CreateChainParams(*m_node.args, ChainType::TESTNET)->AssumeutxoForHeight(2'500'000));
 }
 
 BOOST_AUTO_TEST_CASE(block_malleation)
