@@ -123,14 +123,23 @@ public:
         return get(parentBlock.vtx[0]);
     }
 
-    /** Build a finished CAuxPow, then overwrite its parent-block merkle branch
-     *  with n dummy entries -- a natural >30 branch would need 2^30 parent txs,
-     *  so this is the only way to exercise the vMerkleBranch length cap. Friend
-     *  access lets us reach the otherwise-private member. */
-    CAuxPow getWithParentBranchLen(size_t n) const
+    /** Build a finished CAuxPow whose parent-block merkle branch has n entries
+     *  and is VALID: the parent's merkle root is folded here from the coinbase
+     *  and the branch with the plain Hash primitive (not CAuxPow's own fold), as
+     *  a miner who makes up a parent block would do. With change_entry, one
+     *  branch entry is changed after the root is set, so the branch no longer
+     *  leads to the root. Friend access reaches the otherwise-private members. */
+    CAuxPow getWithParentBranch(size_t n, bool change_entry = false) const
     {
         CAuxPow res = get();
-        res.vMerkleBranch.assign(n, uint256());
+        res.vMerkleBranch.clear();
+        uint256 root = res.coinbaseTx->GetHash();
+        for (size_t i = 0; i < n; ++i) {
+            res.vMerkleBranch.push_back(ArithToUint256(arith_uint256(1000 + i)));
+            root = Hash(root, res.vMerkleBranch.back());
+        }
+        res.parentBlock.hashMerkleRoot = root;
+        if (change_entry) res.vMerkleBranch.at(n / 2) = ArithToUint256(arith_uint256(7));
         return res;
     }
 
@@ -273,16 +282,21 @@ BOOST_AUTO_TEST_CASE(check_auxpow)
     builder2.setCoinbase(scr);
     BOOST_CHECK(!builder2.get().check(hashAux, ourChainId, params));
 
-    /* arg: also disallow an over-long PARENT-block merkle branch (vMerkleBranch).
-       The cap runs before CheckMerkleBranch hashes the branch, so an oversized
-       branch from a hostile peer is rejected cheaply (CPU-DoS defense). 30 is the
-       accepted ceiling; 31 must be refused. (get() here yields a size-1 branch --
-       builder's parent block holds two txs -- and getWithParentBranchLen(n)
-       replaces it with n dummy entries, so a size-30 case would still pass the cap
-       and only the merkle-root compare would differ -- we assert the >30 reject,
-       which is the security-relevant edge.) */
-    BOOST_CHECK(builder.get().check(hashAux, ourChainId, params));           // baseline: valid
-    BOOST_CHECK(!builder.getWithParentBranchLen(31).check(hashAux, ourChainId, params));
+    /* arg: the PARENT-block merkle branch (vMerkleBranch) has no length limit, as
+       in the old client and in Namecoin; only the chain merkle branch above is
+       limited. The parent block is made by the miner and is not checked against
+       another chain, so a proof with a longer branch is valid on the old client's
+       network and must be valid here. A changed entry must still fail at every
+       length: the branch is hashed and compared with the parent's merkle root.
+       The largest length here is more than a block can carry (12.8 MB of
+       entries); it shows only that check() has no length rule of its own. */
+    for (const size_t n : std::initializer_list<size_t>{0, 1, 30, 31, 32, 1000, 400000}) {
+        BOOST_CHECK_MESSAGE(builder.getWithParentBranch(n).check(hashAux, ourChainId, params),
+                            "a valid parent branch of " << n << " entries is refused");
+        if (n == 0) continue;
+        BOOST_CHECK_MESSAGE(!builder.getWithParentBranch(n, /*change_entry=*/true).check(hashAux, ourChainId, params),
+                            "a changed parent branch of " << n << " entries is accepted");
+    }
 
     /* Verify that we compare correctly to the parent block's merkle root. */
     builder2 = builder;
