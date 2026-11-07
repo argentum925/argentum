@@ -357,7 +357,7 @@ if (m_connman.isDandelionInbound(&pfrom)) {          // stem txs come FROM inbou
         } else {
             // TX_MISSING_INPUTS and TX_WITNESS_STRIPPED are never cached
             m_recent_rejects_stem.insert(wtxid);     // stem-private, not the shared filter
-            MaybePunishNodeForTx(pfrom.GetId(), state);
+            // no misbehaviour score: see Attack Resistance
         }
     } else if (isDandelionHeld(txid)) {             // held for the wallet's resend
         if (exact copy && !SpendsHeldTransaction(...)) {
@@ -822,10 +822,12 @@ transaction whose hop fails or is never made still fluffs from this node when it
 
 ### 5. Attack Resistance
 
-Stem transactions are unsolicited and fully validated, so the handler carries the DoS
-protections the ordinary path has: a rejection cache, misbehaviour scoring for
-consensus-invalid transactions, and relay-once to prevent a routing cycle amplifying one
-transaction indefinitely.
+Stem transactions are unsolicited and fully validated, so the handler carries DoS protections
+the ordinary path has: a rejection cache and relay-once to prevent a routing cycle amplifying
+one transaction indefinitely. Unlike the ordinary path, it gives no misbehaviour score for a
+consensus-invalid transaction. Whether a refused stem transaction gets as far as the checks
+that would score it can depend on what the stempool holds, so a score would tell the peer that
+sent it what the stempool holds.
 
 ## Actions That Can Expose the Sender
 
