@@ -68,6 +68,8 @@ class HeadersLargeProofsTest(DigiByteTestFramework):
         proofs = [node.getblockhash(height + 1 + i) for i in range(len(sizes))]
         node.invalidateblock(proofs[0])
         self.generate(node, len(sizes) - 1, sync_fun=self.no_op)
+        # A peer that connects before the node has handled these blocks' tip notification could be sent one of them.
+        node.syncwithvalidationinterfacequeue()
         return fork, proofs
 
     def announcement_peer(self, node, version, fork):
