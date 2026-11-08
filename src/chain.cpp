@@ -12,6 +12,8 @@
 #include <util/time.h>
 #include <logging.h>
 
+#include <limits>
+
 /**
  * CBlockIndex default constructor
  */
@@ -251,7 +253,9 @@ arith_uint256 GetBlockProofBase(const CBlockIndex& block)
 
 // arg: per-algo work helpers (v14 reference tree chain.cpp:164-200). GetPrevWorkForAlgo
 // walks back to the most recent block of `algo`; the WithDecay3 variant linearly
-// decays the work by distance (capped at 100 blocks) for the geomean tiers.
+// decays the work by distance (capped at PREV_WORK_DECAY_BLOCKS, chain.h) for the geomean tiers.
+// HeadersWorkState (chain.h) keeps that many headers to count incoming headers' work, so a change here
+// changes it too.
 arith_uint256 GetPrevWorkForAlgo(const CBlockIndex& block, int algo)
 {
     const CBlockIndex* pindex = &block;
@@ -268,12 +272,12 @@ arith_uint256 GetPrevWorkForAlgoWithDecay3(const CBlockIndex& block, int algo)
     int nDistance = 0;
     const CBlockIndex* pindex = &block;
     while (pindex != nullptr) {
-        if (nDistance > 100)
+        if (nDistance > PREV_WORK_DECAY_BLOCKS)
             return arith_uint256(0);
         if (pindex->GetAlgo() == algo) {
             arith_uint256 nWork = GetBlockProofBase(*pindex);
-            nWork *= (100 - nDistance);
-            nWork /= 100;
+            nWork *= (PREV_WORK_DECAY_BLOCKS - nDistance);
+            nWork /= PREV_WORK_DECAY_BLOCKS;
             return nWork;
         }
         pindex = pindex->pprev;
@@ -371,6 +375,63 @@ arith_uint256 GetBlockProof(const CBlockIndex& block)
 arith_uint256 GetBlockProof(const CBlockIndex& block, int algo)
 {
     return GetPrevWorkForAlgo(block, algo);
+}
+
+/** The fields GetBlockProof reads, copied from a block index entry, with no links into the index. */
+static void CopyWorkFields(CBlockIndex& to, const CBlockIndex& from)
+{
+    to.nHeight = from.nHeight;
+    to.nVersion = from.nVersion;
+    to.nBits = from.nBits;
+}
+
+HeadersWorkState::HeadersWorkState(const CBlockIndex& chain_start)
+{
+    for (const CBlockIndex* index{&chain_start}; index && m_window.size() < WINDOW; index = index->pprev) {
+        CopyWorkFields(m_window.emplace_front(), *index);
+    }
+    CBlockIndex* prev{nullptr};
+    for (CBlockIndex& entry : m_window) {
+        entry.pprev = prev;
+        prev = &entry;
+    }
+    // lastAlgoBlocks gives each algorithm's last block at or before the chain start. Keep the ones older than
+    // the window: those are what the averaging rule finds when a walk passes the window.
+    const int oldest{m_window.front().nHeight};
+    for (int algo{0}; algo < NUM_ALGOS_IMPL; ++algo) {
+        const CBlockIndex* last{chain_start.lastAlgoBlocks[algo]};
+        if (last && last->nHeight < oldest) CopyWorkFields(m_kept.emplace_back(), *last);
+    }
+    m_kept.sort([](const CBlockIndex& a, const CBlockIndex& b) { return a.nHeight > b.nHeight; });
+    LinkKept();
+}
+
+void HeadersWorkState::LinkKept()
+{
+    CBlockIndex* next{nullptr};
+    for (auto it{m_kept.rbegin()}; it != m_kept.rend(); ++it) {
+        it->pprev = next;
+        next = &*it;
+    }
+    m_window.front().pprev = next;
+}
+
+arith_uint256 HeadersWorkState::AddHeader(const CBlockHeader& header)
+{
+    CBlockIndex& prev{m_window.back()};
+    // A height past the int range cannot be stored either; count nothing.
+    if (prev.nHeight == std::numeric_limits<int>::max()) return arith_uint256{0};
+    CBlockIndex& entry{m_window.emplace_back(header)};
+    entry.pprev = &prev;
+    entry.nHeight = prev.nHeight + 1;
+    if (m_window.size() > WINDOW) {
+        // The oldest entry leaves the window and becomes its algorithm's last one kept.
+        const int algo{m_window.front().GetAlgo()};
+        m_kept.remove_if([algo](const CBlockIndex& kept) { return kept.GetAlgo() == algo; });
+        m_kept.splice(m_kept.begin(), m_window, m_window.begin());
+        LinkKept();
+    }
+    return GetBlockProof(entry);
 }
 
 int64_t GetBlockProofEquivalentTime(const CBlockIndex& to, const CBlockIndex& from,

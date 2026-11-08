@@ -2,6 +2,11 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 #include <auxpow.h>
+#include <blockencodings.h>
+#include <consensus/merkle.h>
+#include <script/script.h>
+#include <validationinterface.h>
+#include <versionbits.h>
 #include <chain.h>
 #include <chainparams.h>
 #include <arith_uint256.h>
@@ -13,11 +18,14 @@
 #include <netmessagemaker.h>
 #include <protocol.h>
 #include <pow.h>
+#include <random.h>
 #include <test/util/logging.h>
 #include <test/util/net.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <ctime>
 #include <map>
 #include <memory>
@@ -99,18 +107,18 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
             Params().GenesisBlock().nVersion, Params().GenesisBlock().nTime,
             ArithToUint256(1), Params().GenesisBlock().nBits);
 
-    // arg: derive the work threshold from the SAME GetBlockProof the sync accumulates
-    // (headerssync.cpp). ARG does NOT carry Bitcoin's 2-work-per-block: GetBlockProof routes
+    // arg: derive the work threshold from the SAME count the sync accumulates
+    // (CalculateHeadersWork, HeadersWorkState). ARG does NOT carry Bitcoin's 2-work-per-block: GetBlockProof routes
     // even a height-0 header through the multi-algo geometric-mean path, so per-header work is
     // ~0x100, not 2. The upstream literal `target_blocks*2` assumed 2/block, which on ARG
     // tripped the threshold ~100 blocks in -- skipping commitment checks and mis-reading the
     // short chain as high-work (this left headers_sync_state failing on ARG). Scaling by the
     // real per-block work keeps the original intent: the (target_blocks-1)-header first_chain
     // just meets it; the (target_blocks-2)-header second_chain falls one short.
-    arith_uint256 chain_work = GetBlockProof(CBlockIndex(first_chain[0]));
+    const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+    arith_uint256 chain_work = CalculateHeadersWork({first_chain[0]}, *chain_start);
     chain_work *= target_blocks;
 
-    const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
     std::vector<CBlockHeader> headers_batch;
 
     // Feed the first chain to HeadersSyncState, by delivering 1 header
@@ -246,12 +254,11 @@ BOOST_AUTO_TEST_CASE(headers_sync_buffer_holds_no_proof)
         BOOST_CHECK(h.IsAuxpow());
     }
 
-    // Work threshold derived from the SAME GetBlockProof the sync accumulates, scaled so
+    // Work threshold derived from the SAME count the sync accumulates (CalculateHeadersWork), scaled so
     // feeding the whole chain crosses into REDOWNLOAD.
-    arith_uint256 chain_work = GetBlockProof(CBlockIndex(chain[0]));
-    chain_work *= target_blocks;
-
     const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+    arith_uint256 chain_work = CalculateHeadersWork({chain[0]}, *chain_start);
+    chain_work *= target_blocks;
 
     // arg: the presync PoW rule VALIDATES in-window headers (declared / sha256d / pin), so pin this
     // PoW-less test chain via the exact-hash pin arm (heights 1..1000).
@@ -612,8 +619,7 @@ static std::vector<CBlockHeader> MergeMinedBase(const Consensus::Params& params)
 static std::pair<bool, bool> SyncRefuses(const Consensus::Params& params, const CBlockIndex* chain_start,
                                          const std::vector<CBlockHeader>& base, const CBlockHeader& last)
 {
-    arith_uint256 minimum{chain_start->nChainWork};
-    for (const CBlockHeader& header : base) minimum += GetBlockProof(CBlockIndex(header));
+    const arith_uint256 minimum{chain_start->nChainWork + CalculateHeadersWork(base, *chain_start)};
     std::vector<CBlockHeader> with_last{base};
     with_last.push_back(last);
 
@@ -889,14 +895,17 @@ BOOST_AUTO_TEST_CASE(headers_prove_work)
     FindProofOfWork(larger);
 
     const arith_uint256 base{start->nChainWork};
-    const arith_uint256 small_claim{GetBlockProof(CBlockIndex(solved[0]))};
-    const arith_uint256 larger_claim{GetBlockProof(CBlockIndex(larger))};
-    const arith_uint256 unproved_claim{GetBlockProof(CBlockIndex(unproved))};
+    // Each claim as the first header after the start.
+    const arith_uint256 small_claim{CalculateHeadersWork({solved[0]}, *start)};
+    const arith_uint256 larger_claim{CalculateHeadersWork({larger}, *start)};
+    const arith_uint256 unproved_claim{CalculateHeadersWork({unproved}, *start)};
     BOOST_REQUIRE(larger_claim > small_claim);
     BOOST_REQUIRE(unproved_claim > larger_claim);
 
     using Headers = std::vector<CBlockHeader>;
     const auto six{arith_uint256{6}};
+    // One algorithm and one target, so each of the six honest headers claims the same.
+    BOOST_REQUIRE(CalculateHeadersWork(solved, *start) == six * small_claim);
 
     // Work the chain already has needs no proof, so no header is checked at all.
     BOOST_CHECK(HeadersProveWork(all_unsolved, *start, base, params));
@@ -905,21 +914,27 @@ BOOST_AUTO_TEST_CASE(headers_prove_work)
     BOOST_CHECK(HeadersProveWork(solved, *start, base + six * small_claim, params));
     BOOST_CHECK(!HeadersProveWork(solved, *start, base + six * small_claim + 1, params));
 
-    // A claim that cannot prove fails, wherever it sits and however little work is needed.
-    Headers batch{solved};
-    batch.push_back(unproved);
-    BOOST_CHECK(!HeadersProveWork(batch, *start, base + 1, params));
-    batch.assign(1, unproved);
+    // The headers go in order, because each one's work depends on the ones before it. A claim that cannot
+    // prove fails when the walk reaches it, however little work is needed.
+    Headers batch{unproved};
     batch.insert(batch.end(), solved.begin(), solved.end());
     BOOST_CHECK(!HeadersProveWork(batch, *start, base + 1, params));
+    // The walk stops once the minimum is reached, so a later header is not checked here (acceptance checks
+    // it). It is reached, and fails, when the minimum needs it.
+    batch = solved;
+    batch.push_back(unproved);
+    BOOST_CHECK(HeadersProveWork(batch, *start, base + six * small_claim, params));
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + six * small_claim + 1, params));
 
-    // The largest claim goes first and the walk stops once the minimum is reached. Walking in order or
-    // smallest first would meet an unsolved header and fail.
+    // An unsolved header before the minimum is reached fails, even with a larger claim behind it that would
+    // reach the minimum alone. With the larger claim first, the walk stops before the unsolved ones.
     batch = all_unsolved;
     batch.push_back(larger);
+    BOOST_CHECK(!HeadersProveWork(batch, *start, base + larger_claim, params));
+    batch.assign(1, larger);
+    batch.insert(batch.end(), all_unsolved.begin(), all_unsolved.end());
     BOOST_CHECK(HeadersProveWork(batch, *start, base + larger_claim, params));
-
-    // The walk goes on when the largest claim is not enough, and then the next header counts.
+    // The walk goes on when the larger claim is not enough, and then the next, unsolved, header fails.
     BOOST_CHECK(!HeadersProveWork(batch, *start, base + larger_claim + 1, params));
 
     // Each header is checked at its own height. Only the sixth header, at height 6, has no work, and it is
@@ -954,8 +969,8 @@ BOOST_AUTO_TEST_CASE(headers_prove_work)
     window_params.mapPowPinnedBlocks = {{6, batch.back().GetHash()}};
     BOOST_CHECK(!HeadersProveWork(batch, later_start, base + six * small_claim, window_params));
 
-    // The height comes from a header's place in the batch, not from its place in the walk. The larger
-    // claim goes first, which moves the others down, and the pinned first header must still pass.
+    // The height comes from a header's place in the batch: the pinned header is checked at 1,001, as the
+    // first one after the start.
     Headers shuffled{batch.back(), solved[1], larger};
     window_params.nPowWindowStart = 1001;
     window_params.nPowWindowEnd = 1001;
@@ -971,6 +986,13 @@ BOOST_AUTO_TEST_CASE(headers_prove_work)
 struct MainnetSetup : public TestingSetup {
     MainnetSetup() : TestingSetup{ChainType::MAIN} {}
 };
+
+/** arg: fill an entry's lastAlgoBlocks as the block index does (node/blockstorage.cpp AddToBlockIndex). */
+static void LinkLastAlgoBlocks(CBlockIndex& entry)
+{
+    if (entry.pprev) std::copy(std::begin(entry.pprev->lastAlgoBlocks), std::end(entry.pprev->lastAlgoBlocks), std::begin(entry.lastAlgoBlocks));
+    entry.lastAlgoBlocks[entry.GetAlgo()] = &entry;
+}
 
 BOOST_FIXTURE_TEST_CASE(known_headers_count_once, MainnetSetup)
 {
@@ -1032,10 +1054,11 @@ BOOST_FIXTURE_TEST_CASE(known_headers_count_once, MainnetSetup)
         it->second.pprev = prev;
         it->second.nHeight = height;
         it->second.nChainWork = work;
+        LinkLastAlgoBlocks(it->second);
         return &it->second;
     };
     CBlockIndex* parent_index{add_known(parent, nullptr, 7406662, arith_uint256{4096})};
-    add_known(known, parent_index, 7406663, arith_uint256{4096} + stored_work);
+    const CBlockIndex* known_index{add_known(known, parent_index, 7406663, arith_uint256{4096} + stored_work)};
 
     auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
     in_addr raw;
@@ -1064,7 +1087,7 @@ BOOST_FIXTURE_TEST_CASE(known_headers_count_once, MainnetSetup)
     next.hashMerkleRoot = ArithToUint256(arith_uint256{1});
     next.nTime = known.nTime + 60;
     next.nBits = 0x1e0fffff;
-    BOOST_REQUIRE(GetBlockProof(CBlockIndex(next)) < minimum);
+    BOOST_REQUIRE(WITH_LOCK(cs_main, return CalculateHeadersWork({next}, *known_index)) < minimum);
 
     // The known header counts as what is stored for it, so the batch stays below the minimum.
     {
@@ -1076,7 +1099,7 @@ BOOST_FIXTURE_TEST_CASE(known_headers_count_once, MainnetSetup)
     // Control: the check is live on this route. A new header whose claim reaches the minimum must prove it.
     CBlockHeader unproved{next};
     unproved.nBits = 0x03000001;
-    BOOST_REQUIRE(GetBlockProof(CBlockIndex(unproved)) >= minimum);
+    BOOST_REQUIRE(WITH_LOCK(cs_main, return CalculateHeadersWork({unproved}, *known_index)) >= minimum);
     {
         ASSERT_DEBUG_LOG("header with invalid proof of work");
         send({known, unproved});
@@ -1085,6 +1108,459 @@ BOOST_FIXTURE_TEST_CASE(known_headers_count_once, MainnetSetup)
 
     m_node.peerman->FinalizeNode(*peer);
     connman.ClearTestNodes();
+}
+
+// arg: on mainnet a header's work depends on the blocks before it: the geometric mean reads each other
+// algorithm's last block up to 100 back, and the older averaging rule reads sha256d's and scrypt's last
+// blocks however far back. The sync must count each header as the block index stores it. Then it moves to
+// its second phase, and releases the headers, exactly at the header where the stored work reaches the
+// minimum. The oracle is a real chain of index entries built from the same headers.
+BOOST_FIXTURE_TEST_CASE(headers_sync_counts_stored_work, MainnetSetup)
+{
+    // The sync's own proof check takes any target here, so the headers below are cheap to solve. The work
+    // rules read the global mainnet settings, which this leaves alone.
+    Consensus::Params easy{Params().GetConsensus()};
+    easy.powLimit = ArithToUint256(~arith_uint256{0});
+    easy.nPowWindowStart = 1;
+    easy.nPowWindowEnd = 0;
+    easy.mapPowPinnedBlocks.clear();
+
+    // Different targets per algorithm, so each algorithm's work differs.
+    const std::map<int, uint32_t> bits{{ALGO_SHA256D, 0x2003ffff}, {ALGO_SCRYPT, 0x2007ffff}, {ALGO_LYRA2RE2, 0x200fffff},
+                                       {ALGO_GROESTL, 0x201fffff}, {ALGO_ARGON2D, 0x203fffff}, {ALGO_YESCRYPT, 0x207fffff}};
+
+    const auto run = [&](int first_height, const auto& prefix_algo, const auto& new_algo) {
+        std::deque<uint256> hashes;
+        std::deque<CBlockIndex> index;
+        const auto add = [&](const CBlockHeader& header) -> CBlockIndex& {
+            CBlockIndex* prev{index.empty() ? nullptr : &index.back()};
+            const uint256& hash{hashes.emplace_back(header.GetHash())};
+            CBlockIndex& entry{index.emplace_back(header)};
+            entry.phashBlock = &hash;
+            entry.pprev = prev;
+            entry.nHeight = prev ? prev->nHeight + 1 : first_height;
+            entry.nChainWork = (prev ? prev->nChainWork : arith_uint256{0}) + GetBlockProof(entry);
+            LinkLastAlgoBlocks(entry);
+            return entry;
+        };
+        const auto make = [&](int algo, uint32_t time) {
+            CBlockHeader header;
+            header.nVersion = 0x20000000;
+            header.SetAlgo(algo);
+            header.hashPrevBlock = hashes.empty() ? uint256{} : hashes.back();
+            header.hashMerkleRoot = ArithToUint256(arith_uint256{static_cast<uint64_t>(first_height)});
+            header.nTime = time;
+            // The target also changes from block to block, so a header counted against the wrong block of
+            // its algorithm gets a different number.
+            header.nBits = bits.at(algo) - ((time / 45) % 7) * 0x100;
+            while (!CheckProofOfWork(GetPoWAlgoHash(header), header.nBits, easy)) ++header.nNonce;
+            return header;
+        };
+
+        // The chain the sync starts from: 120 blocks that are already in the index.
+        uint32_t time{1700000000};
+        for (int i{0}; i < 120; ++i) add(make(prefix_algo(i), time += 45));
+        const CBlockIndex* chain_start{&index.back()};
+
+        // 300 new headers, and the work the index stores for each.
+        std::vector<CBlockHeader> headers;
+        std::vector<arith_uint256> stored;
+        for (int i{0}; i < 300; ++i) {
+            headers.push_back(make(new_algo(i), time += 45));
+            stored.push_back(add(headers.back()).nChainWork);
+        }
+        // The minimum is reached at the 280th new header, after the first 180 have left the 100-header window.
+        const size_t reach{280};
+        const arith_uint256 minimum{stored[reach - 1]};
+        BOOST_REQUIRE(stored[reach - 2] < minimum);
+
+        // The proof walk counts the same way: these headers prove the minimum, one fewer does not.
+        std::vector<CBlockHeader> proving(headers.begin(), headers.begin() + reach);
+        BOOST_CHECK(HeadersProveWork(proving, *chain_start, minimum, easy));
+        proving.pop_back();
+        BOOST_CHECK(!HeadersProveWork(proving, *chain_start, minimum, easy));
+
+        HeadersSyncState sync{0, easy, chain_start, minimum};
+        size_t switched_at{0};
+        for (size_t i{0}; i < headers.size() && !switched_at; ++i) {
+            const auto result{sync.ProcessNextHeaders({headers[i]}, true)};
+            BOOST_REQUIRE(result.success);
+            if (sync.GetState() == HeadersSyncState::State::REDOWNLOAD) switched_at = i + 1;
+        }
+        BOOST_CHECK_EQUAL(switched_at, reach);
+        if (switched_at != reach) return;
+
+        size_t released_at{0};
+        for (size_t i{0}; i < reach && !released_at; ++i) {
+            const auto result{sync.ProcessNextHeaders({headers[i]}, true)};
+            BOOST_REQUIRE(result.success);
+            if (!result.pow_validated_headers.empty()) {
+                released_at = i + 1;
+                BOOST_CHECK_EQUAL(result.pow_validated_headers.size(), reach);
+            }
+        }
+        BOOST_CHECK_EQUAL(released_at, reach);
+    };
+
+    // The geometric mean (from nBIP146Height, 2,977,000). Groestl is missing from the first 150 new headers
+    // and argon2d from all of them, so the count needs the blocks before the chain start; yescrypt comes only
+    // every seventh header.
+    const auto all_six = [](int i) { return i % 6; };
+    run(2977100,
+        all_six,
+        [](int i) {
+            if (i % 7 == 6) return int{ALGO_YESCRYPT};
+            const int cycle[]{ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL};
+            const int algo{cycle[i % 4]};
+            return algo == ALGO_GROESTL && i < 150 ? int{ALGO_LYRA2RE2} : algo;
+        });
+
+    // The older averaging rule (from nMultiAlgoFork, 1,930,000): sha256d and scrypt only. Scrypt comes in the
+    // first 50 new headers and then never again, so from the 150th new header its last block has left the
+    // 100-header window and only the counter's kept entry holds it. The targets change from block to block,
+    // so only that block gives the stored work.
+    run(1930100,
+        [](int i) { return i % 2 ? int{ALGO_SCRYPT} : int{ALGO_SHA256D}; },
+        [](int i) { return i < 50 && i % 2 ? int{ALGO_SCRYPT} : int{ALGO_SHA256D}; });
+}
+
+// arg: the count, header by header, against the work the block index stores, across each mainnet height where
+// the work rule changes, with targets that change every block and algorithms missing for longer than the
+// 100-header window. No proof is checked here, so any target will do.
+BOOST_FIXTURE_TEST_CASE(headers_work_matches_index, MainnetSetup)
+{
+    const auto check = [](int first_height) {
+        // Sha256d stops for 250 blocks, scrypt comes in bursts, groestl stops for 300 blocks, argon2d stops for
+        // good after the first 100 blocks, and yescrypt comes every 37th block.
+        const auto algo_at = [](int i) {
+            if (i % 37 == 36) return int{ALGO_YESCRYPT};
+            if (i < 100 && i % 9 == 8) return int{ALGO_ARGON2D};
+            if (i % 5 == 0 && (i < 300 || i >= 550)) return int{ALGO_SHA256D};
+            if ((i / 40) % 3 == 0) return int{ALGO_SCRYPT};
+            if (i % 4 == 1 && (i < 200 || i >= 500)) return int{ALGO_GROESTL};
+            return int{ALGO_LYRA2RE2};
+        };
+        std::deque<uint256> hashes;
+        std::deque<CBlockIndex> index;
+        const auto add = [&](int i) {
+            CBlockHeader header;
+            header.nVersion = 0x20000000;
+            header.SetAlgo(algo_at(i));
+            header.hashPrevBlock = hashes.empty() ? uint256{} : hashes.back();
+            header.nTime = 1700000000 + 45 * i;
+            header.nBits = ((0x18 + i % 8) << 24) | (0x00ffff - (i * 7919) % 0xf000);
+            CBlockIndex* prev{index.empty() ? nullptr : &index.back()};
+            const uint256& hash{hashes.emplace_back(header.GetHash())};
+            CBlockIndex& entry{index.emplace_back(header)};
+            entry.phashBlock = &hash;
+            entry.pprev = prev;
+            entry.nHeight = prev ? prev->nHeight + 1 : first_height;
+            entry.nChainWork = (prev ? prev->nChainWork : arith_uint256{0}) + GetBlockProof(entry);
+            LinkLastAlgoBlocks(entry);
+            return header;
+        };
+        // 150 blocks already in the index, then 700 new headers.
+        for (int i{0}; i < 150; ++i) add(i);
+        const CBlockIndex& start{index.back()};
+        std::vector<CBlockHeader> headers;
+        for (int i{150}; i < 850; ++i) headers.push_back(add(i));
+
+        HeadersWorkState work{start};
+        arith_uint256 sum{0};
+        size_t wrong{0};
+        size_t most_entries{0};
+        for (size_t i{0}; i < headers.size(); ++i) {
+            sum += work.AddHeader(headers[i]);
+            if (start.nChainWork + sum != index[150 + i].nChainWork) ++wrong;
+            most_entries = std::max(most_entries, work.EntryCount());
+        }
+        BOOST_CHECK_EQUAL(wrong, 0U);
+        // Memory stays bounded: the window and one kept entry per algorithm at most. The counter copies the
+        // chain start and the 99 blocks before it, and all six algorithms leave the window at some point
+        // (argon2d's last block, 98, leaves with the 49th new header), so the bound is 100 + 6.
+        BOOST_CHECK_EQUAL(most_entries, 100U + 6U);
+        BOOST_CHECK(CalculateHeadersWork(headers, start) == sum);
+        // Control: a header counted alone gets a different number for most of these headers.
+        size_t alone_differs{0};
+        for (size_t i{0}; i < headers.size(); ++i) {
+            if (GetBlockProof(CBlockIndex(headers[i])) != GetBlockProof(index[150 + i])) ++alone_differs;
+        }
+        BOOST_CHECK_GT(alone_differs, headers.size() / 2);
+    };
+    // The new headers start 150 blocks above each first height, so each rule change below falls inside them.
+    check(1929800); // the averaging rule starts at 1,930,000 (new headers from 1,929,950)
+    check(2387600); // the geometric mean starts at 2,387,838 (new headers from 2,387,750)
+    check(2976800); // the six-algorithm geometric mean starts at 2,977,000 (new headers from 2,976,950)
+}
+
+// arg: the counter must not walk the block index past what it copies when it is made. In the averaging range
+// a header's work reads sha256d's last block however far back. Here the only sha256d block sits 300 blocks
+// below the chain start, and the link 150 blocks below the start is cut after the stored work is computed:
+// a walk through the index stops there and counts the missing block as powLimit, as a walk to genesis does.
+// The counter finds it through lastAlgoBlocks instead. The second chain has no sha256d block at all, so the
+// counter must count powLimit for it, as the index does.
+BOOST_FIXTURE_TEST_CASE(headers_work_reads_only_its_copies, MainnetSetup)
+{
+    const auto check = [](bool with_sha256d) {
+        std::deque<uint256> hashes;
+        std::deque<CBlockIndex> index;
+        int i{0};
+        const auto add = [&](int algo) {
+            CBlockHeader header;
+            header.nVersion = 0x20000000;
+            header.SetAlgo(algo);
+            header.hashPrevBlock = hashes.empty() ? uint256{} : hashes.back();
+            header.nTime = 1700000000 + 45 * i;
+            header.nBits = 0x1c00ffff - (i % 11) * 0x100;
+            ++i;
+            CBlockIndex* prev{index.empty() ? nullptr : &index.back()};
+            const uint256& hash{hashes.emplace_back(header.GetHash())};
+            CBlockIndex& entry{index.emplace_back(header)};
+            entry.phashBlock = &hash;
+            entry.pprev = prev;
+            entry.nHeight = prev ? prev->nHeight + 1 : 2000000;
+            entry.nChainWork = (prev ? prev->nChainWork : arith_uint256{0}) + GetBlockProof(entry);
+            LinkLastAlgoBlocks(entry);
+            return header;
+        };
+        add(with_sha256d ? ALGO_SHA256D : ALGO_SCRYPT);
+        for (int k{0}; k < 300; ++k) add(ALGO_SCRYPT);
+        const CBlockIndex& start{index.back()};
+        std::vector<CBlockHeader> headers;
+        for (int k{0}; k < 200; ++k) headers.push_back(add(ALGO_SCRYPT));
+        index[150].pprev = nullptr;
+        const arith_uint256 counted{CalculateHeadersWork(headers, start)};
+
+        // Once made, the counter must read only its copies. Spoil every real entry up to the start: target,
+        // algorithm, parent and lastAlgoBlocks. The expected work was stored above, before this.
+        HeadersWorkState work{start};
+        for (int k{0}; k <= 300; ++k) {
+            index[k].nBits = 0x1d00ffff;
+            index[k].nVersion = 0x20000000 | BLOCK_VERSION_YESCRYPT;
+            index[k].pprev = nullptr;
+            std::fill(std::begin(index[k].lastAlgoBlocks), std::end(index[k].lastAlgoBlocks), nullptr);
+        }
+        arith_uint256 sum{0};
+        size_t wrong{0};
+        for (size_t k{0}; k < headers.size(); ++k) {
+            sum += work.AddHeader(headers[k]);
+            if (start.nChainWork + sum != index[301 + k].nChainWork) ++wrong;
+        }
+        BOOST_CHECK_EQUAL(wrong, 0U);
+        BOOST_CHECK(counted == sum);
+    };
+    check(true);
+    check(false);
+}
+
+struct TestnetSetup : public TestingSetup {
+    TestnetSetup() : TestingSetup{ChainType::TESTNET} {}
+};
+
+// arg: the two single-block gates (a compact block, a full block) count the new header's work from its real
+// parent, as the index will store it. Testnet settings: a block there carries real work (regtest's minimum is
+// too low for the work to depend on history), and blocks more than two spacings apart take the minimum target,
+// so the headers below need no difficulty history. The index is built through the block manager on the real
+// genesis block, so the node's own index self-check passes. The threshold is set through the active tip: a
+// second child of genesis whose stored work is raised.
+//  - Threshold one above the parent's work plus the header's exact work: the compact block is ignored, and the
+//    full block's header is not stored.
+//  - Threshold equal to it: the compact block's header goes on to validation, which refuses it (it is not
+//    solved) and punishes the peer; the full block's header (solved) is stored.
+// The header's work counted alone, and counted from its grandparent, both differ from the exact work, so either
+// mistake fails one of the two sides.
+BOOST_FIXTURE_TEST_CASE(single_block_gates_count_exact_work, TestnetSetup)
+{
+    LOCK(NetEventsInterface::g_msgproc_mutex);
+    auto& chainman = *m_node.chainman;
+    const Consensus::Params& params{Params().GetConsensus()};
+    const uint32_t min_bits{UintToArith256(params.powLimit).GetCompact()};
+
+    const auto make = [&](const CBlockIndex& prev, int algo, uint32_t salt) {
+        CBlockHeader header;
+        header.SetBaseVersion(VERSIONBITS_TOP_BITS | BLOCK_VERSION_DEFAULT, params.nAuxpowChainId);
+        header.SetAlgo(algo);
+        header.hashPrevBlock = prev.GetBlockHash();
+        header.hashMerkleRoot = ArithToUint256(arith_uint256{salt});
+        header.nTime = prev.nTime + 200;
+        header.nBits = min_bits;
+        return header;
+    };
+    const auto add = [&](const CBlockHeader& header) {
+        LOCK(cs_main);
+        return chainman.m_blockman.AddToBlockIndex(header, chainman.m_best_header);
+    };
+
+    CBlockIndex* genesis{WITH_LOCK(cs_main, return chainman.ActiveChain().Genesis())};
+    BOOST_REQUIRE(genesis);
+    // 120 blocks of sha256d and scrypt in turn, then one groestl block: the parent.
+    CBlockIndex* parent{genesis};
+    for (int i{0}; i < 120; ++i) parent = add(make(*parent, i % 2 ? ALGO_SCRYPT : ALGO_SHA256D, 1));
+    parent = add(make(*parent, ALGO_GROESTL, 1));
+    BOOST_REQUIRE_EQUAL(parent->nHeight, 121);
+
+    // An unsolved header for the compact block, and a solved block.
+    CBlock unsolved;
+    static_cast<CBlockHeader&>(unsolved) = make(*parent, ALGO_SHA256D, 2);
+    while (CheckProofOfWork(GetPoWAlgoHash(unsolved), unsolved.nBits, params)) ++unsolved.nNonce;
+    CBlock solved;
+    static_cast<CBlockHeader&>(solved) = make(*parent, ALGO_SHA256D, 3);
+    for (CBlock* block : {&unsolved, &solved}) {
+        CMutableTransaction coinbase;
+        coinbase.vin.resize(1);
+        coinbase.vin[0].prevout.SetNull();
+        coinbase.vin[0].scriptSig = CScript{} << (parent->nHeight + 1) << OP_0;
+        coinbase.vout.resize(1);
+        coinbase.vout[0].nValue = 0;
+        coinbase.vout[0].scriptPubKey = CScript{} << OP_TRUE;
+        block->vtx.push_back(MakeTransactionRef(std::move(coinbase)));
+    }
+    solved.hashMerkleRoot = BlockMerkleRoot(solved);
+    while (!CheckProofOfWork(GetPoWAlgoHash(solved), solved.nBits, params)) ++solved.nNonce;
+
+    // The expected work, independent of the counter: the header linked onto its parent as a real index entry.
+    // Both headers have the same algorithm and target, so the same work.
+    CBlockIndex linked{solved.GetBlockHeader()};
+    linked.pprev = parent;
+    linked.nHeight = parent->nHeight + 1;
+    const arith_uint256 work{GetBlockProof(linked)};
+    BOOST_CHECK(WITH_LOCK(cs_main, return CalculateHeadersWork({solved.GetBlockHeader()}, *parent)) == work);
+    BOOST_REQUIRE(GetBlockProof(CBlockIndex(solved.GetBlockHeader())) != work);
+    BOOST_REQUIRE(WITH_LOCK(cs_main, return CalculateHeadersWork({solved.GetBlockHeader()}, *parent->pprev)) != work);
+
+    // The tip that sets the threshold.
+    CBlockIndex* tip{add(make(*genesis, ALGO_SCRYPT, 4))};
+    const auto set_threshold = [&](const arith_uint256& threshold) {
+        LOCK(cs_main);
+        tip->nChainWork = threshold + 144 * GetBlockProof(*tip);
+        chainman.ActiveChainstate().m_chain.SetTip(*tip);
+        chainman.ActiveChainstate().setBlockIndexCandidates.clear();
+    };
+
+    auto& connman = static_cast<ConnmanTestMsg&>(*m_node.connman);
+    NodeId next_id{0};
+    const auto send = [&](CSerializedNetMsg&& msg) EXCLUSIVE_LOCKS_REQUIRED(NetEventsInterface::g_msgproc_mutex) {
+        in_addr raw;
+        raw.s_addr = 0xa0b0c0a0 + next_id;
+        CNode* peer = new CNode{next_id++, /*sock=*/nullptr, CAddress{CService{raw, 7777}, NODE_NETWORK},
+                                /*nKeyedNetGroupIn=*/0, /*nLocalHostNonceIn=*/0, CAddress(),
+                                /*addrNameIn=*/"", ConnectionType::INBOUND, /*inbound_onion=*/false};
+        connman.AddTestNode(*peer);
+        connman.Handshake(*peer, /*successfully_connected=*/true, ServiceFlags(NODE_NETWORK | NODE_WITNESS),
+                          ServiceFlags(NODE_NETWORK | NODE_WITNESS), PROTOCOL_VERSION, /*relay_txs=*/true);
+        connman.FlushSendBuffer(*peer);
+        (void)connman.ReceiveMsgFrom(*peer, std::move(msg));
+        peer->fPauseSend = false;
+        connman.ProcessMessagesOnce(*peer);
+        (void)m_node.peerman->SendMessages(peer);
+        SyncWithValidationInterfaceQueue();
+        return peer;
+    };
+    const CNetMsgMaker maker{PROTOCOL_VERSION};
+    const auto stored = [&](const CBlock& block) { return WITH_LOCK(cs_main, return chainman.m_blockman.LookupBlockIndex(block.GetHash())) != nullptr; };
+
+    // One above the exact work: both gates say no.
+    set_threshold(parent->nChainWork + work + 1);
+    std::vector<CNode*> peers;
+    {
+        ASSERT_DEBUG_LOG("Ignoring low-work compact block");
+        peers.push_back(send(maker.Make(NetMsgType::CMPCTBLOCK, CBlockHeaderAndShortTxIDs{unsolved})));
+    }
+    BOOST_CHECK(!peers.back()->fDisconnect);
+    {
+        ASSERT_DEBUG_LOG("missing anti-dos proof-of-work validation");
+        peers.push_back(send(maker.Make(NetMsgType::BLOCK, solved)));
+    }
+    BOOST_CHECK(!stored(solved));
+
+    // Exactly the exact work: both gates say yes.
+    set_threshold(parent->nChainWork + work);
+    {
+        ASSERT_DEBUG_LOG("invalid header via cmpctblock");
+        peers.push_back(send(maker.Make(NetMsgType::CMPCTBLOCK, CBlockHeaderAndShortTxIDs{unsolved})));
+    }
+    BOOST_CHECK(peers.back()->fDisconnect);
+    peers.push_back(send(maker.Make(NetMsgType::BLOCK, solved)));
+    BOOST_CHECK(stored(solved));
+
+    for (CNode* peer : peers) m_node.peerman->FinalizeNode(*peer);
+    connman.ClearTestNodes();
+}
+
+// arg: the counter against a real linked index on random block trees: random algorithms (some missing for a whole
+// round, so the averaging rule falls back to powLimit), random targets, side branches, a chain start anywhere in the
+// tree (near its first entry too, with fewer than 100 ancestors), and first heights on both sides of each mainnet
+// tier change. Each new header's counted work must equal the work its real linked entry stores.
+BOOST_FIXTURE_TEST_CASE(headers_work_random_trees, MainnetSetup)
+{
+    FastRandomContext rng{/*fDeterministic=*/true};
+    const int tier_starts[]{1930000, 2387838, 2977000};
+    size_t checked{0};
+    size_t wrong{0};
+    for (int round{0}; round < 60; ++round) {
+        std::deque<uint256> hashes;
+        std::deque<CBlockIndex> index;
+        const int first_height{tier_starts[round % 3] - 300 + int(rng.randrange(600))};
+        std::array<int, 6> weights{};
+        int total{0};
+        for (int& w : weights) total += (w = rng.randrange(4) == 0 ? 0 : 1 + int(rng.randrange(8)));
+        if (total == 0) total = weights[ALGO_SCRYPT] = 1;
+        const auto pick_algo = [&] {
+            int r{int(rng.randrange(total))};
+            for (int algo{0}; algo < 6; ++algo) {
+                if (r < weights[algo]) return algo;
+                r -= weights[algo];
+            }
+            return int{ALGO_SCRYPT};
+        };
+        const auto add = [&](CBlockIndex* prev) {
+            CBlockHeader header;
+            header.nVersion = 0x20000000;
+            header.SetAlgo(pick_algo());
+            header.hashPrevBlock = prev ? *prev->phashBlock : uint256{};
+            header.nTime = 1700000000 + index.size();
+            header.nBits = 0x1c00ffff - rng.randrange(0x80) * 0x100;
+            header.nNonce = rng.rand32();
+            const uint256& hash{hashes.emplace_back(header.GetHash())};
+            CBlockIndex& entry{index.emplace_back(header)};
+            entry.phashBlock = &hash;
+            entry.pprev = prev;
+            entry.nHeight = prev ? prev->nHeight + 1 : first_height;
+            entry.nChainWork = (prev ? prev->nChainWork : arith_uint256{0}) + GetBlockProof(entry);
+            LinkLastAlgoBlocks(entry);
+            return header;
+        };
+        const int size{100 + int(rng.randrange(400))};
+        for (int k{0}; k < size; ++k) {
+            CBlockIndex* prev{index.empty() ? nullptr : rng.randrange(8) == 0 ? &index[rng.randrange(index.size())] : &index.back()};
+            add(prev);
+        }
+        CBlockIndex* prev{&index[rng.randrange(index.size())]};
+        HeadersWorkState work{*prev};
+        const int count{1 + int(rng.randrange(250))};
+        for (int k{0}; k < count; ++k) {
+            const CBlockHeader header{add(prev)};
+            CBlockIndex& entry{index.back()};
+            ++checked;
+            if (work.AddHeader(header) != entry.nChainWork - prev->nChainWork) ++wrong;
+            prev = &entry;
+        }
+    }
+    BOOST_CHECK_EQUAL(wrong, 0U);
+    BOOST_CHECK_GT(checked, 3000U);
+}
+
+// arg: a height past the int range cannot be stored, so the counter counts nothing for a header there.
+BOOST_AUTO_TEST_CASE(headers_work_stops_at_the_height_limit)
+{
+    CBlockIndex start;
+    start.nHeight = std::numeric_limits<int>::max() - 1;
+    start.nBits = Params().GenesisBlock().nBits;
+    HeadersWorkState work{start};
+    CBlockHeader header{Params().GenesisBlock().GetBlockHeader()};
+    BOOST_CHECK(work.AddHeader(header) > 0); // at the largest height
+    BOOST_CHECK(work.AddHeader(header) == 0); // one past it
+    BOOST_CHECK_EQUAL(work.EntryCount(), 2U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -9,7 +9,6 @@
 #include <util/vector.h>
 #include <validation.h> // arg: CheckArgentumHeaderPoW and CheckStrictChainIdProof, the per-header rules applied in both phases
 
-#include <algorithm>
 #include <utility>
 
 // The two constants below are computed using the simulation script in
@@ -36,6 +35,7 @@ HeadersSyncState::HeadersSyncState(NodeId id, const Consensus::Params& consensus
     m_chain_start(chain_start),
     m_minimum_required_work(minimum_required_work),
     m_current_chain_work(chain_start->nChainWork),
+    m_work(*chain_start),
     m_last_header_received(m_chain_start->GetPureHeader()),
     m_current_height(chain_start->nHeight)
 {
@@ -175,6 +175,7 @@ bool HeadersSyncState::ValidateAndStoreHeadersCommitments(const std::vector<CBlo
         m_redownload_buffer_first_prev_hash = m_chain_start->GetBlockHash();
         m_redownload_buffer_last_hash = m_chain_start->GetBlockHash();
         m_redownload_chain_work = m_chain_start->nChainWork;
+        m_work = HeadersWorkState{*m_chain_start};
         m_download_state = State::REDOWNLOAD;
         LogPrint(BCLog::NET, "Initial headers sync transition with peer=%d: reached sufficient work at height=%i, redownloading from height=%i\n", m_id, m_current_height, m_redownload_buffer_last_height);
     }
@@ -234,7 +235,7 @@ bool HeadersSyncState::ValidateAndProcessSingleHeader(const CBlockHeader& curren
         }
     }
 
-    m_current_chain_work += GetBlockProof(CBlockIndex(current));
+    m_current_chain_work += m_work.AddHeader(current);
     m_last_header_received = current;
     m_current_height = next_height;
 
@@ -284,7 +285,7 @@ bool HeadersSyncState::ValidateAndStoreRedownloadedHeader(const CBlockHeader& he
     }
 
     // Track work on the redownloaded chain
-    m_redownload_chain_work += GetBlockProof(CBlockIndex(header));
+    m_redownload_chain_work += m_work.AddHeader(header);
 
     if (m_redownload_chain_work >= m_minimum_required_work) {
         m_process_all_remaining_headers = true;
@@ -365,16 +366,10 @@ bool HeadersProveWork(const std::vector<CBlockHeader>& headers, const CBlockInde
     arith_uint256 proved{chain_start.nChainWork};
     if (proved >= minimum_work) return true;
 
-    std::vector<std::pair<arith_uint256, size_t>> claims;
-    claims.reserve(headers.size());
+    HeadersWorkState work{chain_start};
     for (size_t i{0}; i < headers.size(); ++i) {
-        claims.emplace_back(GetBlockProof(CBlockIndex(headers[i])), i);
-    }
-    std::stable_sort(claims.begin(), claims.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-
-    for (const auto& [work, index] : claims) {
-        if (!CheckArgentumHeaderPoW(headers[index], params, chain_start.nHeight + 1 + index)) return false;
-        proved += work;
+        if (!CheckArgentumHeaderPoW(headers[i], params, chain_start.nHeight + 1 + i)) return false;
+        proved += work.AddHeader(headers[i]);
         if (proved >= minimum_work) return true;
     }
     return false;

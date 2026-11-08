@@ -452,8 +452,9 @@ bool CheckEquihashSolution(const CBlockHeader& block);
 /** Check if a block has been mutated (with respect to its merkle root and witness commitments). */
 bool IsBlockMutated(const CBlock& block, bool check_witness_root);
 
-/** Return the sum of the work on a given set of headers */
-arith_uint256 CalculateHeadersWork(const std::vector<CBlockHeader>& headers);
+/** Return the sum of the work on a given set of headers
+ *  arg: as the block index will store it, so it needs the entry the first header connects to (HeadersWorkState). */
+arith_uint256 CalculateHeadersWork(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start);
 
 enum class VerifyDBResult {
     SUCCESS,

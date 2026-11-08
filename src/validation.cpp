@@ -4361,12 +4361,12 @@ bool IsBlockMutated(const CBlock& block, bool check_witness_root)
     return false;
 }
 
-arith_uint256 CalculateHeadersWork(const std::vector<CBlockHeader>& headers)
+arith_uint256 CalculateHeadersWork(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start)
 {
     arith_uint256 total_work{0};
+    HeadersWorkState work{chain_start};
     for (const CBlockHeader& header : headers) {
-        CBlockIndex dummy(header);
-        total_work += GetBlockProof(dummy);
+        total_work += work.AddHeader(header);
     }
     return total_work;
 }

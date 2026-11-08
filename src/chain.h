@@ -17,6 +17,7 @@
 #include <uint256.h>
 #include <util/time.h>
 
+#include <list>
 #include <vector>
 
 namespace node {
@@ -424,6 +425,59 @@ protected:
 
 arith_uint256 GetBlockProof(const CBlockIndex& block);
 arith_uint256 GetBlockProof(const CBlockIndex& block, int algo);
+
+/** arg: how far back the geometric-mean chain work looks for each other algorithm's last block
+ *  (GetPrevWorkForAlgoWithDecay3). A block k back counts at (PREV_WORK_DECAY_BLOCKS - k) / PREV_WORK_DECAY_BLOCKS
+ *  of its work, so only blocks fewer than PREV_WORK_DECAY_BLOCKS back count. HeadersWorkState keeps that many
+ *  headers. */
+static constexpr int PREV_WORK_DECAY_BLOCKS{100};
+
+/** arg: the work a run of new headers adds, counted as the block index will store it.
+ *
+ * GetBlockProof reads an entry's height, algorithm and target, and walks its parents: the geometric mean
+ * counts each other algorithm's last block if it is fewer than PREV_WORK_DECAY_BLOCKS back, the older
+ * averaging rule reads sha256d's and scrypt's last blocks however far back. An entry made from a header
+ * alone has height 0 and no parents, so it gets a different number. This makes throwaway entries for the
+ * new headers, linked to each other and to copies of the chain's recent blocks, so each header gets the
+ * work the index would store for it.
+ *
+ * It holds only its own entries, so the work of a header costs a walk over at most WINDOW plus one entry
+ * per algorithm, wherever the chain start is. Walking the real index instead would cost, for a header in
+ * the averaging range, a walk back to the last real block of an algorithm the peer leaves out. When made,
+ * it copies the chain start and the blocks before it, up to WINDOW in all, and the last block of each
+ * algorithm before those, found through lastAlgoBlocks. The last WINDOW entries hold every block the
+ * geometric mean can count. An entry that leaves them is kept while it is its algorithm's last one, for the
+ * averaging rule, so at most one per algorithm, newest first.
+ *
+ * Making it reads the chain start, its parents and its lastAlgoBlocks without cs_main: a block index
+ * entry's parent, version, target, height and lastAlgoBlocks do not change once it is in the index.
+ */
+class HeadersWorkState
+{
+public:
+    explicit HeadersWorkState(const CBlockIndex& chain_start);
+
+    // The entries point at each other, so a copy would point into the source. Moving keeps the list nodes.
+    HeadersWorkState(const HeadersWorkState&) = delete;
+    HeadersWorkState& operator=(const HeadersWorkState&) = delete;
+    HeadersWorkState(HeadersWorkState&&) = default;
+    HeadersWorkState& operator=(HeadersWorkState&&) = default;
+
+    /** Add the header that follows the last one added (or the chain start) and return its work. */
+    arith_uint256 AddHeader(const CBlockHeader& header);
+
+    /** For tests: how many entries this keeps. */
+    size_t EntryCount() const { return m_window.size() + m_kept.size(); }
+
+private:
+    /** A header and the blocks before it that the geometric mean can count. */
+    static constexpr size_t WINDOW{PREV_WORK_DECAY_BLOCKS};
+    std::list<CBlockIndex> m_window;  //!< oldest first; never empty
+    std::list<CBlockIndex> m_kept;    //!< newest first, one per algorithm at most
+
+    /** Link the kept entries newest first, and the oldest window entry to them. */
+    void LinkKept();
+};
 
 /** Return the time it would take to redo the work difference between from and to, assuming the current hashrate corresponds to the difficulty at tip, in seconds. */
 int64_t GetBlockProofEquivalentTime(const CBlockIndex& to, const CBlockIndex& from, const CBlockIndex& tip, const Consensus::Params&);

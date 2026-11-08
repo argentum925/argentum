@@ -130,8 +130,9 @@ the `headerssync.cpp` comments and `doc/argentum-pow-verification.md`.
 **The low-work headers check proves the work it counts.** Bitcoin Core proves every header's hash before it
 adds up their claimed work. Here that early step has no height, so it checks structure only, and
 `HeadersProveWork` does the proving once the height is known: only when the claims are what would clear the
-threshold, largest claim first, stopping when enough is proved. It counts only headers the node does not
-already have. The second phase of a headers sync applies the same per-header rule as the first.
+threshold, in order, since each header's work depends on the ones before it, stopping when enough is
+proved. It counts only headers the node does not already have. The second phase of a headers sync applies
+the same per-header rule as the first.
 
 ---
 

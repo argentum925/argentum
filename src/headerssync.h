@@ -250,6 +250,10 @@ private:
     /** Work that we've seen so far on the peer's chain */
     arith_uint256 m_current_chain_work;
 
+    /** arg: counts each header's work as the block index will store it. The first phase uses it from the
+     *  chain start, and the second phase starts it again from there. */
+    HeadersWorkState m_work;
+
     /** m_hasher is a salted hasher for making our 1-bit commitments to headers we've seen. */
     const SaltedTxidHasher m_hasher;
 
@@ -309,9 +313,9 @@ private:
  *
  * The work a headers message adds is what each header's nBits claims. Upstream's
  * HasValidProofOfWork proves every claim, but ours has no height there, and the historical
- * PoW window needs one (see CheckArgentumHeaderPoW). Here the height is known. The largest claims
- * go first and the walk stops once enough is proved. What is left unproved is still checked at
- * acceptance.
+ * PoW window needs one (see CheckArgentumHeaderPoW). Here the height is known. The headers go in
+ * order, because each one's work depends on the ones before it (HeadersWorkState), and the walk
+ * stops once enough is proved. What is left unproved is still checked at acceptance.
  *
  * @param[in] headers      A continuous chain of headers.
  * @param[in] chain_start  The block index entry the first header connects to.
