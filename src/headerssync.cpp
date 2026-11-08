@@ -7,7 +7,7 @@
 #include <timedata.h>
 #include <util/check.h>
 #include <util/vector.h>
-#include <validation.h> // arg: CheckArgentumHeaderPoW (the per-header PoW rule, applied in presync)
+#include <validation.h> // arg: CheckArgentumHeaderPoW and CheckStrictChainIdProof, the per-header rules applied in both phases
 
 #include <algorithm>
 #include <utility>
@@ -24,10 +24,9 @@ constexpr size_t REDOWNLOAD_BUFFER_SIZE{14441}; // 14441/606 = ~23.8 commitments
 
 // Our memory analysis assumes 48 bytes for a CompressedHeader (so we should
 // re-calculate parameters if we compress further).
-// arg: disabled -- CompressedHeader is no longer 48 bytes now that it carries the auxpow
-// shared_ptr (merge-mining payload, mirrors modern Namecoin). The memory bound still holds:
-// PRESYNC stores only commitments; the bounded REDOWNLOAD buffer is the only place that now
-// also holds the auxpow ptr, and only for the auxpow headers actually buffered there.
+// arg: disabled -- CompressedHeader is larger than 48 bytes because it also carries the equihash fields, and its size
+// depends on the platform (it holds a std::vector). It holds no merge-mining proof, so every buffered header takes a
+// fixed amount of memory; an equihash header adds its solution, whose length is fixed when it is read.
 //static_assert(sizeof(CompressedHeader) == 48);
 
 HeadersSyncState::HeadersSyncState(NodeId id, const Consensus::Params& consensus_params,
@@ -213,6 +212,15 @@ bool HeadersSyncState::ValidateAndProcessSingleHeader(const CBlockHeader& curren
         return false;
     }
 
+    // arg: the proof half of the chain ID rule reads the merge-mining proof, which the second phase drops, so both
+    // phases check it at the header's height. Here it also keeps work from a refused proof out of the count. The
+    // header's own chain ID is checked at acceptance: the hash covers it.
+    BlockValidationState chain_id_state;
+    if (!CheckStrictChainIdProof(current, chain_id_state, m_consensus_params, next_height)) {
+        LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: %s at height=%i (presync phase)\n", m_id, chain_id_state.GetRejectReason(), next_height);
+        return false;
+    }
+
     if (next_height % HEADER_COMMITMENT_PERIOD == m_commit_offset) {
         // Add a commitment.
         m_header_commitments.push_back(m_hasher(current.GetHash()) & 1);
@@ -261,9 +269,17 @@ bool HeadersSyncState::ValidateAndStoreRedownloadedHeader(const CBlockHeader& he
         return false;
     }
 
-    // arg: the same per-header rule as the first phase, because this phase counts the work too.
+    // arg: the same per-header rule as the first phase, because this phase counts the work too. For a merge-mined
+    // header these two checks are also the last ones its proof gets: the buffer below drops the proof, and acceptance
+    // does not check it again (AcceptBlockHeader, from_headers_sync). A rule added at acceptance that reads the proof
+    // must be added here as well.
     if (!CheckArgentumHeaderPoW(header, m_consensus_params, next_height)) {
         LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: invalid proof of work at height=%i (redownload phase)\n", m_id, next_height);
+        return false;
+    }
+    BlockValidationState chain_id_state;
+    if (!CheckStrictChainIdProof(header, chain_id_state, m_consensus_params, next_height)) {
+        LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: %s at height=%i (redownload phase)\n", m_id, chain_id_state.GetRejectReason(), next_height);
         return false;
     }
 
@@ -296,7 +312,7 @@ bool HeadersSyncState::ValidateAndStoreRedownloadedHeader(const CBlockHeader& he
         }
     }
 
-    // Store this header for later processing.
+    // Store this header for later processing. arg: without its merge-mining proof (see CompressedHeader).
     m_redownloaded_headers.emplace_back(header);
     m_redownload_buffer_last_height = next_height;
     m_redownload_buffer_last_hash = header.GetHash();

@@ -4060,15 +4060,25 @@ int32_t StrictChainIdField(const Consensus::Params& params)
 bool CheckStrictChainId(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight)
 {
     if (nHeight < params.nStrictChainIdHeight) return true;
-    const int32_t ours{StrictChainIdField(params)};
-    if (!block.IsLegacy() && block.GetChainId() != ours) {
+    if (!block.IsLegacy() && block.GetChainId() != StrictChainIdField(params)) {
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-chain-id", "block does not carry our chain ID");
     }
+    return CheckStrictChainIdProof(block, state, params, nHeight);
+}
+
+bool CheckStrictChainIdProof(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight)
+{
+    if (nHeight < params.nStrictChainIdHeight) return true;
     // A merge-mining proof header may not carry our chain ID.
-    if (block.auxpow && block.auxpow->getParentBlock().GetChainId() == ours) {
+    if (block.auxpow && block.auxpow->getParentBlock().GetChainId() == StrictChainIdField(params)) {
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-parent-chain-id", "merge-mining proof carries our chain ID");
     }
     return true;
+}
+
+bool HeaderProofCheckedBySync(const CBlockHeader& block, bool from_headers_sync)
+{
+    return from_headers_sync && block.IsAuxpow() && !block.auxpow;
 }
 
 // arg: verify the Equihash 144,5 Wagner solution carried by an equihash block header. This is a
@@ -4116,6 +4126,8 @@ static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& st
     // context-free site has no block height, so it defers the hash check by passing
     // fCheckHash=false (in-window recovery needs the height: historical blocks inside the
     // PoW window [nPowWindowStart..nPowWindowEnd] may not meet target under their declared algo).
+    // A merge-mined header released by a low-work headers sync comes here with fCheckPOW=false: the sync checked its
+    // proof, structure and work, at its height, and dropped it (AcceptBlockHeader).
     if (fCheckPOW && !CheckAuxPowProofOfWork(block, consensusParams, /*fCheckHash=*/false))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
@@ -4211,8 +4223,8 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
         return true;
 
     // Check that the header is valid.
-    // arg: the proof's structure only. Its work needs the height: AcceptBlockHeader checks a new header's proof,
-    // AcceptBlock the block's own, which may differ.
+    // arg: the proof's structure only. Its work needs the height: AcceptBlockHeader checks a new header's proof (or, for
+    // a merge-mined header from a low-work headers sync, that sync did), AcceptBlock the block's own, which may differ.
     if (!CheckBlockHeader(block, state, consensusParams, fCheckPOW))
         return false;
 
@@ -4312,7 +4324,8 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
 {
     // arg: anti-DoS pre-filter during headers (pre)sync -- auxpow STRUCTURE only. There
     // is no block height here, so hash<=target is deferred (fCheckHash=false); the
-    // authoritative height-gated hash check is in ContextualCheckBlockHeader at accept time.
+    // authoritative height-gated hash check is in ContextualCheckBlockHeader at accept time, or, for a merge-mined
+    // header released by a low-work headers sync, in that sync.
     return std::all_of(headers.cbegin(), headers.cend(),
             [&](const auto& header) { return CheckAuxPowProofOfWork(header, consensusParams, /*fCheckHash=*/false);});
 }
@@ -4372,6 +4385,10 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     AssertLockHeld(::cs_main);
     assert(pindexPrev != nullptr);
     const int nHeight = pindexPrev->nHeight + 1;
+
+    // arg: a merge-mined header released by a low-work headers sync comes here without its proof (see
+    // AcceptBlockHeader). A rule added here that reads the proof must also run in HeadersSyncState, or such a header
+    // passes it unchecked.
 
     // Check proof of work
     const Consensus::Params& consensusParams = chainman.GetConsensus();
@@ -4468,7 +4485,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // (testnet/signet/regtest) have an empty window + empty pins, so the check is normal from height 1.
     // Full rule (full node + SPV): doc/argentum-pow-verification.md. fCheckPOW=false (template assembly
     // via TestBlockValidity / CreateNewBlock) skips this because the block is not mined yet (nNonce=0);
-    // the real paths (AcceptBlockHeader, disk-read) take true. Genesis (height 0) is hash-pinned.
+    // the real paths (AcceptBlockHeader, disk-read) take true, except for a merge-mined header released by a
+    // low-work headers sync, which that sync checked at this height before dropping its proof. Genesis (height 0)
+    // is hash-pinned.
     if (fCheckPOW && nHeight > 0) {
         if (!CheckArgentumHeaderPoW(block, consensusParams, nHeight))
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
@@ -4599,9 +4618,11 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     return true;
 }
 
-bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationState& state, CBlockIndex** ppindex, bool min_pow_checked)
+bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationState& state, CBlockIndex** ppindex, bool min_pow_checked, bool from_headers_sync)
 {
     AssertLockHeld(cs_main);
+    // arg: only a low-work headers sync sets from_headers_sync, and it releases no header with a proof.
+    Assume(!(from_headers_sync && block.auxpow));
 
     // Check for duplicate
     uint256 hash = block.GetHash();
@@ -4619,7 +4640,17 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
             return true;
         }
 
-        if (!CheckBlockHeader(block, state, GetConsensus())) {
+        // arg: a low-work headers sync releases a merge-mined header without its proof, which it checked at this
+        // height (HeadersSyncState), so the checks that need the proof are skipped for that header only. A native
+        // header comes back with what its hash covers (see CompressedHeader for equihash's nReserved), so it is checked
+        // here in full, wherever it came from, and so is a header that still has its proof.
+        // check_pow also gates rules that do not read the proof: the equihash rules in ContextualCheckBlockHeader.
+        // They are skipped for such a header only because merge mining is refused on every algorithm but sha256d and
+        // scrypt (CheckAuxPowProofOfWork), in both sync phases. Allowing it on another algorithm needs this skip
+        // narrowed first.
+        const bool check_pow{!HeaderProofCheckedBySync(block, from_headers_sync)};
+
+        if (!CheckBlockHeader(block, state, GetConsensus(), check_pow)) {
             LogPrint(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
             return false;
         }
@@ -4636,7 +4667,7 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
             LogPrint(BCLog::VALIDATION, "header %s has prev block invalid: %s\n", hash.ToString(), block.hashPrevBlock.ToString());
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_PREV, "bad-prevblk");
         }
-        if (!ContextualCheckBlockHeader(block, state, m_blockman, *this, pindexPrev, m_options.adjusted_time_callback())) {
+        if (!ContextualCheckBlockHeader(block, state, m_blockman, *this, pindexPrev, m_options.adjusted_time_callback(), check_pow)) {
             LogPrint(BCLog::VALIDATION, "%s: Consensus::ContextualCheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
             return false;
         }
@@ -4710,14 +4741,14 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
 }
 
 // Exposed wrapper for AcceptBlockHeader
-bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>& headers, bool min_pow_checked, BlockValidationState& state, const CBlockIndex** ppindex)
+bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>& headers, bool min_pow_checked, BlockValidationState& state, const CBlockIndex** ppindex, bool from_headers_sync)
 {
     AssertLockNotHeld(cs_main);
     {
         LOCK(cs_main);
         for (const CBlockHeader& header : headers) {
             CBlockIndex *pindex = nullptr; // Use a temp pindex instead of ppindex to avoid a const_cast
-            bool accepted{AcceptBlockHeader(header, state, &pindex, min_pow_checked)};
+            bool accepted{AcceptBlockHeader(header, state, &pindex, min_pow_checked, from_headers_sync)};
             CheckBlockIndex();
 
             if (!accepted) {

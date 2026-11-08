@@ -3562,7 +3562,10 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     }
 
     // arg: a headers sync below can swap `headers` for the batch it releases, so ask now whether the
-    // message as it came in was full.
+    // message as it came in was full. The order matters: IsHeadersListMax can serialize the headers, and a
+    // merge-mined header the sync releases has the proof flag but no proof, which aborts the node when serialized.
+    // So whatever serializes the headers or reads their proofs runs before the sync, on the headers as received, as
+    // CheckHeadersPoW and the size check below do.
     const bool full_message{IsHeadersListMax(pfrom, headers)};
 
     // Before we do any processing, make sure these pass basic sanity checks.
@@ -3623,6 +3626,10 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
 
         have_headers_sync = !!peer.m_headers_sync;
     }
+    // arg: true only when `headers` is now a batch this peer's low-work sync released. Its merge-mined headers have
+    // no proof, which the sync checked, so acceptance must be told. Read here, before already_validated_work can be
+    // set below for a known chain or a NoBan peer: those headers keep their proofs, and nothing has checked their work.
+    const bool from_headers_sync{already_validated_work};
 
     // Do these headers connect to something in our block index?
     const CBlockIndex *chain_start_header{WITH_LOCK(::cs_main, return m_chainman.m_blockman.LookupBlockIndex(headers[0].hashPrevBlock))};
@@ -3663,6 +3670,8 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     // At this point, the headers connect to something in our block index.
     // Do anti-DoS checks to determine if we should process or store for later
     // processing.
+    // arg: released headers must not reach TryLowWorkHeadersSync: it serializes them (IsHeadersListMax) and checks
+    // their proofs (HeadersProveWork). already_validated_work keeps them away.
     if (!already_validated_work && TryLowWorkHeadersSync(peer, pfrom,
                 chain_start_header, headers)) {
         // If we successfully started a low-work headers sync, then there
@@ -3680,7 +3689,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
 
     // Now process all the headers.
     BlockValidationState state;
-    if (!m_chainman.ProcessNewBlockHeaders(headers, /*min_pow_checked=*/true, state, &pindexLast)) {
+    if (!m_chainman.ProcessNewBlockHeaders(headers, /*min_pow_checked=*/true, state, &pindexLast, from_headers_sync)) {
         if (state.IsInvalid()) {
             MaybePunishNodeForBlock(pfrom.GetId(), state, via_compact_block, "invalid header received");
             return;

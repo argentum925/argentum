@@ -418,7 +418,9 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
 /** arg: the complete Argentum header proof-of-work rule at a known height -- hash<=target under the
  *  declared algorithm, plus (in the historical PoW window only) an auxpow-aware sha256d
  *  recovery arm and an exact (height,hash) pin. The authoritative acceptance check (ContextualCheckBlock-
- *  Header), AcceptBlock for a block's own proof, and the presync anti-DoS check all call it. See validation.cpp + doc/argentum-pow-verification.md. */
+ *  Header), AcceptBlock for a block's own proof, and both phases of a low-work headers sync all call it. For a
+ *  merge-mined header that sync releases, the sync's call is the authoritative one: acceptance gets the header
+ *  without its proof. See validation.cpp + doc/argentum-pow-verification.md. */
 bool CheckArgentumHeaderPoW(const CBlockHeader& block, const Consensus::Params& params, int nHeight);
 
 /** arg: the chain ID field (GetChainId()) our blocks carry on the wire: nAuxpowChainId with the BIP9 top bits folded
@@ -429,6 +431,18 @@ int32_t StrictChainIdField(const Consensus::Params& params);
  *  refused, and so is a merge-mined block whose proof header carries it. Called from ContextualCheckBlockHeader and,
  *  because a block's hash does not cover its merge-mining proof, from AcceptBlock for the proof a block arrives with. */
 bool CheckStrictChainId(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight);
+
+/** arg: the proof half of CheckStrictChainId: from nStrictChainIdHeight, a merge-mining proof header that carries
+ *  StrictChainIdField is refused. Both phases of a low-work headers sync call it: the second because it drops the
+ *  proofs of the headers it releases, the first to keep a refused proof's work out of its count. They do not check the
+ *  other half, the header's own chain ID: the hash covers it, so header acceptance still checks it on a released header. */
+bool CheckStrictChainIdProof(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight);
+
+/** arg: whether header acceptance may skip the checks that read a merge-mining proof, because a low-work headers sync
+ *  made them at the header's height and then dropped the proof. True only for a header passed with from_headers_sync
+ *  that has the proof flag and no proof. A header that still has its proof is checked in full, whatever the flag says:
+ *  a header read from the wire always has both, so a flag set by mistake skips nothing. */
+bool HeaderProofCheckedBySync(const CBlockHeader& block, bool from_headers_sync);
 
 /** arg: verify the Equihash 144,5 Wagner solution committed in an equihash block header. A pure
  *  predicate (no height context) -- ContextualCheckBlockHeader decides when to enforce it, gated
@@ -967,12 +981,16 @@ private:
      * Caller must set min_pow_checked=true in order to add a new header to the
      * block index (permanent memory storage), indicating that the header is
      * known to be part of a sufficiently high-work chain (anti-dos check).
+     * arg: from_headers_sync is true only for a header released by a low-work headers sync (HeadersSyncState). A
+     * merge-mined header comes from it without its proof, which the sync checked at the header's height, so the checks
+     * that need the proof are skipped for it (HeaderProofCheckedBySync). Every other header is checked in full.
      */
     bool AcceptBlockHeader(
         const CBlockHeader& block,
         BlockValidationState& state,
         CBlockIndex** ppindex,
-        bool min_pow_checked) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+        bool min_pow_checked,
+        bool from_headers_sync = false) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
     friend Chainstate;
 
     /** Most recent headers presync progress update, for rate-limiting. */
@@ -1240,8 +1258,9 @@ public:
      * @param[in]  min_pow_checked  True if proof-of-work anti-DoS checks have been done by caller for headers chain
      * @param[out] state This may be set to an Error state if any error occurred processing them
      * @param[out] ppindex If set, the pointer will be set to point to the last new block index object for the given headers
+     * @param[in]  from_headers_sync  arg: True only for headers released by a low-work headers sync; see AcceptBlockHeader
      */
-    bool ProcessNewBlockHeaders(const std::vector<CBlockHeader>& block, bool min_pow_checked, BlockValidationState& state, const CBlockIndex** ppindex = nullptr) LOCKS_EXCLUDED(cs_main);
+    bool ProcessNewBlockHeaders(const std::vector<CBlockHeader>& block, bool min_pow_checked, BlockValidationState& state, const CBlockIndex** ppindex = nullptr, bool from_headers_sync = false) LOCKS_EXCLUDED(cs_main);
 
     /**
      * Sufficiently validate a block for disk storage (and store on disk).

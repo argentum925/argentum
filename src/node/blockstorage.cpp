@@ -170,7 +170,8 @@ bool BlockTreeDB::LoadBlockIndexGuts(const Consensus::Params& consensusParams, s
                 // (~38 min to load the 7.2M chain). v14's own LoadBlockIndexGuts does NO per-block PoW
                 // check, and Namecoin removed it (the on-disk index carries no auxpow to verify anyway).
                 // PoW is enforced where it matters: hash<=target is height-gated at header-accept
-                // in ContextualCheckBlockHeader, while auxpow STRUCTURE is checked context-free
+                // in ContextualCheckBlockHeader (for a merge-mined header from a low-work headers sync,
+                // in that sync, at the same height), while auxpow STRUCTURE is checked context-free
                 // (CheckBlockHeader / HasValidProofOfWork / ReadBlockFromDisk). Deep-reorg/51% protection
                 // is the acceptance-time checkpoint enforcement in AcceptBlockHeader (chainparams
                 // checkpointData), not this. So we only sanity-check the genesis block here and trust the

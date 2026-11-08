@@ -164,6 +164,9 @@ BASE_SCRIPTS = [
     'p2p_auxpow_known_header.py',
     'p2p_auxpow_zerohash.py',
     'p2p_auxpow_branch_cap.py',
+    'p2p_headers_sync_auxpow.py',
+    'p2p_headers_sync_padded_proofs.py',
+    'p2p_headers_sync_retry.py',
     'p2p_segwit.py',
     'feature_maxuploadtarget.py',
     'mempool_updatefromblock.py',
@@ -210,6 +213,8 @@ BASE_SCRIPTS = [
     'p2p_sendheaders.py',
     'p2p_headers_size_limit.py',
     'p2p_headers_large_proofs.py',
+    'p2p_headers_sync_auxpow_reject.py',
+    'p2p_headers_auxpow_bad_work.py',
     'wallet_listtransactions.py --legacy-wallet',
     'wallet_listtransactions.py --descriptors',
     # vv Tests less than 30s vv

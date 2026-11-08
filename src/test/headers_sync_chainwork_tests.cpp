@@ -21,6 +21,9 @@
 #include <ctime>
 #include <map>
 #include <memory>
+#include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -178,33 +181,28 @@ BOOST_AUTO_TEST_CASE(headers_sync_state)
     BOOST_CHECK(result.success);
 }
 
-// arg/auxpow (carry coverage): a low-work headers sync that spans the merge-mined era must
-// preserve each header's auxpow payload across the PRESYNC -> REDOWNLOAD reconstruction.
-// During REDOWNLOAD, HeadersSyncState buffers headers as a CompressedHeader; the auxpow
-// std::shared_ptr is carried through its constructor and restored by GetFullHeader
-// (headerssync.h). Without that carry, headers released for acceptance keep the auxpow
-// version FLAG but lose their data -- which in production trips CheckAuxPowProofOfWork's
-// "flag set but no auxpow data" rejection, silently breaking a low-work sync of the
-// auxpow-era chain. compressed_header_auxpow_field_roundtrip (below) checks the CompressedHeader
-// round-trip on its own; this case drives the carry through HeadersSyncState end to end, a path
-// that p2p_auxpow_serve.py (serving) and mining_auxpow.py (acceptance) leave uncovered and that
-// the mainnet IBD does not reach (presync is dormant under nMinimumChainWork=0).
+// arg/auxpow: the second phase of a low-work headers sync keeps no merge-mining proof in its buffer. A
+// header's hash does not cover its proof, so otherwise a peer could pad each proof it sends in that phase
+// and grow the buffer at will, with no work. The phase checks each proof at its height and drops it. The
+// header is released with its proof flag and its hash and without the proof, and acceptance is told so
+// (AcceptBlockHeader, from_headers_sync). compressed_header_drops_auxpow (below) checks CompressedHeader
+// on its own; this case drives HeadersSyncState end to end. The second phase gets two messages, so that
+// after the first one its headers sit in the buffer and none is released.
 //
-// NEGATIVE CONTROL (manual): comment out `auxpow = header.auxpow;` in CompressedHeader's
-// constructor (headerssync.h) and rebuild -- this case then FAILS at the "lost its auxpow
-// payload" check (while IsAuxpow() still passes, because the flag lives in nVersion),
-// confirming it exercises the carry itself and not merely the redownload path.
-BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
+// NEGATIVE CONTROL (manual): put back the proof in CompressedHeader (a `std::shared_ptr<CAuxPow> auxpow;`
+// member, copied in its constructor and in GetFullHeader, headerssync.h) and rebuild -- this case then
+// FAILS at the "buffer holds the proof" and "released header holds a proof" checks, while IsAuxpow() and
+// the hashes still pass, because the flag lives in nVersion.
+BOOST_AUTO_TEST_CASE(headers_sync_buffer_holds_no_proof)
 {
     // PRESYNC inside HeadersSyncState validates the difficulty transition, the header
     // commitments, AND the per-header PoW rule (CheckArgentumHeaderPoW); the minimal unmined
     // auxpow we attach to each header below rides through only because every header is pinned
-    // by exact (height,hash) below. We are testing payload SURVIVAL through the
-    // presync->redownload reconstruction, not auxpow PoW (that is auxpow_tests /
-    // mining_auxpow.py). The presync PoW rule VALIDATES every header (declared algo, or -- in-window --
-    // sha256d or an exact pin); real regtest's window is EMPTY, so these unmined dummy auxpow headers
-    // would be rejected. This test is about payload SURVIVAL, not PoW, so we set an in-window range AND
-    // pin every header by (height,hash) below (the pin arm accepts them without any work).
+    // by exact (height,hash) below. We are testing what the buffer KEEPS, not auxpow PoW (that
+    // is auxpow_tests / mining_auxpow.py). The presync PoW rule VALIDATES every header (declared
+    // algo, or -- in-window -- sha256d or an exact pin); real regtest's window is EMPTY, so these
+    // unmined dummy auxpow headers would be rejected. So we set an in-window range AND pin every
+    // header by (height,hash) below (the pin arm accepts them without any work).
     // HeadersSyncState stores this params copy by reference, so it must outlive every state below.
     Consensus::Params params = Params().GetConsensus();
     const size_t target_blocks = 1000;
@@ -257,7 +255,7 @@ BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
 
     // arg: the presync PoW rule VALIDATES in-window headers (declared / sha256d / pin), so pin this
     // PoW-less test chain via the exact-hash pin arm (heights 1..1000).
-    // Keeps the test about auxpow payload survival without mining every header. Re-pin per chain (the two
+    // Keeps the test about what the buffer keeps without mining every header. Re-pin per chain (the two
     // chains share heights but have distinct hashes).
     auto pin_chain = [&](const std::vector<CBlockHeader>& c) {
         params.mapPowPinnedBlocks.clear();
@@ -269,29 +267,44 @@ BOOST_AUTO_TEST_CASE(headers_sync_auxpow_carry)
     // Phase 1: PRESYNC the full chain -> reach sufficient work -> REDOWNLOAD.
     auto hss = std::make_unique<HeadersSyncState>(0, params,  chain_start, chain_work);
     (void)hss->ProcessNextHeaders(chain, true);
-    BOOST_CHECK(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
+    BOOST_REQUIRE(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
 
-    // Phase 2: REDOWNLOAD the same chain -> all headers released for acceptance.
-    auto result = hss->ProcessNextHeaders(chain, true);
+    // Phase 2, first message: the first half of the chain. It is short of the work and of a full buffer,
+    // so every header in it is held in the buffer and none is released.
+    const int half{static_cast<int>(target_blocks / 2)};
+    {
+        const std::vector<CBlockHeader> first_message(chain.begin(), chain.begin() + half);
+        const auto first_result = hss->ProcessNextHeaders(first_message, true);
+        BOOST_REQUIRE(first_result.success);
+        BOOST_CHECK(first_result.request_more);
+        BOOST_CHECK(first_result.pow_validated_headers.empty());
+        BOOST_REQUIRE(hss->GetState() == HeadersSyncState::State::REDOWNLOAD);
+    }
+    // The message is gone. If the buffer held a header's proof, that proof would have two owners.
+    for (int i = 0; i < half; ++i) {
+        BOOST_CHECK_MESSAGE(chain[i].auxpow.use_count() == 1,
+            "the buffer holds the proof of the header at index " << i);
+    }
+
+    // Phase 2, second message: the rest of the chain. It reaches the work, so all headers are released.
+    const std::vector<CBlockHeader> second_message(chain.begin() + half, chain.end());
+    auto result = hss->ProcessNextHeaders(second_message, true);
     BOOST_CHECK(result.success);
     BOOST_CHECK(hss->GetState() == HeadersSyncState::State::FINAL);
     BOOST_REQUIRE_EQUAL(result.pow_validated_headers.size(), chain.size());
 
-    // THE CARRY: every released header still carries its auxpow payload, and it is the very
-    // same payload we fed in (pointer identity through the CompressedHeader round-trip).
-    // Released headers come off the redownload buffer front-first, so index i lines up with
-    // chain[i].
+    // Every released header keeps its proof flag and its hash, and has no proof. Released headers come
+    // off the redownload buffer front-first, so index i lines up with chain[i].
     for (size_t i = 0; i < result.pow_validated_headers.size(); ++i) {
         const CBlockHeader& got = result.pow_validated_headers[i];
-        BOOST_CHECK_MESSAGE(got.auxpow != nullptr,
-            "redownloaded auxpow header lost its auxpow payload at index " << i);
+        BOOST_CHECK_MESSAGE(got.auxpow == nullptr,
+            "the released header at index " << i << " holds a proof");
         BOOST_CHECK(got.IsAuxpow());
-        BOOST_CHECK_MESSAGE(got.auxpow == chain[i].auxpow,
-            "redownloaded auxpow payload is not the one served at index " << i);
+        BOOST_CHECK_MESSAGE(got.GetHash() == chain[i].GetHash(),
+            "the released header at index " << i << " has another hash");
     }
 
-    // Control: a NATIVE (non-auxpow) chain must round-trip with NO auxpow fabricated -- the
-    // carry only carries what was actually present (headerssync.h: "Null for native headers").
+    // Control: a NATIVE (non-auxpow) chain comes back with no proof and no flag either.
     // Guards against a test that would pass by always reporting an auxpow.
     std::vector<CBlockHeader> native = build_chain(/*attach_auxpow=*/false, ArithToUint256(1));
     pin_chain(native);
@@ -479,9 +492,9 @@ BOOST_AUTO_TEST_CASE(headers_sync_window_tries_sha256d_first)
 // reconstructs a header whose hash differs from the one it committed to -- it then fails PoW and
 // fails to connect, stalling headers sync. Equihash is the only algo with a layout-changing header
 // (241 bytes: self-declared nHeight + nReserved[7] + 256-bit nNonce256 + the 100-byte Wagner
-// solution, all committed into GetHash()), and auxpow headers carry a whole parent-block payload.
-// Both are carried by CompressedHeader specifically for this path; headers_sync_auxpow_carry
-// above also covers the auxpow carry, end to end through HeadersSyncState.
+// solution, all committed into GetHash()), and CompressedHeader carries those fields for this path.
+// A merge-mined header's proof is not in its hash and is not carried (compressed_header_drops_auxpow
+// below; headers_sync_buffer_holds_no_proof above, end to end through HeadersSyncState).
 //
 // This is a unit test because the reconstruction is a pure data round-trip, so it is testable
 // directly. A functional test would need mined equihash headers, which cannot exist while the
@@ -531,9 +544,10 @@ BOOST_AUTO_TEST_CASE(compressed_header_equihash_field_roundtrip)
 
 }
 
-BOOST_AUTO_TEST_CASE(compressed_header_auxpow_field_roundtrip)
+// arg: CompressedHeader keeps no merge-mining proof. The header it rebuilds has the proof flag and the same hash,
+// because the hash covers the flag and not the proof, and it has no proof (see headers_sync_buffer_holds_no_proof).
+BOOST_AUTO_TEST_CASE(compressed_header_drops_auxpow)
 {
-    // --- auxpow: carried by the same mechanism, same failure mode ---
     CBlockHeader aux;
     aux.nVersion = 4;
     aux.SetAuxpowVersion(true);   // sets CPureBlockHeader::VERSION_AUXPOW (bit 8)
@@ -545,12 +559,304 @@ BOOST_AUTO_TEST_CASE(compressed_header_auxpow_field_roundtrip)
     aux.auxpow = std::make_shared<CAuxPow>();
 
     CompressedHeader aux_compressed{aux};
+    BOOST_CHECK_MESSAGE(aux.auxpow.use_count() == 1, "CompressedHeader holds the proof");
     CBlockHeader aux_rebuilt{aux_compressed.GetFullHeader(aux.hashPrevBlock)};
-    BOOST_CHECK_MESSAGE(aux_rebuilt.auxpow != nullptr,
-                        "auxpow payload dropped through CompressedHeader -- acceptance would hit "
-                        "\"flag set but no auxpow data\"");
-    BOOST_CHECK(aux_rebuilt.auxpow == aux.auxpow);
+    BOOST_CHECK_MESSAGE(aux_rebuilt.auxpow == nullptr, "the rebuilt header holds a proof");
+    BOOST_CHECK(aux_rebuilt.IsAuxpow());
     BOOST_CHECK(aux_rebuilt.GetHash() == aux.GetHash());
+}
+
+// arg: regtest with the chain ID rule from height 1, so that every rule of header acceptance that reads a
+// merge-mining proof applies to the headers below.
+struct StrictChainIdSetup : public TestingSetup {
+    StrictChainIdSetup() : TestingSetup{ChainType::REGTEST, {"-strictchainidheight=1"}} {}
+};
+
+// arg: a merge-mined header on prev that carries chain_id_field (ours if not given) and declares algo_bits. Its
+// proof's parent has parent_version and is mined to meet (parent_ok) or to miss the header's target under sha256d.
+static CBlockHeader MergeMinedHeader(const uint256& prev, uint32_t time, const uint256& merkle_root,
+                                     const Consensus::Params& params, int32_t parent_version = 1,
+                                     bool parent_ok = true, int32_t algo_bits = BLOCK_VERSION_SHA256D,
+                                     std::optional<int32_t> chain_id_field = std::nullopt)
+{
+    CBlockHeader header;
+    header.nVersion = (chain_id_field.value_or(StrictChainIdField(params)) << 16) | algo_bits;
+    header.hashPrevBlock = prev;
+    header.hashMerkleRoot = merkle_root;
+    header.nTime = time;
+    header.nBits = UintToArith256(params.powLimit).GetCompact();
+    CPureBlockHeader& parent = CAuxPow::initAuxPow(header);
+    parent.nVersion = parent_version;
+    arith_uint256 target;
+    target.SetCompact(header.nBits);
+    while ((UintToArith256(parent.GetBasePoWHash(ALGO_SHA256D, params)) <= target) != parent_ok) ++parent.nNonce;
+    return header;
+}
+
+// arg: three merge-mined headers off genesis with good proofs.
+static std::vector<CBlockHeader> MergeMinedBase(const Consensus::Params& params)
+{
+    std::vector<CBlockHeader> base;
+    uint256 prev{params.hashGenesisBlock};
+    uint32_t time{Params().GenesisBlock().nTime};
+    for (uint64_t i = 0; i < 3; ++i) {
+        base.push_back(MergeMinedHeader(prev, ++time, ArithToUint256(i), params));
+        prev = base.back().GetHash();
+    }
+    return base;
+}
+
+// arg: whether a low-work headers sync refuses `last` on top of `base`, in its first phase and in its second. Its
+// minimum work is what `base` brings, so in the second phase `last` comes after the work is reached: it is checked
+// there with no commitment, by the per-header rules alone, and the first phase saw only `base`.
+static std::pair<bool, bool> SyncRefuses(const Consensus::Params& params, const CBlockIndex* chain_start,
+                                         const std::vector<CBlockHeader>& base, const CBlockHeader& last)
+{
+    arith_uint256 minimum{chain_start->nChainWork};
+    for (const CBlockHeader& header : base) minimum += GetBlockProof(CBlockIndex(header));
+    std::vector<CBlockHeader> with_last{base};
+    with_last.push_back(last);
+
+    HeadersSyncState first_phase(0, params, chain_start, minimum);
+    const bool first_refuses{!first_phase.ProcessNextHeaders(with_last, true).success};
+
+    HeadersSyncState second_phase(0, params, chain_start, minimum);
+    BOOST_REQUIRE(second_phase.ProcessNextHeaders(base, true).success);
+    BOOST_REQUIRE(second_phase.GetState() == HeadersSyncState::State::REDOWNLOAD);
+    const auto result = second_phase.ProcessNextHeaders(with_last, true);
+    if (result.success) {
+        BOOST_CHECK_EQUAL(result.pow_validated_headers.size(), with_last.size());
+    } else {
+        BOOST_CHECK(result.pow_validated_headers.empty());
+        BOOST_CHECK(second_phase.GetState() == HeadersSyncState::State::FINAL);
+    }
+    return {first_refuses, !result.success};
+}
+
+// arg: the reason header acceptance gives for `last` on top of `base`, or "" if it accepts it.
+static std::string AcceptanceRefuses(ChainstateManager& chainman, const std::vector<CBlockHeader>& base, const CBlockHeader& last)
+{
+    BlockValidationState state;
+    BOOST_REQUIRE(chainman.ProcessNewBlockHeaders(base, /*min_pow_checked=*/true, state));
+    if (chainman.ProcessNewBlockHeaders({last}, /*min_pow_checked=*/true, state)) return "";
+    return state.GetRejectReason();
+}
+
+// arg: the proof half of the strict chain ID rule reads a header's merge-mining proof, and the second phase of a
+// low-work headers sync drops that proof, so both phases check it at the header's height. A proof header that carries
+// our chain ID is refused in each phase, from the rule's height itself. Controls: a proof header with another chain ID
+// passes, and so does the refused header one block below the rule's height. The rule's other half, the header's own
+// chain ID, is covered by the hash and left to acceptance: the sync takes such a header, and acceptance refuses it.
+BOOST_FIXTURE_TEST_CASE(headers_sync_refuses_parent_chain_id, StrictChainIdSetup)
+{
+    const Consensus::Params& params{m_node.chainman->GetConsensus()};
+    BOOST_REQUIRE_EQUAL(params.nStrictChainIdHeight, 1);
+    const CBlockIndex* chain_start{WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(params.hashGenesisBlock))};
+    BOOST_REQUIRE(chain_start);
+    const std::vector<CBlockHeader> base{MergeMinedBase(params)};
+    const uint256 prev{base.back().GetHash()};
+    const uint32_t time{base.back().nTime + 1};
+    const std::string height{std::to_string(base.size() + 1)};
+
+    const CBlockHeader self_parented{MergeMinedHeader(prev, time, ArithToUint256(10), params, StrictChainIdField(params) << 16)};
+    {
+        ASSERT_DEBUG_LOG("bad-parent-chain-id at height=" + height + " (presync phase)");
+        ASSERT_DEBUG_LOG("bad-parent-chain-id at height=" + height + " (redownload phase)");
+        const auto [first, second] = SyncRefuses(params, chain_start, base, self_parented);
+        BOOST_CHECK_MESSAGE(first, "the first phase takes a proof header that carries our chain ID");
+        BOOST_CHECK_MESSAGE(second, "the second phase takes a proof header that carries our chain ID");
+    }
+
+    // A proof header with another chain ID, Bitcoin's 0x2000, passes both phases.
+    const CBlockHeader foreign{MergeMinedHeader(prev, time, ArithToUint256(11), params, 0x20000000)};
+    const auto [foreign_first, foreign_second] = SyncRefuses(params, chain_start, base, foreign);
+    BOOST_CHECK(!foreign_first);
+    BOOST_CHECK(!foreign_second);
+
+    // At the rule's height itself it is refused in both phases: each phase checks at the header's own height.
+    Consensus::Params at_rule{params};
+    at_rule.nStrictChainIdHeight = static_cast<int>(base.size()) + 1;
+    {
+        ASSERT_DEBUG_LOG("bad-parent-chain-id at height=" + height + " (presync phase)");
+        ASSERT_DEBUG_LOG("bad-parent-chain-id at height=" + height + " (redownload phase)");
+        const auto [at_first, at_second] = SyncRefuses(at_rule, chain_start, base, self_parented);
+        BOOST_CHECK_MESSAGE(at_first, "the first phase takes it at the rule's height");
+        BOOST_CHECK_MESSAGE(at_second, "the second phase takes it at the rule's height");
+    }
+
+    // One block below the rule's height the proof header that carries our chain ID passes both phases.
+    Consensus::Params later{params};
+    later.nStrictChainIdHeight = static_cast<int>(base.size()) + 2;
+    const auto [later_first, later_second] = SyncRefuses(later, chain_start, base, self_parented);
+    BOOST_CHECK(!later_first);
+    BOOST_CHECK(!later_second);
+
+    // A header with a good proof that does not carry our chain ID: both phases take it, and acceptance refuses it.
+    const CBlockHeader own_id{MergeMinedHeader(prev, time, ArithToUint256(12), params, /*parent_version=*/1,
+                                               /*parent_ok=*/true, BLOCK_VERSION_SHA256D, /*chain_id_field=*/0x23DF)};
+    BOOST_REQUIRE(own_id.IsAuxpow());
+    const auto [own_first, own_second] = SyncRefuses(params, chain_start, base, own_id);
+    BOOST_CHECK_MESSAGE(!own_first, "the first phase refuses a header without our chain ID");
+    BOOST_CHECK_MESSAGE(!own_second, "the second phase refuses a header without our chain ID");
+    BOOST_CHECK_EQUAL(AcceptanceRefuses(*m_node.chainman, base, own_id), "bad-chain-id");
+}
+
+// arg: a merge-mined header that a low-work headers sync releases reaches acceptance without its proof, and acceptance
+// skips the checks that need it (AcceptBlockHeader, from_headers_sync). So every rule of acceptance that reads the proof
+// must refuse the same header in the sync, in both phases. Each case below is a header with one such defect: acceptance
+// refuses it, and so does each phase of the sync, with the reason given. A rule added at acceptance that reads the proof
+// belongs in this list, and in HeadersSyncState.
+BOOST_FIXTURE_TEST_CASE(headers_sync_proof_rules_match_acceptance, StrictChainIdSetup)
+{
+    ChainstateManager& chainman{*m_node.chainman};
+    const Consensus::Params& params{chainman.GetConsensus()};
+    const CBlockIndex* chain_start{WITH_LOCK(::cs_main, return chainman.m_blockman.LookupBlockIndex(params.hashGenesisBlock))};
+    BOOST_REQUIRE(chain_start);
+    const std::vector<CBlockHeader> base{MergeMinedBase(params)};
+    const uint256 prev{base.back().GetHash()};
+    const uint32_t time{base.back().nTime + 1};
+    const std::string at{" at height=" + std::to_string(base.size() + 1)};
+    uint64_t root{100}; // each header gets its own merkle root, so that no two of them share a hash
+    const auto make = [&](int32_t parent_version, bool parent_ok, int32_t algo_bits) {
+        return MergeMinedHeader(prev, time, ArithToUint256(root++), params, parent_version, parent_ok, algo_bits);
+    };
+
+    struct Defect {
+        std::string what;
+        CBlockHeader header;
+        std::string at_acceptance;
+        std::string in_sync;
+    };
+    CBlockHeader elsewhere{make(1, true, BLOCK_VERSION_SHA256D)};
+    elsewhere.auxpow = make(1, true, BLOCK_VERSION_SHA256D).auxpow; // a good proof, made for another header
+    const std::vector<Defect> defects{
+        {"a proof header with the proof flag (bit 8)", make(0x101, true, BLOCK_VERSION_SHA256D), "high-hash", "invalid proof of work"},
+        {"a proof made for another header", elsewhere, "high-hash", "invalid proof of work"},
+        {"a proof header that misses the target", make(1, false, BLOCK_VERSION_SHA256D), "high-hash", "invalid proof of work"},
+        {"a proof header that carries our chain ID", make(StrictChainIdField(params) << 16, true, BLOCK_VERSION_SHA256D), "bad-parent-chain-id", "bad-parent-chain-id"},
+        {"merge mining on an algorithm that does not allow it", make(1, true, BLOCK_VERSION_ARGON2D), "high-hash", "invalid proof of work"},
+    };
+    for (const Defect& defect : defects) {
+        BOOST_TEST_MESSAGE("Defect: " << defect.what);
+        BOOST_CHECK_EQUAL(AcceptanceRefuses(chainman, base, defect.header), defect.at_acceptance);
+        ASSERT_DEBUG_LOG(defect.in_sync + at + " (presync phase)");
+        ASSERT_DEBUG_LOG(defect.in_sync + at + " (redownload phase)");
+        const auto [first, second] = SyncRefuses(params, chain_start, base, defect.header);
+        BOOST_CHECK_MESSAGE(first, defect.what << ": the first phase takes it");
+        BOOST_CHECK_MESSAGE(second, defect.what << ": the second phase takes it");
+    }
+
+    // Controls: a header whose proof has none of these defects, and one whose proof header carries another chain ID,
+    // pass acceptance and both phases.
+    for (const CBlockHeader& good : {make(1, true, BLOCK_VERSION_SHA256D), make(0x20000000, true, BLOCK_VERSION_SHA256D)}) {
+        BOOST_CHECK_EQUAL(AcceptanceRefuses(chainman, base, good), "");
+        const auto [first, second] = SyncRefuses(params, chain_start, base, good);
+        BOOST_CHECK(!first);
+        BOOST_CHECK(!second);
+    }
+}
+
+// arg: header acceptance skips the checks that need a merge-mining proof only for a merge-mined header that a low-work
+// headers sync released (from_headers_sync), which comes without its proof. Every other check still runs on it, and
+// every other header is checked in full: a native header from the sync too, whose hash must meet its target.
+BOOST_FIXTURE_TEST_CASE(accept_synced_header_flag, StrictChainIdSetup)
+{
+    ChainstateManager& chainman{*m_node.chainman};
+    const Consensus::Params& params{chainman.GetConsensus()};
+    const uint256 genesis{params.hashGenesisBlock};
+    const uint32_t time{Params().GenesisBlock().nTime + 1};
+    const auto accept = [&](const CBlockHeader& header, bool from_headers_sync) {
+        BlockValidationState state;
+        if (chainman.ProcessNewBlockHeaders({header}, /*min_pow_checked=*/true, state, /*ppindex=*/nullptr, from_headers_sync)) return std::string{};
+        return state.GetRejectReason();
+    };
+    const auto known = [&](const CBlockHeader& header) {
+        return WITH_LOCK(::cs_main, return chainman.m_blockman.LookupBlockIndex(header.GetHash())) != nullptr;
+    };
+
+    // A merge-mined header as the sync releases it: the proof flag set, no proof, every other field valid.
+    CBlockHeader released{MergeMinedHeader(genesis, time, ArithToUint256(1), params)};
+    released.auxpow.reset();
+    BOOST_REQUIRE(released.IsAuxpow());
+    // Without the flag it is refused: the proof checks run, and there is no proof.
+    {
+        ASSERT_DEBUG_LOG("auxpow flag set but no auxpow data");
+        BOOST_CHECK_EQUAL(accept(released, /*from_headers_sync=*/false), "high-hash");
+    }
+    BOOST_CHECK(!known(released));
+    // With the flag it is accepted.
+    BOOST_CHECK_EQUAL(accept(released, /*from_headers_sync=*/true), "");
+    BOOST_CHECK(known(released));
+
+#ifndef ABORT_ON_FAILED_ASSUME
+    // A header that still has its proof is checked in full with the flag too: a proof whose parent misses the target
+    // is refused. A build that aborts on a failed Assume() stops at AcceptBlockHeader's Assume() instead, so this case
+    // runs only on the other builds.
+    const CBlockHeader with_bad_proof{MergeMinedHeader(genesis, time, ArithToUint256(5), params, /*parent_version=*/1,
+                                                       /*parent_ok=*/false)};
+    BOOST_REQUIRE(with_bad_proof.auxpow);
+    BOOST_CHECK_EQUAL(accept(with_bad_proof, /*from_headers_sync=*/true), "high-hash");
+    BOOST_CHECK(!known(with_bad_proof));
+#endif
+
+    // The flag skips only the checks that need the proof. A released merge-mined header with the wrong difficulty, or
+    // without our chain ID, is still refused.
+    CBlockHeader wrong_bits{released};
+    wrong_bits.hashMerkleRoot = ArithToUint256(2);
+    wrong_bits.nBits = 0x207ffffe;
+    BOOST_CHECK_EQUAL(accept(wrong_bits, /*from_headers_sync=*/true), "bad-diffbits");
+    CBlockHeader other_chain_id{released};
+    other_chain_id.hashMerkleRoot = ArithToUint256(3);
+    other_chain_id.SetChainId(0x23DF);
+    BOOST_REQUIRE(other_chain_id.IsAuxpow());
+    BOOST_CHECK_EQUAL(accept(other_chain_id, /*from_headers_sync=*/true), "bad-chain-id");
+
+    // A native header is checked in full, with the flag too: its hash must meet its target.
+    CBlockHeader native;
+    native.nVersion = (StrictChainIdField(params) << 16) | BLOCK_VERSION_SHA256D;
+    native.hashPrevBlock = genesis;
+    native.hashMerkleRoot = ArithToUint256(4);
+    native.nTime = time;
+    native.nBits = UintToArith256(params.powLimit).GetCompact();
+    arith_uint256 target;
+    target.SetCompact(native.nBits);
+    while (UintToArith256(native.GetPoWHash(ALGO_SHA256D, params)) <= target) ++native.nNonce;
+    BOOST_CHECK_EQUAL(accept(native, /*from_headers_sync=*/true), "high-hash");
+    BOOST_CHECK(!known(native));
+    // Control: the same header with a nonce that meets the target is accepted.
+    while (UintToArith256(native.GetPoWHash(ALGO_SHA256D, params)) > target) ++native.nNonce;
+    BOOST_CHECK_EQUAL(accept(native, /*from_headers_sync=*/true), "");
+    BOOST_CHECK(known(native));
+}
+
+// arg: the skip needs both the flag and a header that has the proof flag and no proof, which is what a low-work headers
+// sync releases. A header that still has its proof is checked in full whatever the flag says, so a flag set by mistake
+// skips nothing. (AcceptBlockHeader also Assume()s that no header with a proof comes with the flag, so through
+// acceptance a case with a proof runs only on builds that do not abort on a failed Assume(), in
+// accept_synced_header_flag. Here the cases run on every build.)
+BOOST_AUTO_TEST_CASE(header_proof_checked_by_sync)
+{
+    CBlockHeader with_proof;
+    with_proof.nVersion = BLOCK_VERSION_SHA256D;
+    CAuxPow::initAuxPow(with_proof);
+    BOOST_REQUIRE(with_proof.IsAuxpow());
+    BOOST_REQUIRE(with_proof.auxpow);
+    CBlockHeader released{with_proof};
+    released.auxpow.reset();
+    CBlockHeader proof_without_flag{with_proof};
+    proof_without_flag.SetAuxpowVersion(false);
+    BOOST_REQUIRE(proof_without_flag.auxpow);
+    CBlockHeader native;
+    native.nVersion = BLOCK_VERSION_SHA256D;
+    BOOST_REQUIRE(!native.IsAuxpow());
+
+    BOOST_CHECK(HeaderProofCheckedBySync(released, /*from_headers_sync=*/true));
+    BOOST_CHECK(!HeaderProofCheckedBySync(released, /*from_headers_sync=*/false));
+    BOOST_CHECK(!HeaderProofCheckedBySync(with_proof, /*from_headers_sync=*/true));
+    BOOST_CHECK(!HeaderProofCheckedBySync(with_proof, /*from_headers_sync=*/false));
+    BOOST_CHECK(!HeaderProofCheckedBySync(proof_without_flag, /*from_headers_sync=*/true));
+    BOOST_CHECK(!HeaderProofCheckedBySync(native, /*from_headers_sync=*/true));
+    BOOST_CHECK(!HeaderProofCheckedBySync(native, /*from_headers_sync=*/false));
 }
 
 // arg: HeadersProveWork proves claimed work before the low-work check believes it. The wire behaviour is in

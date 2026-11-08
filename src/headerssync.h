@@ -24,17 +24,18 @@ struct CompressedHeader {
     uint32_t nTime{0};
     uint32_t nBits{0};
     uint32_t nNonce{0};
-    // arg: carry the auxpow payload through presync reconstruction so merge-mined
-    // headers (>= nStartAuxPow) survive the redownload phase with their data intact --
-    // else acceptance hits CheckAuxPowProofOfWork "flag set but no auxpow data". Mirrors
-    // modern Namecoin's CompressedHeader. Null for native headers (~zero cost); only
-    // populated for auxpow headers in the bounded redownload window, so the memory bound holds.
-    std::shared_ptr<CAuxPow> auxpow;
-    // arg: likewise carry the equihash header's self-declared nHeight + 256-bit nonce + solution
-    // through presync, or the reconstructed header omits committed fields -> its hash differs and it
-    // fails PoW / fails to connect. nReserved is consensus-zero, so it is rebuilt as zeros rather than
-    // carried. Same bounded-cost tradeoff as auxpow: near-zero for non-equihash headers, populated
-    // only for equihash headers in the redownload window.
+    // arg: no merge-mining proof is kept here, unlike in modern Namecoin. A header's hash does not cover its proof, so
+    // a peer can resend a header with a padded proof. That costs only a new parent solved at the header's own target,
+    // which the sync takes at any value the hash meets: almost nothing for an easy target. Both sync phases check each proof at its
+    // header's height (CheckArgentumHeaderPoW, CheckStrictChainIdProof), and this buffer then drops it. The proof flag stays
+    // in nVersion, so the hash does not change. Acceptance takes a released merge-mined header without its proof and
+    // skips only the checks that need it (HeaderProofCheckedBySync).
+    // arg: carry the equihash header's self-declared nHeight + 256-bit nonce + solution through the
+    // buffer, or the rebuilt header omits committed fields -> its hash differs and it fails PoW / fails
+    // to connect. The hash covers them, so a peer cannot pad them, and the solution's length is fixed
+    // when it is read. nReserved is consensus-zero, so it is rebuilt as zeros rather than carried: a
+    // header received with a non-zero nReserved would be released with another hash. Inert while
+    // GetAlgo has no case for equihash (nReserved is then never read from the wire).
     uint32_t nBlockHeight{0};
     uint256 nNonce256;
     std::vector<unsigned char> nSolution;
@@ -52,7 +53,6 @@ struct CompressedHeader {
         nTime = header.nTime;
         nBits = header.nBits;
         nNonce = header.nNonce;
-        auxpow = header.auxpow;
         nBlockHeight = header.nHeight;
         nNonce256 = header.nNonce256;
         nSolution = header.nSolution;
@@ -66,7 +66,6 @@ struct CompressedHeader {
         ret.nTime = nTime;
         ret.nBits = nBits;
         ret.nNonce = nNonce;
-        ret.auxpow = auxpow;
         ret.nHeight = nBlockHeight;
         ret.nReserved.fill(0);
         ret.nNonce256 = nNonce256;
@@ -183,6 +182,11 @@ public:
      *                       headers that the caller can fully process and
      *                       validate now (because these returned headers are
      *                       on a chain with sufficient work)
+     *                       arg: a merge-mined header comes back without its
+     *                       proof, which was checked here at its height. Pass
+     *                       from_headers_sync to acceptance, and never
+     *                       serialize such a header: with the flag set and no
+     *                       proof, that aborts the node (primitives/block.h).
      * ProcessingResult.success: set to false if an error is detected and the sync is
      *                       aborted; true otherwise.
      * ProcessingResult.request_more: if true, the caller is suggested to call
