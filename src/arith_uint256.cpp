@@ -8,6 +8,9 @@
 #include <uint256.h>
 #include <crypto/common.h>
 
+#include <cassert>
+#include <vector>
+
 
 template <unsigned int BITS>
 base_uint<BITS>::base_uint(const std::string& str)
@@ -300,4 +303,77 @@ arith_uint256 UintToArith256(const uint256 &a)
     for(int x=0; x<b.WIDTH; ++x)
         b.pn[x] = ReadLE32(a.begin() + x*4);
     return b;
+}
+
+// arg: NthRootOfProduct (see arith_uint256.h), for the chain work in chain.cpp.
+namespace {
+//! An unsigned integer of any size: 32-bit limbs, least significant first, no leading zero limbs.
+using Limbs = std::vector<uint32_t>;
+
+void Multiply(const Limbs& a, const Limbs& b, Limbs& out)
+{
+    out.assign(a.size() + b.size(), 0);
+    for (size_t i = 0; i < a.size(); i++) {
+        uint64_t carry = 0;
+        for (size_t j = 0; j < b.size(); j++) {
+            const uint64_t n = (uint64_t)a[i] * b[j] + out[i + j] + carry;
+            out[i + j] = (uint32_t)n;
+            carry = n >> 32;
+        }
+        out[i + b.size()] = (uint32_t)carry;
+    }
+    while (!out.empty() && out.back() == 0) out.pop_back();
+}
+
+bool LessOrEqual(const Limbs& a, const Limbs& b)
+{
+    if (a.size() != b.size()) return a.size() < b.size();
+    for (size_t i = a.size(); i-- > 0;) {
+        if (a[i] != b[i]) return a[i] < b[i];
+    }
+    return true;
+}
+} // namespace
+
+arith_uint256 NthRootOfProduct(const std::vector<arith_uint256>& factors, int n)
+{
+    assert(n > 1);
+    Limbs product{1}, power, next;
+    for (const arith_uint256& factor : factors) {
+        const uint256 bytes = ArithToUint256(factor);
+        Limbs limbs(8);
+        for (int i = 0; i < 8; i++) limbs[i] = ReadLE32(bytes.begin() + 4 * i);
+        while (!limbs.empty() && limbs.back() == 0) limbs.pop_back();
+        Multiply(product, limbs, next);
+        product.swap(next);
+    }
+    if (product.empty()) return 0;
+
+    // The root has root_bits bits. Set them from the top: a bit stays when root^n <= product.
+    const size_t product_bits = 32 * (product.size() - 1) + arith_uint256(product.back()).bits();
+    const size_t root_bits = (product_bits + n - 1) / n;
+    Limbs root((root_bits + 31) / 32, 0);
+    int top_bit_of_n = 0;
+    while ((n >> (top_bit_of_n + 1)) != 0) top_bit_of_n++;
+    for (size_t bit = root_bits; bit-- > 0;) {
+        root[bit / 32] |= uint32_t{1} << (bit % 32);
+        // power = root^n, by squaring: one step for each bit of n below its top bit.
+        power = root;
+        for (int i = top_bit_of_n - 1; i >= 0; i--) {
+            Multiply(power, power, next);
+            power.swap(next);
+            if ((n >> i) & 1) {
+                Multiply(power, root, next);
+                power.swap(next);
+            }
+        }
+        if (!LessOrEqual(power, product)) root[bit / 32] &= ~(uint32_t{1} << (bit % 32));
+    }
+
+    arith_uint256 result;
+    for (size_t i = root.size() < 8 ? root.size() : 8; i-- > 0;) {
+        result <<= 32;
+        result |= root[i];
+    }
+    return result;
 }

@@ -282,37 +282,33 @@ arith_uint256 GetPrevWorkForAlgoWithDecay3(const CBlockIndex& block, int algo)
     return arith_uint256(0);
 }
 
-// arg: geometric-mean work over the era's algos. The v14 reference tree multiplied all
-// per-algo works in a wide CBigNum then took ONE nthRoot. Following DGB's lead
-// (nChainWork is a LOCAL fork-choice metric, never serialized between nodes), we
-// take the nthRoot of EACH factor first then multiply -- identical in exact
-// reals, approximate in integers, and keeps every intermediate <= 256-bit. No
-// bignum / wide int required.
-arith_uint256 GetGeometricMeanPrevWork(const CBlockIndex& block)
+// arg: geometric-mean work over the era's algos: the block's own work times each other algo's
+// decayed last work, multiplied exactly, then ONE exact floor n-th root of the product. This is
+// how v4.14.5 computes its two tiers (CBigNum::nthRoot; here NthRootOfProduct); the post-swap
+// tier uses the same method. A root taken for each factor before the multiplication gives a
+// different number, and so a different chain work.
+static std::vector<arith_uint256> GetGeometricMeanFactors(const CBlockIndex& block)
 {
     int nAlgo = block.GetAlgo();
-    arith_uint256 bnRes = GetBlockProofBase(block).ApproxNthRoot(NUM_ALGOS);
+    std::vector<arith_uint256> factors{GetBlockProofBase(block)};
     for (int algo = 0; algo < NUM_ALGOS_IMPL; algo++) {
         if (algo != nAlgo) {
             arith_uint256 nBlockWorkAlt = GetPrevWorkForAlgoWithDecay3(block, algo);
             if (nBlockWorkAlt != 0)
-                bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS);
+                factors.push_back(nBlockWorkAlt);
         }
     }
-    return bnRes;
+    return factors;
+}
+
+arith_uint256 GetGeometricMeanPrevWork(const CBlockIndex& block)
+{
+    return NthRootOfProduct(GetGeometricMeanFactors(block), NUM_ALGOS);
 }
 
 arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
 {
-    int nAlgo = block.GetAlgo();
-    arith_uint256 bnRes = GetBlockProofBase(block).ApproxNthRoot(NUM_ALGOS2);
-    for (int algo = 0; algo < NUM_ALGOS_IMPL; algo++) {
-        if (algo != nAlgo) {
-            arith_uint256 nBlockWorkAlt = GetPrevWorkForAlgoWithDecay3(block, algo);
-            if (nBlockWorkAlt != 0)
-                bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS2);
-        }
-    }
+    arith_uint256 bnRes = NthRootOfProduct(GetGeometricMeanFactors(block), NUM_ALGOS2);
     bnRes <<= 8; // arg: v14's exact <<8 chainwork shift for the 6-algo era (v14 reference tree pow/chain)
     return bnRes;
 }
@@ -329,20 +325,13 @@ arith_uint256 GetGeometricMeanPrevWork2(const CBlockIndex& block)
 // COUPLED to their upgrade DIFFICULTY regime and is NOT measurable from history. <<4 is the principled
 // self-scaling default; recompute GM4 and confirm/adjust the shift once the upgrade difficulties are
 // set (upgrade-calibration gate).
-// nChainWork is a LOCAL fork-choice metric (never serialized) -> non-consensus, INERT below
-// nVerusSwapHeight. The retired-4 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3
+// nChainWork is never serialized (it is recomputed at load), but it picks the best chain, so every
+// node must compute it the same way. INERT below nVerusSwapHeight.
+// The retired-4 fall out of the loop within <=100 blocks (GetPrevWorkForAlgoWithDecay3
 // -> 0 once no recent block of that algo exists; the != 0 guard then skips them) -> mean over the 4 active.
 arith_uint256 GetGeometricMeanPrevWork3(const CBlockIndex& block)
 {
-    int nAlgo = block.GetAlgo();
-    arith_uint256 bnRes = GetBlockProofBase(block).ApproxNthRoot(NUM_ALGOS3);
-    for (int algo = 0; algo < NUM_ALGOS_IMPL; algo++) {
-        if (algo != nAlgo) {
-            arith_uint256 nBlockWorkAlt = GetPrevWorkForAlgoWithDecay3(block, algo);
-            if (nBlockWorkAlt != 0)
-                bnRes *= nBlockWorkAlt.ApproxNthRoot(NUM_ALGOS3);
-        }
-    }
+    arith_uint256 bnRes = NthRootOfProduct(GetGeometricMeanFactors(block), NUM_ALGOS3);
     bnRes <<= (2 * NUM_ALGOS3 - 4); // arg: count-scaled shift (2n-4; self-scales with NUM_ALGOS3 -> <<4 @ n=4)
     return bnRes;
 }

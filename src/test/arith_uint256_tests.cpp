@@ -396,13 +396,7 @@ void CheckNthRoot(arith_uint256 x, int n)
 
 BOOST_AUTO_TEST_CASE( root )
 {
-    // arg: cover n up to 6. ARG's chainwork (chain.cpp GetBlockProof) takes
-    // ApproxNthRoot(NUM_ALGOS=2) in the StabilX era, ApproxNthRoot(NUM_ALGOS2=6) in the
-    // DigiShield era (>= nBIP146Height, i.e. the live chain), and ApproxNthRoot(NUM_ALGOS3=4)
-    // in the post-swap era (>= nVerusSwapHeight, verushash+equihash upgrade). DGB's upstream test
-    // stops at n<=5 (its max algo count); ARG's 6th algo makes ApproxNthRoot(6) a consensus exponent,
-    // so it must be exercised here too. n=2..6 covers all three era pointers (2, 4, 6).
-    for (int n = 2; n <= 6; n++)
+    for (int n = 2; n <= 5; n++)
     {
         BOOST_CHECK(ZeroL.ApproxNthRoot(n) == ZeroL);
         for (int shift = 0; shift < 2*n; shift++)
@@ -611,6 +605,66 @@ BOOST_AUTO_TEST_CASE( getmaxcoverage ) // some more tests just to get 100% cover
     CHECKBITWISEOPERATOR(R1,~R2,|)
     CHECKBITWISEOPERATOR(R1,~R2,^)
     CHECKBITWISEOPERATOR(R1,~R2,&)
+}
+
+// arg: NthRootOfProduct is the root of the chain work (chain.cpp GetGeometricMeanPrevWork*).
+BOOST_AUTO_TEST_CASE(nth_root_of_product)
+{
+    // Each root below is the answer of v4.14.5's CBigNum::nthRoot for the product of the factors
+    // (its low 256 bits, as v4.14.5 keeps them).
+    struct RootVector {
+        int n;
+        std::vector<std::string> factors;
+        std::string root;
+    };
+    const std::vector<RootVector> vectors{
+    // a real 6-algorithm block's six works (height 2977200)
+    {6, {"151c7a", "3bce755", "19857989b", "3c51f9bd505fe779", "57f7a63307c293", "c0000"}, "e25804c16"},
+    // a real block with five works (height 2977025)
+    {6, {"100001", "28a33a49", "e1bbcb8199a83", "f5c29", "b4fc08e345c4546"}, "44a027f6"},
+    // a real block of the first geometric tier (height 2400400)
+    {2, {"189af457a5b7", "d32602baa14acd7"}, "12050cea76f1b3"},
+    // the widest product for each root: every factor at its maximum
+    {2, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "1"},
+    {4, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "1"},
+    {6, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "e2b7c4a1a18511e20522c63f780c3001986df45ba71655476e3b1c6ead13fc79"},
+    // roots wider than 256 bits: the low 256 bits are returned
+    {2, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "fffffffffffffffffffffffffffffffe80000000000000000000000000000000"},
+    {4, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "fffffffffffffffffffffffffffffffffffffffffffffffec000000000000000"},
+    {6, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "8f20ac16666ad0f7137bc6601d8856282a057c8a46b033e4c1078eb512080ea8"},
+    // a root of exactly 256 bits
+    {6, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},
+    {2, {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"}, "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"},
+    {4, {"8000000000000000000000000000000000000000000000000000000000000000", "3", "5", "7"}, "2b11899ec5992603f"},
+    {6, {"123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "fedcba9876543210", "100000000000000000000000000000000000000000000000000", "3d1", "1", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}, "3375595c4efee9086d9c4acdeed09c922"},
+    };
+    for (const RootVector& v : vectors) {
+        std::vector<arith_uint256> factors;
+        for (const std::string& factor : v.factors) factors.push_back(arith_uint256(factor));
+        BOOST_CHECK_EQUAL(NthRootOfProduct(factors, v.n).GetHex(), arith_uint256(v.root).GetHex());
+    }
+
+    for (int n = 2; n <= 8; n++) {
+        // An empty list of factors is the product 1; a zero factor makes the product 0.
+        BOOST_CHECK(NthRootOfProduct({}, n) == OneL);
+        BOOST_CHECK(NthRootOfProduct({ZeroL}, n) == ZeroL);
+        BOOST_CHECK(NthRootOfProduct({R1L, ZeroL, R2L}, n) == ZeroL);
+
+        // r taken n times is the exact power r^n: the root is r, also for a full 256-bit r.
+        for (const arith_uint256& r : std::vector<arith_uint256>{OneL, R1L, R2L, MaxL, HalfL, R1L >> 100, R2L >> 255}) {
+            BOOST_CHECK(NthRootOfProduct(std::vector<arith_uint256>(n, r), n) == r);
+        }
+
+        // Around a power that fits in one factor: r^n - 1 has the root r - 1; r^n and r^n + 1 have r.
+        for (const arith_uint256& big : {R1L, R2L, MaxL}) {
+            const arith_uint256 r = big >> (256 - 256 / n + 1);
+            arith_uint256 power = r;
+            for (int i = 1; i < n; i++) power *= r;
+            BOOST_CHECK(NthRootOfProduct({power - 1}, n) == r - 1);
+            BOOST_CHECK(NthRootOfProduct({power}, n) == r);
+            BOOST_CHECK(NthRootOfProduct({power + 1}, n) == r);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

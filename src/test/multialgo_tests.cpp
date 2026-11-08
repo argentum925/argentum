@@ -347,7 +347,7 @@ BOOST_AUTO_TEST_CASE(verus_swap_isalgoactive_matches_timeline)
 
 // arg: NUM_ALGOS3 is the post-swap era pointer (active algo count >= nVerusSwapHeight). It drives
 // BOTH the DigiShield retarget count (pow.cpp) and the chainwork geo-mean exponent (chain.cpp
-// GetGeometricMeanPrevWork3 -> ApproxNthRoot(NUM_ALGOS3)). This pins the value + the height-gated
+// GetGeometricMeanPrevWork3 -> NthRootOfProduct(.., NUM_ALGOS3)). This pins the value + the height-gated
 // 6 -> 4 selection (the same inline gate DigiShield/GetBlockProof use) and the ^(1/4) exponent.
 BOOST_AUTO_TEST_CASE(verus_swap_num_algos3)
 {
@@ -367,10 +367,8 @@ BOOST_AUTO_TEST_CASE(verus_swap_num_algos3)
     const int64_t spacingV2 = Params().GetConsensus().nPowTargetSpacingV2;
     BOOST_CHECK_EQUAL(spacingV2 * NUM_ALGOS3, spacingV2 * 4);
 
-    // ApproxNthRoot(NUM_ALGOS3) is the chainwork exponent: (2^128)^(1/4) == 2^32 (~33 bits;
-    // the root is approximate -- see CheckNthRoot in arith_uint256_tests).
-    const unsigned b = (arith_uint256(1) << 128).ApproxNthRoot(NUM_ALGOS3).bits();
-    BOOST_CHECK(b >= 31 && b <= 34);
+    // NUM_ALGOS3 is the chainwork root: (2^128)^(1/4) == 2^32.
+    BOOST_CHECK(NthRootOfProduct({arith_uint256(1) << 128}, NUM_ALGOS3) == arith_uint256(1) << 32);
 }
 
 // arg: the algo field is bits 9-11 (7<<9); values 6-7 are reserved for the upgrade algos

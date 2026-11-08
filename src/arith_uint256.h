@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 class uint256;
 
@@ -288,5 +289,13 @@ public:
 
 uint256 ArithToUint256(const arith_uint256 &);
 arith_uint256 UintToArith256(const uint256 &);
+
+/**
+ * arg: the floor of the n-th root of the product of the factors, taken on the
+ * whole product (up to 256 bits for each factor), as v4.14.5's CBigNum::nthRoot
+ * does for the chain work. Returns the root's low 256 bits. n must be greater
+ * than 1. An empty list of factors is the product 1, so its root is 1.
+ */
+arith_uint256 NthRootOfProduct(const std::vector<arith_uint256>& factors, int n);
 
 #endif // DIGIBYTE_ARITH_UINT256_H
