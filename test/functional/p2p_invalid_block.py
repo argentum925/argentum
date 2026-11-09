@@ -20,6 +20,7 @@ from test_framework.blocktools import (
     create_block,
     create_coinbase,
     create_tx_with_script,
+    get_coinbase_value,
 )
 from test_framework.messages import COIN
 from test_framework.p2p import P2PDataStore
@@ -68,8 +69,10 @@ class InvalidBlockRequestTest(DigiByteTestFramework):
         # For more information on merkle-root malleability see src/consensus/merkle.cpp.
         self.log.info("Test merkle root malleability.")
 
-        tx1 = create_tx_with_script(block1.vtx[0], 0, script_sig=bytes([OP_TRUE]), amount=72000 * COIN)
-        tx2 = create_tx_with_script(tx1, 0, script_sig=bytes([OP_TRUE]), amount=72000 * COIN)
+        # arg: spend the whole of block 1's coinbase, as Bitcoin Core's test does, so no fee is left over.
+        amount = block1.vtx[0].vout[0].nValue
+        tx1 = create_tx_with_script(block1.vtx[0], 0, script_sig=bytes([OP_TRUE]), amount=amount)
+        tx2 = create_tx_with_script(tx1, 0, script_sig=bytes([OP_TRUE]), amount=amount)
         block2 = create_block(tip, create_coinbase(height), block_time, txlist=[tx1, tx2])
         block_time += 1
         block2.solve()
@@ -96,8 +99,9 @@ class InvalidBlockRequestTest(DigiByteTestFramework):
 
         self.log.info("Test very broken block.")
 
+        # arg: the block has no fees, so one base unit over the subsidy is the smallest overpayment.
         block3 = create_block(tip, create_coinbase(height), block_time)
-        block3.vtx[0].vout[0].nValue = 73000 * COIN  # Invalid - too high!
+        block3.vtx[0].vout[0].nValue = get_coinbase_value(height) * COIN + 1  # Invalid - too high!
         block3.vtx[0].sha256 = None
         block3.vtx[0].calc_sha256()
         block3.hashMerkleRoot = block3.calc_merkle_root()
@@ -120,7 +124,7 @@ class InvalidBlockRequestTest(DigiByteTestFramework):
 
         # Complete testing of CVE-2018-17144, by checking for the inflation bug.
         # Create a block that spends the output of a tx in a previous block.
-        tx3 = create_tx_with_script(tx2, 0, script_sig=bytes([OP_TRUE]), amount=72000 * COIN)
+        tx3 = create_tx_with_script(tx2, 0, script_sig=bytes([OP_TRUE]), amount=amount)
         tx3.vin.append(tx3.vin[0])  # Duplicates input
         tx3.rehash()
         block4 = create_block(tip, create_coinbase(height), block_time, txlist=[tx3])

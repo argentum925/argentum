@@ -599,7 +599,7 @@ BOOST_AUTO_TEST_CASE(isbadport)
 
     BOOST_CHECK(!IsBadPort(80));
     BOOST_CHECK(!IsBadPort(443));
-    BOOST_CHECK(!IsBadPort(12024)); // DigiByte mainnet port
+    BOOST_CHECK(!IsBadPort(13580)); // Argentum mainnet port
 
     // Check all ports, there must be 80 bad ports in total.
     size_t total_bad_ports{0};

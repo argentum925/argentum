@@ -14,6 +14,7 @@ from test_framework.blocktools import (
     get_legacy_sigopcount_block,
     MAX_BLOCK_SIGOPS,
 )
+from test_framework.blockversion import VERSIONBITS_LAST_OLD_BLOCK_VERSION
 from test_framework.messages import (
     CBlock,
     COIN,
@@ -1381,7 +1382,7 @@ class FullBlockTest(DigiByteTestFramework):
         tx.rehash()
         return tx
 
-    def next_block(self, number, spend=None, additional_coinbase_value=0, script=CScript([OP_TRUE]), *, version=0x20000002):
+    def next_block(self, number, spend=None, additional_coinbase_value=0, script=CScript([OP_TRUE]), *, version=VERSIONBITS_LAST_OLD_BLOCK_VERSION):
         if self.tip is None:
             base_block_hash = self.genesis_hash
             block_time = int(time.time()) + 1

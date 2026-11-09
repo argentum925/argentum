@@ -132,7 +132,7 @@ class MempoolPersistTest(DigiByteTestFramework):
 
         self.log.debug('Verify all fields are loaded correctly')
         assert_equal(last_entry, self.nodes[0].getmempoolentry(txid=last_txid))
-        self.nodes[0].sendrawtransaction(tx_prioritised_not_submitted['hex'], 0)  # DigiByte: maxfeerate=0
+        self.nodes[0].sendrawtransaction(tx_prioritised_not_submitted['hex'])
         entry_prioritised_before_restart = self.nodes[0].getmempoolentry(txid=tx_prioritised_not_submitted['txid'])
         assert_equal(entry_prioritised_before_restart['fees']['base'] + Decimal('0.00009999'), entry_prioritised_before_restart['fees']['modified'])  # 99990 satoshi fee delta
 
@@ -232,8 +232,8 @@ class MempoolPersistTest(DigiByteTestFramework):
         self.nodes[0].prioritisetransaction(tx_node01["txid"], 0, COIN)
         self.nodes[0].prioritisetransaction(tx_node01_secret["txid"], 0, 2 * COIN)
         self.nodes[1].prioritisetransaction(tx_node01_secret["txid"], 0, 3 * COIN)
-        self.nodes[0].sendrawtransaction(tx_node01["hex"], 0)  # DigiByte: maxfeerate=0
-        self.nodes[1].sendrawtransaction(tx_node01["hex"], 0)  # DigiByte: maxfeerate=0
+        self.nodes[0].sendrawtransaction(tx_node01["hex"])
+        self.nodes[1].sendrawtransaction(tx_node01["hex"])
         assert tx_node0["txid"] in self.nodes[0].getrawmempool()
         assert not tx_node0["txid"] in self.nodes[1].getrawmempool()
         assert not tx_node1["txid"] in self.nodes[0].getrawmempool()
@@ -256,7 +256,7 @@ class MempoolPersistTest(DigiByteTestFramework):
         entry_node01 = self.nodes[1].getmempoolentry(tx_node01["txid"])
         assert_equal(entry_node01["fees"]["base"] + 1, entry_node01["fees"]["modified"])
         # Deltas for not-yet-submitted transactions should be applied as well (prioritisation is stackable).
-        self.nodes[1].sendrawtransaction(tx_node01_secret["hex"], 0)  # DigiByte: maxfeerate=0
+        self.nodes[1].sendrawtransaction(tx_node01_secret["hex"])
         entry_node01_secret = self.nodes[1].getmempoolentry(tx_node01_secret["txid"])
         assert_equal(entry_node01_secret["fees"]["base"] + 5, entry_node01_secret["fees"]["modified"])
         self.stop_nodes()

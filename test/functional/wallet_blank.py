@@ -91,10 +91,12 @@ class WalletBlankTest(DigiByteTestFramework):
         info = wallet.getwalletinfo()
         assert_equal(info["descriptors"], True)
         assert_equal(info["blank"], True)
-        wallet.importdescriptors([{
+        res = wallet.importdescriptors([{
             "desc": ADDRESS_BCRT1_UNSPENDABLE_DESCRIPTOR,
             "timestamp": "now",
         }])
+        # arg: a failed import would also leave the wallet blank
+        assert_equal(res[0]["success"], True)
         assert_equal(wallet.getwalletinfo()["blank"], True)
 
     def test_importwallet(self):

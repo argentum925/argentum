@@ -5,7 +5,7 @@
 """DigiByte Block Version for Regtest"""
 
 VERSIONBITS_TOP_BITS = 0x20000000
-BLOCK_VERSION = 2
+BLOCK_VERSION = 4  # arg: BLOCK_VERSION_DEFAULT in src/primitives/pureheader.h (DigiByte: 2)
 VERSIONBITS_LAST_OLD_BLOCK_VERSION = BLOCK_VERSION | VERSIONBITS_TOP_BITS
 
 def calc_block_version(v):

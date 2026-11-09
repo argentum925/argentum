@@ -65,8 +65,8 @@ c. Announce 1 header that forks off the last two blocks.
    Expect: no response.
 d. Announce 1 more header that builds on that fork.
    Expect: one getdata request for two blocks.
-e. Announce 16 more headers that build on that fork.
-   Expect: getdata request for 14 more blocks.
+e. Announce 128 more headers that build on that fork.
+   Expect: getdata request for 126 more blocks.
 f. Announce 1 more header that builds on that fork.
    Expect: no response.
 
@@ -107,6 +107,8 @@ from test_framework.util import (
 )
 
 DIRECT_FETCH_RESPONSE_TIME = 5  # DigiByte: Use much longer timeout for P2P operations
+# arg: MAX_BLOCKS_IN_TRANSIT_PER_PEER in src/net_processing.cpp (Bitcoin Core: 16)
+MAX_BLOCKS_IN_TRANSIT_PER_PEER = 128
 
 class BaseNode(P2PInterface):
     def __init__(self):
@@ -480,7 +482,7 @@ class SendHeadersTest(DigiByteTestFramework):
         blocks = []
 
         # Create extra blocks for later
-        for _ in range(20):
+        for _ in range(MAX_BLOCKS_IN_TRANSIT_PER_PEER + 4):
             blocks.append(create_block(tip, create_coinbase(height), block_time))
             blocks[-1].solve()
             tip = blocks[-1].sha256
@@ -501,15 +503,16 @@ class SendHeadersTest(DigiByteTestFramework):
         test_node.sync_with_ping()
         test_node.wait_for_getdata([x.sha256 for x in blocks[0:2]], timeout=DIRECT_FETCH_RESPONSE_TIME)
 
-        # Announcing 32 more headers should trigger direct fetch for 30 more
-        # blocks
-        test_node.send_header_for_blocks(blocks[2:34])
+        # Announcing 128 more headers should trigger direct fetch for 126 more
+        # blocks: two are already in flight
+        cap = MAX_BLOCKS_IN_TRANSIT_PER_PEER
+        test_node.send_header_for_blocks(blocks[2:cap + 2])
         test_node.sync_with_ping()
-        test_node.wait_for_getdata([x.sha256 for x in blocks[2:32]], timeout=DIRECT_FETCH_RESPONSE_TIME)
+        test_node.wait_for_getdata([x.sha256 for x in blocks[2:cap]], timeout=DIRECT_FETCH_RESPONSE_TIME)
 
         # Announcing 1 more header should not trigger any response
         test_node.last_message.pop("getdata", None)
-        test_node.send_header_for_blocks(blocks[34:35])
+        test_node.send_header_for_blocks(blocks[cap + 2:cap + 3])
         test_node.sync_with_ping()
         with p2p_lock:
             assert "getdata" not in test_node.last_message
