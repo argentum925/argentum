@@ -13,19 +13,23 @@
 
 // The two constants below are computed using the simulation script in
 // contrib/devtools/headerssync-params.py.
+// arg: with Argentum's inputs, not Bitcoin's: 45-second blocks, its genesis time, the size of a header in the buffer,
+// one header per full message, and, as the minimum chain work is zero here, the shortest first phase that can get a
+// forged header released. The script's parameters say where each input comes from.
 
 //! Store one header commitment per HEADER_COMMITMENT_PERIOD blocks.
-constexpr size_t HEADER_COMMITMENT_PERIOD{606};
+constexpr size_t HEADER_COMMITMENT_PERIOD{360};
 
 //! Only feed headers to validation once this many headers on top have been
 //! received and validated against commitments.
-constexpr size_t REDOWNLOAD_BUFFER_SIZE{14441}; // 14441/606 = ~23.8 commitments
+constexpr size_t REDOWNLOAD_BUFFER_SIZE{9665}; // 9665/360 = ~26.8 commitments
 
 // Our memory analysis assumes 48 bytes for a CompressedHeader (so we should
 // re-calculate parameters if we compress further).
 // arg: disabled -- CompressedHeader is larger than 48 bytes because it also carries the equihash fields, and its size
 // depends on the platform (it holds a std::vector). It holds no merge-mining proof, so every buffered header takes a
 // fixed amount of memory; an equihash header adds its solution, whose length is fixed when it is read.
+// The parameters above use its size on 64-bit platforms, 112 bytes.
 //static_assert(sizeof(CompressedHeader) == 48);
 
 HeadersSyncState::HeadersSyncState(NodeId id, const Consensus::Params& consensus_params,

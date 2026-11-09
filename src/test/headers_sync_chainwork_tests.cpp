@@ -1550,6 +1550,45 @@ BOOST_FIXTURE_TEST_CASE(headers_work_random_trees, MainnetSetup)
     BOOST_CHECK_GT(checked, 3000U);
 }
 
+// arg: the two sync parameters, as contrib/devtools/headerssync-params.py gives them with Argentum's inputs: a
+// commitment every 360 headers, and 9,665 headers held back in the second phase. 10,000 second-phase headers below the
+// minimum release exactly 10,000 - 9,665 = 335; the first phase's commitment budget is 6 * (seconds from the chain
+// start's median time past to now, plus MAX_FUTURE_BLOCK_TIME) / 360.
+BOOST_AUTO_TEST_CASE(headers_sync_params)
+{
+    std::vector<CBlockHeader> chain;
+    GenerateHeaders(chain, 10500, Params().GenesisBlock().GetHash(), Params().GenesisBlock().nVersion,
+            Params().GenesisBlock().nTime, ArithToUint256(2), Params().GenesisBlock().nBits);
+    const CBlockIndex* chain_start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+    const arith_uint256 minimum{chain_start->nChainWork + CalculateHeadersWork(chain, *chain_start)};
+
+    const int64_t now{chain_start->GetMedianTimePast() + 10 * 24 * 60 * 60};
+    SetMockTime(now);
+    const int64_t max_commitments{6 * (now - chain_start->GetMedianTimePast() + MAX_FUTURE_BLOCK_TIME) / 360};
+    std::optional<HeadersSyncState> sync;
+    {
+        ASSERT_DEBUG_LOG(strprintf("max_commitments=%i,", max_commitments));
+        sync.emplace(0, Params().GetConsensus(), chain_start, minimum);
+    }
+
+    // The first phase reaches the minimum at the last header.
+    BOOST_REQUIRE(sync->ProcessNextHeaders(chain, true).success);
+    BOOST_REQUIRE(sync->GetState() == HeadersSyncState::State::REDOWNLOAD);
+
+    // The second phase holds back the last 9,665 of what it has, while the minimum is not reached.
+    const std::vector<CBlockHeader> first_part(chain.begin(), chain.begin() + 10000);
+    const auto held{sync->ProcessNextHeaders(first_part, true)};
+    BOOST_REQUIRE(held.success);
+    BOOST_CHECK_EQUAL(held.pow_validated_headers.size(), 10000U - 9665U);
+
+    // The rest reaches the minimum, and everything held back is released.
+    const std::vector<CBlockHeader> rest(chain.begin() + 10000, chain.end());
+    const auto released{sync->ProcessNextHeaders(rest, false)};
+    BOOST_REQUIRE(released.success);
+    BOOST_CHECK_EQUAL(held.pow_validated_headers.size() + released.pow_validated_headers.size(), chain.size());
+    SetMockTime(0);
+}
+
 // arg: a height past the int range cannot be stored, so the counter counts nothing for a header there.
 BOOST_AUTO_TEST_CASE(headers_work_stops_at_the_height_limit)
 {

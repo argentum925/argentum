@@ -12,13 +12,22 @@ import random
 # Parameters:
 
 # Aim for still working fine at some point in the future. [datetime]
-TIME = datetime(2026, 10, 5)
+TIME = datetime(2029, 11, 17)
 
 # Expected block interval. [timedelta]
-BLOCK_INTERVAL = timedelta(seconds=600)
+# arg: nPowTargetSpacing on mainnet.
+BLOCK_INTERVAL = timedelta(seconds=45)
 
 # The number of headers corresponding to the minchainwork parameter. [headers]
-MINCHAINWORK_HEADERS = 804000
+# arg: mainnet's minimum chain work is zero, so the sync runs only for a chain that forks more than
+# 144 tip blocks' worth of work below the node's tip, and nothing sets a floor under how short its
+# first phase can be. An attacker pays for each attempt with that first phase, so this is the
+# shortest one that can matter: the second phase stops at the first commitment height with no
+# commitment stored, so a first phase of buffer - period + 1 headers or fewer gets no forged header
+# released. Keep this at or below the result's buffer - period + 2 (now 9,665 - 360 + 2 = 9,307);
+# if a run breaks that, lower it and run again. The longest honest sync (2,375,048 headers above
+# the last checkpoint at TIME) would add under 1 KiB to the printed mainchain memory.
+MINCHAINWORK_HEADERS = 9300
 
 # Combined processing bandwidth from all attackers to one victim. [bit/s]
 # 6 Gbit/s is approximately the speed at which a single thread of a Ryzen 5950X CPU thread can hash
@@ -106,19 +115,26 @@ ASSUME_CONVEX = True
 # System properties:
 
 # Headers in the redownload buffer are stored without prevhash. [bits]
-COMPACT_HEADER_SIZE = 48 * 8
+# arg: sizeof(CompressedHeader) on 64-bit platforms. It also holds the equihash fields, and no
+# merge-mining proof (see src/headerssync.h).
+COMPACT_HEADER_SIZE = 112 * 8
 
 # How many bits a header uses in P2P protocol. [bits]
 NET_HEADER_SIZE = 81 * 8
 
 # How many headers are sent at once. [headers]
-HEADER_BATCH_COUNT = 2000
+# arg: 1, not the most a message holds. From a peer at SIZE_HEADERS_LIMIT_VERSION or above, a
+# message also counts as full once its headers reach THRESHOLD_HEADERS_SIZE, and merge-mined headers
+# can be padded, so a full message can hold a single header. Fewer headers per message favour the
+# attacker in this model.
+HEADER_BATCH_COUNT = 1
 
 # Whether or not the offset of which blocks heights get checksummed is randomized.
 RANDOMIZE_OFFSET = True
 
 # Timestamp of the genesis block
-GENESIS_TIME = datetime(2009, 1, 3)
+# arg: mainnet genesis, nTime 1369199888.
+GENESIS_TIME = datetime(2013, 5, 22)
 
 # Derived values:
 
