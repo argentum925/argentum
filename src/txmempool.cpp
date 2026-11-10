@@ -487,11 +487,17 @@ void CTxMemPool::addUnchecked(const CTxMemPoolEntry &entry, setEntries &setAnces
     vTxHashes.emplace_back(tx.GetWitnessHash(), newit);
     newit->vTxHashesIdx = vTxHashes.size() - 1;
 
-    TRACE3(mempool, added,
-        entry.GetTx().GetHash().data(),
-        entry.GetTxSize(),
-        entry.GetFee()
-    );
+    // arg: the stempool does not announce -- see MemPoolAccept::AcceptSingleTransaction. Every
+    // transaction the mempool accepts is also added to the stempool (BIP 156), so without this
+    // check the tracepoint would fire twice for one transaction, and would fire for a transaction
+    // on the stem path, which the mempool does not hold.
+    if (!isStempool()) {
+        TRACE3(mempool, added,
+            entry.GetTx().GetHash().data(),
+            entry.GetTxSize(),
+            entry.GetFee()
+        );
+    }
 }
 
 void CTxMemPool::removeUnchecked(txiter it, MemPoolRemovalReason reason)
@@ -521,13 +527,16 @@ void CTxMemPool::removeUnchecked(txiter it, MemPoolRemovalReason reason)
             GetMainSignals().TransactionRemovedFromStempool(it->GetSharedTx());
         }
     }
-    TRACE5(mempool, removed,
-        it->GetTx().GetHash().data(),
-        RemovalReasonToString(reason).c_str(),
-        it->GetTxSize(),
-        it->GetFee(),
-        std::chrono::duration_cast<std::chrono::duration<std::uint64_t>>(it->GetTime()).count()
-    );
+    // arg: nor does the stempool fire the tracepoint, as in addUnchecked.
+    if (!isStempool()) {
+        TRACE5(mempool, removed,
+            it->GetTx().GetHash().data(),
+            RemovalReasonToString(reason).c_str(),
+            it->GetTxSize(),
+            it->GetFee(),
+            std::chrono::duration_cast<std::chrono::duration<std::uint64_t>>(it->GetTime()).count()
+        );
+    }
 
     const uint256 hash = it->GetTx().GetHash();
     for (const CTxIn& txin : it->GetTx().vin)

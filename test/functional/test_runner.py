@@ -289,6 +289,7 @@ BASE_SCRIPTS = [
     'interface_rpc.py',
     'interface_usdt_coinselection.py',
     'interface_usdt_mempool.py',
+    'interface_usdt_mempool_dandelion.py',
     'interface_usdt_net.py',
     'interface_usdt_utxocache.py',
     'interface_usdt_validation.py',
