@@ -27,8 +27,8 @@ Node1 is unused in tests 3-7:
    Node0 should process the second block but be stuck on the shorter chain,
    because it's missing an intermediate block.
 
-4c.Send 288 more blocks on the longer chain (the number of blocks ahead
-   we currently store).
+4c.Send 3840 more blocks on the longer chain (the number of blocks ahead
+   we currently store, MIN_BLOCKS_TO_KEEP).
    Node0 should process all but the last block (too far ahead in height).
 
 5. Send a duplicate of the block in #3 to Node0.
@@ -53,7 +53,7 @@ Node1 is unused in tests 3-7:
 
 import time
 
-from test_framework.blocktools import create_block, create_coinbase, create_tx_with_script
+from test_framework.blocktools import MIN_BLOCKS_TO_KEEP, create_block, create_coinbase, create_tx_with_script
 from test_framework.messages import CBlockHeader, CInv, MSG_BLOCK, msg_block, msg_headers, msg_inv
 from test_framework.p2p import p2p_lock, P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
@@ -72,7 +72,7 @@ class AcceptBlockTest(DigiByteTestFramework):
         # are all 0), so genesis=0x100, height1=0x200, height2=0x300. DigiByte's
         # 0x10 threshold (calibrated for ~2 work/block) would be exceeded already
         # at genesis. Use 0x400 so node1 still rejects the unrequested height-2
-        # block (work 0x300) yet can sync the full ~290-block chain in test 9.
+        # block (work 0x300) yet can sync the full ~3842-block chain in test 9.
         self.extra_args = [[], ["-minimumchainwork=0x400"]]
 
     def setup_network(self):
@@ -165,11 +165,12 @@ class AcceptBlockTest(DigiByteTestFramework):
         self.nodes[0].getblock(block_h3.hash)
         self.log.info("Unrequested more-work block accepted")
 
-        # 4c. Now mine 288 more blocks and deliver; all should be processed but
+        # 4c. Now mine MIN_BLOCKS_TO_KEEP more blocks and deliver; all should be processed but
         # the last (height-too-high) on node (as long as it is not missing any headers)
+        # arg: 3840 blocks here (src/validation.h), where Bitcoin sends 288
         tip = block_h3
         all_blocks = []
-        for i in range(288):
+        for i in range(MIN_BLOCKS_TO_KEEP):
             next_block = create_block(tip.sha256, create_coinbase(i + 4), tip.nTime+1)
             next_block.solve()
             all_blocks.append(next_block)
@@ -188,11 +189,11 @@ class AcceptBlockTest(DigiByteTestFramework):
         self.nodes[0].getblock(all_blocks[1].hash)
 
         # Now send the blocks in all_blocks
-        for i in range(288):
+        for i in range(MIN_BLOCKS_TO_KEEP):
             test_node.send_message(msg_block(all_blocks[i]))
         test_node.sync_with_ping()
 
-        # Blocks 1-287 should be accepted, block 288 should be ignored because it's too far ahead
+        # Blocks 1-3839 should be accepted, block 3840 should be ignored because it's too far ahead
         for x in all_blocks[:-1]:
             self.nodes[0].getblock(x.hash)
         assert_raises_rpc_error(-1, "Block not found on disk", self.nodes[0].getblock, all_blocks[-1].hash)
@@ -231,23 +232,27 @@ class AcceptBlockTest(DigiByteTestFramework):
 
         # 7. Send the missing block for the third time (now it is requested)
         test_node.send_and_ping(msg_block(block_h1f))
-        assert_equal(self.nodes[0].getblockcount(), 290)
-        self.nodes[0].getblock(all_blocks[286].hash)
-        assert_equal(self.nodes[0].getbestblockhash(), all_blocks[286].hash)
-        assert_raises_rpc_error(-1, "Block not found on disk", self.nodes[0].getblock, all_blocks[287].hash)
+        assert_equal(self.nodes[0].getblockcount(), MIN_BLOCKS_TO_KEEP + 2)
+        self.nodes[0].getblock(all_blocks[-2].hash)
+        assert_equal(self.nodes[0].getbestblockhash(), all_blocks[-2].hash)
+        assert_raises_rpc_error(-1, "Block not found on disk", self.nodes[0].getblock, all_blocks[-1].hash)
         self.log.info("Successfully reorged to longer chain")
 
         # 8. Create a chain which is invalid at a height longer than the
         # current chain, but which has more blocks on top of that
-        block_289f = create_block(all_blocks[284].sha256, create_coinbase(289), all_blocks[284].nTime+1)
+        # arg: the tip is at MIN_BLOCKS_TO_KEEP + 2 here, so the fork starts on all_blocks[-4]
+        # (height MIN_BLOCKS_TO_KEEP). Bitcoin's names are kept: block_289f is at height
+        # MIN_BLOCKS_TO_KEEP + 1, and so on up to block_293.
+        h = MIN_BLOCKS_TO_KEEP
+        block_289f = create_block(all_blocks[-4].sha256, create_coinbase(h + 1), all_blocks[-4].nTime+1)
         block_289f.solve()
-        block_290f = create_block(block_289f.sha256, create_coinbase(290), block_289f.nTime+1)
+        block_290f = create_block(block_289f.sha256, create_coinbase(h + 2), block_289f.nTime+1)
         block_290f.solve()
         # block_291 spends a coinbase below maturity!
         tx_to_add = create_tx_with_script(block_290f.vtx[0], 0, script_sig=b"42", amount=1)
-        block_291 = create_block(block_290f.sha256, create_coinbase(291), block_290f.nTime+1, txlist=[tx_to_add])
+        block_291 = create_block(block_290f.sha256, create_coinbase(h + 3), block_290f.nTime+1, txlist=[tx_to_add])
         block_291.solve()
-        block_292 = create_block(block_291.sha256, create_coinbase(292), block_291.nTime+1)
+        block_292 = create_block(block_291.sha256, create_coinbase(h + 4), block_291.nTime+1)
         block_292.solve()
 
         # Now send all the headers on the chain and enough blocks to trigger reorg
@@ -281,13 +286,13 @@ class AcceptBlockTest(DigiByteTestFramework):
         self.nodes[0].disconnect_p2ps()
         test_node = self.nodes[0].add_p2p_connection(P2PInterface())
 
-        # We should have failed reorg and switched back to 290 (but have block 291)
-        assert_equal(self.nodes[0].getblockcount(), 290)
-        assert_equal(self.nodes[0].getbestblockhash(), all_blocks[286].hash)
+        # We should have failed reorg and switched back to 3842 (but have block 291)
+        assert_equal(self.nodes[0].getblockcount(), MIN_BLOCKS_TO_KEEP + 2)
+        assert_equal(self.nodes[0].getbestblockhash(), all_blocks[-2].hash)
         assert_equal(self.nodes[0].getblock(block_291.hash)["confirmations"], -1)
 
         # Now send a new header on the invalid chain, indicating we're forked off, and expect to get disconnected
-        block_293 = create_block(block_292.sha256, create_coinbase(293), block_292.nTime+1)
+        block_293 = create_block(block_292.sha256, create_coinbase(h + 5), block_292.nTime+1)
         block_293.solve()
         headers_message = msg_headers()
         headers_message.headers.append(CBlockHeader(block_293))

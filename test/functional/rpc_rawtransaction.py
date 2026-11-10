@@ -16,7 +16,7 @@ from collections import OrderedDict
 from decimal import Decimal
 from itertools import product
 
-from test_framework.blocktools import get_coinbase_value
+from test_framework.blocktools import MIN_BLOCKS_TO_KEEP, get_coinbase_value
 from test_framework.messages import (
     COIN,
     CTransaction,
@@ -247,7 +247,13 @@ class RawTransactionsTest(DigiByteTestFramework):
         assert 'fee' not in gottx
         # check that verbosity 2 for a mempool tx will fallback to verbosity 1
         # Do this with a pruned chain, as a regression test for https://github.com/bitcoin/bitcoin/pull/29003
-        self.generate(self.nodes[2], 400)
+        # arg: + the blocks a pruned node keeps beyond Bitcoin's 288 (MIN_BLOCKS_TO_KEEP 3840), so
+        # that pruneblockchain(250) still removes a block file. At most 250 blocks per generate
+        # call: one call of 3952 would exceed the 60 s RPC timeout.
+        blocks_to_mine = 400 + MIN_BLOCKS_TO_KEEP - 288
+        for _ in range(blocks_to_mine // 250):
+            self.generate(self.nodes[2], 250, sync_fun=self.no_op)
+        self.generate(self.nodes[2], blocks_to_mine % 250)
         assert_greater_than(self.nodes[2].pruneblockchain(250), 0)
         mempool_tx = self.wallet.send_self_transfer(from_node=self.nodes[2])['txid']
         gottx = self.nodes[2].getrawtransaction(txid=mempool_tx, verbosity=2)

@@ -69,17 +69,21 @@ static const int MAX_SCRIPTCHECK_THREADS = 15;
 /** -par default (number of script-checking threads, 0 = auto) */
 static const int DEFAULT_SCRIPTCHECK_THREADS = 0;
 /** Block files containing a block-height within MIN_BLOCKS_TO_KEEP of ActiveChain().Tip() will not be pruned. */
-static const unsigned int MIN_BLOCKS_TO_KEEP = 288;
+// arg: 3840, not Bitcoin's 288: the same 2 days, at 45-second blocks (172,800 s / 45 s). The v14
+// client kept 3840 too.
+static const unsigned int MIN_BLOCKS_TO_KEEP = 3840;
 static const signed int DEFAULT_CHECKBLOCKS = 6;
 static constexpr int DEFAULT_CHECKLEVEL{3};
 // Require that user allocate at least 550 MiB for block & undo files (blk???.dat and rev???.dat)
-// At 1MB per block, 288 blocks = 288MB.
-// Add 15% for Undo data = 331MB
-// Add 20% for Orphan block rate = 397MB
-// We want the low water mark after pruning to be at least 397 MB and since we prune in
-// full block file chunks, we need the high water mark which triggers the prune to be
-// one 128MB block file + added 15% undo data = 147MB greater for a total of 545MB
-// Setting the target to >= 550 MiB will make it likely we can respect the target.
+// arg: Bitcoin derives this from 288 blocks of 1MB. argentum keeps 3840 blocks, so 550 MiB is
+// only likely to be respected while the kept blocks average 76kB or less:
+// 3840 blocks * 76kB = 292MB, + 15% for undo data = 336MB, + 20% for orphan blocks = 403MB,
+// + one 128MB block file and its 15% undo data (147MB) = 550MB.
+// At 1MB per block the same steps give 5446MB, at the 10MB base size limit about 53GB, and at
+// the 40MB serialized size limit about 212GB. These use Bitcoin's average undo and orphan rates;
+// an attacker can exceed both. The target is not a hard limit: pruning never deletes the last
+// MIN_BLOCKS_TO_KEEP blocks, so with large blocks the block files grow past it. The minimum
+// stays 550 MiB, as in Bitcoin and v14.
 static const uint64_t MIN_DISK_SPACE_FOR_BLOCK_FILES = 550 * 1024 * 1024;
 
 /** Current sync state passed to tip changed callbacks. */

@@ -5,6 +5,7 @@
 """Test removing undeleted pruned blk files on startup."""
 
 import os
+from test_framework.blocktools import MIN_BLOCKS_TO_KEEP
 from test_framework.test_framework import DigiByteTestFramework
 
 class FeatureRemovePrunedFilesOnStartupTest(DigiByteTestFramework):
@@ -24,7 +25,9 @@ class FeatureRemovePrunedFilesOnStartupTest(DigiByteTestFramework):
         rev0 = self.nodes[0].blocks_path / "rev00000.dat"
         blk1 = self.nodes[0].blocks_path / "blk00001.dat"
         rev1 = self.nodes[0].blocks_path / "rev00001.dat"
-        self.mine_batches(800)
+        # arg: a pruned node keeps MIN_BLOCKS_TO_KEEP (3840) blocks, Bitcoin 288; the extra
+        # blocks let pruneblockchain(600) reach height 600 as in Bitcoin's test
+        self.mine_batches(800 + MIN_BLOCKS_TO_KEEP - 288)
         fo1 = os.open(blk0, os.O_RDONLY)
         fo2 = os.open(rev1, os.O_RDONLY)
         fd1 = os.fdopen(fo1)
@@ -49,6 +52,16 @@ class FeatureRemovePrunedFilesOnStartupTest(DigiByteTestFramework):
         self.restart_node(0)
         assert not os.path.exists(blk0)
         assert not os.path.exists(rev1)
+
+        # arg: on a datadir that has pruned, start-up notes that -checkblocks above
+        # MIN_BLOCKS_TO_KEEP may find missing blocks (init.cpp). The threshold and the number in
+        # the note are 3840 here, 288 in Bitcoin.
+        self.log.info("The -checkblocks note on a pruned datadir starts above MIN_BLOCKS_TO_KEEP")
+        note = "pruned datadir may not have more than"
+        with self.nodes[0].assert_debug_log(expected_msgs=[], unexpected_msgs=[note]):
+            self.restart_node(0, extra_args=self.extra_args[0] + [f"-checkblocks={MIN_BLOCKS_TO_KEEP}", "-checklevel=1"])
+        with self.nodes[0].assert_debug_log(expected_msgs=[f"{note} {MIN_BLOCKS_TO_KEEP} blocks"]):
+            self.restart_node(0, extra_args=self.extra_args[0] + [f"-checkblocks={MIN_BLOCKS_TO_KEEP + 1}", "-checklevel=1"])
 
 if __name__ == '__main__':
     FeatureRemovePrunedFilesOnStartupTest().main()

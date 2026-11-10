@@ -66,7 +66,8 @@ NORMAL_GBT_REQUEST_PARAMS = {"rules": ["segwit"]}
 
 # Import DigiByte-specific block version constants
 from .blockversion import VERSIONBITS_LAST_OLD_BLOCK_VERSION
-MIN_BLOCKS_TO_KEEP = 288
+# arg: src/validation.h; 2 days at 45-second blocks, where Bitcoin keeps 288
+MIN_BLOCKS_TO_KEEP = 3840
 
 
 def create_block(hashprev=None, coinbase=None, ntime=None, *, version=None, tmpl=None, txlist=None):

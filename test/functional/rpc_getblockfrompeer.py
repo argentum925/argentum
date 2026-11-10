@@ -5,6 +5,7 @@
 """Test the getblockfrompeer RPC."""
 
 from test_framework.authproxy import JSONRPCException
+from test_framework.blocktools import MIN_BLOCKS_TO_KEEP
 from test_framework.messages import (
     CBlock,
     from_hex,
@@ -33,6 +34,15 @@ class GetBlockFromPeerTest(DigiByteTestFramework):
 
     def setup_network(self):
         self.setup_nodes()
+
+    def generate_in_batches(self, node, n):
+        # arg: at most 250 blocks per generate call. The window below needs calls of 3952 and
+        # 3802 blocks, and one call of 2000 blocks takes about 46 s against the 60 s RPC timeout
+        # (feature_reindex_readonly.py).
+        for _ in range(n // 250):
+            self.generate(node, 250, sync_fun=self.no_op)
+        if n % 250:
+            self.generate(node, n % 250, sync_fun=self.no_op)
 
     def check_for_block(self, node, hash):
         try:
@@ -122,7 +132,10 @@ class GetBlockFromPeerTest(DigiByteTestFramework):
         self.sync_blocks([self.nodes[0], pruned_node])
 
         # We need to generate more blocks to be able to prune
-        self.generate(self.nodes[0], 400, sync_fun=self.no_op)
+        # arg: a pruned node keeps MIN_BLOCKS_TO_KEEP (3840) blocks, Bitcoin 288; the extra blocks
+        # put every prune below at the same distance from the tip as in Bitcoin's test.
+        extra = MIN_BLOCKS_TO_KEEP - 288
+        self.generate_in_batches(self.nodes[0], 400 + extra)
         self.sync_blocks([self.nodes[0], pruned_node])
         pruneheight = pruned_node.pruneblockchain(300)
         assert_equal(pruneheight, 248)
@@ -146,10 +159,14 @@ class GetBlockFromPeerTest(DigiByteTestFramework):
         assert_equal(pruned_node.getblock(pruned_block)["hash"], pruned_block)
 
         self.log.info("Fetched block can be pruned again when prune height exceeds the height of the tip at the time when the block was fetched")
-        self.generate(self.nodes[0], 250, sync_fun=self.no_op)
+        # arg: the fetched block sits in the block file that was being written at tip 4157, which
+        # ends at height 4263; pruning it needs a tip MIN_BLOCKS_TO_KEEP above that. 250 + extra
+        # blocks give tip 8209, so the prune stops at 8209 - 3840 = 4369 and the files up to
+        # height 4263 go (Bitcoin: tip 1105, stop 817, files up to 749).
+        self.generate_in_batches(self.nodes[0], 250 + extra)
         self.sync_blocks([self.nodes[0], pruned_node])
-        pruneheight += 250
-        assert_equal(pruned_node.pruneblockchain(1000), pruneheight)
+        pruneheight += 3764
+        assert_equal(pruned_node.pruneblockchain(1000 + 2 * extra), pruneheight)
         assert_raises_rpc_error(-1, "Block not available (pruned data)", pruned_node.getblock, pruned_block)
 
 

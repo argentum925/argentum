@@ -8,6 +8,7 @@
 from test_framework.util import assert_equal, assert_raises_rpc_error
 from test_framework.blocktools import (
     COINBASE_MATURITY,
+    MIN_BLOCKS_TO_KEEP,
     create_block
 )
 from test_framework.blocktools import create_coinbase
@@ -142,6 +143,13 @@ class WalletPruningTest(DigiByteTestFramework):
 
         # Fund wallet to later verify that importwallet correctly accounts for balances
         self.generatetoaddress(self.nodes[0], COINBASE_MATURITY + 1, self.nodes[0].getnewaddress(), sync_fun=self.no_op)
+
+        # arg: a pruned node keeps MIN_BLOCKS_TO_KEEP (3840) blocks, Bitcoin 288. These small
+        # blocks raise the tip by the difference, so the prune below stops at the same height
+        # (tip - 3840 = 718) as in Bitcoin's test (tip - 288 = 718), with almost no added data.
+        for _ in range((MIN_BLOCKS_TO_KEEP - 288) // 250):
+            self.generate(self.nodes[0], 250)
+        self.generate(self.nodes[0], (MIN_BLOCKS_TO_KEEP - 288) % 250)
 
         # We've reached pruning storage & height limit but
         # pruning doesn't run until another chunk (blk*.dat file) is allocated.

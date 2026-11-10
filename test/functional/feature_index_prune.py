@@ -4,6 +4,7 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """Test indices in conjunction with prune."""
 import os
+from test_framework.blocktools import MIN_BLOCKS_TO_KEEP
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
@@ -15,11 +16,14 @@ from test_framework.util import (
 class FeatureIndexPruneTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 4
+        # arg: the -checkblockindex debug walk visits the whole block index per accepted header/block, which is
+        # quadratic over this test's 12998-block chain (the re-sync after -reindex timed out); disable it as
+        # feature_assumevalid.py and p2p_headers_sync_with_minchainwork.py do.
         self.extra_args = [
-            ["-fastprune", "-prune=1", "-blockfilterindex=1"],
-            ["-fastprune", "-prune=1", "-coinstatsindex=1"],
-            ["-fastprune", "-prune=1", "-blockfilterindex=1", "-coinstatsindex=1"],
-            []
+            ["-fastprune", "-prune=1", "-blockfilterindex=1", "-checkblockindex=0"],
+            ["-fastprune", "-prune=1", "-coinstatsindex=1", "-checkblockindex=0"],
+            ["-fastprune", "-prune=1", "-blockfilterindex=1", "-coinstatsindex=1", "-checkblockindex=0"],
+            ["-checkblockindex=0"]
         ]
 
     def sync_index(self, height):
@@ -50,7 +54,7 @@ class FeatureIndexPruneTest(DigiByteTestFramework):
 
     def restart_without_indices(self):
         for i in range(3):
-            self.restart_node(i, extra_args=["-fastprune", "-prune=1"])
+            self.restart_node(i, extra_args=["-fastprune", "-prune=1", "-checkblockindex=0"])
         self.reconnect_nodes()
 
     def run_test(self):
@@ -65,12 +69,16 @@ class FeatureIndexPruneTest(DigiByteTestFramework):
         for node in stats_nodes:
             assert node.gettxoutsetinfo(hash_type="muhash", hash_or_height=tip)['muhash']
 
-        self.mine_batches(500)
-        self.sync_index(height=700)
+        # arg: a pruned node keeps MIN_BLOCKS_TO_KEEP (3840) blocks, Bitcoin 288. Each prune below
+        # needs that many more blocks above it, so the heights differ from Bitcoin's test; the
+        # prune results are block-file edges (every 251 blocks from height 248 with -fastprune).
+        extra = MIN_BLOCKS_TO_KEEP - 288
+        self.mine_batches(500 + extra)
+        self.sync_index(height=4252)
 
         self.log.info("prune some blocks")
         for node in self.nodes[:2]:
-            with node.assert_debug_log(['limited pruning to height 689']):
+            with node.assert_debug_log(['limited pruning to height 4241']):
                 pruneheight_new = node.pruneblockchain(400)
                 # the prune heights used here and below are magic numbers that are determined by the
                 # thresholds at which block files wrap, so they depend on disk serialization and default block file size.
@@ -91,8 +99,9 @@ class FeatureIndexPruneTest(DigiByteTestFramework):
             assert node.gettxoutsetinfo(hash_type="muhash", hash_or_height=height_hash)['muhash']
 
         # mine and sync index up to a height that will later be the pruneheight
-        self.generate(self.nodes[0], 51)
-        self.sync_index(height=751)
+        # arg: 4265 is one above the file edge at 4264, as Bitcoin's 751 is one above 750
+        self.generate(self.nodes[0], 13)
+        self.sync_index(height=4265)
 
         self.restart_without_indices()
 
@@ -104,24 +113,27 @@ class FeatureIndexPruneTest(DigiByteTestFramework):
             msg = "Querying specific block heights requires coinstatsindex"
             assert_raises_rpc_error(-8, msg, node.gettxoutsetinfo, "muhash", height_hash)
 
-        self.mine_batches(749)
+        self.mine_batches(749 + extra)
 
         self.log.info("prune exactly up to the indices best blocks while the indices are disabled")
+        # arg: 4390 lies inside the file 4265-4515, as Bitcoin's 1000 lies inside 751-1001
         for i in range(3):
-            pruneheight_2 = self.nodes[i].pruneblockchain(1000)
-            assert_equal(pruneheight_2, 750)
+            pruneheight_2 = self.nodes[i].pruneblockchain(4390)
+            assert_equal(pruneheight_2, 4264)
             # Restart the nodes again with the indices activated
             self.restart_node(i, extra_args=self.extra_args[i])
 
         self.log.info("make sure that we can continue with the partially synced indices after having pruned up to the index height")
-        self.sync_index(height=1500)
+        self.sync_index(height=8566)
 
         self.log.info("prune further than the indices best blocks while the indices are disabled")
         self.restart_without_indices()
-        self.mine_batches(1000)
+        # arg: tip 12998; 8907 lies inside the file 8783-9033, above the indices' 8566, and the
+        # prune after the reindex stops at 12998 - 3840 = 9158, inside the file 9034-9284
+        self.mine_batches(4432)
 
         for i in range(3):
-            pruneheight_3 = self.nodes[i].pruneblockchain(2000)
+            pruneheight_3 = self.nodes[i].pruneblockchain(8907)
             assert_greater_than(pruneheight_3, pruneheight_2)
             self.stop_node(i)
 
@@ -140,16 +152,16 @@ class FeatureIndexPruneTest(DigiByteTestFramework):
             self.connect_nodes(i, 3)
 
         self.sync_blocks(timeout=300)
-        self.sync_index(height=2500)
+        self.sync_index(height=12998)
 
         for node in self.nodes[:2]:
-            with node.assert_debug_log(['limited pruning to height 2489']):
-                pruneheight_new = node.pruneblockchain(2500)
-                assert_equal(pruneheight_new, 2005)
+            with node.assert_debug_log(['limited pruning to height 12987']):
+                pruneheight_new = node.pruneblockchain(12998)
+                assert_equal(pruneheight_new, 9033)
 
         self.log.info("ensure that prune locks don't prevent indices from failing in a reorg scenario")
-        with self.nodes[0].assert_debug_log(['basic block filter index prune lock moved back to 2480']):
-            self.nodes[3].invalidateblock(self.nodes[0].getblockhash(2480))
+        with self.nodes[0].assert_debug_log(['basic block filter index prune lock moved back to 12978']):
+            self.nodes[3].invalidateblock(self.nodes[0].getblockhash(12978))
             self.generate(self.nodes[3], 30)
             self.sync_blocks()
 

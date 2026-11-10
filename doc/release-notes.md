@@ -232,6 +232,15 @@ Node and RPC
 - **Pruning, assumevalid, and performance** (BTC): modern validation
   performance and storage options; multi-algorithm chain-index lookups are
   optimized for the multi-algo chain (fast per-algorithm ancestor walks).
+- **Pruned nodes keep two days of blocks** (ARG): a node started with `-prune`
+  keeps the last 3,840 blocks, two days at 45-second blocks, as the 4.14.x
+  client did. It now also tells peers that it keeps them
+  (NODE_NETWORK_LIMITED, BIP 159); 4.14.x pruned nodes did not advertise any
+  blocks. Bitcoin keeps and serves 288 blocks, two days at 10-minute blocks.
+  The `-prune` size is a target, not a cap: the last 3,840 blocks are never
+  deleted, so large blocks can need far more space than the 550 MiB minimum
+  (using Bitcoin's own formula, about 53 GB while blocks are limited to 10 MB,
+  and about 212 GB at 40 MB once SegWit is active).
 - **Qt5 GUI** (BTC/ARG): the modern graphical client, argentum-branded.
 
 Credits

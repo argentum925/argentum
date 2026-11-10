@@ -296,6 +296,8 @@ enum ServiceFlags : uint64_t {
     NODE_COMPACT_FILTERS = (1 << 6),
     // NODE_NETWORK_LIMITED means the same as NODE_NETWORK with the limitation of only
     // serving the last 288 (2 day) blocks
+    // arg: BIP159's 288 is 2 days of 10-minute blocks. This node serves the last 3840 blocks,
+    // 2 days of 45-second blocks (NODE_NETWORK_LIMITED_MIN_BLOCKS in net_processing.cpp).
     // See BIP159 for details on how this is implemented.
     NODE_NETWORK_LIMITED = (1 << 10),
 

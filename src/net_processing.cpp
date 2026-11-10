@@ -134,7 +134,8 @@ static const unsigned int MAX_BLOCKS_TO_ANNOUNCE = 8;
 /** Maximum number of unconnecting headers announcements before DoS score */
 static const int MAX_NUM_UNCONNECTING_HEADERS_MSGS = 10;
 /** Minimum blocks required to signal NODE_NETWORK_LIMITED */
-static const unsigned int NODE_NETWORK_LIMITED_MIN_BLOCKS = 288;
+// arg: 3840, not BIP159's 288: the same 2 days, at 45-second blocks. Equal to MIN_BLOCKS_TO_KEEP.
+static const unsigned int NODE_NETWORK_LIMITED_MIN_BLOCKS = 3840;
 /** Average delay between local address broadcasts */
 static constexpr auto AVG_LOCAL_ADDRESS_BROADCAST_INTERVAL{24h};
 /** Average delay between peer address broadcasts */

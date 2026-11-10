@@ -13,6 +13,7 @@ try:
     from bcc import BPF, USDT # type: ignore[import]
 except ImportError:
     pass
+from test_framework.blocktools import MIN_BLOCKS_TO_KEEP
 from test_framework.blocktools import get_coinbase_value
 from test_framework.messages import COIN
 from test_framework.test_framework import DigiByteTestFramework
@@ -382,9 +383,15 @@ class UTXOCacheTracepointTest(DigiByteTestFramework):
         self.log.info("restart the node with -prune")
         self.start_node(0, ["-fastprune=1", "-prune=1"])
 
-        BLOCKS_TO_MINE = 350
+        # arg: + the blocks a pruned node keeps beyond Bitcoin's 288 (MIN_BLOCKS_TO_KEEP 3840), so
+        # that pruneblockchain(315) below still removes a block file
+        BLOCKS_TO_MINE = 350 + MIN_BLOCKS_TO_KEEP - 288
         self.log.info(f"mine {BLOCKS_TO_MINE} blocks to be able to prune")
-        self.generate(self.wallet, BLOCKS_TO_MINE)
+        # arg: at most 250 blocks per generate call; one call of 3902 would exceed the 60 s RPC
+        # timeout
+        for _ in range(BLOCKS_TO_MINE // 250):
+            self.generate(self.wallet, 250)
+        self.generate(self.wallet, BLOCKS_TO_MINE % 250)
 
         self.log.info("test the utxocache:flush tracepoint API with pruning")
         self.log.info("hook into the utxocache:flush tracepoint")

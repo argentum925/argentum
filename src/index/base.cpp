@@ -250,7 +250,7 @@ bool BaseIndex::Rewind(const CBlockIndex* current_tip, const CBlockIndex* new_ti
 
     // Don't commit here - the committed index state must never be ahead of the
     // flushed chainstate, otherwise unclean restarts would lead to index corruption.
-    // Pruning has a minimum of 288 blocks-to-keep and getting the index
+    // Pruning has a minimum of 3840 blocks-to-keep (arg: Bitcoin 288) and getting the index
     // out of sync may be possible but a users fault.
     // In case we reorg beyond the pruned depth, ReadBlockFromDisk would
     // throw and lead to a graceful shutdown
