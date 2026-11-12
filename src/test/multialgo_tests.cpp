@@ -122,6 +122,34 @@ BOOST_AUTO_TEST_CASE(all_algos_high_hash_rejected)
     }
 }
 
+// arg: the same rule through the node. For every algo, a block whose hash under its own algo is
+// above its target is handed to ProcessNewBlock and must not become the tip. The case above checks
+// the comparison function alone; this one fails if block validation skips the check for an algo.
+BOOST_AUTO_TEST_CASE(all_algos_high_hash_block_refused)
+{
+    ChainstateManager& chainman = *Assert(m_node.chainman);
+    const Consensus::Params& params = chainman.GetConsensus();
+
+    for (const int algo : ALL_ALGOS) {
+        auto block = std::make_shared<CBlock>(*MineAlgoBlock(chainman, algo));
+        while (CheckProofOfWork(GetPoWAlgoHash(*block), block->nBits, params)) {
+            ++block->nNonce;
+            assert(block->nNonce != 0);
+        }
+        BOOST_CHECK_EQUAL(block->GetAlgo(), algo);
+
+        const uint256 tip_before = WITH_LOCK(chainman.GetMutex(), return chainman.ActiveChain().Tip()->GetBlockHash());
+        bool new_block = false;
+        const bool processed = chainman.ProcessNewBlock(block, /*force_processing=*/true, /*min_pow_checked=*/true, &new_block);
+        BOOST_CHECK_MESSAGE(!processed, "high-hash block was processed for algo " << GetAlgoName(algo));
+        BOOST_CHECK_MESSAGE(!new_block, "high-hash block was stored for algo " << GetAlgoName(algo));
+
+        LOCK(chainman.GetMutex());
+        BOOST_CHECK(chainman.ActiveChain().Tip()->GetBlockHash() == tip_before);
+        BOOST_CHECK(chainman.m_blockman.LookupBlockIndex(block->GetHash()) == nullptr);
+    }
+}
+
 // nVersion must round-trip the algo id (bits 9-11), and the algo<->name mapping
 // must be consistent for all six algos. (The chain-id field is also stamped in
 // bits 16+, but GetChainId() returns it OR'd with the BIP9 top bits and

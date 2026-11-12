@@ -466,7 +466,12 @@ BOOST_AUTO_TEST_CASE(auxpow_pow)
     mineBlock(block, algo, true, nBits, params);
     block.SetAuxpowVersion(true);
     BOOST_CHECK(!CheckAuxPowProofOfWork(block, params));
+    /* arg: setting the flag changes the header, so the call above can also fail on
+       proof of work. With the hash check off (as CheckArgentumHeaderPoW calls it)
+       only the flag rule can refuse the header. */
+    BOOST_CHECK(!CheckAuxPowProofOfWork(block, params, /*fCheckHash=*/false));
     block.SetAuxpowVersion(false);
+    BOOST_CHECK(CheckAuxPowProofOfWork(block, params, /*fCheckHash=*/false));
 
     /* ********** block carrying an auxpow ********** */
     CAuxpowBuilder builder(5, 42);
@@ -512,7 +517,10 @@ BOOST_AUTO_TEST_CASE(auxpow_pow)
     }
 
     /* Merge-mining is only allowed on SHA256D or SCRYPT. A valid linkage on,
-       say, GROESTL is rejected before the parent PoW is even checked. */
+       say, GROESTL is rejected. arg: the parent here is not mined, so the default
+       call can also fail on its proof of work; the call with the hash check off
+       (as CheckArgentumHeaderPoW calls it) can only fail on the algo rule. The
+       same header on SHA256D passes that call, so the algo is what differs. */
     {
         CBlockHeader gblock;
         gblock.nBits = nBits;
@@ -528,6 +536,19 @@ BOOST_AUTO_TEST_CASE(auxpow_pow)
         gblock.SetAuxpow(std::make_unique<CAuxPow>(gbuilder.get()));
         BOOST_CHECK(gblock.auxpow->check(gblock.GetHash(), gblock.GetChainId(), params));
         BOOST_CHECK(!CheckAuxPowProofOfWork(gblock, params));
+        BOOST_CHECK(!CheckAuxPowProofOfWork(gblock, params, /*fCheckHash=*/false));
+
+        CBlockHeader sblock;
+        sblock.nBits = nBits;
+        sblock.SetBaseVersion(BLOCK_VERSION_DEFAULT | GetVersionForAlgo(ALGO_SHA256D),
+                              ourChainId);
+        sblock.SetAuxpowVersion(true);
+        CAuxpowBuilder sbuilder(5, 42);
+        auxRoot = sbuilder.buildAuxpowChain(sblock.GetHash(), height, index);
+        data = CAuxpowBuilder::buildCoinbaseData(true, auxRoot, height, nonce);
+        sbuilder.setCoinbase(CScript() << data);
+        sblock.SetAuxpow(std::make_unique<CAuxPow>(sbuilder.get()));
+        BOOST_CHECK(CheckAuxPowProofOfWork(sblock, params, /*fCheckHash=*/false));
     }
 
     /* Modifying the block invalidates the (otherwise valid) auxpow. */
