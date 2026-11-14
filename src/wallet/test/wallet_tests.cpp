@@ -1113,5 +1113,42 @@ BOOST_FIXTURE_TEST_CASE(wallet_interface_getpubkey, RegTestingSetup)
     BOOST_CHECK(!iwallet->displayAddress(dest));
 }
 
+//! arg: every descriptor of a new descriptor wallet carries the coin type `want` in its key origin.
+static void CheckDescriptorCoinType(interfaces::Chain& chain, const std::string& want)
+{
+    CWallet wallet(&chain, "", CreateMockableWalletDatabase());
+    LOCK(wallet.cs_wallet);
+    wallet.SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+    wallet.SetupDescriptorScriptPubKeyMans();
+    int seen{0};
+    for (ScriptPubKeyMan* spkm : wallet.GetAllScriptPubKeyMans()) {
+        const auto* desc_spkm = dynamic_cast<DescriptorScriptPubKeyMan*>(spkm);
+        BOOST_REQUIRE(desc_spkm);
+        std::string desc;
+        BOOST_REQUIRE(desc_spkm->GetDescriptorString(desc, /*priv=*/false));
+        BOOST_CHECK_MESSAGE(desc.find(want) != std::string::npos, desc << " lacks " << want);
+        ++seen;
+    }
+    BOOST_CHECK_EQUAL(seen, 8); // four output types, each with a receive and a change descriptor
+}
+
+// arg: mainnet derives at argentum's SLIP-0044 coin type 45'.
+BOOST_AUTO_TEST_CASE(descriptor_coin_type_mainnet)
+{
+    BOOST_REQUIRE(!Params().IsTestChain());
+    CheckDescriptorCoinType(*m_node.chain, "h/45h/0h]");
+}
+
+struct RegtestWalletTestingSetup : public WalletTestingSetup {
+    RegtestWalletTestingSetup() : WalletTestingSetup{ChainType::REGTEST} {}
+};
+
+// arg: a test chain derives at coin type 1'.
+BOOST_FIXTURE_TEST_CASE(descriptor_coin_type_test_chain, RegtestWalletTestingSetup)
+{
+    BOOST_REQUIRE(Params().IsTestChain());
+    CheckDescriptorCoinType(*m_node.chain, "h/1h/0h]");
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 } // namespace wallet
