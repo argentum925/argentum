@@ -22,6 +22,9 @@
 // single source-of-truth timeline) + its IsAlgoActive mirror + the NUM_ALGOS3 retarget/chainwork
 // era pointer, all exercised with synthetic per-net heights (the swap is far-future on mainnet).
 //
+// arg: the retarget_* cases at the end of the file cover the limits and the powLimit cap of the
+// three retarget rules before DigiShield, and DigiShield's limits with mainnet's values.
+//
 // Not covered here (by design):
 //  * auxpow accept/reject + the "merge-mining only on SHA256D/SCRYPT" gating -->
 //    auxpow_tests.cpp.
@@ -821,6 +824,220 @@ BOOST_AUTO_TEST_CASE(pow_no_retargeting_is_difficulty_neutral)
     BOOST_CHECK(nontrivial > compared / 2);
     BOOST_CHECK(seen.size() > 1);
     BOOST_CHECK_EQUAL(compared, 4800);   // 4 regimes * 200 heights * 6 algos; pins a loop that stops early
+}
+
+// A chain of c.size() blocks that ends at height `top`, for the retarget cases below: one spacing,
+// one target, and the given algos in turn. Filled in place, because pprev points into c.
+static void FillRetargetChain(std::vector<CBlockIndex>& c, int top, int64_t spacing, unsigned bits, const std::vector<int>& algos)
+{
+    const size_t n = c.size();
+    for (size_t i = 0; i < n; i++) {
+        c[i].nHeight = top - static_cast<int>(n - 1 - i);
+        c[i].pprev = (i == 0) ? nullptr : &c[i - 1];
+        c[i].nVersion = GetVersionForAlgo(algos[i % algos.size()]);
+        c[i].nTime = static_cast<uint32_t>(1700000000LL + spacing * static_cast<int64_t>(i));
+        c[i].nBits = bits;
+        if (c[i].pprev) {
+            for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a) {
+                c[i].lastAlgoBlocks[a] = c[i].pprev->lastAlgoBlocks[a];
+            }
+        }
+        c[i].lastAlgoBlocks[c[i].GetAlgo()] = &c[i];
+    }
+}
+
+// the target that the block after `tip` must have
+static unsigned NextBits(const Consensus::Params& p, const CBlockIndex& tip, int algo)
+{
+    CBlockHeader hdr;
+    hdr.nVersion = GetVersionForAlgo(algo);
+    hdr.nTime = tip.nTime + 1;
+    return GetNextWorkRequired(&tip, &hdr, p, algo);
+}
+
+// arg: the retarget limits of the three rules before DigiShield. Each rule limits the timespan
+// factor of one retarget. A case gives the rule a chain whose blocks came far too fast or far too
+// slow, and expects the target that the limit gives; one more case shows how many blocks the first
+// retarget looks back. The expected targets are written out, not computed here: they follow from
+// the start target 0x1d00ffff and the limits in the v14 rules, so a limit or a tier edge that
+// changes fails this case.
+BOOST_AUTO_TEST_CASE(retarget_clamps_legacy_dgw3_stabilx)
+{
+    const Consensus::Params main_params{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    const unsigned START_BITS{0x1d00ffffu};
+    const int NEVER{1 << 30};
+    struct Want {
+        int64_t spacing;
+        unsigned bits;
+    };
+    auto check = [](const char* rule, int next_height, const Want& w, unsigned got) {
+        BOOST_CHECK_MESSAGE(got == w.bits, rule << ", next height " << next_height << ", spacing " << w.spacing
+                                                << ": got " << got << ", expected " << w.bits);
+    };
+
+    // ---- the legacy rule: 250 blocks, target 8000 s, five tiers of limits ----------------------
+    // The tier is chosen by the height of the block that gets the new target. The table holds the
+    // retarget heights on both sides of every tier edge. A spacing of 1 s gives 250 s for the
+    // window and a spacing of 4000 s gives 1,000,000 s: outside every limit.
+    {
+        Consensus::Params p{main_params};
+        p.nBlockDiffAdjustV2 = NEVER;       // the legacy rule at every height
+        p.nMultiAlgoFork = NEVER;
+        p.nBIP146Height = NEVER;
+        struct Tier {
+            int next_height;
+            unsigned fast;
+            unsigned slow;
+        };
+        static const Tier TIERS[]{
+            {5000, 0x1c0ffff0u, 0x1d03fffcu},   // up to 5000: 1/16 and 4
+            {5250, 0x1c1fffe0u, 0x1d03fffcu},   // above 5000: 1/8 and 4
+            {10000, 0x1c1fffe0u, 0x1d03fffcu},
+            {10250, 0x1c3fffc0u, 0x1d03fffcu},  // above 10000: 1/4 and 4
+            {78750, 0x1c3fffc0u, 0x1d03fffcu},
+            {79000, 0x1c7fff80u, 0x1d01fffeu},  // from 79000: 1/2 and 2
+            {111250, 0x1c7fff80u, 0x1d01fffeu},
+            {111500, 0x1d00c0dcu, 0x1d013ffeu}, // from 111500: 55/73 and 75/60
+        };
+        for (const Tier& t : TIERS) {
+            for (const Want& w : {Want{1, t.fast}, Want{4000, t.slow}}) {
+                std::vector<CBlockIndex> c(260);
+                FillRetargetChain(c, t.next_height - 1, w.spacing, START_BITS, {ALGO_SCRYPT});
+                check("legacy rule", t.next_height, w, NextBits(p, c.back(), ALGO_SCRYPT));
+            }
+        }
+        // The first retarget, at height 250, has 249 gaps behind it, not 250. A spacing of 40 s is
+        // inside the limits, so the result shows the count: 9960 s gives this target, and 10000 s
+        // would give 0x1d013ffe.
+        std::vector<CBlockIndex> c(250);
+        FillRetargetChain(c, 249, 40, START_BITS, {ALGO_SCRYPT});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), 0x1d013eb7u);
+    }
+
+    // ---- DarkGravityWave3: 24 blocks, 23 gaps, target 768 s, limits 1/3 and 3 ------------------
+    {
+        Consensus::Params p{main_params};
+        p.nBlockDiffAdjustV2 = 0;           // DarkGravityWave3 from the start
+        p.nMultiAlgoFork = NEVER;
+        p.nBIP146Height = NEVER;
+        for (const Want& w : {Want{1, 0x1c555500u}, Want{1000, 0x1d02fffdu}}) {
+            std::vector<CBlockIndex> c(40);
+            FillRetargetChain(c, 3000, w.spacing, START_BITS, {ALGO_SCRYPT});
+            check("DarkGravityWave3", 3001, w, NextBits(p, c.back(), ALGO_SCRYPT));
+        }
+    }
+
+    // ---- StabilX with mainnet's values: target 900 s, limits 774 s (14 %) and 1098 s (22 %) ----
+    // The rule first takes one sixth of the difference from 900 s: a spacing of 1 s gives 754 s
+    // and a spacing of 180 s gives 1350 s, both outside the limits.
+    {
+        Consensus::Params p{main_params};
+        p.nBlockDiffAdjustV2 = 0;
+        p.nMultiAlgoFork = 0;               // StabilX from the start
+        p.nBIP146Height = NEVER;            // and never DigiShield
+        for (const Want& w : {Want{1, 0x1d00dc28u}, Want{180, 0x1d013850u}}) {
+            std::vector<CBlockIndex> c(60);
+            FillRetargetChain(c, 3000, w.spacing, START_BITS, {ALGO_SCRYPT, ALGO_SHA256D});
+            // The tip is sha256d and the block behind it is scrypt. Asking for scrypt leaves no
+            // per-algo step, so the result is the limited timespan factor alone.
+            const CBlockIndex* prev_algo{GetLastBlockIndexForAlgoFast(&c.back(), p, ALGO_SCRYPT)};
+            BOOST_REQUIRE(prev_algo != nullptr);
+            BOOST_REQUIRE_EQUAL(prev_algo->nHeight, c.back().nHeight - 1);
+            check("StabilX", 3001, w, NextBits(p, c.back(), ALGO_SCRYPT));
+        }
+    }
+}
+
+// arg: DigiShield's limits with mainnet's own values. verus_swap_digishield_clamp_era above sets
+// its own values, and the real headers in pow_tests reach neither limit, so nothing else fails
+// when a mainnet value changes. Before the algo swap: six algos, target 2700 s, limits 2376 s
+// (12 %) and 3294 s (22 %). After it: four algos, target 1800 s, limits 1440 s (20 %) and 2430 s
+// (35 %). The rule first takes one quarter of the difference from the target. The algos come in
+// turn and the algo asked for is the one whose turn is next, so there is no per-algo step.
+BOOST_AUTO_TEST_CASE(retarget_clamps_digishield_mainnet_values)
+{
+    const Consensus::Params main_params{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    const unsigned START_BITS{0x1d00ffffu};
+    struct Era {
+        const char* name;
+        int swap_height;
+        std::vector<int> algos;
+        unsigned fast;
+        unsigned slow;
+    };
+    const std::vector<int> six{ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT};
+    const std::vector<int> four{ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL};
+    const Era ERAS[]{
+        {"before the swap", 1 << 30, six, 0x1d00e146u, 0x1d013850u},
+        {"after the swap", 0, four, 0x1d00ccccu, 0x1d015998u},
+    };
+    for (const Era& era : ERAS) {
+        Consensus::Params p{main_params};
+        p.nBIP146Height = 0;                // DigiShield from the start
+        p.nVerusSwapHeight = era.swap_height;
+        const int nalgos{static_cast<int>(era.algos.size())};
+        for (const auto& [spacing, want] : {std::pair<int64_t, unsigned>{1, era.fast},
+                                            std::pair<int64_t, unsigned>{180, era.slow}}) {
+            std::vector<CBlockIndex> c(80);
+            FillRetargetChain(c, 3000, spacing, START_BITS, era.algos);
+            const int algo{era.algos[c.size() % era.algos.size()]};   // the algo whose turn is next
+            const CBlockIndex* prev_algo{GetLastBlockIndexForAlgoFast(&c.back(), p, algo)};
+            BOOST_REQUIRE(prev_algo != nullptr);
+            BOOST_REQUIRE_EQUAL(prev_algo->nHeight, c.back().nHeight - (nalgos - 1));
+            const unsigned got{NextBits(p, c.back(), algo)};
+            BOOST_CHECK_MESSAGE(got == want, "DigiShield " << era.name << ", spacing " << spacing
+                                                           << ": got " << got << ", expected " << want);
+        }
+    }
+}
+
+// arg: every rule ends by capping the new target at powLimit, the easiest target a block may have.
+// DigiShield's cap is reached by a real block in pow_tests (mainnet 7,000,080). These cases reach
+// the caps of the other three rules with mainnet's limit. Each rule gets the same slow chain
+// twice. From a quarter of the limit the eased target stays below the limit, so the rule did
+// compute it. From closer to the limit the eased target would pass it and is capped.
+BOOST_AUTO_TEST_CASE(retarget_caps_at_pow_limit)
+{
+    const Consensus::Params main_params{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    const unsigned LIMIT_BITS{0x1e0fffffu};
+    const unsigned HALF_LIMIT_BITS{0x1e07ffffu};
+    const unsigned QUARTER_LIMIT_BITS{0x1e03ffffu};
+    const int NEVER{1 << 30};
+    BOOST_REQUIRE_EQUAL(UintToArith256(main_params.powLimit).GetCompact(), LIMIT_BITS);
+
+    {   // the legacy rule eases four-fold (the upper limit of the tier at 10250)
+        Consensus::Params p{main_params};
+        p.nBlockDiffAdjustV2 = NEVER;
+        p.nMultiAlgoFork = NEVER;
+        p.nBIP146Height = NEVER;
+        std::vector<CBlockIndex> c(260);
+        FillRetargetChain(c, 10249, 4000, QUARTER_LIMIT_BITS, {ALGO_SCRYPT});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), 0x1e0ffffcu);
+        FillRetargetChain(c, 10249, 4000, HALF_LIMIT_BITS, {ALGO_SCRYPT});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), LIMIT_BITS);
+    }
+    {   // DarkGravityWave3 eases three-fold
+        Consensus::Params p{main_params};
+        p.nBlockDiffAdjustV2 = 0;
+        p.nMultiAlgoFork = NEVER;
+        p.nBIP146Height = NEVER;
+        std::vector<CBlockIndex> c(40);
+        FillRetargetChain(c, 3000, 1000, QUARTER_LIMIT_BITS, {ALGO_SCRYPT});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), 0x1e0bfffdu);
+        FillRetargetChain(c, 3000, 1000, HALF_LIMIT_BITS, {ALGO_SCRYPT});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), LIMIT_BITS);
+    }
+    {   // StabilX eases by 22 %; the second start is nine tenths of the limit
+        Consensus::Params p{main_params};
+        p.nBlockDiffAdjustV2 = 0;
+        p.nMultiAlgoFork = 0;
+        p.nBIP146Height = NEVER;
+        std::vector<CBlockIndex> c(60);
+        FillRetargetChain(c, 3000, 180, QUARTER_LIMIT_BITS, {ALGO_SCRYPT, ALGO_SHA256D});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), 0x1e04e146u);
+        FillRetargetChain(c, 3000, 180, 0x1e0e6666u, {ALGO_SCRYPT, ALGO_SHA256D});
+        BOOST_CHECK_EQUAL(NextBits(p, c.back(), ALGO_SCRYPT), LIMIT_BITS);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()
