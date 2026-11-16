@@ -1,6 +1,12 @@
 Tooling for verification of PGP signed commits
 ----------------------------------------------
 
+**Not in use for argentum.** argentum commits are signed with SSH keys, and this tool
+checks PGP signatures on merge commits only, so it cannot verify this repository's
+history. `trusted-keys` is empty: the fingerprints it held were another project's
+maintainers. `trusted-git-root` and `trusted-sha512-root-commit` still name the
+inherited Bitcoin Core commit. The text below describes the tool as inherited.
+
 This is an incomplete work in progress, but currently includes a pre-push hook
 script (`pre-push-hook.sh`) for maintainers to ensure that their own commits
 are PGP signed (nearly always merge commits), as well as a Python 3 script to verify

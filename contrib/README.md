@@ -7,6 +7,7 @@ Additional tools, including the `github-merge.py` script, are available in the [
 
 ### [Verify-Commits](/contrib/verify-commits) ###
 Tool to verify that every merge commit was signed by a developer using the `github-merge.py` script.
+Not in use for argentum: see its README.
 
 ### [Linearize](/contrib/linearize) ###
 Construct a linear, no-fork, best version of the blockchain.
