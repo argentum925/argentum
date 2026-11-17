@@ -312,10 +312,10 @@ class WalletTest(DigiByteTestFramework):
 
         assert_raises_rpc_error(-8, "Unknown named parameter feeRate", self.nodes[2].sendtoaddress, address=address, amount=1, fee_rate=1, feeRate=1)
 
-        # Test setting explicit fee rate below the minimum of 200 sat/vB.
-        self.log.info("Test sendmany raises 'fee rate too low' if fee_rate of 0.999 is passed")
-        assert_raises_rpc_error(-6, "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)",
-            self.nodes[2].sendmany, amounts={address: 10}, fee_rate=0.999)
+        # Test setting explicit fee rate just below the minimum of 200 sat/vB.
+        self.log.info("Test sendmany raises 'fee rate too low' if fee_rate of 199.999 is passed")
+        assert_raises_rpc_error(-6, "Fee rate (199.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)",
+            self.nodes[2].sendmany, amounts={address: 10}, fee_rate=199.999)
 
         self.log.info("Test sendmany raises if an invalid fee_rate is passed")
         # Test fee_rate with zero values.
@@ -468,9 +468,8 @@ class WalletTest(DigiByteTestFramework):
             # This will raise an exception for importing an invalid pubkey
             assert_raises_rpc_error(-5, "Pubkey is not a valid public key", self.nodes[0].importpubkey, "5361746f736869204e616b616d6f746f")
 
-            # Bech32m addresses cannot be imported into a legacy wallet
-            # DigiByte: bech32m address format not supported, different error message
-            assert_raises_rpc_error(-5, "Invalid argentum address or script", self.nodes[0].importaddress, "bcrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqc8gma6")
+            # Bech32m addresses cannot be imported into a legacy wallet (upstream's program, regtest HRP)
+            assert_raises_rpc_error(-5, "Bech32m addresses cannot be imported into legacy wallets", self.nodes[0].importaddress, "agrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqngqm7y")
 
             # Import address and private key to check correct behavior of spendable unspents
             # 1. Send some coins to generate new UTXO
@@ -509,10 +508,10 @@ class WalletTest(DigiByteTestFramework):
             fee = prebalance - postbalance - amount
             assert_fee_amount(fee, tx_size, Decimal(fee_rate_dgb_kvb))
 
-            # Test setting explicit fee rate below the minimum of 200 sat/vB.
-            self.log.info("Test sendtoaddress raises 'fee rate too low' if fee_rate of 0.999 is passed")
-            assert_raises_rpc_error(-6, "Fee rate (0.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)",
-                self.nodes[2].sendtoaddress, address=address, amount=1, fee_rate=0.999)
+            # Test setting explicit fee rate just below the minimum of 200 sat/vB.
+            self.log.info("Test sendtoaddress raises 'fee rate too low' if fee_rate of 199.999 is passed")
+            assert_raises_rpc_error(-6, "Fee rate (199.999 sat/vB) is lower than the minimum fee rate setting (200.000 sat/vB)",
+                self.nodes[2].sendtoaddress, address=address, amount=1, fee_rate=199.999)
 
             self.log.info("Test sendtoaddress raises if an invalid fee_rate is passed")
             # Test fee_rate with zero values.
@@ -655,6 +654,8 @@ class WalletTest(DigiByteTestFramework):
 
         # Test getaddressinfo on external address. Note that these addresses are taken from disablewallet.py
         assert_raises_rpc_error(-5, "Invalid checksum or length of Base58 address (P2PKH or P2SH)", self.nodes[0].getaddressinfo, "shgBKbJT4FZ42JwVrTi289Mef2SzAK1ajy")
+        # a good checksum with a version byte regtest does not use (5)
+        assert_raises_rpc_error(-5, "Invalid or unsupported Base58-encoded address.", self.nodes[0].getaddressinfo, "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy")
         address_info = self.nodes[0].getaddressinfo("mqXSKwHQb7CvdREspbnk7t2jKTvf2ZZKfj")
         assert_equal(address_info['address'], "mqXSKwHQb7CvdREspbnk7t2jKTvf2ZZKfj")
         assert_equal(address_info["scriptPubKey"], "76a9146dc8a87cffeeac588f603dd95833cb66693c360888ac")

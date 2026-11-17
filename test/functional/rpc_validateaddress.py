@@ -126,6 +126,12 @@ INVALID_DATA = [
     ),
     # Witness v1, 1-byte program (note the singular "byte").
     ("agrt1pqqueavlc", "Invalid Bech32 address program size (1 byte)"),
+    # Witness version 17, above the highest version (16). The program and the Bech32m checksum of the
+    # BIP-350 vector "bc130xlx...", re-encoded with the regtest HRP.
+    (
+        "agrt130xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq0u6etg",
+        "Invalid Bech32 address witness version",
+    ),
     # 33 data symbols after the version leave 5 bits of padding, which the
     # strict 5-to-8 conversion rejects.
     (

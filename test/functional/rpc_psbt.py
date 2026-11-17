@@ -162,6 +162,9 @@ class PSBTTest(DigiByteTestFramework):
 
         self.log.info("Fail to broadcast a conflicting PSBT with maxconf 0 (first-seen-final) to verify it actually chose unconfirmed outputs")
         psbt_invalid = wallet.walletcreatefundedpsbt([{'txid': utxo1['txid'], 'vout': utxo1['vout']}], {target_address: 1}, 0, {'add_inputs': True, 'maxconf': 0, 'fee_rate': 1000})['psbt']
+        # arg: the refusal below comes from the preset input alone, so it cannot show what maxconf 0 added; check that
+        # the added inputs took the output of txid1, which is unconfirmed
+        assert any(vin['txid'] == txid1 for vin in self.nodes[0].decodepsbt(psbt_invalid)['tx']['vin'])
         signed_invalid = wallet.walletprocesspsbt(psbt_invalid)
         assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[0].sendrawtransaction, signed_invalid['hex'])
 
@@ -363,11 +366,13 @@ class PSBTTest(DigiByteTestFramework):
         assert_equal(walletprocesspsbt_out['complete'], True)
         self.nodes[1].sendrawtransaction(walletprocesspsbt_out['hex'])
 
-        self.log.info("Test walletcreatefundedpsbt fee rate of 1000 sat/kB produces expected fee")
-        res1 = self.nodes[1].walletcreatefundedpsbt(inputs, outputs, 0, {"fee_rate": 1000, "add_inputs": True})
-        assert_approx(res1["fee"], 0.00382, 0.0005)
-        res2 = self.nodes[1].walletcreatefundedpsbt(inputs, outputs, 0, {"feeRate": "0.01", "add_inputs": True})
-        assert_approx(res2["fee"], 0.00382, 0.0005)
+        self.log.info("Test walletcreatefundedpsbt fee rate of 25000 sat/vB and 0.25 ARG/kvB produces a total fee within -maxtxfee (~0.0955)")
+        # arg: the highest round rate the three inputs (30 ARG for a 29.9 ARG payment) pay without another input:
+        # 382 vB x 25000 sat/vB = 0.0955 ARG, under the 0.5 ARG default cap
+        res1 = self.nodes[1].walletcreatefundedpsbt(inputs, outputs, 0, {"fee_rate": 25000, "add_inputs": True})
+        assert_approx(res1["fee"], 0.0955, 0.005)
+        res2 = self.nodes[1].walletcreatefundedpsbt(inputs, outputs, 0, {"feeRate": "0.25", "add_inputs": True})
+        assert_approx(res2["fee"], 0.0955, 0.005)
 
         self.log.info("Test min fee rate checks with walletcreatefundedpsbt are bypassed, e.g. a fee_rate under 1 sat/vB is allowed")
         res3 = self.nodes[1].walletcreatefundedpsbt(inputs, outputs, 0, {"fee_rate": "0.999", "add_inputs": True})
@@ -450,6 +455,12 @@ class PSBTTest(DigiByteTestFramework):
         assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, outputs, 0, {"fee_rate": 100000000, "add_inputs": True})
         assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"feeRate": 300, "add_inputs": True})
         assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, outputs, 0, {"feeRate": 300, "add_inputs": True})
+
+        # With the preset inputs only, a fee over -maxtxfee that the inputs can still pay is refused for the fee.
+        # arg: 1,000,000 sat/vB (and 10 ARG/kvB) on the 382 vB tx is about 3.8 ARG: over the 0.5 ARG cap, under the
+        # 30 ARG the inputs hold
+        assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"fee_rate": 1000000, "add_inputs": False})
+        assert_raises_rpc_error(-4, msg_fee, self.nodes[1].walletcreatefundedpsbt, inputs, small_outputs, 0, {"feeRate": 10, "add_inputs": False})
 
         # Cases without add_inputs produce insufficient funds error
         msg_funds = "does not cover the transaction target"
@@ -883,11 +894,10 @@ class PSBTTest(DigiByteTestFramework):
         psbt3 = wallet.walletcreatefundedpsbt(
             inputs=[{"txid": ext_utxo["txid"], "vout": ext_utxo["vout"], "weight": high_input_weight}],
             outputs={self.nodes[0].getnewaddress(): 15},
-            add_inputs=True, solving_data={"descriptors": [desc]}
+            fee_rate=1000, add_inputs=True, solving_data={"descriptors": [desc]}
         )
-        # DigiByte's fee calculation may differ between psbt2 (with explicit fee_rate) and psbt3 (default fee estimation)
-        # The key test is that both use the same high_input_weight successfully
-        assert psbt3["fee"] > 0
+        # arg: the same fee rate as psbt2, so the two fees differ only if the weight is not the provided one
+        assert_equal(psbt2["fee"], psbt3["fee"])
 
         # Import the external utxo descriptor so that we can sign for it from the test wallet
         if self.options.descriptors:

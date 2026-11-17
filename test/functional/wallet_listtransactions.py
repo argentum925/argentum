@@ -118,9 +118,33 @@ class ListTransactionsTest(DigiByteTestFramework):
                                 {"category": "receive", "amount": Decimal("0.1")},
                                 {"txid": txid, "label": "watchonly"})
 
+        self.run_safe_flag_test()
         self.run_externally_generated_address_test()
         self.run_invalid_parameters_test()
         self.test_op_return()
+
+    def run_safe_flag_test(self):
+        """listunspent marks an unconfirmed output safe only when the wallet trusts its transaction."""
+        # arg: the start of upstream's run_rbf_opt_in_test; its opt-in parts do not apply (no replace-by-fee)
+
+        def get_unconfirmed_utxo_entry(node, txid_to_match):
+            """Find an unconfirmed output matching a certain txid."""
+            utxo = node.listunspent(0, 0)
+            for i in utxo:
+                if i["txid"] == txid_to_match:
+                    return i
+            return None
+
+        self.log.info("Test the safe flag of unconfirmed outputs")
+        txid_1 = self.nodes[0].sendtoaddress(self.nodes[1].getnewaddress(), 1)
+        self.sync_mempools()
+        # the sender's change comes from its own transaction: trusted
+        utxo_to_use = get_unconfirmed_utxo_entry(self.nodes[0], txid_1)
+        assert_equal(utxo_to_use["safe"], True)
+        # the receiver's output comes from another wallet's unconfirmed transaction: not trusted
+        utxo_to_use = get_unconfirmed_utxo_entry(self.nodes[1], txid_1)
+        assert_equal(utxo_to_use["safe"], False)
+        self.generate(self.nodes[0], 1)
 
     def run_externally_generated_address_test(self):
         """Test behavior when receiving address is not in the address book."""

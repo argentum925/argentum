@@ -361,10 +361,11 @@ class RPCPackagesTest(DigiByteTestFramework):
             tx_result = submitpackage_result["tx-results"][wtxid]
             assert_equal(tx_result["txid"], tx.rehash())
             assert_equal(tx_result["vsize"], tx.get_vsize())
-            # Dynamic fee checking - different transactions have different fees
-            expected_fee = tx_result["fees"]["base"]  # Use actual fee from result
+            # arg: the parents pay by fee rate and the child per output, so the fees differ; MiniWallet reports the
+            # fee it built into each transaction, and the node must report the same
+            assert_equal(tx_result["fees"]["base"], package_txn["fee"])
             if wtxid not in presubmitted_wtxids:
-                assert_fee_amount(expected_fee, tx.get_vsize(), tx_result["fees"]["effective-feerate"])
+                assert_fee_amount(package_txn["fee"], tx.get_vsize(), tx_result["fees"]["effective-feerate"])
                 assert_equal(tx_result["fees"]["effective-includes"], [wtxid])
 
         # submitpackage result should be consistent with testmempoolaccept and getmempoolentry

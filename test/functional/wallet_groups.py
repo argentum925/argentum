@@ -30,8 +30,8 @@ class WalletGroupTest(DigiByteTestFramework):
             ["-dandelion=0", "-maxtxfee=10000.0"],  # 10000 DGB for massive 2000-output transactions
             ["-dandelion=0", "-maxtxfee=10000.0"],
             ["-avoidpartialspends", "-dandelion=0", "-maxtxfee=10000.0"],
-            ["-maxapsfee=0.0004", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: node3 — 40000 sat sits between tx4 delta (29400 sat) and tx5 delta (58800 sat), so tx4 groups but tx5 does not
-            ["-maxapsfee=0.0006", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: node4 — 60000 sat is above the tx6 grouped-vs-nongrouped delta (58800 sat), so tx6 groups
+            ["-maxapsfee=0.00058799", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: node3 — 1 sat below the tx5 delta (58800 sat) and above the tx4 delta (29400 sat), so tx4 groups but tx5 does not
+            ["-maxapsfee=0.00058800", "-dandelion=0", "-maxtxfee=10000.0"],   # arg: node4 — exactly the tx6 grouped-vs-nongrouped delta (58800 sat), so tx6 groups
         ]
         self.rpc_timeout = 480
 

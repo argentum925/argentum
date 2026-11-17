@@ -217,9 +217,11 @@ class KeyPoolTest(DigiByteTestFramework):
         assert_equal("psbt" in res, True)
 
         # create a transaction without change at the maximum fee rate, such that the output is still spendable:
-        res = w2.walletcreatefundedpsbt(inputs=[], outputs=[{destination: 0.01000000}], options={"subtractFeeFromOutputs": [0], "feeRate": 0.001})
+        # arg: 110 vB at 0.082 ARG/kvB is 902,000 sat, which leaves 98,000 sat, the P2WPKH dust threshold at the
+        # 1,000,000 sat/kvB dust relay fee
+        res = w2.walletcreatefundedpsbt(inputs=[], outputs=[{destination: 0.01000000}], options={"subtractFeeFromOutputs": [0], "feeRate": 0.082})
         assert_equal("psbt" in res, True)
-        assert_equal(res["fee"], Decimal("0.00011000"))
+        assert_equal(res["fee"], Decimal("0.00902000"))
 
         # creating a 1,000,000 sat transaction with a manual change address should be possible
         res = w2.walletcreatefundedpsbt(inputs=[], outputs=[{destination: 0.01000000}], options={"subtractFeeFromOutputs": [0], "feeRate": 0.01, "changeAddress": addr.pop()})

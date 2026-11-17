@@ -165,11 +165,17 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_change_position(self):
         """Ensure setting changePosition in fundraw with an exact match is handled properly."""
         self.log.info("Test fundrawtxn changePosition option")
-        rawmatch = self.nodes[2].createrawtransaction([], {self.nodes[2].getnewaddress():50})
-        rawmatch = self.nodes[2].fundrawtransaction(rawmatch, changePosition=1, subtractFeeFromOutputs=[0])
-        # argentum: the fee is large enough that an exact-match fund still leaves change, so
-        # changePosition 1 is honoured. Upstream Bitcoin expects -1 (no change) here.
-        assert_equal(rawmatch["changepos"], 1)
+        # arg: upstream funds this from node2's single 50-coin output, an exact match. Here node2 holds 3-coin
+        # coinbases, so the fund needs change and says nothing about the exact match; a wallet that holds exactly
+        # one 50-coin output stands in for node2.
+        self.nodes[2].createwallet(wallet_name="exactmatch")
+        wmatch = self.nodes[2].get_wallet_rpc("exactmatch")
+        self.nodes[0].sendtoaddress(wmatch.getnewaddress(), 50)
+        self.generate(self.nodes[0], 1)
+        rawmatch = wmatch.createrawtransaction([], {wmatch.getnewaddress(): 50})
+        rawmatch = wmatch.fundrawtransaction(rawmatch, changePosition=1, subtractFeeFromOutputs=[0])
+        assert_equal(rawmatch["changepos"], -1)
+        wmatch.unloadwallet()
 
         self.nodes[3].createwallet(wallet_name="wwatch", disable_private_keys=True)
         wwatch = self.nodes[3].get_wallet_rpc('wwatch')
@@ -1398,7 +1404,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # And we can also use them once they're confirmed.
         self.generate(self.nodes[0], 1)
         rawtx = wallet.createrawtransaction([], [{self.nodes[2].getnewaddress(): 3}])
-        fundedtx = wallet.fundrawtransaction(rawtx, {"include_unsafe": True})
+        fundedtx = wallet.fundrawtransaction(rawtx, {"include_unsafe": False})
         tx_dec = wallet.decoderawtransaction(fundedtx['hex'])
         assert any([txin['txid'] == txid2 and txin['vout'] == vout2 for txin in tx_dec['vin']])
         signedtx = wallet.signrawtransactionwithwallet(fundedtx['hex'])
@@ -1484,7 +1490,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # To test this does not happen, we subtract 202 sats from the input value. If working correctly, this should
         # fail with insufficient funds rather than argentumd asserting.
         rawtx = w.createrawtransaction(inputs=[], outputs=[{self.nodes[0].getnewaddress(address_type="bech32"): 1 - 0.00000202}])
-        assert_raises_rpc_error(-4, "Insufficient funds", w.fundrawtransaction, rawtx, fee_rate=1850)
+        assert_raises_rpc_error(-4, "Insufficient funds", w.fundrawtransaction, rawtx, fee_rate=1.85)
 
     def test_input_confs_control(self):
         self.nodes[0].createwallet("minconf")
@@ -1529,6 +1535,9 @@ class RawTransactionsTest(DigiByteTestFramework):
         # new tx conflicts with!. Sending it to the mempool returns "txn-mempool-conflict"
         # (first-seen-final: a conflicting spend is rejected outright).
         funded_invalid = wallet.fundrawtransaction(raw_tx2, {'add_inputs': True, 'maxconf': 0, 'fee_rate': 1000})['hex']
+        # arg: the refusal below comes from the preset input alone, so it cannot show what maxconf 0 added; check that
+        # the added inputs took the output of 'final_tx1', which is unconfirmed
+        assert any(vin['txid'] == txid1 for vin in self.nodes[0].decoderawtransaction(funded_invalid)['vin'])
         final_invalid = wallet.signrawtransactionwithwallet(funded_invalid)['hex']
         assert_raises_rpc_error(-26, "txn-mempool-conflict", self.nodes[0].sendrawtransaction, final_invalid)
 

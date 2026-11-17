@@ -250,5 +250,7 @@ can exceed 32 MiB.
   `LENGTH_LEN`/`EXPANSION` invariants (4 / 21) + handshake session-id self-consistency,
   encrypt/`DecryptLength`/decrypt round-trip at sizes spanning the old 3-byte ceiling
   (0, 1, 1000, 16,777,215, **16,777,216** — the first size only a 4-byte field can encode), and an AEAD
-  tamper-rejection case.
+  tamper-rejection case. `packet_error_matrix` runs upstream's decryption error matrix over the inputs of the
+  seven BIP324 packet vectors, without their expected outputs: a packet must not decrypt for the wrong side,
+  with one bit flipped, with changed or longer associated data, or at a wrong packet index.
 - Summary entry: `doc/argentum-oddities.md` §8.

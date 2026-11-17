@@ -604,10 +604,9 @@ BOOST_FIXTURE_TEST_CASE(package_witness_swap_tests, TestChain100Setup)
     // Ensure parent3 fee is above relay minimum
     BOOST_CHECK(parent3_fee >= relay_fee);
     
-    // Only check mempool requirement if there's a valid range between relay and mempool fees
-    if (mempool_fee > relay_fee) {
-        BOOST_CHECK(mempool_fee > low_fee_amt);
-    }
+    // parent3 must also miss the mempool minimum, or the package rule is not what admits it (upstream checks this
+    // without a condition)
+    BOOST_CHECK(mempool_fee > low_fee_amt);
 
     // child spends parent1, parent2, and parent3
     CKey mixed_grandchild_key;

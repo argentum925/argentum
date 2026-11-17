@@ -418,7 +418,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.nodes[2].sendrawtransaction(hexstring=tx['hex'])
 
         # Test a transaction with a large fee.
-        # Fee rate is 150.00000000 ARG/kvB (above Argentum's 0.5 ARG/kvB default limit).
+        # Fee rate is 1.00000000 ARG/kvB, twice Argentum's 0.5 ARG/kvB default limit (upstream probes at twice its limit).
         # Argentum coinbase outputs are small (3 ARG), so consolidate a subset of the
         # wallet's UTXOs into a single output large enough to afford the high fee rate
         # (leaving the remaining UTXOs for later subtests).
@@ -428,7 +428,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         self.wallet.send_self_transfer_multi(from_node=self.nodes[2], utxos_to_spend=consolidate_utxos, num_outputs=1, fee_per_output=400000)
         self.generate(self.nodes[2], 1)
         big_utxo = self.wallet.get_utxo()
-        tx = self.wallet.create_self_transfer(fee_rate=Decimal("150.00000000"), utxo_to_spend=big_utxo)
+        tx = self.wallet.create_self_transfer(fee_rate=Decimal("1.00000000"), utxo_to_spend=big_utxo)
         # Thus, testmempoolaccept should reject
         testres = self.nodes[2].testmempoolaccept([tx['hex']])[0]
         assert_equal(testres['allowed'], False)
@@ -436,9 +436,9 @@ class RawTransactionsTest(DigiByteTestFramework):
         # and sendrawtransaction should throw
         assert_raises_rpc_error(-25, fee_exceeds_max, self.nodes[2].sendrawtransaction, tx['hex'])
         # and the following calls should both succeed
-        testres = self.nodes[2].testmempoolaccept(rawtxs=[tx['hex']], maxfeerate='150.00000000')[0]
+        testres = self.nodes[2].testmempoolaccept(rawtxs=[tx['hex']], maxfeerate='1.00000000')[0]
         assert_equal(testres['allowed'], True)
-        self.nodes[2].sendrawtransaction(hexstring=tx['hex'], maxfeerate='150.00000000')
+        self.nodes[2].sendrawtransaction(hexstring=tx['hex'], maxfeerate='1.00000000')
 
         self.log.info("Test sendrawtransaction/testmempoolaccept with tx already in the chain")
         self.generate(self.nodes[2], 1)

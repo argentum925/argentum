@@ -214,7 +214,7 @@ class ImportDescriptorsTest(DigiByteTestFramework):
         xpriv = "tprv8ZgxMBicQKsPeuVhWwi6wuMQGfPKi9Li5GtX35jVNknACgqe3CY4g5xgkfDDJcmtF7o1QnxWDRYw4H5P26PXq7sbcUkEqeR4fg3Kxp2tigg"
         xpub = "tpubD6NzVbkrYhZ4YNXVQbNhMK1WqguFsUXceaVJKbmno2aZ3B6QfbMeraaYvnBSGpV3vxLyTTK9DYT1yoEck4XUScMzXoQ2U2oSmE2JyMedq3H"
         addresses = ["2N7yv4p8G8yEaPddJxY41kPihnWvs39qCMf", "2MsHxyb2JS3pAySeNUsJ7mNnurtpeenDzLA"] # hdkeypath=m/0'/0'/0 and 1
-        addresses += ["agrt1qwq8dv323yzgyfgpp9ejfdllx39c8yjzkgp7v0s", "agrt1qvydez3esgvf4v0rwupzt40sm4gq482llqkdsy3"] # wpkh subscripts corresponding to the above addresses
+        addresses += ["agrt1qrd3n235cj2czsfmsuvqqpr3lu6lg0ju76uuael", "agrt1qfqeppuvj0ww98r6qghmdkj70tv8qpcheaateet"] # wpkh subscripts corresponding to the above addresses
         desc = "sh(wpkh(" + xpub + "/0/0/*" + "))"
 
         self.log.info("Ranged descriptors cannot have labels")
