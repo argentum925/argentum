@@ -40,10 +40,12 @@ void initialize_tx_pool()
     static const auto testing_setup = MakeNoLogFileContext<const TestingSetup>();
     g_setup = testing_setup.get();
 
-    for (int i = 0; i < 2 * COINBASE_MATURITY; ++i) {
+    // arg: regtest coinbases mature after COINBASE_MATURITY_2 blocks (nCoinbaseMaturityV2Start is 0 there).
+    // With COINBASE_MATURITY, the old-era value, no seeded coin was spendable and nothing was accepted.
+    for (int i = 0; i < 2 * COINBASE_MATURITY_2; ++i) {
         COutPoint prevout{MineBlock(g_setup->m_node, P2WSH_OP_TRUE)};
         // Remember the txids to avoid expensive disk access later on
-        auto& outpoints = i < COINBASE_MATURITY ?
+        auto& outpoints = i < COINBASE_MATURITY_2 ?
                               g_outpoints_coinbase_init_mature :
                               g_outpoints_coinbase_init_immature;
         outpoints.push_back(prevout);
@@ -148,10 +150,10 @@ FUZZ_TARGET(tx_pool_standard, .init = initialize_tx_pool)
     outpoints_spendable = outpoints_supply;
 
     // The sum of the values of all spendable outpoints
-    // arg: the mature set is heights 1..COINBASE_MATURITY. On regtest nStartAuxPow is 1, so the
+    // arg: the mature set is heights 1..COINBASE_MATURITY_2. On regtest nStartAuxPow is 1, so the
     // pre-auxpow branch of GetBlockSubsidy applies only at height 1, where the premine override
     // pays 200000; every later height falls through to the flat 3 per block.
-    constexpr CAmount SUPPLY_TOTAL{200000 * COIN + (COINBASE_MATURITY - 1) * 3 * COIN};
+    constexpr CAmount SUPPLY_TOTAL{200000 * COIN + (COINBASE_MATURITY_2 - 1) * 3 * COIN};
 
     SetMempoolConstraints(*node.args, fuzzed_data_provider);
     CTxMemPool tx_pool_{MakeMempool(fuzzed_data_provider, node)};

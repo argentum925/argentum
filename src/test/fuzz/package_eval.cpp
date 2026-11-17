@@ -37,9 +37,10 @@ void initialize_tx_pool()
     static const auto testing_setup = MakeNoLogFileContext<const TestingSetup>();
     g_setup = testing_setup.get();
 
-    for (int i = 0; i < 2 * COINBASE_MATURITY; ++i) {
+    // arg: regtest coinbases mature after COINBASE_MATURITY_2 blocks; see the same loop in tx_pool.cpp.
+    for (int i = 0; i < 2 * COINBASE_MATURITY_2; ++i) {
         COutPoint prevout{MineBlock(g_setup->m_node, P2WSH_OP_TRUE)};
-        if (i < COINBASE_MATURITY) {
+        if (i < COINBASE_MATURITY_2) {
             // Remember the txids to avoid expensive disk access later on
             g_outpoints_coinbase_init_mature.push_back(prevout);
         }
