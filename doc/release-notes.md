@@ -208,6 +208,15 @@ Wallet
   backends, so it opens a v14 `wallet.dat` and converts it with
   `migratewallet`. Berkeley DB 5.1.29 is required only for that; new SQLite
   wallets do not use it. See `doc/managing-wallets.md`.
+- **A backup never replaces a file** (ARG): the `backupwallet` RPC and the
+  GUI's `Backup Wallet` action fail when the destination file already
+  exists. The v14 client and Bitcoin Core overwrite it. A v14 data directory
+  keeps its wallet as `wallet.dat` in the directory itself, so a backup of
+  another wallet into that directory could replace it. A script that backs
+  up to a fixed file name must move or remove the old file first.
+  `migratewallet` still names its own backup `<name>-<time>.legacy.bak`; a
+  further attempt in the same second adds `-2`, `-3`, and so on before
+  `.legacy.bak`.
 - **Partially Signed Transactions (PSBT, BIP174)** (BTC): standard
   multi-party and offline signing workflows.
 - **Hardware wallet support** (BTC): external-signer integration (HWI).

@@ -349,6 +349,18 @@ bool SQLiteDatabase::Rewrite(const char* skip)
 
 bool SQLiteDatabase::Backup(const std::string& dest) const
 {
+    // arg: never replace a file that is already there, as in BerkeleyDatabase::Backup. Bitcoin Core
+    // opens the destination and copies over whatever it holds.
+    try {
+        if (fs::exists(fs::PathFromString(dest))) {
+            LogPrintf("%s: Unable to backup: %s already exists\n", __func__, dest);
+            return false;
+        }
+    } catch (const fs::filesystem_error& e) {
+        LogPrintf("%s: Unable to backup to %s - %s\n", __func__, dest, fsbridge::get_filesystem_error_message(e));
+        return false;
+    }
+
     sqlite3* db_copy;
     int res = sqlite3_open(dest.c_str(), &db_copy);
     if (res != SQLITE_OK) {

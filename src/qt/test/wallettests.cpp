@@ -27,6 +27,7 @@
 #include <qt/transactiontablemodel.h>
 #include <qt/transactionview.h>
 #include <qt/walletmodel.h>
+#include <qt/walletview.h>
 #include <script/sign.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
@@ -47,15 +48,21 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QEvent>
+#include <QFile>
+#include <QFileDialog>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QObject>
 #include <QPalette>
 #include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSettings>
+#include <QStringList>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -424,6 +431,78 @@ void TestCoinControlCloseWithRecountQueued(WalletModel& walletModel, const Platf
     }
 }
 
+//! arg: the Backup Wallet action does not offer to replace an existing file, and leaves one as it is.
+//! The fixture wallet's database is a mock, so the last case checks the action's message and not a file.
+void TestBackupWalletKeepsExistingFile(WalletModel& walletModel, const PlatformStyle* platformStyle)
+{
+    WalletView wallet_view(&walletModel, platformStyle, nullptr);
+    QStringList messages;
+    QObject::connect(&wallet_view, &WalletView::message, [&messages](const QString&, const QString& text, unsigned int) { messages << text; });
+
+    // Gives `path` to the save dialog and accepts it. If a box then asks a question, notes that and answers yes.
+    // The timers belong to `timers`, so that none is left to fire after this function returns.
+    bool asked{false};
+    QObject timers;
+    auto choose = [&asked, &timers](const QString& path) {
+        QTimer::singleShot(500, &timers, [path, &asked, &timers] {
+            for (QWidget* widget : QApplication::topLevelWidgets()) {
+                if (auto* dialog = qobject_cast<QFileDialog*>(widget)) {
+                    QTimer::singleShot(500, &timers, [&asked] {
+                        for (QWidget* top : QApplication::topLevelWidgets()) {
+                            if (auto* box = qobject_cast<QMessageBox*>(top)) {
+                                asked = true;
+                                box->button(QMessageBox::Yes)->click();
+                            }
+                        }
+                    });
+                    // selectFile() leaves the name field alone while that field has the focus, so set it directly.
+                    dialog->findChild<QLineEdit*>("fileNameEdit")->setText(path);
+                    QMetaObject::invokeMethod(dialog, "accept");
+                }
+            }
+        });
+    };
+    const QByteArray content{"not a wallet"};
+    auto read = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    };
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString existing = dir.filePath("existing.dat");
+    {
+        QFile file(existing);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), qint64{content.size()});
+    }
+
+    // An existing file: no question, a message that names the reason, the file untouched.
+    choose(existing);
+    wallet_view.backupWallet();
+    QVERIFY(!asked);
+    QCOMPARE(messages.size(), 1);
+    QVERIFY2(messages[0].contains("already exists"), qPrintable(messages[0]));
+    QCOMPARE(read(existing), content);
+
+    // The same file named without its suffix: the dialog adds .dat, and that name is the one checked.
+    messages.clear();
+    choose(dir.filePath("existing"));
+    wallet_view.backupWallet();
+    QVERIFY(!asked);
+    QCOMPARE(messages.size(), 1);
+    QVERIFY2(messages[0].contains("already exists"), qPrintable(messages[0]));
+    QCOMPARE(read(existing), content);
+
+    // A new name: the backup goes ahead.
+    messages.clear();
+    choose(dir.filePath("fresh.dat"));
+    wallet_view.backupWallet();
+    QVERIFY(!asked);
+    QCOMPARE(messages.size(), 1);
+    QVERIFY2(messages[0].contains("successfully saved"), qPrintable(messages[0]));
+}
+
 //! Simple qt wallet tests.
 //
 // Test widgets can be debugged interactively calling show() on them and
@@ -571,6 +650,8 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<wallet::CWallet>& wal
 
     // Check removal from wallet
     QCOMPARE(walletModel.wallet().getAddressReceiveRequests().size(), size_t{0});
+
+    TestBackupWalletKeepsExistingFile(walletModel, platformStyle.get());
 }
 
 void TestGUIWatchOnly(interfaces::Node& node, TestChain100Setup& test)

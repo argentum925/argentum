@@ -4435,8 +4435,16 @@ util::Result<MigrationResult> MigrateLegacyToDescriptor(const std::string& walle
     // same place for an unnamed wallet, which has none of its own, and the cleanup below then has
     // nowhere to put the backup that is not already the backup.
     const std::string backup_prefix = wallet_name.empty() ? "default_wallet" : wallet_name;
-    fs::path backup_filename = fs::PathFromString(strprintf("%s-%d.legacy.bak", backup_prefix, GetTime()));
+    const int64_t backup_time = GetTime();
+    fs::path backup_filename = fs::PathFromString(strprintf("%s-%d.legacy.bak", backup_prefix, backup_time));
     fs::path backup_path = fsbridge::AbsPathJoin(GetWalletDir(), backup_filename);
+    // arg: a backup does not replace an existing file (see BerkeleyDatabase::Backup), and a migration that
+    // fails keeps its backup. The name holds the time in seconds, so a new attempt in the same second
+    // needs another name.
+    for (int n = 2; fs::is_regular_file(backup_path); ++n) {
+        backup_filename = fs::PathFromString(strprintf("%s-%d-%d.legacy.bak", backup_prefix, backup_time, n));
+        backup_path = fsbridge::AbsPathJoin(GetWalletDir(), backup_filename);
+    }
     if (!local_wallet->BackupWallet(fs::PathToString(backup_path))) {
         if (was_loaded) {
             reload_wallet(local_wallet);

@@ -508,9 +508,16 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.generate(self.nodes[0], 1)
         bals = wallet.getbalances()
 
+        # arg: a failed attempt keeps its backup, and a backup does not replace an existing file. With the clock
+        # held still, the three attempts below fall in one second and each must get its own backup name.
+        mocked_time = int(time.time())
+        self.nodes[0].setmocktime(mocked_time)
         assert_raises_rpc_error(-4, "Error: Wallet decryption failed, the wallet passphrase was not provided or was incorrect", wallet.migratewallet)
         assert_raises_rpc_error(-4, "Error: Wallet decryption failed, the wallet passphrase was not provided or was incorrect", wallet.migratewallet, None, "badpass")
         assert_raises_rpc_error(-4, "The passphrase contains a null character", wallet.migratewallet, None, "pass\0with\0null")
+        self.nodes[0].setmocktime(0)
+        backups = sorted(p.name for p in self.nodes[0].wallets_path.glob(f"encrypted-{mocked_time}*.legacy.bak"))
+        assert_equal(backups, [f"encrypted-{mocked_time}-2.legacy.bak", f"encrypted-{mocked_time}-3.legacy.bak", f"encrypted-{mocked_time}.legacy.bak"])
 
         # Check the wallet is still active post-migration failure.
         # If not, it will throw an exception and abort the test.
@@ -1267,6 +1274,17 @@ class WalletMigrationTest(DigiByteTestFramework):
         # The wallet's database environment is the data directory itself
         assert (datadir / "database").is_dir()
         assert (datadir / ".walletlock").is_file()
+
+        # arg: a backup of a second legacy wallet into the data directory must not replace the unnamed wallet's file
+        node.createwallet(wallet_name="second_legacy", descriptors=False, load_on_startup=False)
+        second = node.get_wallet_rpc("second_legacy")
+        assert_raises_rpc_error(-4, "backup failed", second.backupwallet, str(datadir))
+        second.unloadwallet()
+        shutil.rmtree(datadir / "second_legacy")
+        self.restart_node(0, extra_args=start_args)
+        assert_equal(node.listwallets(), [""])
+        wallet = node.get_wallet_rpc("")
+        assert_equal(wallet.getaddressinfo(address)["ismine"], True)
 
         height = node.getblockcount()
         res = self.migrate_wallet(wallet)

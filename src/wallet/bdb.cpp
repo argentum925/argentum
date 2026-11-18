@@ -730,8 +730,15 @@ bool BerkeleyDatabase::Backup(const std::string& strDest) const
                         LogPrintf("cannot backup to wallet source file %s\n", fs::PathToString(pathDest));
                         return false;
                     }
+                    // arg: never replace a file that is already there. Bitcoin Core overwrites it. An
+                    // argentum 4.14.5 data directory keeps its wallet as wallet.dat in the directory
+                    // itself, so a backup of another wallet into that directory would replace it.
+                    if (fs::exists(pathDest)) {
+                        LogPrintf("cannot backup to %s: the file already exists\n", fs::PathToString(pathDest));
+                        return false;
+                    }
 
-                    fs::copy_file(pathSrc, pathDest, fs::copy_options::overwrite_existing);
+                    fs::copy_file(pathSrc, pathDest, fs::copy_options::none);
                     LogPrintf("copied %s to %s\n", strFile, fs::PathToString(pathDest));
                     return true;
                 } catch (const fs::filesystem_error& e) {

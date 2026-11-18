@@ -25,6 +25,7 @@
 
 #include <QAction>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -211,13 +212,21 @@ void WalletView::encryptWallet()
 
 void WalletView::backupWallet()
 {
+    // arg: a backup does not replace an existing file (see BerkeleyDatabase::Backup). So the dialog does not
+    // ask whether to replace one, and the name is checked here, after the dialog's suffix is added.
     QString filename = GUIUtil::getSaveFileName(this,
         tr("Backup Wallet"), QString(),
         //: Name of the wallet data file format.
-        tr("Wallet Data") + QLatin1String(" (*.dat)"), nullptr);
+        tr("Wallet Data") + QLatin1String(" (*.dat)"), nullptr, /*confirm_overwrite=*/false);
 
     if (filename.isEmpty())
         return;
+
+    if (QFileInfo::exists(filename)) {
+        Q_EMIT message(tr("Backup Failed"), tr("The file %1 already exists. A wallet backup does not replace an existing file. Choose another name.").arg(filename),
+            CClientUIInterface::MSG_ERROR);
+        return;
+    }
 
     if (!walletModel->wallet().backupWallet(filename.toLocal8Bit().data())) {
         Q_EMIT message(tr("Backup Failed"), tr("There was an error trying to save the wallet data to %1.").arg(filename),

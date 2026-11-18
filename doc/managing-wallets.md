@@ -101,6 +101,8 @@ To backup the wallet, the `backupwallet` RPC or the `Backup Wallet` GUI menu ite
 
 In the RPC, the destination parameter must include the name of the file. Otherwise, the command will return an error message like "Error: Wallet backup failed!" for descriptor wallets. If it is a legacy wallet, it will be copied and a file will be created with the default file name `wallet.dat`.
 
+A backup never replaces a file. If the destination file already exists, the RPC fails with "Error: Wallet backup failed!" and the log names the reason, and the GUI reports that the file exists. Choose another name, or move the old file away first. Bitcoin Core overwrites the file; argentum does not, because an original argentum data directory keeps its wallet as `wallet.dat` in the directory itself.
+
 ```
 $ argentum-cli -rpcwallet="wallet-01" backupwallet /home/node01/Backups/backup-01.dat
 ```
@@ -190,6 +192,8 @@ makes a best effort attempt to capture all of these things into Descriptor walle
 unforeseen configurations which result in some scripts being excluded. If a migration fails
 unexpectedly or otherwise misses any scripts, please create an issue on GitHub. A backup of the
 original wallet can be found in the wallet directory with the name `<name>-<timestamp>.legacy.bak`.
+If that name is taken, because an earlier attempt in the same second kept its backup, the name is
+`<name>-<timestamp>-2.legacy.bak`, then `-3`, and so on.
 
 The backup can be restored using the methods discussed in the
 [Restoring the Wallet From a Backup](#16-restoring-the-wallet-from-a-backup) section.

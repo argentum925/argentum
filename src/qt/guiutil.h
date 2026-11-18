@@ -139,10 +139,12 @@ namespace GUIUtil
       @param[in] filter  Filter specification such as "Comma Separated Files (*.csv)"
       @param[out] selectedSuffixOut  Pointer to return the suffix (file type) that was selected (or 0).
                   Can be useful when choosing the save file format based on suffix.
+      @param[in] confirm_overwrite  arg: false when the caller refuses an existing file itself, so that the
+                  dialog does not ask whether to replace it.
      */
     QString getSaveFileName(QWidget *parent, const QString &caption, const QString &dir,
         const QString &filter,
-        QString *selectedSuffixOut);
+        QString *selectedSuffixOut, bool confirm_overwrite = true);
 
     /** Get open filename, convenience wrapper for QFileDialog::getOpenFileName.
 

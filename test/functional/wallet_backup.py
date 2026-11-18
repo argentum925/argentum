@@ -306,6 +306,18 @@ class WalletBackupTest(DigiByteTestFramework):
             assert not unnamed_wallet_file.exists()
             self.nodes[0].backupwallet(self.nodes[0].wallets_path)
             assert unnamed_wallet_file.is_file()
+            # arg: a second backup into that folder finds wallet.dat there and must leave it as it is
+            before = unnamed_wallet_file.read_bytes()
+            assert_raises_rpc_error(-4, "backup failed", self.nodes[1].backupwallet, self.nodes[0].wallets_path)
+            assert_equal(unnamed_wallet_file.read_bytes(), before)
+
+        # arg: a backup never replaces a file that is already there (Bitcoin Core's backupwallet overwrites it).
+        # The file may be another wallet: an argentum 4.14.5 data directory keeps its wallet as wallet.dat.
+        existing_file = self.nodes[0].datadir_path / 'overwrite_check.bak'
+        self.nodes[0].backupwallet(existing_file)
+        before = existing_file.read_bytes()
+        assert_raises_rpc_error(-4, "backup failed", self.nodes[1].backupwallet, existing_file)
+        assert_equal(existing_file.read_bytes(), before)
 
 
 if __name__ == '__main__':

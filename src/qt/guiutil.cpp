@@ -313,7 +313,7 @@ QString ExtractFirstSuffixFromFilter(const QString& filter)
 
 QString getSaveFileName(QWidget *parent, const QString &caption, const QString &dir,
     const QString &filter,
-    QString *selectedSuffixOut)
+    QString *selectedSuffixOut, bool confirm_overwrite)
 {
     QString selectedFilter;
     QString myDir;
@@ -326,7 +326,8 @@ QString getSaveFileName(QWidget *parent, const QString &caption, const QString &
         myDir = dir;
     }
     /* Directly convert path to native OS path separators */
-    QString result = QDir::toNativeSeparators(QFileDialog::getSaveFileName(parent, caption, myDir, filter, &selectedFilter));
+    QString result = QDir::toNativeSeparators(QFileDialog::getSaveFileName(parent, caption, myDir, filter, &selectedFilter,
+        confirm_overwrite ? QFileDialog::Options() : QFileDialog::Options(QFileDialog::DontConfirmOverwrite)));
 
     QString selectedSuffix = ExtractFirstSuffixFromFilter(selectedFilter);
 
