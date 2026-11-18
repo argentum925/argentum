@@ -291,11 +291,21 @@ class WalletBackupTest(DigiByteTestFramework):
         sourcePaths = [
             os.path.join(self.nodes[0].wallets_path, self.default_wallet_name, self.wallet_data_filename),
             os.path.join(self.nodes[0].wallets_path, '.', self.default_wallet_name, self.wallet_data_filename),
-            os.path.join(self.nodes[0].wallets_path, self.default_wallet_name),
-            os.path.join(self.nodes[0].wallets_path)]
+            os.path.join(self.nodes[0].wallets_path, self.default_wallet_name)]
+        # arg: Berkeley DB backs up into a folder by writing wallet.dat inside it, so the wallets folder is the
+        # default wallet's own source only while that wallet is unnamed. It has a name now, and the backup
+        # succeeds, writing an unnamed wallet file into the wallets folder; that is checked below.
+        if self.options.descriptors:
+            sourcePaths.append(os.path.join(self.nodes[0].wallets_path))
 
         for sourcePath in sourcePaths:
             assert_raises_rpc_error(-4, "backup failed", self.nodes[0].backupwallet, sourcePath)
+
+        if not self.options.descriptors:
+            unnamed_wallet_file = self.nodes[0].wallets_path / self.wallet_data_filename
+            assert not unnamed_wallet_file.exists()
+            self.nodes[0].backupwallet(self.nodes[0].wallets_path)
+            assert unnamed_wallet_file.is_file()
 
 
 if __name__ == '__main__':

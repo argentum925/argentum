@@ -400,7 +400,7 @@ class WalletTest(DigiByteTestFramework):
             address = self.nodes[0].getnewaddress()
             privkey = self.nodes[0].dumpprivkey(address)
             self.nodes[0].sendtoaddress(address, 0.1)
-            self.nodes[0].unloadwallet('')
+            self.nodes[0].unloadwallet(self.default_wallet_name)
             # check importaddress on fresh wallet
             self.nodes[0].createwallet('w1', False, True)
             self.nodes[0].importaddress(address)

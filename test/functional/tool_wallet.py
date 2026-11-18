@@ -190,7 +190,9 @@ class ToolWalletTest(DigiByteTestFramework):
         self.assert_raises_tool_error('Error parsing command line arguments: Invalid parameter -foo', '-foo')
         self.assert_raises_tool_error('No method provided. Run `argentum-wallet -help` for valid methods.')
         self.assert_raises_tool_error('Wallet name must be provided when creating a new wallet.', 'create')
-        locked_dir = self.nodes[0].wallets_path
+        self.assert_raises_tool_error('Wallet name must be provided when creating a new wallet.', 'createfromdump')
+        # arg: a legacy wallet's database environment is its own folder, now that the default wallet has a name
+        locked_dir = self.nodes[0].wallets_path / self.default_wallet_name
         error = 'Error initializing wallet database environment "{}"!'.format(locked_dir)
         if self.options.descriptors:
             # Argentum: wallet/sqlite.cpp builds this message from PACKAGE_NAME (AC_INIT
@@ -398,31 +400,6 @@ class ToolWalletTest(DigiByteTestFramework):
         self.write_dump(dump_data, bad_sum_wallet_dump)
         self.assert_raises_tool_error('Error: Checksum is not the correct size', '-wallet=badload', '-dumpfile={}'.format(bad_sum_wallet_dump), 'createfromdump')
         assert not (self.nodes[0].wallets_path / "badload").is_dir()
-        if not self.options.descriptors:
-            os.rename(self.nodes[0].wallets_path / "wallet.dat", self.nodes[0].wallets_path / "../default.wallet.dat")
-            (self.nodes[0].wallets_path / "db.log").unlink(missing_ok=True)
-        self.assert_raises_tool_error('Error: Checksum is not the correct size', '-wallet=', '-dumpfile={}'.format(bad_sum_wallet_dump), 'createfromdump')
-        assert self.nodes[0].wallets_path.exists()
-        assert not (self.nodes[0].wallets_path / "wallet.dat").exists()
-        if not self.options.descriptors:
-            assert not (self.nodes[0].wallets_path / "db.log").exists()
-
-        self.log.info('Checking createfromdump with an unnamed wallet')
-        self.do_tool_createfromdump("", "wallet.dump")
-        assert (self.nodes[0].wallets_path / "wallet.dat").exists()
-        os.unlink(self.nodes[0].wallets_path / "wallet.dat")
-        if not self.options.descriptors:
-            os.rename(self.nodes[0].wallets_path / "../default.wallet.dat", self.nodes[0].wallets_path / "wallet.dat")
-
-            self.log.info('Checking createfromdump with multiple non-directory wallets')
-            assert not (self.nodes[0].wallets_path / "wallet.dat").is_dir()
-            assert (self.nodes[0].wallets_path / "db.log").exists()
-            os.rename(self.nodes[0].wallets_path / "wallet.dat", self.nodes[0].wallets_path / "test.dat")
-            self.assert_raises_tool_error('Error: Checksum is not the correct size', '-wallet=', '-dumpfile={}'.format(bad_sum_wallet_dump), 'createfromdump')
-            assert not (self.nodes[0].wallets_path / "wallet.dat").exists()
-            assert (self.nodes[0].wallets_path / "test.dat").exists()
-            assert (self.nodes[0].wallets_path / "db.log").exists()
-            os.rename(self.nodes[0].wallets_path / "test.dat", self.nodes[0].wallets_path / "wallet.dat")
 
     def test_chainless_conflicts(self):
         self.log.info("Test wallet tool when wallet contains conflicting transactions")
@@ -483,6 +460,15 @@ class ToolWalletTest(DigiByteTestFramework):
         ''')
         self.assert_tool_output(expected_output, "-wallet=conflicts", "info")
 
+    def test_no_create_unnamed(self):
+        self.log.info("Test that unnamed (default) wallets cannot be created")
+
+        self.assert_raises_tool_error("Wallet name cannot be empty", "-wallet=", "create")
+        assert not (self.nodes[0].wallets_path / "wallet.dat").exists()
+
+        self.assert_raises_tool_error("Wallet name cannot be empty", "-wallet=", "-dumpfile=wallet.dump", "createfromdump")
+        assert not (self.nodes[0].wallets_path / "wallet.dat").exists()
+
     def run_test(self):
         self.wallet_path = self.nodes[0].wallets_path / self.default_wallet_name / self.wallet_data_filename
         self.test_invalid_tool_commands_and_args()
@@ -496,6 +482,7 @@ class ToolWalletTest(DigiByteTestFramework):
             self.test_salvage()
         self.test_dump_createfromdump()
         self.test_chainless_conflicts()
+        self.test_no_create_unnamed()
 
 if __name__ == '__main__':
     ToolWalletTest().main()

@@ -378,6 +378,13 @@ std::shared_ptr<CWallet> LoadWallet(WalletContext& context, const std::string& n
 
 std::shared_ptr<CWallet> CreateWallet(WalletContext& context, const std::string& name, std::optional<bool> load_on_start, DatabaseOptions& options, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings)
 {
+    // Wallet must have a non-empty name
+    if (name.empty()) {
+        error = Untranslated("Wallet name cannot be empty");
+        status = DatabaseStatus::FAILED_NEW_UNNAMED;
+        return nullptr;
+    }
+
     uint64_t wallet_creation_flags = options.create_flags;
     const SecureString& passphrase = options.create_passphrase;
 
@@ -490,7 +497,7 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
     // Only migration, restoring the wallet it has just backed up, is allowed to name it.
     if (!allow_unnamed && wallet_name.empty()) {
         error = Untranslated("Wallet name cannot be empty");
-        status = DatabaseStatus::FAILED_INVALID_BACKUP_FILE;
+        status = DatabaseStatus::FAILED_NEW_UNNAMED;
         return nullptr;
     }
 

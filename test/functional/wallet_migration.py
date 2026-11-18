@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import time
+import uuid
 
 from test_framework.address import (
     script_to_p2sh,
@@ -64,7 +65,18 @@ class WalletMigrationTest(DigiByteTestFramework):
             assert_equal(magic, BTREE_MAGIC)
 
     def create_legacy_wallet(self, wallet_name, disable_private_keys=False, blank=False):
-        self.nodes[0].createwallet(wallet_name=wallet_name, descriptors=False, disable_private_keys=disable_private_keys, blank=blank)
+        if wallet_name == "":
+            # arg: createwallet disallows empty wallet names, and Bitcoin Core makes its unnamed legacy wallet
+            # with a previous release, which this tree does not have. Create a temporary named wallet and move
+            # its wallet.dat to the unnamed wallet location, as Core's wallet_startup.py does.
+            temp_name = uuid.uuid4().hex
+            self.nodes[0].createwallet(wallet_name=temp_name, descriptors=False, disable_private_keys=disable_private_keys, blank=blank)
+            self.nodes[0].unloadwallet(temp_name)
+            shutil.move(self.nodes[0].wallets_path / temp_name / "wallet.dat", self.nodes[0].wallets_path / "wallet.dat")
+            shutil.rmtree(self.nodes[0].wallets_path / temp_name)
+            self.nodes[0].loadwallet(wallet_name)
+        else:
+            self.nodes[0].createwallet(wallet_name=wallet_name, descriptors=False, disable_private_keys=disable_private_keys, blank=blank)
         wallet = self.nodes[0].get_wallet_rpc(wallet_name)
         info = wallet.getwalletinfo()
         assert_equal(info["descriptors"], False)
@@ -1221,6 +1233,71 @@ class WalletMigrationTest(DigiByteTestFramework):
         assert_equal(info["descriptors"], True)
         assert_equal(info["format"], "sqlite")
 
+    def test_unnamed_wallet_in_datadir(self):
+        # arg: an Argentum 4.14.5 data directory has no wallets folder. Its wallet is an unnamed Berkeley DB
+        # wallet.dat in the data directory itself, sharing that folder with blocks and chainstate. Bitcoin Core
+        # no longer tests that layout and createwallet can no longer make it, so build it from a named wallet's
+        # file, then check that it loads at startup and migrates.
+        self.log.info("Test an unnamed legacy wallet in a data directory that has no wallets folder")
+        node = self.nodes[0]
+        datadir = node.chain_path
+        unnamed_file = datadir / "wallet.dat"
+        moved_wallets_dir = datadir / "wallets.moved"
+        # A settings file with no wallet list, so that startup finds the wallet as it does in an old data
+        # directory, not through the list that load_on_startup writes
+        settings_file = datadir / "settings_unnamed.json"
+        start_args = self.extra_args[0] + [f"-settings={settings_file}"]
+
+        temp_name = uuid.uuid4().hex
+        wallet = self.create_legacy_wallet(temp_name)
+        address = wallet.getnewaddress()
+        wallet.unloadwallet()
+        self.stop_node(0)
+        shutil.move(node.wallets_path / temp_name / "wallet.dat", unnamed_file)
+        shutil.rmtree(node.wallets_path / temp_name)
+        node.wallets_path.rename(moved_wallets_dir)
+
+        self.start_node(0, extra_args=start_args)
+        assert_equal(node.listwallets(), [""])
+        wallet = node.get_wallet_rpc("")
+        info = wallet.getwalletinfo()
+        assert_equal(info["descriptors"], False)
+        assert_equal(info["format"], "bdb")
+        assert_equal(wallet.getaddressinfo(address)["ismine"], True)
+        # The wallet's database environment is the data directory itself
+        assert (datadir / "database").is_dir()
+        assert (datadir / ".walletlock").is_file()
+
+        height = node.getblockcount()
+        res = self.migrate_wallet(wallet)
+        assert_equal(res["wallet_name"], "")
+        info = wallet.getwalletinfo()
+        assert_equal(info["descriptors"], True)
+        assert_equal(info["format"], "sqlite")
+        assert_equal(wallet.getaddressinfo(address)["ismine"], True)
+        with open(unnamed_file, "rb") as f:
+            assert_equal(f.read(16), b"SQLite format 3\x00")
+        # The backup is in the data directory, and the chain is untouched
+        backup_file = datadir / os.path.basename(res["backup_path"])
+        assert backup_file.is_file()
+        assert (datadir / "blocks").is_dir()
+        assert (datadir / "chainstate").is_dir()
+        assert_equal(node.getblockcount(), height)
+
+        # The migrated wallet loads at startup from the same place
+        self.restart_node(0, extra_args=start_args)
+        assert_equal(node.listwallets(), [""])
+        assert_equal(node.get_wallet_rpc("").getwalletinfo()["format"], "sqlite")
+
+        # Leave the data directory as the tests that follow expect it
+        self.stop_node(0)
+        unnamed_file.unlink()
+        backup_file.unlink()
+        settings_file.unlink(missing_ok=True)
+        moved_wallets_dir.rename(node.wallets_path)
+        # -nowallet: the settings list names wallets that earlier cases removed, and loading it would warn
+        self.start_node(0, extra_args=["-nowallet"])
+
     def test_loaded_wallet_best_block(self):
         self.log.info("Test that migrating a loaded wallet does not rescan blocks it has already processed")
         wallet = self.create_legacy_wallet("processed_blocks")
@@ -1261,6 +1338,7 @@ class WalletMigrationTest(DigiByteTestFramework):
         self.test_failed_backup()
         self.test_loaded_wallet_best_block()
         self.test_wallet_tool_legacy_wallet()
+        self.test_unnamed_wallet_in_datadir()
         # Last: it restarts the node on another chain
         self.test_loading_failure_after_migration()
 

@@ -310,8 +310,18 @@ class MultiWalletTest(DigiByteTestFramework):
         if not self.options.descriptors:
             # This tests the default wallet that BDB makes, so SQLite wallet doesn't need to test this
             # Fail to load duplicate wallets by different ways (directory and filepath)
+            # arg: only the unnamed wallet can be named in two ways (as the wallet folder, and by its file's path).
+            # The default wallet has a name now and createwallet no longer makes an unnamed one, so make one
+            # from a named wallet's file.
+            self.nodes[0].createwallet("unnamed_source")
+            self.nodes[0].unloadwallet("unnamed_source")
+            os.rename(wallet_dir("unnamed_source", "wallet.dat"), wallet_dir("wallet.dat"))
+            shutil.rmtree(wallet_dir("unnamed_source"))
+            self.nodes[0].loadwallet("")
             path = wallet_dir("wallet.dat")
             assert_raises_rpc_error(-35, "Wallet file verification failed. Refusing to load database. Data file '{}' is already loaded.".format(path), self.nodes[0].loadwallet, 'wallet.dat')
+            self.nodes[0].unloadwallet("")
+            os.remove(wallet_dir("wallet.dat"))
 
             # Only BDB doesn't open duplicate wallet files. SQLite does not have this limitation. While this may be desired in the future, it is not necessary
             # Fail to load if one wallet is a copy of another
