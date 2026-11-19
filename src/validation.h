@@ -442,10 +442,15 @@ bool CheckStrictChainId(const CBlockHeader& block, BlockValidationState& state, 
  *  other half, the header's own chain ID: the hash covers it, so header acceptance still checks it on a released header. */
 bool CheckStrictChainIdProof(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight);
 
+/** arg: whether a block on this algorithm may carry a merge-mining proof: sha256d and scrypt only. */
+bool AlgoAllowsMergeMining(int algo);
+
 /** arg: whether header acceptance may skip the checks that read a merge-mining proof, because a low-work headers sync
  *  made them at the header's height and then dropped the proof. True only for a header passed with from_headers_sync
- *  that has the proof flag and no proof. A header that still has its proof is checked in full, whatever the flag says:
- *  a header read from the wire always has both, so a flag set by mistake skips nothing. */
+ *  that has the proof flag and no proof, on an algorithm that allows merge mining (sha256d, scrypt). A header that
+ *  still has its proof is checked in full, whatever the flag says: a header read from the wire always has both, so a
+ *  flag set by mistake skips nothing. A header on any other algorithm is checked in full too, so the skip cannot reach
+ *  the rules of another algorithm. */
 bool HeaderProofCheckedBySync(const CBlockHeader& block, bool from_headers_sync);
 
 /** arg: verify the Equihash 144,5 Wagner solution committed in an equihash block header. A pure

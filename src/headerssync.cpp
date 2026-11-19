@@ -9,6 +9,7 @@
 #include <util/vector.h>
 #include <validation.h> // arg: CheckArgentumHeaderPoW and CheckStrictChainIdProof, the per-header rules applied in both phases
 
+#include <algorithm>
 #include <utility>
 
 // The two constants below are computed using the simulation script in
@@ -186,6 +187,14 @@ bool HeadersSyncState::ValidateAndStoreHeadersCommitments(const std::vector<CBlo
     return true;
 }
 
+// arg: the second phase keeps a header without its reserved field and releases it with zeros there (CompressedHeader),
+// so a header that came with another value would be released as a different header. Both phases refuse it. Only the
+// equihash header form carries the field, and consensus requires zeros in it (ContextualCheckBlockHeader).
+static bool ReservedIsZero(const CBlockHeader& header)
+{
+    return std::all_of(header.nReserved.begin(), header.nReserved.end(), [](uint32_t word) { return word == 0; });
+}
+
 bool HeadersSyncState::ValidateAndProcessSingleHeader(const CBlockHeader& current)
 {
     Assume(m_download_state == State::PRESYNC);
@@ -223,6 +232,11 @@ bool HeadersSyncState::ValidateAndProcessSingleHeader(const CBlockHeader& curren
     BlockValidationState chain_id_state;
     if (!CheckStrictChainIdProof(current, chain_id_state, m_consensus_params, next_height)) {
         LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: %s at height=%i (presync phase)\n", m_id, chain_id_state.GetRejectReason(), next_height);
+        return false;
+    }
+
+    if (!ReservedIsZero(current)) {
+        LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: non-zero reserved field at height=%i (presync phase)\n", m_id, next_height);
         return false;
     }
 
@@ -285,6 +299,10 @@ bool HeadersSyncState::ValidateAndStoreRedownloadedHeader(const CBlockHeader& he
     BlockValidationState chain_id_state;
     if (!CheckStrictChainIdProof(header, chain_id_state, m_consensus_params, next_height)) {
         LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: %s at height=%i (redownload phase)\n", m_id, chain_id_state.GetRejectReason(), next_height);
+        return false;
+    }
+    if (!ReservedIsZero(header)) {
+        LogPrint(BCLog::NET, "Initial headers sync aborted with peer=%d: non-zero reserved field at height=%i (redownload phase)\n", m_id, next_height);
         return false;
     }
 

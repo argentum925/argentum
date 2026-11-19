@@ -12,6 +12,7 @@
 #include <rpc/util.h>
 #include <script/script.h>
 #include <univalue.h>
+#include <validation.h>
 
 using node::NodeContext;
 
@@ -29,7 +30,7 @@ int ParseAuxAlgo(const UniValue& param)
     const int algo = param.isNull()
         ? ALGO_SHA256D
         : GetAlgoByName(param.get_str(), -1);
-    if (algo != ALGO_SHA256D && algo != ALGO_SCRYPT)
+    if (!AlgoAllowsMergeMining(algo))
         throw JSONRPCError(RPC_INVALID_PARAMETER,
                            "auxpow is only allowed on the sha256d and scrypt algorithms");
     return algo;

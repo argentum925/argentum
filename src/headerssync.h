@@ -33,9 +33,9 @@ struct CompressedHeader {
     // arg: carry the equihash header's self-declared nHeight + 256-bit nonce + solution through the
     // buffer, or the rebuilt header omits committed fields -> its hash differs and it fails PoW / fails
     // to connect. The hash covers them, so a peer cannot pad them, and the solution's length is fixed
-    // when it is read. nReserved is consensus-zero, so it is rebuilt as zeros rather than carried: a
-    // header received with a non-zero nReserved would be released with another hash. Inert while
-    // GetAlgo has no case for equihash (nReserved is then never read from the wire).
+    // when it is read. nReserved is consensus-zero, so it is rebuilt as zeros rather than carried. Both
+    // sync phases refuse a header that has another value there (ReservedIsZero in headerssync.cpp), so
+    // the rebuilt header is the one received.
     uint32_t nBlockHeight{0};
     uint256 nNonce256;
     std::vector<unsigned char> nSolution;

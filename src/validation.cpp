@@ -3959,6 +3959,13 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
     }
 }
 
+// arg: the algorithms on which a block may carry a merge-mining proof. One predicate for the rule itself
+// (CheckAuxPowProofOfWork), for the skip that relies on it (HeaderProofCheckedBySync) and for createauxblock.
+bool AlgoAllowsMergeMining(int algo)
+{
+    return algo == ALGO_SHA256D || algo == ALGO_SCRYPT;
+}
+
 // arg: header-level, auxpow-aware PoW check. MOVED here from pow.cpp (Namecoin-style:
 // the block-level wrapper belongs in validation, pow.cpp stays a pure leaf). Native
 // blocks check their own multi-algo PoW hash; merge-mined (auxpow) blocks verify the
@@ -4007,7 +4014,7 @@ bool CheckAuxPowProofOfWork(const CBlockHeader& block, const Consensus::Params& 
         return error("%s : AUX POW is not valid", __func__);
 
     // Merge-mining is only allowed on SHA256D or SCRYPT.
-    if (!(algo == ALGO_SHA256D || algo == ALGO_SCRYPT))
+    if (!AlgoAllowsMergeMining(algo))
         return error("%s : AUX POW is not allowed on this algo", __func__);
 
     if (fCheckHash && !CheckProofOfWork(block.auxpow->getParentBlockPoWHash(algo, params), block.nBits, params))
@@ -4078,7 +4085,9 @@ bool CheckStrictChainIdProof(const CBlockHeader& block, BlockValidationState& st
 
 bool HeaderProofCheckedBySync(const CBlockHeader& block, bool from_headers_sync)
 {
-    return from_headers_sync && block.IsAuxpow() && !block.auxpow;
+    // arg: a sync lets a proof through only on an algorithm that allows merge mining, so the skip is for those alone.
+    // A header that declares another algorithm is checked in full, and the skip cannot reach that algorithm's rules.
+    return from_headers_sync && block.IsAuxpow() && !block.auxpow && AlgoAllowsMergeMining(block.GetAlgo());
 }
 
 // arg: verify the Equihash 144,5 Wagner solution carried by an equihash block header. This is a
@@ -4645,9 +4654,8 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
         // header comes back with what its hash covers (see CompressedHeader for equihash's nReserved), so it is checked
         // here in full, wherever it came from, and so is a header that still has its proof.
         // check_pow also gates rules that do not read the proof: the equihash rules in ContextualCheckBlockHeader.
-        // They are skipped for such a header only because merge mining is refused on every algorithm but sha256d and
-        // scrypt (CheckAuxPowProofOfWork), in both sync phases. Allowing it on another algorithm needs this skip
-        // narrowed first.
+        // The skip does not reach them: it is only for the algorithms that allow merge mining, sha256d and scrypt
+        // (HeaderProofCheckedBySync), and on any other algorithm the header is checked in full.
         const bool check_pow{!HeaderProofCheckedBySync(block, from_headers_sync)};
 
         if (!CheckBlockHeader(block, state, GetConsensus(), check_pow)) {

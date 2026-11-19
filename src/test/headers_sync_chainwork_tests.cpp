@@ -794,6 +794,19 @@ BOOST_FIXTURE_TEST_CASE(accept_synced_header_flag, StrictChainIdSetup)
     BOOST_CHECK_EQUAL(accept(released, /*from_headers_sync=*/true), "");
     BOOST_CHECK(known(released));
 
+    // arg: the skip is only for the algorithms that allow merge mining. The same header on another algorithm is
+    // checked in full with the flag too, and refused for its missing proof.
+    CBlockHeader released_lyra2re2{MergeMinedHeader(genesis, time, ArithToUint256(7), params, /*parent_version=*/1,
+                                                    /*parent_ok=*/true, BLOCK_VERSION_LYRA2RE2)};
+    released_lyra2re2.auxpow.reset();
+    BOOST_REQUIRE(released_lyra2re2.IsAuxpow());
+    BOOST_REQUIRE_EQUAL(released_lyra2re2.GetAlgo(), ALGO_LYRA2RE2);
+    {
+        ASSERT_DEBUG_LOG("auxpow flag set but no auxpow data");
+        BOOST_CHECK_EQUAL(accept(released_lyra2re2, /*from_headers_sync=*/true), "high-hash");
+    }
+    BOOST_CHECK(!known(released_lyra2re2));
+
 #ifndef ABORT_ON_FAILED_ASSUME
     // A header that still has its proof is checked in full with the flag too: a proof whose parent misses the target
     // is refused. A build that aborts on a failed Assume() stops at AcceptBlockHeader's Assume() instead, so this case
@@ -863,6 +876,92 @@ BOOST_AUTO_TEST_CASE(header_proof_checked_by_sync)
     BOOST_CHECK(!HeaderProofCheckedBySync(proof_without_flag, /*from_headers_sync=*/true));
     BOOST_CHECK(!HeaderProofCheckedBySync(native, /*from_headers_sync=*/true));
     BOOST_CHECK(!HeaderProofCheckedBySync(native, /*from_headers_sync=*/false));
+
+    // arg: the skip is for the two algorithms that allow merge mining, which are the only ones a sync lets a proof
+    // through on. A header that declares another algorithm is checked in full, so the skip cannot reach the rules of
+    // another algorithm: the equihash rules hang on the same switch (ContextualCheckBlockHeader).
+    CBlockHeader released_scrypt{released};
+    released_scrypt.nVersion = released.nVersion & ~BLOCK_VERSION_ALGO;
+    BOOST_REQUIRE_EQUAL(released_scrypt.GetAlgo(), ALGO_SCRYPT);
+    BOOST_CHECK(HeaderProofCheckedBySync(released_scrypt, /*from_headers_sync=*/true));
+    const std::vector<std::pair<int32_t, int>> other_algos{
+        {BLOCK_VERSION_LYRA2RE2, ALGO_LYRA2RE2}, {BLOCK_VERSION_GROESTL, ALGO_GROESTL},
+        {BLOCK_VERSION_ARGON2D, ALGO_ARGON2D}, {BLOCK_VERSION_YESCRYPT, ALGO_YESCRYPT}};
+    for (const auto& [algo_bits, algo] : other_algos) {
+        CBlockHeader other{released};
+        other.nVersion = (released.nVersion & ~BLOCK_VERSION_ALGO) | algo_bits;
+        BOOST_REQUIRE(other.IsAuxpow());
+        BOOST_REQUIRE(!other.auxpow);
+        BOOST_REQUIRE_EQUAL(other.GetAlgo(), algo);
+        BOOST_CHECK_MESSAGE(!HeaderProofCheckedBySync(other, /*from_headers_sync=*/true), "the skip applies on algo " << algo);
+    }
+    // The predicate behind the skip, for every algorithm id. No block version decodes to verushash or equihash yet,
+    // so no header can show them above; the predicate must already refuse both.
+    const std::vector<std::pair<int, bool>> allowed{
+        {ALGO_UNKNOWN, false}, {ALGO_SHA256D, true}, {ALGO_SCRYPT, true}, {ALGO_LYRA2RE2, false}, {ALGO_GROESTL, false},
+        {ALGO_ARGON2D, false}, {ALGO_YESCRYPT, false}, {ALGO_VERUSHASH, false}, {ALGO_EQUIHASH, false}};
+    BOOST_CHECK_EQUAL(allowed.size(), size_t{NUM_ALGOS_IMPL} + 1);
+    for (const auto& [algo, expected] : allowed) {
+        BOOST_CHECK_MESSAGE(AlgoAllowsMergeMining(algo) == expected, "merge mining on algo " << algo);
+    }
+}
+
+// arg: the second phase of a low-work headers sync keeps each header without the reserved field and rebuilds it as
+// zeros (CompressedHeader), so a header that came with another value there would be released as a different header.
+// Both phases refuse such a header. The field is read from the wire only in the equihash header form, so these headers
+// set it in memory; in their header form the hash does not cover it, and nothing else about the header changes.
+// The check reads the field and not the algorithm, so it is shown on headers of three algorithms (scrypt, sha256d,
+// lyra2re2) and on one that carries the equihash version bits.
+// Control: with the field at zero the same header passes both phases, and every released header is the one received.
+BOOST_AUTO_TEST_CASE(headers_sync_refuses_nonzero_reserved)
+{
+    const Consensus::Params& params{Params().GetConsensus()};
+    const CBlockIndex* chain_start{WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(params.hashGenesisBlock))};
+    std::vector<CBlockHeader> base;
+    GenerateHeaders(base, 3, params.hashGenesisBlock, Params().GenesisBlock().nVersion, Params().GenesisBlock().nTime,
+                    ArithToUint256(0), Params().GenesisBlock().nBits);
+
+    const int32_t no_algo_bits{Params().GenesisBlock().nVersion & ~BLOCK_VERSION_ALGO};
+    BOOST_REQUIRE_EQUAL(GetAlgo(no_algo_bits), ALGO_SCRYPT);
+    BOOST_REQUIRE_EQUAL(GetAlgo(no_algo_bits | BLOCK_VERSION_SHA256D), ALGO_SHA256D);
+    BOOST_REQUIRE_EQUAL(GetAlgo(no_algo_bits | BLOCK_VERSION_LYRA2RE2), ALGO_LYRA2RE2);
+    // RESTORE-WITH-ALGO-SWAP: the equihash bits decode as scrypt today, so the last arm is a second scrypt header in
+    // the 80-byte form. Once they decode as equihash, FindProofOfWork (it steps nNonce) and the equal-hash check below
+    // no longer fit that header form: build the arm for the equihash form then.
+    for (const int32_t version : {no_algo_bits, no_algo_bits | BLOCK_VERSION_SHA256D, no_algo_bits | BLOCK_VERSION_LYRA2RE2,
+                                  no_algo_bits | BLOCK_VERSION_EQUIHASH}) {
+        CBlockHeader clean;
+        clean.nVersion = version;
+        clean.hashPrevBlock = base.back().GetHash();
+        clean.hashMerkleRoot = ArithToUint256(0);
+        clean.nTime = base.back().nTime + 1;
+        clean.nBits = base.back().nBits;
+        FindProofOfWork(clean);
+        std::vector<CBlockHeader> chain{base};
+        chain.push_back(clean);
+
+        const auto [clean_first, clean_second] = SyncRefuses(params, chain_start, base, clean);
+        BOOST_CHECK(!clean_first);
+        BOOST_CHECK(!clean_second);
+        HeadersSyncState sync(0, params, chain_start, chain_start->nChainWork + CalculateHeadersWork(base, *chain_start));
+        BOOST_REQUIRE(sync.ProcessNextHeaders(base, true).success);
+        const auto released = sync.ProcessNextHeaders(chain, true);
+        BOOST_REQUIRE(released.success);
+        BOOST_REQUIRE_EQUAL(released.pow_validated_headers.size(), chain.size());
+        for (size_t i = 0; i < chain.size(); ++i) {
+            BOOST_CHECK(released.pow_validated_headers[i].GetHash() == chain[i].GetHash());
+            BOOST_CHECK(released.pow_validated_headers[i].nReserved == chain[i].nReserved);
+        }
+
+        for (size_t word = 0; word < clean.nReserved.size(); ++word) {
+            CBlockHeader marked{clean};
+            marked.nReserved[word] = 1;
+            BOOST_REQUIRE(marked.GetHash() == clean.GetHash());
+            const auto [first, second] = SyncRefuses(params, chain_start, base, marked);
+            BOOST_CHECK_MESSAGE(first, "the first phase took a version " << version << " header with nReserved[" << word << "] set");
+            BOOST_CHECK_MESSAGE(second, "the second phase took a version " << version << " header with nReserved[" << word << "] set");
+        }
+    }
 }
 
 // arg: HeadersProveWork proves claimed work before the low-work check believes it. The wire behaviour is in

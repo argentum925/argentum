@@ -167,6 +167,7 @@ BASE_SCRIPTS = [
     'p2p_headers_sync_auxpow.py',
     'p2p_headers_sync_padded_proofs.py',
     'p2p_headers_sync_retry.py',
+    'p2p_headers_sync_equihash_reserved.py',
     'p2p_segwit.py',
     'feature_maxuploadtarget.py',
     'mempool_updatefromblock.py',
