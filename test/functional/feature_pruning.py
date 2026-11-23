@@ -505,7 +505,8 @@ class PruneTest(DigiByteTestFramework):
     def test_scanblocks_pruned(self):
         node = self.nodes[5]
         genesis_blockhash = node.getblockhash(0)
-        false_positive_spk = bytes.fromhex("001400000000000000000000000000000000000cadcb")
+        # arg: the first false positive for argentum's regtest genesis block (see rpc_scanblocks.py)
+        false_positive_spk = bytes.fromhex("00140000000000000000000000000000000000018c0b")
 
         assert genesis_blockhash in node.scanblocks(
             "start", [{"desc": f"raw({false_positive_spk.hex()})"}], 0, 0)['relevant_blocks']
