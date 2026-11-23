@@ -91,7 +91,11 @@ class PruneTest(DigiByteTestFramework):
             ["-maxreceivebuffer=20000"],
             ["-prune=550", "-blockfilterindex=1"],
         ]
-        self.rpc_timeout = 120
+        # arg: 600, not 120. With -checkblockindex (on for every node, as in Bitcoin's test) a node re-checks its
+        # whole block index after each header while it holds cs_main. This chain is about 8 times Bitcoin's
+        # (12,209 blocks, Bitcoin's 1,553), so one batch of thousands of headers keeps an RPC call waiting for
+        # one to two minutes; each call may take half of this value.
+        self.rpc_timeout = 600
 
     def generate_small_blocks(self, node, n, sync_nodes=None):
         # arg: in batches of 250, so that no single generate call runs long
@@ -177,7 +181,7 @@ class PruneTest(DigiByteTestFramework):
         # Create stale blocks in manageable sized chunks
         self.log.info("Mine 24 (stale) blocks on Node 1, followed by 25 (main chain) block reorg from Node 0, for 12 rounds")
 
-        for _ in range(12):
+        for i in range(12):
             # Disconnect node 0 so it can mine a longer reorg chain without knowing about node 1's soon-to-be-stale chain
             # Node 2 stays connected, so it hears about the stale blocks and then reorg's when node0 reconnects
             self.disconnect_nodes(0, 1)
@@ -192,6 +196,12 @@ class PruneTest(DigiByteTestFramework):
             self.connect_nodes(0, 1)
             self.connect_nodes(0, 2)
             self.sync_blocks(self.nodes[0:3])
+
+            # arg: after the first round, the same extra small blocks as in test_height_min. They put
+            # reorg_test's fork point (MIN_BLOCKS_TO_KEEP - 1 below the tip) 13 blocks into this round,
+            # where Bitcoin's test has it, so node 1 first switches to this round's stale fork.
+            if i == 0:
+                self.generate_small_blocks(self.nodes[0], EXTRA_BLOCKS, self.nodes[0:3])
 
         self.log.info(f"Usage can be over target because of high stale rate: {calc_usage(self.prunedir)}")
 
@@ -209,9 +219,6 @@ class PruneTest(DigiByteTestFramework):
 
         # We've now switched to our previously mined-24 block fork on node 1, but that's not what we want
         # So invalidate that fork as well, until we're on the same chain as node 0/2 (but at an ancestor 3840 blocks ago)
-        # arg: not here. The fork point lies in the small blocks mined by test_height_min, below
-        # every stale fork, so invalidating it invalidates them all and this loop does not run;
-        # node 1 is already at forkheight - 1 on the main chain.
         mainchainhash = self.nodes[0].getblockhash(self.forkheight - 1)
         curhash = self.nodes[1].getblockhash(self.forkheight - 1)
         while curhash != mainchainhash:
@@ -229,9 +236,11 @@ class PruneTest(DigiByteTestFramework):
         self.generate_small_blocks(self.nodes[1], 300 + EXTRA_BLOCKS)
 
         self.log.info("Reconnect nodes")
-        self.connect_nodes(0, 1)
-        self.connect_nodes(1, 2)
-        # arg: node 2 disconnects 3840 blocks here (heights 1033 to 4872), 288 in Bitcoin's test
+        # arg: no handshake wait here. Node 0 takes node 1's 3852 headers while it holds cs_main, which outlasts
+        # connect_nodes' 60 s wait; the sync_blocks below shows that both links work, with a longer wait.
+        self.connect_nodes(0, 1, wait_for_connect=False)
+        self.connect_nodes(1, 2, wait_for_connect=False)
+        # arg: node 2 disconnects 3840 blocks here (heights 4585 to 8424), 288 in Bitcoin's test
         self.sync_blocks(self.nodes[0:3], timeout=900)
 
         self.log.info(f"Verify height on node 2: {self.nodes[2].getblockcount()}")
@@ -386,7 +395,7 @@ class PruneTest(DigiByteTestFramework):
         self.log.info("Syncing node 5 to test wallet")
         self.connect_nodes(0, 5)
         nds = [self.nodes[0], self.nodes[5]]
-        # arg: 8657 blocks to sync here, 1553 in Bitcoin's test
+        # arg: 12209 blocks to sync here, 1553 in Bitcoin's test
         self.sync_blocks(nds, wait=5, timeout=600)
         self.restart_node(5, extra_args=["-prune=550", "-blockfilterindex=1"]) # restart to trigger rescan
         self.log.info("Success")
@@ -426,61 +435,71 @@ class PruneTest(DigiByteTestFramework):
         #                   \
         #                    +...+(4596)
         #
+        # arg: then mine 3552 small blocks on N0, synced to N1 and N2
+        # N0=N1=N2 **...*(4572) *...**(4597) **...*(8149)
+        #
         # repeat this process until you have 12 stale forks hanging off the
         # main chain on N1 and N2
-        # N0    *************************...***************************(4872)
+        # N0    *************************...***************************(8424)
         #
-        # N1=N2 **...*(4572) *...**(4597) *..         ..**(4847) *...**(4872)
-        #                   \            \                      \
-        #                    +...+(4596)  &..                    $...$(4871)
+        # N1=N2 **...*(4572) *...**(4597) **...*(8149) *..         ..**(8399) *...**(8424)
+        #                   \                         \                      \
+        #                    +...+(4596)               &..                    $...$(8423)
 
         # Save some current chain state for later use
-        self.mainchainheight = self.nodes[2].getblockcount()  # 4872
+        self.mainchainheight = self.nodes[2].getblockcount()  # 8424
         self.mainchainhash2 = self.nodes[2].getblockhash(self.mainchainheight)
 
         self.log.info(f"Check that we can survive a {MIN_BLOCKS_TO_KEEP} block reorg still")
-        self.reorg_test()  # (1033, )
+        self.reorg_test()  # (4585, )
         # Now create a 3840 block reorg by mining a longer chain on N1
         # First disconnect N1
-        # Then invalidate 1033 on main chain so height is 1032 on main chain
-        # (the stale forks hang off heights 4572 to 4871, so they become invalid too)
-        # N1   **...*(1032)X..
+        # Then invalidate 4585 on main chain and 4584 on fork so height is 4584 on main chain
+        # N1   **...*(4572) **...**(4584)X..
+        #                  \
+        #                   ++...+(4583)X..
         #
         # Now mine 3852 more blocks on N1
-        # N1    **...*(1032) @@...@(4884)
-        #                   \
-        #                    X...
+        # N1    **...*(4572) **...**(4584) @@...@(8436)
+        #                 \               \
+        #                  \               X...
+        #                   \                 \
+        #                    ++...+(4583)X..   ..
         #
         # Reconnect nodes and mine 3552 small and 220 large blocks on N0
-        # N1    **...*(1032) @@...@@@(8656)
-        #                   \
-        #                    X...
+        # N1    **...*(4572) **...**(4584) @@...@@@(12208)
+        #                 \               \
+        #                  \               X...
+        #                   \                 \
+        #                    ++...+(4583)X..   ..
         #
-        # N2    **...*(1032) @@...@@@(8656)
-        #                   \
-        #                    *...**(4872)
+        # N2    **...*(4572) **...**(4584) @@...@@@(12208)
+        #                 \               \
+        #                  \               *...**(8424)
+        #                   \                 \
+        #                    ++...++(4596)     ..
         #
-        # N0    **...*(1032) @@...@@@(8656)
-        #                   \
-        #                    *...**(4872)
+        # N0    ********************(4584) @@...@@@(12208)
+        #                                 \
+        #                                  *...**(8424)
 
         self.log.info("Test that we can rerequest a block we previously pruned if needed for a reorg")
         self.reorg_back()
-        # Verify that N2 still has block 1033 on current chain (@), but not on main chain (*)
-        # Invalidate 1033 on current chain (@) on N2 and we should be able to reorg to
+        # Verify that N2 still has block 4585 on current chain (@), but not on main chain (*)
+        # Invalidate 4585 on current chain (@) on N2 and we should be able to reorg to
         # original main chain (*), but will require redownload of some blocks
         # In order to have a peer we think we can download from, must also perform this invalidation
         # on N0 and mine a new longest chain to trigger.
         # Final result:
-        # N0    **...*(1032) **...****(8657)
-        #                   \
-        #                    X@...@@@(8656)
+        # N0    ********************(4584) **...****(12209)
+        #                                 \
+        #                                  X@...@@@(12208)
         #
-        # N2    **...*(1032) **...****(8657)
-        #                   \
-        #                    X@...@@@(8656)
+        # N2    ********************(4584) **...****(12209)
+        #                                 \
+        #                                  X@...@@@(12208)
         #
-        # N1 doesn't change because 1033 on main chain (*) is invalid
+        # N1 doesn't change because 4585 on main chain (*) is invalid
 
         self.log.info("Test manual pruning with block indices")
         self.manual_test(3, use_timestamp=False)
