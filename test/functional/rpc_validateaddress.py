@@ -13,15 +13,13 @@ locations). Both premises are false here:
     -- see kernel/chainparams.cpp. So every bc1/tb1 vector is only ever an
     *invalid* address for this chain, and the upstream tables could never
     exercise a successful decode.
-  * bech32::LocateErrors() is not wired up in key_io.cpp (see the TODO there),
-    so argentum returns "Invalid address format" with an empty error_locations
-    array where upstream returns a specific message plus indices.
 
 The tables below are therefore re-derived for argentum. The witness programs
 and scriptPubKeys are the published BIP-173/BIP-350 ones (they are chain
 independent); only the address strings are re-encoded with argentum's regtest
 HRP, using an encoder independent of the node, and the expected error strings
-are read off src/key_io.cpp DecodeDestination().
+are read off src/key_io.cpp DecodeDestination() and, for a string that does not
+decode, bech32::LocateErrors() (src/bech32.cpp).
 """
 
 from test_framework.test_framework import DigiByteTestFramework
@@ -94,14 +92,17 @@ VALID_DATA = [
     ),
 ]
 
-# (address, exact error string from key_io.cpp DecodeDestination)
+# (address, exact error string from key_io.cpp DecodeDestination[, error_locations])
 INVALID_DATA = [
     # -- Bech32 strings that reach the argentum HRP branch --------------------
-    # Last checksum character flipped. argentum does not run LocateErrors(),
-    # so this falls through to the generic message.
-    ("agrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kwvg4kp", "Invalid address format"),
-    # Mixed case is rejected by bech32::CheckCharacters().
-    ("AGRT1qw508d6qejxtdg4y5r3zarvary0c5xw7kwvg4kr", "Invalid address format"),
+    # Last checksum character flipped ("r" -> "p"); LocateErrors() finds it at index 43.
+    ("agrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kwvg4kp", "Invalid Bech32 checksum", [43]),
+    # Mixed case is never bech32, so key_io.cpp reports it as base58 (see the arg: comment there);
+    # "0" is not a base58 character, so it does not decode as base58 either.
+    (
+        "AGRT1qw508d6qejxtdg4y5r3zarvary0c5xw7kwvg4kr",
+        "Invalid or unsupported Segwit (Bech32) or Base58 encoding.",
+    ),
     # HRP "agrt" with an empty data section.
     ("agrt1vyrgrj", "Empty Bech32 data section"),
     # Witness v0 with a 16-byte program: neither P2WPKH nor P2WSH.
@@ -216,13 +217,11 @@ class ValidateAddressMainTest(DigiByteTestFramework):
         # Re-validating the node's own canonical encoding is idempotent.
         assert_equal(self.nodes[0].validateaddress(canonical), info)
 
-    def check_invalid(self, addr, error_str):
+    def check_invalid(self, addr, error_str, error_locations=[]):
         res = self.nodes[0].validateaddress(addr)
         assert_equal(res["isvalid"], False)
         assert_equal(res["error"], error_str)
-        # key_io.cpp does not call bech32::LocateErrors(), so this is always
-        # empty; it is asserted so that wiring it up cannot go unnoticed.
-        assert_equal(res["error_locations"], [])
+        assert_equal(res["error_locations"], error_locations)
         assert "address" not in res
         assert "scriptPubKey" not in res
 
@@ -232,8 +231,8 @@ class ValidateAddressMainTest(DigiByteTestFramework):
             self.check_valid(addr, canonical, spk, describe)
 
         self.log.info("Malformed and foreign-network addresses are rejected with the expected error")
-        for (addr, error_str) in INVALID_DATA:
-            self.check_invalid(addr, error_str)
+        for (addr, error_str, *error_locations) in INVALID_DATA:
+            self.check_invalid(addr, error_str, *error_locations)
 
     def run_test(self):
         self.test_validateaddress()

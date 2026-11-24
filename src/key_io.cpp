@@ -81,6 +81,14 @@ public:
     std::string operator()(const PubKeyDestination& pk) const { return {}; }
 };
 
+//! arg: true if the string has both lower- and upper-case ASCII letters.
+bool HasMixedCase(const std::string& str)
+{
+    const bool lower{std::any_of(str.begin(), str.end(), [](char c) { return c >= 'a' && c <= 'z'; })};
+    const bool upper{std::any_of(str.begin(), str.end(), [](char c) { return c >= 'A' && c <= 'Z'; })};
+    return lower && upper;
+}
+
 CTxDestination DecodeDestination(const std::string& str, const CChainParams& params, std::string& error_str, std::vector<int>* error_locations)
 {
     std::vector<unsigned char> data;
@@ -121,7 +129,10 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
             error_str = "Invalid or unsupported Base58-encoded address.";
         }
         return CNoDestination();
-    } else if (!is_bech32) {
+    } else if (!is_bech32 || HasMixedCase(str)) {
+        // arg: a mixed-case string is never bech32 (BIP 173), but a base58 address nearly always is. A
+        // mainnet P2PKH address starting "Ag" or "AG" lower-cases to the "ag" prefix, so a mistyped one
+        // gets the base58 error here instead of bech32's error locations.
         // Try Base58 decoding without the checksum, using a much larger max length
         if (!DecodeBase58(str, data, 100)) {
             error_str = "Invalid or unsupported Segwit (Bech32) or Base58 encoding.";
@@ -203,12 +214,9 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
     }
 
     // Perform Bech32 error location
-    // TODO: Implement bech32::LocateErrors for DigiByte
-    // auto res = bech32::LocateErrors(str);
-    // error_str = res.first;
-    // if (error_locations) *error_locations = std::move(res.second);
-    error_str = "Invalid address format";
-    if (error_locations) error_locations->clear();
+    auto res = bech32::LocateErrors(str);
+    error_str = res.first;
+    if (error_locations) *error_locations = std::move(res.second);
     return CNoDestination();
 }
 } // namespace

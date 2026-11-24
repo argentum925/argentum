@@ -164,4 +164,33 @@ BOOST_AUTO_TEST_CASE(key_io_invalid)
     }
 }
 
+
+// arg: a mainnet P2PKH address can begin with "Ag" or "AG", which lower-cases to the mainnet bech32
+// prefix "ag". A mistyped one must get the base58 error, not bech32 error locations; a single-case
+// bech32 string with an error must still get its locations. The addresses were made with the test
+// framework's encoders (base58 version 23 for a hash of a fixed label; the BIP 173 P2WPKH program
+// with HRP "ag"), then one character was changed.
+BOOST_AUTO_TEST_CASE(key_io_mainnet_ag_prefix_errors)
+{
+    SelectParams(ChainType::MAIN);
+    std::string error;
+    std::vector<int> locations;
+
+    BOOST_CHECK(IsValidDestination(DecodeDestination("AGHLXQJ91hrYZmLX7xGTTF1v9fv83pWWZe", error, &locations)));
+    BOOST_CHECK_EQUAL(error, "");
+
+    BOOST_CHECK(!IsValidDestination(DecodeDestination("AGHLXQJ91h2YZmLX7xGTTF1v9fv83pWWZe", error, &locations)));
+    BOOST_CHECK_EQUAL(error, "Invalid checksum or length of Base58 address (P2PKH or P2SH)");
+    BOOST_CHECK(locations.empty());
+
+    BOOST_CHECK(IsValidDestination(DecodeDestination("ag1qw508d6qejxtdg4y5r3zarvary0c5xw7kzkrqur", error, &locations)));
+
+    for (const std::string& typo : {std::string{"ag1qw508d6qejxtdg4y5r3zarvary0c5xw7kzkrquq"}, std::string{"AG1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KZKRQUQ"}}) {
+        locations.clear();
+        BOOST_CHECK(!IsValidDestination(DecodeDestination(typo, error, &locations)));
+        BOOST_CHECK_EQUAL(error, "Invalid Bech32 checksum");
+        BOOST_CHECK(locations == std::vector<int>{41});
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

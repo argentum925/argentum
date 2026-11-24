@@ -11,29 +11,31 @@ from test_framework.util import (
     assert_raises_rpc_error,
 )
 
-# Argentum regtest addresses
-BECH32_VALID = 'agrt1q0xcqpzrky6eff2g52qdye53xkk9jxkvr439nec'
-BECH32_VALID_CAPITALS = 'DGBRT1QPLMTZKC2XHARPPZDLNPAQL78RSHJ68U38MUXH'
-BECH32_VALID_MULTISIG = 'dgbrt1qdg3myrgvzw7ml9q0ejxhlkyxm7vl9r56yzkfgvzclrf4hkpx9yfqkknkfh'
+# arg: Bitcoin Core's vectors carried from HRP "bcrt" to "agrt" (same length, so every error
+# position is unchanged): valid strings re-encoded, and checksum errors put back at the same
+# positions. Bitcoin's Base58 vectors hold as they are (regtest versions 111/196 are Bitcoin's).
+BECH32_VALID = 'agrt1qtmp74ayg7p24uslctssvjm06q5phz4yrvcmjzq'
+BECH32_VALID_CAPITALS = 'AGRT1QPLMTZKC2XHARPPZDLNPAQL78RSHJ68U3M87D00'
+BECH32_VALID_MULTISIG = 'agrt1qdg3myrgvzw7ml9q0ejxhlkyxm7vl9r56yzkfgvzclrf4hkpx9yfquwcu4w'
 
-BECH32_INVALID_BECH32 = 'dgbrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq0f0gl9'
-BECH32_INVALID_BECH32M = 'dgbrt1qw508d6qejxtdg4y5r3zarvary0c5xw7klmwc4k'
-BECH32_INVALID_VERSION = 'dgbrt130xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqxp9x0t'
-BECH32_INVALID_SIZE = 'agrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6dect2'  # v0 witness, 41-byte program
-BECH32_INVALID_V0_SIZE = 'dgbrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kqqzq6ha3'
-BECH32_INVALID_PREFIX = 'dgb1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7k5pxtuk'
-BECH32_TOO_LONG = 'dgbrt1q049edschfnwystcqnsvyfpj23mpsg3jcedq9xv049edschfnwystcqnsvyfpj23mpsg3jcedq9xv049edschfnwystcqnsvyfpj23m'
-BECH32_ONE_ERROR = 'dgbrt1q049edschfnwystcqnsvyfpj23mpsg3jcedq9xv'
-BECH32_ONE_ERROR_CAPITALS = 'DGBRT1QPLMTZKC2XHARPPZDLNPAQL78RSHJ68U38MUXH'
-BECH32_TWO_ERRORS = 'dgbrt1qax9suht3qv95sw33xavx8crpxduefdrsvgsklu'
-BECH32_NO_SEPARATOR = 'dgbrtq049ldschfnwystcqnsvyfpj23mpsg3jcedq9xv'
-BECH32_INVALID_CHAR = 'dgbrt1q04oldschfnwystcqnsvyfpj23mpsg3jcedq9xv'
-BECH32_MULTISIG_TWO_ERRORS = 'dgbrt1qdg3myrgvzw7ml8q0ejxhlkyxn7vl9r56yzkfgvzclrf4hkpx9yfqkknkfh'
-BECH32_WRONG_VERSION = 'dgbrt1ptmp74ayg7p24uslctssvjm06q5phz4yrgndnyh'
+BECH32_INVALID_BECH32 = 'agrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqx5shmx'
+BECH32_INVALID_BECH32M = 'agrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kmscenp'
+BECH32_INVALID_VERSION = 'agrt130xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vq0u6etg'
+BECH32_INVALID_SIZE = 'agrt1s0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7v8n0nx0muaewav25jaygxj'
+BECH32_INVALID_V0_SIZE = 'agrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kqq3fcfgt'
+BECH32_INVALID_PREFIX = 'bc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7k7grplx'
+BECH32_TOO_LONG = 'agrt1q049edschfnwystcqnsvyfpj23mpsg3jcedq9xv049edschfnwystcqnsvyfpj23mpsg3jcedq9xv049edschfnwystcqnsvyfpj23m'
+BECH32_ONE_ERROR = 'agrt1q049edschfnwystcqnsvyfpj23mpsg3jcnfrlhq'
+BECH32_ONE_ERROR_CAPITALS = 'AGRT1QPLMTZKC2XHARPPZDLNPAQL78RSHJ68U3287D00'
+BECH32_TWO_ERRORS = 'agrt1qax9suht3qv95sw33xavx8crpxduefdrsxvnvwu'
+BECH32_NO_SEPARATOR = 'agrtq049ldschfnwystcqnsvyfpj23mpsg3jcedq9xv'
+BECH32_INVALID_CHAR = 'agrt1q04oldschfnwystcqnsvyfpj23mpsg3jcedq9xv'
+BECH32_MULTISIG_TWO_ERRORS = 'agrt1qdg3myrgvzw7ml8q0ejxhlkyxn7vl9r56yzkfgvzclrf4hkpx9yfquwcu4w'
+BECH32_WRONG_VERSION = 'agrt1ptmp74ayg7p24uslctssvjm06q5phz4yrvcmjzq'
 
-BASE58_VALID = 't1HLHCmYY7YBZyNGYETdaWDFyjHppENiUS'
+BASE58_VALID = 'mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn'
 BASE58_INVALID_PREFIX = '17VZNX1SN5NtKa8UQFxwQbFeFc3iqRYhem'
-BASE58_INVALID_CHECKSUM = 't1HLHCmYY7YBZyNGYETdaWDFyjHppENiUT'
+BASE58_INVALID_CHECKSUM = 'mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJJfn'
 BASE58_INVALID_LENGTH = '2VKf7XKMrp4bVNVmuRbyCewkP8FhGLP2E54LHDPakr9Sq5mtU2'
 
 INVALID_ADDRESS = 'asfah14i8fajz0123f'
@@ -53,53 +55,48 @@ class InvalidAddressErrorMessageTest(DigiByteTestFramework):
         assert 'error' not in info
         assert 'error_locations' not in info
 
-    def check_invalid(self, addr, error_str=None, error_locations=None):
+    def check_invalid(self, addr, error_str, error_locations=None):
         res = self.nodes[0].validateaddress(addr)
         assert not res['isvalid']
-        if error_str is not None:
-            assert_equal(res['error'], error_str)
-        else:
-            # For DigiByte, just verify an error field exists for invalid addresses
-            assert 'error' in res, f"Expected error field for invalid address {addr}, got: {res}"
+        assert_equal(res['error'], error_str)
         if error_locations:
             assert_equal(res['error_locations'], error_locations)
         else:
-            if 'error_locations' in res:
-                assert_equal(res['error_locations'], [])
+            assert_equal(res['error_locations'], [])
 
     def test_validateaddress(self):
-        # Test invalid DigiByte bech32 addresses (should use dgbrt1 prefix)
-        invalid_bech32_cases = [
-            "bcrt1qtmp74ayg7p24uslctssvjm06q5phz4yrrhkqgv",  # Bitcoin regtest prefix
-            "dgb1qtmp74ayg7p24uslctssvjm06q5phz4yr8a2kw9",   # Mainnet prefix
-            "dgbrt1invalid_bech32_checksum",                    # Invalid checksum
-            "dgbrt1qtmp74ayg7p24uslctssvjm06q5phz4yr",         # Truncated
-        ]
-        for addr in invalid_bech32_cases:
-            self.check_invalid(addr)
+        # Invalid Bech32
+        self.check_invalid(BECH32_INVALID_SIZE, "Invalid Bech32 address program size (41 bytes)")
+        self.check_invalid(BECH32_INVALID_PREFIX, 'Invalid or unsupported Segwit (Bech32) or Base58 encoding.')
+        self.check_invalid(BECH32_INVALID_BECH32, 'Version 1+ witness address must use Bech32m checksum')
+        self.check_invalid(BECH32_INVALID_BECH32M, 'Version 0 witness address must use Bech32 checksum')
+        self.check_invalid(BECH32_INVALID_VERSION, 'Invalid Bech32 address witness version')
+        self.check_invalid(BECH32_INVALID_V0_SIZE, "Invalid Bech32 v0 address program size (21 bytes), per BIP141")
+        self.check_invalid(BECH32_TOO_LONG, 'Bech32 string too long', list(range(90, 108)))
+        self.check_invalid(BECH32_ONE_ERROR, 'Invalid Bech32 checksum', [9])
+        self.check_invalid(BECH32_TWO_ERRORS, 'Invalid Bech32 checksum', [22, 43])
+        self.check_invalid(BECH32_ONE_ERROR_CAPITALS, 'Invalid Bech32 checksum', [38])
+        self.check_invalid(BECH32_NO_SEPARATOR, 'Missing separator')
+        self.check_invalid(BECH32_INVALID_CHAR, 'Invalid Base 32 character', [8])
+        self.check_invalid(BECH32_MULTISIG_TWO_ERRORS, 'Invalid Bech32 checksum', [19, 30])
+        self.check_invalid(BECH32_WRONG_VERSION, 'Invalid Bech32 checksum', [5])
 
-        # Use predefined valid Argentum addresses
+        # Valid Bech32
         self.check_valid(BECH32_VALID)
-        # Note: Legacy address validation skipped as this test focuses on bech32 validation
+        self.check_valid(BECH32_VALID_CAPITALS)
+        self.check_valid(BECH32_VALID_MULTISIG)
 
-        # Test invalid Base58 addresses  
-        invalid_base58_cases = [
-            "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",  # Bitcoin mainnet (invalid prefix on Argentum)
-            "t1HLHCmYY7YBZyNGYETdaWDFyjHppENiUT",   # Invalid checksum (BASE58_INVALID_CHECKSUM)
-            "invalid_base58_checksum123",           # Invalid format
-        ]
-        for addr in invalid_base58_cases:
-            self.check_invalid(addr)
+        # Invalid Base58
+        self.check_invalid(BASE58_INVALID_PREFIX, 'Invalid or unsupported Base58-encoded address.')
+        self.check_invalid(BASE58_INVALID_CHECKSUM, 'Invalid checksum or length of Base58 address (P2PKH or P2SH)')
+        self.check_invalid(BASE58_INVALID_LENGTH, 'Invalid checksum or length of Base58 address (P2PKH or P2SH)')
 
-        # Invalid address formats
-        invalid_formats = [
-            "not_an_address",
-            "",
-            "123",
-            "invalid_format_test"
-        ]
-        for addr in invalid_formats:
-            self.check_invalid(addr)
+        # Valid Base58
+        self.check_valid(BASE58_VALID)
+
+        # Invalid address format
+        self.check_invalid(INVALID_ADDRESS, 'Invalid or unsupported Segwit (Bech32) or Base58 encoding.')
+        self.check_invalid(INVALID_ADDRESS_2, 'Invalid or unsupported Segwit (Bech32) or Base58 encoding.')
 
         node = self.nodes[0]
 
@@ -111,7 +108,7 @@ class InvalidAddressErrorMessageTest(DigiByteTestFramework):
     def test_getaddressinfo(self):
         node = self.nodes[0]
 
-        assert_raises_rpc_error(-5, "Invalid Bech32 v0 address program size (41 bytes), per BIP141", node.getaddressinfo, BECH32_INVALID_SIZE)
+        assert_raises_rpc_error(-5, "Invalid Bech32 address program size (41 bytes)", node.getaddressinfo, BECH32_INVALID_SIZE)
         assert_raises_rpc_error(-5, "Invalid or unsupported Segwit (Bech32) or Base58 encoding.", node.getaddressinfo, BECH32_INVALID_PREFIX)
         assert_raises_rpc_error(-5, "Invalid or unsupported Base58-encoded address.", node.getaddressinfo, BASE58_INVALID_PREFIX)
         assert_raises_rpc_error(-5, "Invalid or unsupported Segwit (Bech32) or Base58 encoding.", node.getaddressinfo, INVALID_ADDRESS)
