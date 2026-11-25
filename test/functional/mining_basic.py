@@ -155,10 +155,10 @@ class MiningTest(DigiByteTestFramework):
         assert 'currentblocktx' not in mining_info
         assert 'currentblockweight' not in mining_info
         assert_equal(mining_info['difficulty'], Decimal('4.656542373906925E-10'))
-        # arg: consistent with the difficulty above over the 120-block/15s-mocktime window: the tip
-        # plus the 120-block lookup is 121 blocks of work 2 each (the regtest powLimit target), so
-        # 242 / 1800s; the prior 459.68 was a stale pre-adaptation value.
-        assert_equal(mining_info['networkhashps'], Decimal('0.1344444444444444'))
+        # arg: consistent with the difficulty above over the 120-block/15s-mocktime window: the 120
+        # blocks after the oldest counted one are work 2 each (the regtest powLimit target) and took
+        # 1800s, so 240 / 1800s; the prior 459.68 was a stale pre-adaptation value.
+        assert_equal(mining_info['networkhashps'], Decimal('0.1333333333333333'))
         assert_equal(mining_info['pooledtx'], 0)
         
         # Fund the wallet by generating blocks to its address and wait for maturity

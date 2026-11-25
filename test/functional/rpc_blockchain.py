@@ -91,6 +91,7 @@ class BlockchainTest(DigiByteTestFramework):
         self._test_waitforblockheight()
         self._test_getblock()
         self._test_getdeploymentinfo()
+        self._test_getnetworkhashps_per_algo()
         self._test_y2106()
         assert self.nodes[0].verifychain(4, 0)
 
@@ -499,10 +500,33 @@ class BlockchainTest(DigiByteTestFramework):
         hashes_per_second = self.nodes[0].getnetworkhashps(100, 0)
         assert_equal(hashes_per_second, 0)
 
-        # Network hash rate calculation - just verify it returns a reasonable value
+        # arg: 2 hashes every 45 seconds (Core: 2 hashes every 10 minutes). Each regtest block is 2
+        # hashes of work (the powLimit target), and the 120 blocks after the oldest counted one took
+        # 120 * 45 seconds.
         hashes_per_second = self.nodes[0].getnetworkhashps()
-        # The exact calculation may vary between implementations, just verify it's positive
-        assert hashes_per_second > 0
+        assert abs(hashes_per_second * TIME_RANGE_STEP - 2) < 0.0001
+
+    def _test_getnetworkhashps_per_algo(self):
+        self.log.info("Test getnetworkhashps with two algos mining in turn")
+        node = self.nodes[0]
+        tip_time = node.getblockheader(node.getbestblockhash())['time']
+        address = node.get_deterministic_priv_key().address
+        # arg: 11 blocks, 45 seconds apart: sha256d, scrypt, sha256d, ... sha256d at the tip.
+        for i in range(1, 12):
+            node.setmocktime(tip_time + i * TIME_RANGE_STEP)
+            self.generatetoaddress(node, 1, address, algo='sha256d' if i % 2 else 'scrypt')
+        # arg: the 10 blocks under the tip hold 5 more sha256d blocks, so 6 are counted. They span
+        # 10 * 45 seconds, and the 5 found after the oldest one are 2 hashes each: 10 hashes in 450 s.
+        sha256d = node.getnetworkhashps(10, -1, 'sha256d')
+        assert abs(sha256d * 10 * TIME_RANGE_STEP - 10) < 0.0001
+        # arg: for scrypt the newest block is one under the tip. 5 more scrypt blocks are in the 10
+        # under it, again 6 counted over 450 s.
+        scrypt = node.getnetworkhashps(10, -1, 'scrypt')
+        assert abs(scrypt * 10 * TIME_RANGE_STEP - 10) < 0.0001
+        # arg: getmininginfo reports the same estimate per algo over 120 blocks: here 60 blocks
+        # are too many to derive by hand, so only check it agrees with getnetworkhashps.
+        per_algo = node.getmininginfo()['networkhashesps']
+        assert_equal(per_algo['sha256d'], node.getnetworkhashps(120, -1, 'sha256d'))
 
     def _test_stopatheight(self):
         self.log.info("Test stopping at height")

@@ -102,6 +102,10 @@ static UniValue GetNetworkHashPS(int lookup, int height, const CChain& active_ch
     int64_t minTime = pb0->GetBlockTime();
     int64_t maxTime = minTime;
     arith_uint256 workDiff = GetBlockProof(*pb0, algo); 
+    // arg: the work of the oldest counted block. The time span starts at that block, so its work
+    // was done before the span and is left out below, as Core leaves out the work of its pb0.
+    // DigiByte counts it, which reports the work of one block too many.
+    arith_uint256 oldestWork = workDiff;
 
     for (int i = 0; i < lookup; i++) {
         if (!pb0->pprev) break;  // Reached genesis block
@@ -111,9 +115,11 @@ static UniValue GetNetworkHashPS(int lookup, int height, const CChain& active_ch
             int64_t time = pb0->GetBlockTime();
             minTime = std::min(time, minTime);
             maxTime = std::max(time, maxTime);
-            workDiff += GetBlockProof(*pb0, algo); 
+            oldestWork = GetBlockProof(*pb0, algo);
+            workDiff += oldestWork;
         }
     }
+    workDiff -= oldestWork;
 
     // In case there's a situation where minTime == maxTime, we don't want a divide by zero exception.
     if (minTime == maxTime)
