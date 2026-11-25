@@ -17,7 +17,6 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_raises_rpc_error,
     assert_equal,
-    assert_approx,
 )
 from test_framework.wallet_util import generate_keypair
 from test_framework.wallet import (
@@ -35,12 +34,6 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
         self.supports_cli = False
         self.extra_args = [["-dandelion=0"], ["-dandelion=0"], ["-dandelion=0"]]
 
-    def skip_test_if_missing_module(self):
-        # node0 needs a funded default wallet (sendtoaddress); this also creates
-        # the deterministic coinbase wallet in setup and skips the legacy variant
-        # when BDB is unavailable.
-        self.skip_if_no_wallet()
-
     def get_keys(self):
         self.pub = []
         self.priv = []
@@ -56,12 +49,14 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
 
     def run_test(self):
         node0, node1, node2 = self.nodes
+        self.wallet = MiniWallet(test_node=node0)
 
         if self.is_bdb_compiled():
+            self.import_deterministic_coinbase_privkeys()
             self.check_addmultisigaddress_errors()
 
         self.log.info('Generating blocks ...')
-        self.generate(node0, 149)
+        self.generate(self.wallet, 149)
 
         self.moved = 0
         for self.nkeys in [3, 5]:
@@ -140,23 +135,22 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
         assert_raises_rpc_error(-5, "Bech32m multisig addresses cannot be created with legacy wallets", self.nodes[0].addmultisigaddress, 2, pubs, "", "bech32m")
 
     def checkbalances(self):
-        from test_framework.blocktools import COINBASE_MATURITY_2
         node0, node1, node2 = self.nodes
         self.generate(node0, COINBASE_MATURITY)
 
         bal0 = node0.getbalance()
         bal1 = node1.getbalance()
         bal2 = node2.getbalance()
+        balw = self.wallet.get_balance()
 
         height = node0.getblockchaininfo()["blocks"]
         assert 150 < height < 350
-        # Argentum regtest subsidy: height 1 = 200000 premine, height >= 2 = flat 3 ARG.
-        # Mature coinbases are heights 1..(height - COINBASE_MATURITY_2).
-        mature_height = height - COINBASE_MATURITY_2
-        total = 200000 + 3 * (mature_height - 1)  # block 1 premine + 3 ARG for blocks 2..mature_height
+        # arg: argentum's regtest subsidy is 200000 at height 1 and a flat 3 after it (Bitcoin's: 50, halving
+        # at 150). The mature coinbases are heights 1 to height - COINBASE_MATURITY.
+        total = 200000 + 3 * (height - COINBASE_MATURITY - 1)
         assert bal1 == 0
         assert bal2 == self.moved
-        assert_approx(bal0 + bal1 + bal2, total, vspan=1.0)  # Allow for transaction fees
+        assert_equal(bal0 + bal1 + bal2 + balw, total)
 
     def do_multisig(self):
         node0, node1, node2 = self.nodes
@@ -202,7 +196,9 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
             assert mredeemw == mredeem
             wmulti.unloadwallet()
 
-        txid = node0.sendtoaddress(madd, 40)
+        spk = address_to_scriptpubkey(madd)
+        # arg: 1300000 sat, not 1300: under argentum's dust rate (DUST_RELAY_TX_FEE, policy.h) 1300 sat is dust
+        txid = self.wallet.send_to(from_node=self.nodes[0], scriptPubKey=spk, amount=1300000)["txid"]
         tx = node0.getrawtransaction(txid, True)
         vout = [v["n"] for v in tx["vout"] if madd == v["scriptPubKey"]["address"]]
         assert len(vout) == 1
@@ -213,6 +209,7 @@ class RpcCreateMultiSigTest(DigiByteTestFramework):
 
         self.generate(node0, 1)
 
+        # arg: a fee above argentum's 200 sat/vB relay floor (DEFAULT_MIN_RELAY_TX_FEE, policy.h); Bitcoin's test pays 0.00001
         outval = value - decimal.Decimal("0.001000")
         rawtx = node2.createrawtransaction([{"txid": txid, "vout": vout}], [{self.final: outval}])
 

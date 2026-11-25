@@ -822,9 +822,8 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_option_feerate(self):
         self.log.info("Test fundrawtxn with explicit fee rates (fee_rate sat/vB and feeRate ARG/kvB)")
         node = self.nodes[3]
-        # Make sure there is at least one input so coin selection can work  
-        # (Originally expected exactly 1, but we added funds for the fee test)
-        assert len(self.nodes[3].listunspent(1)) >= 1
+        # Make sure there is exactly one input so coin selection can work
+        assert_equal(len(self.nodes[3].listunspent(1)), 1)
         inputs = []
         outputs = {node.getnewaddress() : 1}
         rawtx = node.createrawtransaction(inputs, outputs)
@@ -947,9 +946,8 @@ class RawTransactionsTest(DigiByteTestFramework):
     def test_option_subtract_fee_from_outputs(self):
         self.log.info("Test fundrawtxn subtractFeeFromOutputs option")
 
-        # Make sure there is at least one input so coin selection can work
-        # (Originally expected exactly 1, but we added funds for the fee test)
-        assert len(self.nodes[3].listunspent(1)) >= 1
+        # arg: two inputs, not Bitcoin's one: test_option_feerate sent node 3 another 200 ARG for its high fees
+        assert_equal(len(self.nodes[3].listunspent(1)), 2)
 
         inputs = []
         outputs = {self.nodes[2].getnewaddress(): 1}

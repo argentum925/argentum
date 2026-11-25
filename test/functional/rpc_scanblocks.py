@@ -33,10 +33,11 @@ class ScanblocksTest(DigiByteTestFramework):
         _, spk_1, addr_1 = getnewdestination()
         wallet.send_to(from_node=node, scriptPubKey=spk_1, amount=1 * COIN)
 
-        # Use DigiByte-compatible approach - let the node generate the addresses
-        _, spk_2, addr_2 = getnewdestination()
+        parent_key = "tpubD6NzVbkrYhZ4WaWSyoBvQwbpLkojyoTZPRsgXELWz3Popb3qkjcJyJUGLnL4qHHoQvao8ESaAstxYSnhyswJ76uZPStJRJCTKvosUCJZL5B"
+        # send 1.0, mempool only
+        # childkey 5 of `parent_key`
         wallet.send_to(from_node=node,
-                       scriptPubKey=spk_2,
+                       scriptPubKey=address_to_scriptpubkey("mkS4HXoTYWRTescLGaUTGbtTTYX5EjJyEE"),
                        amount=1 * COIN)
 
         # mine a block and assure that the mined blockhash is in the filterresult
@@ -77,9 +78,9 @@ class ScanblocksTest(DigiByteTestFramework):
         assert blockhash not in node.scanblocks(
             "start", [f"addr({addr_1})"], 0, height - 1)['relevant_blocks']
 
-        # make sure the blockhash is present when using the second address
+        # make sure the blockhash is present when using the first mined block as start_height
         assert blockhash in node.scanblocks(
-            "start", [f"addr({addr_2})"], height)['relevant_blocks']
+            "start", [{"desc": f"pkh({parent_key}/*)", "range": [0, 100]}], height)['relevant_blocks']
 
         # check that false-positives are included in the result now; note that
         # finding a false-positive at runtime would take too long, hence we simply

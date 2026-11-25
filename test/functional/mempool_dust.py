@@ -58,26 +58,18 @@ class DustRelayFeeTest(DigiByteTestFramework):
         tx.vout.append(CTxOut(nValue=dust_threshold, scriptPubKey=output_script))
         tx.vout[0].nValue -= dust_threshold  # keep total output value constant
         tx_good_hex = tx.serialize().hex()
-        res = node.testmempoolaccept([tx_good_hex], maxfeerate=0)[0]
+        res = node.testmempoolaccept([tx_good_hex])[0]
         assert_equal(res['allowed'], True)
 
         # amount just below the dust threshold should fail
         if dust_threshold > 0:
             tx.vout[1].nValue -= 1
-            res = node.testmempoolaccept([tx.serialize().hex()], maxfeerate=0)[0]
+            res = node.testmempoolaccept([tx.serialize().hex()])[0]
             assert_equal(res['allowed'], False)
             assert_equal(res['reject-reason'], 'dust')
 
         # finally send the transaction to avoid running out of MiniWallet UTXOs
-        try:
-            self.wallet.sendrawtransaction(from_node=node, tx_hex=tx_good_hex, maxfeerate=0)
-        except Exception as e:
-            self.log.warning(f"Failed to send transaction: {e}, dust_threshold: {dust_threshold}")
-            # For dust_threshold=0 case, transaction might still be rejected for other reasons
-            if dust_threshold == 0:
-                pass  # Skip this step when dust is disabled
-            else:
-                raise
+        self.wallet.sendrawtransaction(from_node=node, tx_hex=tx_good_hex)
 
     def run_test(self):
         self.wallet = MiniWallet(self.nodes[0])
@@ -105,7 +97,7 @@ class DustRelayFeeTest(DigiByteTestFramework):
         # The -dustrelayfee branch below is what this test is named for, so sweep it: 0 disables dust
         # entirely (a configuration other tests rely on), then move the floor down and back up. The
         # configured rates run before the default one, so a wrong default cannot hide them.
-        for dustfee_sat_kvb in (0, 3000, 5000000, DUST_RELAY_TX_FEE):
+        for dustfee_sat_kvb in (0, 1, 66, 500, 1337, 3000, 12345, 21212, 333333, 5000000, DUST_RELAY_TX_FEE):
             dustfee_dgb_kvb = dustfee_sat_kvb / Decimal(COIN)
             if dustfee_sat_kvb == DUST_RELAY_TX_FEE:
                 self.log.info(f"Test default dust limit setting ({dustfee_sat_kvb} sat/kvB)...")

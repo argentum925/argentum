@@ -940,8 +940,9 @@ class CBlockHeader:
             return hash256(h)
         else:
             # arg: lyra2re2/groestl/argon2d/yescrypt have no Python port; their PoW is
-            # only validated daemon-side. Best-effort placeholder (callers that mine
-            # via RPC never reach here).
+            # only validated daemon-side. rehash() still needs a value for headers read
+            # from the node, so this is a placeholder; solve() and is_valid() refuse
+            # these algos, so the placeholder never stands in for real work.
             return hash256(h)
 
     def rehash(self):
@@ -1014,7 +1015,13 @@ class CBlock(CBlockHeader):
 
         return self.get_merkle_root(hashes)
 
+    def require_python_pow(self):
+        # arg: see calcPowHash -- only scrypt and sha256d have a Python PoW.
+        if self.getAlgo() not in ("scrypt", "sha256d"):
+            raise RuntimeError(f"no Python PoW for {self.getAlgo()}; mine it via the node instead")
+
     def is_valid(self):
+        self.require_python_pow()
         self.calc_sha256()
         target = uint256_from_compact(self.nBits)
         if self.powHash > target:
@@ -1027,6 +1034,7 @@ class CBlock(CBlockHeader):
         return True
 
     def solve(self):
+        self.require_python_pow()
         self.rehash()
         target = uint256_from_compact(self.nBits)
         while self.powHash > target:

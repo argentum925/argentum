@@ -193,7 +193,10 @@ class WalletTaprootTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 2
         self.setup_clean_chain = True
-        self.extra_args = [['-keypool=100', '-dandelion=0', '-maxtxfee=10', '-minrelaytxfee=0.00000001'], ['-keypool=100', '-dandelion=0', '-maxtxfee=10', '-minrelaytxfee=0.00000001']]
+        # arg: the relay and block fee floors near zero. The wallet pays its fee rate on an estimated
+        # size and underestimates script-path spends (see fee_rate below); against argentum's floors
+        # (DEFAULT_MIN_RELAY_TX_FEE and DEFAULT_BLOCK_MIN_TX_FEE, policy.h) such a spend misses the next block.
+        self.extra_args = [['-keypool=100', '-dandelion=0', '-minrelaytxfee=0.00000001', '-blockmintxfee=0.00000001'], ['-keypool=100', '-dandelion=0', '-minrelaytxfee=0.00000001', '-blockmintxfee=0.00000001']]
         self.supports_cli = False
 
     def skip_test_if_missing_module(self):
@@ -300,42 +303,14 @@ class WalletTaprootTest(DigiByteTestFramework):
             test_balance = int(rpc_online.getbalance() * 100000000)
             ret_amnt = random.randrange(100000, test_balance)
             # Increase fee_rate to compensate for the wallet's inability to estimate fees for script path spends.
-            res = rpc_online.sendtoaddress(address=self.boring.getnewaddress(), amount=Decimal(ret_amnt) / 100000000, subtractfeefromamount=True, fee_rate=10000)
+            res = rpc_online.sendtoaddress(address=self.boring.getnewaddress(), amount=Decimal(ret_amnt) / 100000000, subtractfeefromamount=True, fee_rate=200)
             self.generatetoaddress(self.nodes[0], 1, self.boring.getnewaddress(), sync_fun=self.no_op)
-            # Allow some time for transaction processing
-            import time
-            time.sleep(0.1)
-            # Check if transaction is confirmed or in mempool
-            try:
-                tx_info = rpc_online.gettransaction(res)
-                # If transaction exists, it should be confirmed (confirmations > 0)
-                # or at least in mempool (confirmations == 0)
-                assert tx_info["confirmations"] >= 0
-            except Exception as e:
-                # If transaction doesn't exist, generate more blocks to ensure confirmation
-                self.generatetoaddress(self.nodes[0], 2, self.boring.getnewaddress(), sync_fun=self.no_op)
-                time.sleep(0.2)
-                tx_info = rpc_online.gettransaction(res)
-                assert tx_info["confirmations"] > 0
+            assert rpc_online.gettransaction(res)["confirmations"] > 0
 
         # Cleanup
         txid = rpc_online.sendall(recipients=[self.boring.getnewaddress()])["txid"]
         self.generatetoaddress(self.nodes[0], 1, self.boring.getnewaddress(), sync_fun=self.no_op)
-        # Allow some time for transaction processing
-        import time
-        time.sleep(0.1)
-        # Check if transaction is confirmed or in mempool
-        try:
-            tx_info = rpc_online.gettransaction(txid)
-            # If transaction exists, it should be confirmed (confirmations > 0)
-            # or at least in mempool (confirmations == 0)
-            assert tx_info["confirmations"] >= 0
-        except Exception as e:
-            # If transaction doesn't exist, generate more blocks to ensure confirmation
-            self.generatetoaddress(self.nodes[0], 2, self.boring.getnewaddress(), sync_fun=self.no_op)
-            time.sleep(0.2)
-            tx_info = rpc_online.gettransaction(txid)
-            assert tx_info["confirmations"] > 0
+        assert rpc_online.gettransaction(txid)["confirmations"] > 0
         rpc_online.unloadwallet()
 
     def do_test_psbt(self, comment, pattern, privmap, treefn, keys_pay, keys_change):
@@ -380,7 +355,7 @@ class WalletTaprootTest(DigiByteTestFramework):
             test_balance = int(psbt_online.getbalance() * 100000000)
             ret_amnt = random.randrange(100000, test_balance)
             # Increase fee_rate to compensate for the wallet's inability to estimate fees for script path spends.
-            psbt = psbt_online.walletcreatefundedpsbt([], [{self.boring.getnewaddress(): Decimal(ret_amnt) / 100000000}], None, {"subtractFeeFromOutputs":[0], "fee_rate": 10000, "change_type": address_type})['psbt']
+            psbt = psbt_online.walletcreatefundedpsbt([], [{self.boring.getnewaddress(): Decimal(ret_amnt) / 100000000}], None, {"subtractFeeFromOutputs":[0], "fee_rate": 200, "change_type": address_type})['psbt']
             res = psbt_offline.walletprocesspsbt(psbt=psbt, finalize=False)
             for wallet in [psbt_offline, key_only_wallet]:
                 res = wallet.walletprocesspsbt(psbt=psbt, finalize=False)
@@ -398,12 +373,10 @@ class WalletTaprootTest(DigiByteTestFramework):
                             assert "taproot_scripts" in psbtin
 
                 rawtx = self.nodes[0].finalizepsbt(res['psbt'])['hex']
-                res = self.nodes[0].testmempoolaccept([rawtx], maxfeerate=0)
-                if not res[0]["allowed"]:
-                    self.log.info(f"Transaction rejected: {res[0]}")
+                res = self.nodes[0].testmempoolaccept([rawtx])
                 assert res[0]["allowed"]
 
-            txid = self.nodes[0].sendrawtransaction(rawtx, maxfeerate=0)
+            txid = self.nodes[0].sendrawtransaction(rawtx)
             self.generatetoaddress(self.nodes[0], 1, self.boring.getnewaddress(), sync_fun=self.no_op)
             assert psbt_online.gettransaction(txid)['confirmations'] > 0
 
@@ -411,23 +384,9 @@ class WalletTaprootTest(DigiByteTestFramework):
         psbt = psbt_online.sendall(recipients=[self.boring.getnewaddress()], psbt=True)["psbt"]
         res = psbt_offline.walletprocesspsbt(psbt=psbt, finalize=False)
         rawtx = self.nodes[0].finalizepsbt(res['psbt'])['hex']
-        txid = self.nodes[0].sendrawtransaction(rawtx, maxfeerate=0)
+        txid = self.nodes[0].sendrawtransaction(rawtx)
         self.generatetoaddress(self.nodes[0], 1, self.boring.getnewaddress(), sync_fun=self.no_op)
-        # Allow some time for transaction processing
-        import time
-        time.sleep(0.1)
-        # Check if transaction is confirmed or in mempool
-        try:
-            tx_info = psbt_online.gettransaction(txid)
-            # If transaction exists, it should be confirmed (confirmations > 0)
-            # or at least in mempool (confirmations == 0)
-            assert tx_info["confirmations"] >= 0
-        except Exception as e:
-            # If transaction doesn't exist, generate more blocks to ensure confirmation
-            self.generatetoaddress(self.nodes[0], 2, self.boring.getnewaddress(), sync_fun=self.no_op)
-            time.sleep(0.2)
-            tx_info = psbt_online.gettransaction(txid)
-            assert tx_info["confirmations"] > 0
+        assert psbt_online.gettransaction(txid)['confirmations'] > 0
         psbt_online.unloadwallet()
         psbt_offline.unloadwallet()
 

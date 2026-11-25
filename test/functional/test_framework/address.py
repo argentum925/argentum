@@ -57,8 +57,8 @@ def create_deterministic_address_bcrt1_p2tr_op_true():  # arg: uses agrt1 prefix
     """
     internal_key = (1).to_bytes(32, 'big')
     address = output_key_to_p2tr(taproot_construct(internal_key, [(None, CScript([OP_TRUE]))]).output_pubkey)
-    # arg: address should now be agrt1 directly
-    assert address.startswith('agrt1')
+    # arg: Bitcoin's witness program with argentum's regtest HRP "agrt"
+    assert_equal(address, 'agrt1p9yfmy5h72durp7zrhlw9lf7jpwjgvwdg0jr0lqmmjtgg83266lqsje4q4r')
     return (address, internal_key)
 
 

@@ -94,9 +94,10 @@ class WalletLabelsTest(DigiByteTestFramework):
         for address_group in address_groups:
             assert_equal(len(address_group), 1)
             assert_equal(len(address_group[0]), 3)
-            assert address_group[0][1] in (200000, 3)  # Argentum: premine vs flat subsidy
             assert_equal(address_group[0][2], 'coinbase')
             linked_addresses.add(address_group[0][0])
+        # arg: Bitcoin's test has 50 in each group; here one group holds each coinbase
+        assert_equal(sorted(group[0][1] for group in address_groups), [3, 200000])
 
         # send the whole balance from both addresses to a third address not in this wallet
         common_address = "mjCVE13ea3CKxMdD8xGG7ctYFG4xjy6ARA"

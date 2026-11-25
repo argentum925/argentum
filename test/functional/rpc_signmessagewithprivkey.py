@@ -29,15 +29,19 @@ class SignMessagesWithPrivTest(DigiByteTestFramework):
         message = 'This is just a test message'
 
         self.log.info('test signing with priv_key')
-        # Use proper Argentum regtest compressed private key (SECRET_KEY prefix 239)
+        # arg: an argentum regtest key (SECRET_KEY 239). The signature was derived outside the node, with
+        # the framework's RFC6979 signing over "Argentum Signed Message:\n" (src/util/message.cpp); the same
+        # method gives Bitcoin's expected signature from Bitcoin's key and prefix.
         priv_key = 'cMceqPhHedrhbcR9eXgzmfWy7kRqLyAxMYwFT6ABDWsiwUp9Nsq9'
+        expected_signature = 'H1u90irGkJVx3dEexrmssBKQHxHHv88ZzpvUtuUd4j4AL/Hrk5QJvhkzMccJuoVtj8DxmtMUNpkldnC6luvTnuY='
         signature = self.nodes[0].signmessagewithprivkey(priv_key, message)
+        assert_equal(expected_signature, signature)
 
         self.log.info('test that verifying with P2PKH address succeeds')
         addresses = self.addresses_from_privkey(priv_key)
-        # Argentum regtest P2PKH addresses start with 'm' or 'n' (prefix 111)
-        expected_addr = addresses[0]
-        assert expected_addr[0] in ('m', 'n'), f"Argentum regtest P2PKH should start with 'm' or 'n', got: {expected_addr}"
+        # arg: the key's P2PKH address with argentum's regtest prefix (111), from the framework's key_to_p2pkh
+        expected_addr = 'mrcNu71ztWjAQA6ww9kHiW3zBWSQidHXTQ'
+        assert_equal(addresses[0], expected_addr)
         assert self.nodes[0].verifymessage(expected_addr, signature, message)
 
         self.log.info('test that verifying with non-P2PKH addresses throws error')

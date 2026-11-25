@@ -54,7 +54,7 @@ from test_framework.wallet import MiniWallet
 
 
 HEIGHT = 200  # blocks mined
-TIME_RANGE_STEP = 15  # fifteen-second steps (DigiByte block time)
+TIME_RANGE_STEP = 45  # arg: 45-second steps (argentum block time)
 TIME_RANGE_MTP = TIME_GENESIS_BLOCK + (HEIGHT - 6) * TIME_RANGE_STEP
 TIME_RANGE_TIP = TIME_GENESIS_BLOCK + (HEIGHT - 1) * TIME_RANGE_STEP
 TIME_RANGE_END = TIME_GENESIS_BLOCK + HEIGHT * TIME_RANGE_STEP
@@ -452,18 +452,14 @@ class BlockchainTest(DigiByteTestFramework):
         difficulties = difficulty_result["difficulties"]
         assert isinstance(difficulties, dict), "difficulties should be an object"
         
-        # In regtest/easypow mode, we should have at least one algorithm active
-        assert len(difficulties) > 0, "At least one algorithm should be active"
-        
-        # Test that each algorithm difficulty is reasonable
-        # With -easypow, difficulties should be very low (close to minimum)
-        from decimal import Decimal
+        # arg: regtest never reaches nVerusSwapHeight and its early-algo window is empty, so
+        # IsAlgoAllowedAtHeight() admits the 6 historical algos. All share regtest's powLimit, the same as
+        # Bitcoin's, so each difficulty is Bitcoin's 1/2**31.
+        assert_equal(set(difficulties), {"sha256d", "scrypt", "lyra2re2", "groestl", "argon2d", "yescrypt"})
         for algo_name, difficulty in difficulties.items():
-            # Handle Decimal type from Bitcoin Core RPC
-            assert isinstance(difficulty, (int, float, Decimal)), f"{algo_name} difficulty should be numeric (got {type(difficulty)})"
-            assert float(difficulty) > 0, f"{algo_name} difficulty should be positive"
-            # In easypow mode, difficulty should be close to minimum (around 1e-7 to 1)
-            assert float(difficulty) < 100, f"{algo_name} difficulty should be low in easypow mode"
+            # 1 hash in 2 should be valid, so difficulty should be 1/2**31
+            # binary => decimal => binary math is why we do this check
+            assert abs(difficulty * 2**31 - 1) < 0.0001, algo_name
 
     def _test_getnetworkhashps(self):
         self.log.info("Test getnetworkhashps")

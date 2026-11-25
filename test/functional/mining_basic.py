@@ -85,17 +85,14 @@ class MiningTest(DigiByteTestFramework):
         self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-blockversion=1337'])
         self.connect_nodes(0, 1)
         gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
-        assert_equal(gbt_version & 0xffff, 1337 & ~VERSION_AUXPOW_FLAG)
-        assert_equal((gbt_version >> 16) & 0xff, REGTEST_AUXPOW_CHAINID)
+        assert_equal(gbt_version, (1337 & ~VERSION_AUXPOW_FLAG) | (REGTEST_AUXPOW_CHAINID << 16))
         self.restart_node(0, extra_args=[f'-mocktime={mock_time}'])
         self.connect_nodes(0, 1)
         # arg: default template version = BIP9 top bit | chain ID (bits 16+) | BLOCK_VERSION_DEFAULT (4).
         gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
-        assert gbt_version & VERSIONBITS_TOP_BITS
-        assert_equal((gbt_version >> 16) & 0xff, REGTEST_AUXPOW_CHAINID)
         # arg: regtest signals the always-started testdummy deployment on bit 6 (kept
         # below the chain-ID field), so it lands in the low byte next to the base version
-        assert_equal(gbt_version & 0xff, 4 | (1 << 6))
+        assert_equal(gbt_version, VERSIONBITS_TOP_BITS | (REGTEST_AUXPOW_CHAINID << 16) | 4 | (1 << 6))
         self.restart_node(0)
         self.connect_nodes(0, 1)
 
@@ -297,15 +294,9 @@ class MiningTest(DigiByteTestFramework):
         block.solve()
 
         def chain_tip(b_hash, *, status='headers-only', branchlen=1):
-            # For headers-only: height = current + 1, for active: height stays same when accepted
-            current_height = node.getblockcount()
-            if status == 'active':
-                # When block becomes active, it's at the current chain height (doesn't increment)
-                height = current_height
-            else:
-                # Headers-only are at current height + 1
-                height = current_height + 1
-            return {'hash': b_hash, 'height': height, 'branchlen': branchlen, 'status': status}
+            # arg: 303, not Bitcoin's 202: mine_chain's 200 blocks, then 101 to mature the wallet's coins and 1
+            # more (302 in all), so the test block is at height 303
+            return {'hash': b_hash, 'height': 303, 'branchlen': branchlen, 'status': status}
 
         assert chain_tip(block.hash) not in node.getchaintips()
         node.submitheader(hexdata=block.serialize().hex())

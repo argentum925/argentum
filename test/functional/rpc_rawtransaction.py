@@ -354,7 +354,7 @@ class RawTransactionsTest(DigiByteTestFramework):
         # Test that spendable transaction with default maxburnamount (0) gets sent
         tx = self.wallet.create_self_transfer()['tx']
         tx_hex = tx.serialize().hex()
-        self.nodes[2].sendrawtransaction(tx_hex, 0)
+        self.nodes[2].sendrawtransaction(hexstring=tx_hex)
 
         # Test that datacarrier transaction with default maxburnamount (0) does not get sent
         tx = self.wallet.create_self_transfer()['tx']

@@ -100,7 +100,6 @@ class TransactionTimeRescanTest(DigiByteTestFramework):
         miner_wallet.sendtoaddress(wo2, 5)
 
         # generate blocks and check blockcount
-        # Use COINBASE_MATURITY for consistency (8 blocks)
         self.generatetoaddress(minernode, COINBASE_MATURITY, m1)
         assert_equal(minernode.getblockcount(), initial_mine + 200 + COINBASE_MATURITY_2 + COINBASE_MATURITY)
 
@@ -226,11 +225,8 @@ class TransactionTimeRescanTest(DigiByteTestFramework):
                 except JSONRPCException as e:
                     assert e.error["code"] == -4 and "Error: the wallet is currently being used to rescan the blockchain for related transactions. Please call `abortrescan` before changing the passphrase." in e.error["message"]
 
-                rescan_result = rescanning.result()
-                # Dynamic check: should start from 0 and end at current blockchain height
-                assert_equal(rescan_result["start_height"], 0)
-                current_height = minernode.getblockcount()
-                assert_equal(rescan_result["stop_height"], current_height)
+                # arg: 812, not Bitcoin's 803: 200 + 110 (initial_mine) + 3 * 100 + 2 * 101 blocks
+                assert_equal(rescanning.result(), {"start_height": 0, "stop_height": 812})
 
             assert_equal(encrypted_wallet.getbalance(), temp_wallet.getbalance())
 

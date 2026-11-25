@@ -102,28 +102,28 @@ class WalletSignerTest(DigiByteTestFramework):
         assert_equal(hww.getwalletinfo()["keypoolsize"], 40)
 
         address1 = hww.getnewaddress(address_type="bech32")
-        assert address1.startswith("agrt1")  # arg: Argentum regtest bech32 addresses
+        assert_equal(address1, "agrt1qm90ugl4d48jv8n6e5t9ln6t9zlpm5th6dzknky")  # arg: Bitcoin's program, argentum's "agrt" HRP
         address_info = hww.getaddressinfo(address1)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)
         assert_equal(address_info['hdkeypath'], "m/84h/1h/0h/0/0")
 
         address2 = hww.getnewaddress(address_type="p2sh-segwit")
-        assert address2.startswith("2")  # arg: Argentum regtest P2SH addresses (version 196)
+        assert_equal(address2, "2N2gQKzjUe47gM8p1JZxaAkTcoHPXV6YyVp")
         address_info = hww.getaddressinfo(address2)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)
         assert_equal(address_info['hdkeypath'], "m/49h/1h/0h/0/0")
 
         address3 = hww.getnewaddress(address_type="legacy")
-        assert address3.startswith(("m", "n"))  # arg: Argentum regtest P2PKH addresses (version 111)
+        assert_equal(address3, "n1LKejAadN6hg2FrBXoU1KrwX4uK16mco9")
         address_info = hww.getaddressinfo(address3)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)
         assert_equal(address_info['hdkeypath'], "m/44h/1h/0h/0/0")
 
         address4 = hww.getnewaddress(address_type="bech32m")
-        assert address4.startswith("agrt1")  # arg: Argentum regtest bech32m addresses
+        assert_equal(address4, "agrt1phw4cgpt6cd30kz9k4wkpwm872cdvhss29jga2xpmftelhqll62ms7kdsrv")  # arg: Bitcoin's program, "agrt" HRP
         address_info = hww.getaddressinfo(address4)
         assert_equal(address_info['solvable'], True)
         assert_equal(address_info['ismine'], True)

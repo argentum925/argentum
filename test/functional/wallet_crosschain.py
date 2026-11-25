@@ -114,14 +114,14 @@ class WalletCrossChain(DigiByteTestFramework):
         assert_raises_rpc_error(code, err, node0.loadwallet, node1_wallet)
         assert_raises_rpc_error(code, err, node1.loadwallet, node0_wallet)
 
+        assert_raises_rpc_error(code, err, node0.restorewallet, 'w0', node1_wallet_backup)
+        assert_raises_rpc_error(code, err, node1.restorewallet, 'w1', node0_wallet_backup)
         if self.options.descriptors:
             # restorewallet copies the backup into the wallet directory before trying to
             # open it, so a refused restore must also clean up after itself.  Only the
             # sqlite path is asserted here: a BDB restore additionally leaves a Berkeley
             # DB environment (database/, db.log, .walletlock) in the destination, which
             # the cleanup in RestoreWallet() does not currently account for.
-            assert_raises_rpc_error(code, err, node0.restorewallet, 'w0', node1_wallet_backup)
-            assert_raises_rpc_error(code, err, node1.restorewallet, 'w1', node0_wallet_backup)
             # RestoreWallet() (src/wallet/wallet.cpp) removes the file it copied and the
             # directory it created when the load fails, so nothing is half-restored.
             assert 'w0' not in [w['name'] for w in node0.listwalletdir()['wallets']]
@@ -147,6 +147,11 @@ class WalletCrossChain(DigiByteTestFramework):
             node0.loadwallet(node1_wallet)
             assert_equal(node0.listwallets(), [str(node1_wallet)])
             node0.unloadwallet(node1_wallet)
+            # And the other way round, as in Bitcoin's test.
+            self.restart_node(1, extra_args=['-dandelion=0', '-maxconnections=0', '-walletcrosschain'])
+            node1.loadwallet(node0_wallet)
+            assert_equal(node1.listwallets(), [str(node0_wallet)])
+            node1.unloadwallet(node0_wallet)
 
 
 if __name__ == '__main__':

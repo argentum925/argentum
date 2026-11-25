@@ -41,11 +41,6 @@ class DeprecatedRpcTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.extra_args = [[], []]
 
-    def skip_test_if_missing_module(self):
-        self.skip_if_no_wallet()
-        self.skip_if_no_bdb()
-        self.skip_if_no_sqlite()
-
     def test_create_bdb(self):
         self.log.info("Test the create_bdb deprecation gate")
 
@@ -86,7 +81,9 @@ class DeprecatedRpcTest(DigiByteTestFramework):
         assert_equal(self.nodes[1].getblockcount(), 0)
 
     def run_test(self):
-        self.test_create_bdb()
+        # arg: only create_bdb needs a wallet with both backends; serialversion runs in every build
+        if self.is_wallet_compiled() and self.is_bdb_compiled() and self.is_sqlite_compiled():
+            self.test_create_bdb()
         self.test_serialversion()
 
 
