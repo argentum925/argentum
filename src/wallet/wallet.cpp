@@ -488,6 +488,22 @@ std::shared_ptr<CWallet> CreateWallet(WalletContext& context, const std::string&
     return wallet;
 }
 
+void RemoveBerkeleyEnvironmentFiles(const fs::path& dir)
+{
+    // arg: the names BerkeleyDatabase::Files() (wallet/bdb.cpp) counts as the environment's.
+    const fs::path log_dir = dir / "database";
+    if (fs::is_directory(log_dir)) {
+        std::vector<fs::path> logs;
+        for (const auto& entry : fs::directory_iterator(log_dir)) {
+            if (fs::PathToString(entry.path().filename()).rfind("log.", 0) == 0) logs.push_back(entry.path());
+        }
+        for (const fs::path& log : logs) fs::remove(log);
+        if (fs::is_empty(log_dir)) fs::remove(log_dir);
+    }
+    fs::remove(dir / "db.log");
+    fs::remove(dir / ".walletlock");
+}
+
 // Re-creates wallet from the backup file by copying it into the wallet's directory.
 // If 'load_after_restore=true', the wallet object will be fully initialized and appended to the context.
 std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& backup_file, const std::string& wallet_name, std::optional<bool> load_on_start, DatabaseStatus& status, bilingual_str& error, std::vector<bilingual_str>& warnings, bool load_after_restore, bool allow_unnamed)
@@ -555,7 +571,12 @@ std::shared_ptr<CWallet> RestoreWallet(WalletContext& context, const fs::path& b
     // with everything in it.
     if (load_after_restore && !wallet) {
         if (wallet_file_copied) fs::remove(wallet_file);
-        if (created_wallet_dir && Assume(fs::is_empty(wallet_path))) fs::remove(wallet_path);
+        if (created_wallet_dir) {
+            // arg: a Berkeley DB load opens its environment in this directory before it can fail,
+            // and the environment leaves files behind. Remove only those.
+            RemoveBerkeleyEnvironmentFiles(wallet_path);
+            if (Assume(fs::is_empty(wallet_path))) fs::remove(wallet_path);
+        }
     }
 
     return wallet;

@@ -116,16 +116,16 @@ class WalletCrossChain(DigiByteTestFramework):
 
         assert_raises_rpc_error(code, err, node0.restorewallet, 'w0', node1_wallet_backup)
         assert_raises_rpc_error(code, err, node1.restorewallet, 'w1', node0_wallet_backup)
-        if self.options.descriptors:
-            # restorewallet copies the backup into the wallet directory before trying to
-            # open it, so a refused restore must also clean up after itself.  Only the
-            # sqlite path is asserted here: a BDB restore additionally leaves a Berkeley
-            # DB environment (database/, db.log, .walletlock) in the destination, which
-            # the cleanup in RestoreWallet() does not currently account for.
-            # RestoreWallet() (src/wallet/wallet.cpp) removes the file it copied and the
-            # directory it created when the load fails, so nothing is half-restored.
-            assert 'w0' not in [w['name'] for w in node0.listwalletdir()['wallets']]
-            assert 'w1' not in [w['name'] for w in node1.listwalletdir()['wallets']]
+        # arg: restorewallet copies the backup into the wallet directory before trying to
+        # open it, so a refused restore must also clean up after itself.  RestoreWallet()
+        # (src/wallet/wallet.cpp) removes the directory it created when the load fails,
+        # with the Berkeley DB environment (database/, db.log, .walletlock) that a legacy
+        # load opens there, so nothing is half-restored.  listwalletdir() does not list a
+        # directory that holds no wallet.dat, so the directories are checked on disk too.
+        assert 'w0' not in [w['name'] for w in node0.listwalletdir()['wallets']]
+        assert 'w1' not in [w['name'] for w in node1.listwalletdir()['wallets']]
+        assert not (node0.wallets_path / 'w0').exists()
+        assert not (node1.wallets_path / 'w1').exists()
 
         # A refused load leaves no wallet attached to the node either.
         assert_equal(node0.listwallets(), [])

@@ -14,8 +14,10 @@
 #include <wallet/sqlite.h>
 #endif
 #include <wallet/test/util.h>
+#include <wallet/wallet.h>
 #include <wallet/walletutil.h> // for WALLET_FLAG_DESCRIPTORS
 
+#include <algorithm>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -203,6 +205,37 @@ BOOST_AUTO_TEST_CASE(db_cursor_prefix_byte_test)
         CheckPrefix(*batch, StringBytes("\xff\xff"), {ff, ffs});
     }
 }
+
+#ifdef USE_BDB
+// arg: RemoveBerkeleyEnvironmentFiles() (wallet.cpp) lists again the names BerkeleyDatabase::Files() counts as the
+// environment's, because Files() needs a database object. Make a real environment, note what Files() lists, close
+// it, remove the database file, and check that the function leaves nothing: a file Files() gains and the function
+// does not remove would be left behind.
+BOOST_AUTO_TEST_CASE(remove_berkeley_environment_files_matches_files)
+{
+    const fs::path dir{m_path_root / "env_names"};
+    std::vector<fs::path> files;
+    {
+        DatabaseOptions options;
+        DatabaseStatus status;
+        bilingual_str error;
+        std::unique_ptr<WalletDatabase> database{MakeBerkeleyDatabase(dir, options, status, error)};
+        BOOST_REQUIRE(database);
+        BOOST_REQUIRE(database->MakeBatch()->Write(std::string{"key"}, 1));
+        files = database->Files();
+    }
+    BOOST_REQUIRE_GT(files.size(), 1U); // the database file and the environment's own
+    for (const fs::path& name : {fs::path{"db.log"}, fs::path{".walletlock"}, fs::path{"database"}}) {
+        BOOST_CHECK(std::count(files.begin(), files.end(), dir / name) == 1);
+    }
+    BOOST_REQUIRE(fs::remove(dir / "wallet.dat"));
+    RemoveBerkeleyEnvironmentFiles(dir);
+    for (const fs::path& file : files) {
+        BOOST_CHECK_MESSAGE(!fs::exists(file), fs::PathToString(file));
+    }
+    BOOST_CHECK(fs::is_empty(dir));
+}
+#endif
 
 BOOST_AUTO_TEST_SUITE_END()
 } // namespace wallet

@@ -4,7 +4,10 @@
 
 #include <wallet/wallet.h>
 
+#include <algorithm>
+#include <fstream>
 #include <future>
+#include <iterator>
 #include <memory>
 #include <stdint.h>
 #include <vector>
@@ -1149,6 +1152,96 @@ BOOST_FIXTURE_TEST_CASE(descriptor_coin_type_test_chain, RegtestWalletTestingSet
     BOOST_REQUIRE(Params().IsTestChain());
     CheckDescriptorCoinType(*m_node.chain, "h/1h/0h]");
 }
+
+// arg: the cleanup after a failed restore removes a Berkeley DB environment's files and nothing else.
+BOOST_AUTO_TEST_CASE(remove_berkeley_environment_files)
+{
+    const fs::path dir = m_args.GetDataDirNet() / "bdb_env_cleanup";
+    const fs::path log_dir = dir / "database";
+    const auto make_env = [&] {
+        fs::create_directories(log_dir);
+        for (const fs::path& p : {dir / "db.log", dir / ".walletlock", log_dir / "log.0000000001", log_dir / "log.0000000002"}) {
+            std::ofstream{p}.close();
+        }
+    };
+
+    // Only environment files: the directory is left empty.
+    make_env();
+    RemoveBerkeleyEnvironmentFiles(dir);
+    BOOST_CHECK(fs::exists(dir));
+    BOOST_CHECK(fs::is_empty(dir));
+
+    // A file in database/ that is not a log keeps database/ and itself; the logs and the rest still go.
+    // Files in dir that are not the environment's stay too.
+    make_env();
+    std::ofstream{log_dir / "not_a_log"}.close();
+    std::ofstream{dir / "not_the_env"}.close();
+    RemoveBerkeleyEnvironmentFiles(dir);
+    BOOST_CHECK(fs::exists(log_dir / "not_a_log"));
+    BOOST_CHECK(!fs::exists(log_dir / "log.0000000001"));
+    BOOST_CHECK(!fs::exists(log_dir / "log.0000000002"));
+    BOOST_CHECK(!fs::exists(dir / "db.log"));
+    BOOST_CHECK(!fs::exists(dir / ".walletlock"));
+    BOOST_CHECK(fs::exists(dir / "not_the_env"));
+
+    // Nothing to remove is not an error.
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    RemoveBerkeleyEnvironmentFiles(dir);
+    BOOST_CHECK(fs::is_empty(dir));
+}
+
+#ifdef USE_BDB
+// arg: a failed migration restores its backup with RestoreWallet(..., load_on_start unset, load_after_restore true,
+// allow_unnamed true). No outside input makes that restore's load fail, so call it directly, with a damaged
+// Berkeley DB backup into a name that has no folder yet: the folder the restore created must go, as for the RPC.
+BOOST_FIXTURE_TEST_CASE(restore_wallet_cleanup_with_migration_arguments, TestChain100Setup)
+{
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+
+    const fs::path backup{m_args.GetDataDirNet() / "restore_source.bak"};
+    {
+        DatabaseOptions options;
+        options.require_format = DatabaseFormat::BERKELEY;
+        options.require_create = true;
+        DatabaseStatus status;
+        bilingual_str error;
+        auto database{MakeWalletDatabase("restore_source", options, status, error)};
+        BOOST_REQUIRE(database);
+        const auto source{std::make_shared<CWallet>(m_node.chain.get(), "restore_source", std::move(database))};
+        BOOST_REQUIRE(source->LoadWallet() == DBErrors::LOAD_OK);
+        BOOST_REQUIRE(source->BackupWallet(fs::PathToString(backup)));
+    }
+    // Keep the first page, so the file is still recognised as Berkeley DB, and overwrite the rest.
+    std::string data;
+    {
+        std::ifstream in{backup, std::ios::binary};
+        data.assign(std::istreambuf_iterator<char>{in}, {});
+    }
+    BOOST_REQUIRE_GT(data.size(), 4096U);
+    BOOST_REQUIRE_EQUAL(data.substr(12, 4), std::string("\x62\x31\x05\x00", 4)); // Berkeley DB btree magic
+    std::fill(data.begin() + 4096, data.end(), '\xff');
+    {
+        std::ofstream out{backup, std::ios::binary | std::ios::trunc};
+        out.write(data.data(), data.size());
+    }
+
+    const std::string name{"restored_by_migration"};
+    const fs::path wallet_dir{GetWalletDir() / fs::u8path(name)};
+    BOOST_REQUIRE(!fs::exists(wallet_dir));
+    DatabaseStatus status;
+    bilingual_str error;
+    std::vector<bilingual_str> warnings;
+    const auto restored{RestoreWallet(context, backup, name, /*load_on_start=*/std::nullopt, status, error, warnings,
+                                      /*load_after_restore=*/true, /*allow_unnamed=*/true)};
+    BOOST_CHECK(!restored);
+    BOOST_CHECK(status == DatabaseStatus::FAILED_VERIFY);
+    BOOST_CHECK_MESSAGE(error.original.find("corrupt") != std::string::npos, error.original);
+    BOOST_CHECK(!fs::exists(wallet_dir));
+}
+#endif
 
 BOOST_AUTO_TEST_SUITE_END()
 } // namespace wallet

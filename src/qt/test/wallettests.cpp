@@ -26,6 +26,7 @@
 #include <qt/sendcoinsentry.h>
 #include <qt/transactiontablemodel.h>
 #include <qt/transactionview.h>
+#include <qt/walletcontroller.h>
 #include <qt/walletmodel.h>
 #include <qt/walletview.h>
 #include <script/sign.h>
@@ -35,6 +36,7 @@
 #include <validation.h>
 #include <wallet/test/util.h>
 #include <wallet/wallet.h>
+#include <wallet/walletutil.h>
 
 #include <algorithm>
 #include <chrono>
@@ -48,6 +50,7 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QEvent>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileDialog>
 #include <QHeaderView>
@@ -503,6 +506,71 @@ void TestBackupWalletKeepsExistingFile(WalletModel& walletModel, const PlatformS
     QVERIFY2(messages[0].contains("successfully saved"), qPrintable(messages[0]));
 }
 
+#ifdef USE_BDB
+// arg: the GUI's restore of a damaged legacy backup, from where the Restore Wallet menu action hands over after its
+// two dialogs. The restore runs on the controller's worker thread and fails after Berkeley DB has opened its
+// environment in the new wallet folder; the GUI must report the failure in a message box, and that folder must go.
+void TestRestoreDamagedBackup(interfaces::Node& node, ClientModel& client_model, const PlatformStyle* platform_style)
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const fs::path backup{fs::PathFromString(dir.filePath("legacy.bak").toStdString())};
+    {
+        std::vector<bilingual_str> warnings;
+        auto created{node.walletLoader().createWallet("gui_restore_source", /*passphrase=*/{}, /*wallet_creation_flags=*/0, warnings)};
+        QVERIFY(created);
+        QVERIFY((*created)->backupWallet(fs::PathToString(backup)));
+        (*created)->remove();
+    }
+    // Keep the first page, so the file is still recognised as Berkeley DB, and overwrite the rest.
+    QFile file(QString::fromStdString(fs::PathToString(backup)));
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QByteArray data{file.readAll()};
+    QVERIFY(data.size() > 4096);
+    QCOMPARE(data.mid(12, 4), QByteArray::fromHex("62310500")); // Berkeley DB btree magic
+    data.replace(4096, data.size() - 4096, QByteArray(data.size() - 4096, '\xff'));
+    QVERIFY(file.seek(0));
+    QCOMPARE(file.write(data), qint64{data.size()});
+    file.close();
+
+    const std::string wallet_name{"gui_restore_damaged"};
+    const fs::path wallet_dir{wallet::GetWalletDir() / fs::u8path(wallet_name)};
+    QVERIFY(!fs::exists(wallet_dir));
+
+    WalletController controller(client_model, platform_style, nullptr);
+    auto* activity = new RestoreWalletActivity(&controller, nullptr);
+    bool restored{false};
+    bool finished{false};
+    QString box_title;
+    QString box_text;
+    QObject::connect(activity, &RestoreWalletActivity::restored, [&restored] { restored = true; });
+    QEventLoop loop;
+    QObject::connect(activity, &WalletControllerActivity::finished, &loop, [&] { finished = true; loop.quit(); });
+    // Reads and closes the message box the activity shows when it is done.
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, [&] {
+        for (QWidget* widget : QApplication::topLevelWidgets()) {
+            if (auto* box = qobject_cast<QMessageBox*>(widget); box && box->isVisible()) {
+                box_title = box->windowTitle();
+                box_text = box->text();
+                box->button(QMessageBox::Ok)->click();
+            }
+        }
+    });
+    poll.start(100);
+    QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+    activity->restore(backup, wallet_name);
+    loop.exec();
+    poll.stop();
+
+    QVERIFY(finished);
+    QVERIFY(!restored);
+    QCOMPARE(box_title, QString("Restore wallet failed"));
+    QVERIFY2(box_text.contains("corrupt"), qPrintable(box_text));
+    QVERIFY(!fs::exists(wallet_dir));
+}
+#endif
+
 //! Simple qt wallet tests.
 //
 // Test widgets can be debugged interactively calling show() on them and
@@ -652,6 +720,9 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<wallet::CWallet>& wal
     QCOMPARE(walletModel.wallet().getAddressReceiveRequests().size(), size_t{0});
 
     TestBackupWalletKeepsExistingFile(walletModel, platformStyle.get());
+#ifdef USE_BDB
+    TestRestoreDamagedBackup(node, *mini_gui.clientModel, platformStyle.get());
+#endif
 }
 
 void TestGUIWatchOnly(interfaces::Node& node, TestChain100Setup& test)

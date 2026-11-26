@@ -123,6 +123,40 @@ class WalletBackupTest(DigiByteTestFramework):
         assert_raises_rpc_error(-18, error_message, node.restorewallet, wallet_name, invalid_wallet_file)
         assert not not_created_wallet_file.exists()
 
+    def restore_damaged_wallet(self):
+        # arg: a backup that is recognised as a Berkeley DB file but fails verification is refused
+        # only after the database environment has opened in the new wallet directory, and that
+        # environment leaves its own files there. The directory the restore created must still go.
+        node = self.nodes[3]
+        backup_file = self.nodes[0].datadir_path / 'wallet.bak'
+        data = backup_file.read_bytes()
+        assert_equal(data[12:16], bytes.fromhex('62310500'))  # Berkeley DB btree magic
+        assert len(data) > 4096
+        damaged_file = self.nodes[0].datadir_path / 'damaged_wallet.bak'
+        damaged_file.write_bytes(data[:4096] + b'\xff' * (len(data) - 4096))
+        wallet_name = "res0"
+        not_created_wallet_dir = node.wallets_path / wallet_name
+        error_message = 'Wallet file verification failed. "{}" corrupt.'.format(not_created_wallet_dir / "wallet.dat")
+        assert_raises_rpc_error(-4, error_message, node.restorewallet, wallet_name, damaged_file)
+        assert not not_created_wallet_dir.exists()
+
+        # arg: into a directory that already existed, the same failure must leave everything that was
+        # there before, environment-named files included: they may belong to another Berkeley DB
+        # database in that directory. Only the copied wallet.dat goes.
+        wallet_name = "res_existing"
+        existing_dir = node.wallets_path / wallet_name
+        os.mkdir(existing_dir)
+        (existing_dir / "not_a_wallet.txt").write_text("keep", encoding="utf8")
+        (existing_dir / "db.log").write_text("pre-existing\n", encoding="utf8")
+        (existing_dir / ".walletlock").touch()
+        error_message = 'Wallet file verification failed. "{}" corrupt.'.format(existing_dir / "wallet.dat")
+        assert_raises_rpc_error(-4, error_message, node.restorewallet, wallet_name, damaged_file)
+        assert_equal((existing_dir / "not_a_wallet.txt").read_text(encoding="utf8"), "keep")
+        assert (existing_dir / "db.log").read_text(encoding="utf8").startswith("pre-existing\n")
+        assert (existing_dir / ".walletlock").exists()
+        assert not (existing_dir / "wallet.dat").exists()
+        shutil.rmtree(existing_dir)
+
     def restore_nonexistent_wallet(self):
         node = self.nodes[3]
         nonexistent_wallet_file = self.nodes[0].datadir_path / 'nonexistent_wallet.bak'
@@ -242,6 +276,8 @@ class WalletBackupTest(DigiByteTestFramework):
         self.log.info("Restoring wallets on node 3 using backup files")
 
         self.restore_invalid_wallet()
+        if not self.options.descriptors:
+            self.restore_damaged_wallet()
         self.restore_nonexistent_wallet()
 
         backup_files = []
