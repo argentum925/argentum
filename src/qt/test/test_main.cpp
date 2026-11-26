@@ -9,6 +9,7 @@
 #include <interfaces/init.h>
 #include <interfaces/node.h>
 #include <qt/digibyte.h>
+#include <qt/guiconstants.h>
 #include <qt/test/apptests.h>
 #include <qt/test/optiontests.h>
 #include <qt/test/rpcnestedtests.h>
@@ -24,6 +25,7 @@
 #include <QApplication>
 #include <QDebug>
 #include <QObject>
+#include <QSettings>
 #include <QTest>
 
 #include <functional>
@@ -83,45 +85,54 @@ int main(int argc, char* argv[])
         setenv("QT_QPA_PLATFORM", "minimal", 0 /* overwrite */);
     #endif
 
-    // Don't remove this, it's needed to access
-    // QApplication:: and QCoreApplication:: in the tests
-    DigiByteApplication app;
-    app.setApplicationName("Argentum-Qt-test");
-    app.createNode(*init);
+
+    QCoreApplication::setOrganizationName(QAPP_ORG_NAME);
+    QCoreApplication::setApplicationName(QAPP_APP_NAME_DEFAULT "-test");
 
     int num_test_failures{0};
 
-    app.node().context()->args = &gArgs;     // Make gArgs available in the NodeContext
-    
-    AppTests app_tests(app);
-    num_test_failures += QTest::qExec(&app_tests);
+    {
+        // Don't remove this, it's needed to access
+        // QApplication:: and QCoreApplication:: in the tests
+        DigiByteApplication app;
+        app.createNode(*init);
 
-    // AppTests drives a full node shutdown, which nulls the NodeContext's args
-    // pointer; restore it so later test classes that reach node.args() do not
-    // assert on the stale null.
-    app.node().context()->args = &gArgs;
+        app.node().context()->args = &gArgs;     // Make gArgs available in the NodeContext
 
-    OptionTests options_tests(app.node());
-    num_test_failures += QTest::qExec(&options_tests);
+        AppTests app_tests(app);
+        num_test_failures += QTest::qExec(&app_tests);
 
-    URITests test1;
-    num_test_failures += QTest::qExec(&test1);
+        // AppTests drives a full node shutdown, which nulls the NodeContext's args
+        // pointer; restore it so later test classes that reach node.args() do not
+        // assert on the stale null.
+        app.node().context()->args = &gArgs;
 
-    RPCNestedTests test3(app.node());
-    num_test_failures += QTest::qExec(&test3);
+        OptionTests options_tests(app.node());
+        num_test_failures += QTest::qExec(&options_tests);
+
+        URITests test1;
+        num_test_failures += QTest::qExec(&test1);
+
+        RPCNestedTests test3(app.node());
+        num_test_failures += QTest::qExec(&test3);
 
 #ifdef ENABLE_WALLET
-    WalletTests test5(app.node());
-    num_test_failures += QTest::qExec(&test5);
+        WalletTests test5(app.node());
+        num_test_failures += QTest::qExec(&test5);
 
-    AddressBookTests test6(app.node());
-    num_test_failures += QTest::qExec(&test6);
+        AddressBookTests test6(app.node());
+        num_test_failures += QTest::qExec(&test6);
 #endif
 
-    if (num_test_failures) {
-        qWarning("\nFailed tests: %d\n", num_test_failures);
-    } else {
-        qDebug("\nAll tests passed.\n");
+        if (num_test_failures) {
+            qWarning("\nFailed tests: %d\n", num_test_failures);
+        } else {
+            qDebug("\nAll tests passed.\n");
+        }
     }
+
+    QSettings settings;
+    settings.clear();
+
     return num_test_failures;
 }
