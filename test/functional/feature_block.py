@@ -305,13 +305,11 @@ class FullBlockTest(DigiByteTestFramework):
 
         # Attempt to spend a coinbase at depth too low
         #     genesis -> b1 (0) -> b2 (1) -> b5 (2) -> b6  (3)
-        #                                          \-> b12 (3) -> b13 (4) -> b15 (5) -> b19_new -> b20 (immature)
+        #                                          \-> b12 (3) -> b13 (4) -> b15 (5) -> b20 (7)
         #                      \-> b3 (1) -> b4 (2)
         self.log.info("Reject a block spending an immature coinbase.")
         self.move_tip(15)
-        # For DigiByte's 8-block maturity, spend the coinbase from the current tip (depth 0 = definitely immature)
-        current_tip_coinbase = self.tip.vtx[0]  # Current tip's coinbase (depth 0, definitely immature)
-        b20 = self.next_block(20, spend=current_tip_coinbase)
+        b20 = self.next_block(20, spend=out[7])
         self.send_blocks([b20], success=False, reject_reason='bad-txns-premature-spend-of-coinbase', reconnect=True)
 
         # Attempt to spend a coinbase at depth too low (on a fork this time)
@@ -323,10 +321,8 @@ class FullBlockTest(DigiByteTestFramework):
         self.move_tip(13)
         b21 = self.next_block(21, spend=out[6])
         self.send_blocks([b21], False)
-        
-        # Spend the coinbase from the current tip (depth 0 = definitely immature)
-        current_tip_coinbase_fork = self.tip.vtx[0]  # Current tip's coinbase
-        b22 = self.next_block(22, spend=current_tip_coinbase_fork)
+
+        b22 = self.next_block(22, spend=out[5])
         self.send_blocks([b22], success=False, reject_reason='bad-txns-premature-spend-of-coinbase', reconnect=True)
 
         # Create a block on either side of MAX_BLOCK_WEIGHT and make sure its accepted/rejected

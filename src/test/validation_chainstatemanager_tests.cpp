@@ -7,6 +7,7 @@
 #include <kernel/disconnected_transactions.h>
 #include <node/kernel_notifications.h>
 #include <node/utxo_snapshot.h>
+#include <pow.h>
 #include <random.h>
 #include <rpc/blockchain.h>
 #include <sync.h>
@@ -828,6 +829,59 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_snapshot_completion_hash_mismatch, Sna
         LOCK(::cs_main);
         BOOST_CHECK_EQUAL(chainman_restarted.ActiveHeight(), 220);
     }
+}
+
+// arg: each block index entry keeps a pointer to the last block of every algorithm, and the
+// difficulty rules read it (GetLastBlockIndexForAlgoFast). Two places fill it: AddToBlockIndex for
+// a new header and LoadBlockIndex at start-up. Both must give what a walk back over pprev gives.
+// The side branch below never uses the algorithm of the genesis block, so from it the answer for
+// that algorithm is the genesis block itself, which has no pprev to copy from.
+BOOST_FIXTURE_TEST_CASE(last_algo_cache_fresh_and_reloaded, SnapshotTestSetup)
+{
+    Consensus::Params params{::Params().GetConsensus()};
+    params.fPowAllowMinDifficultyBlocks = false;
+
+    const auto check_all = [&](ChainstateManager& chainman, const uint256& side_tip_hash) {
+        LOCK(::cs_main);
+        const CBlockIndex* genesis{chainman.ActiveChain().Genesis()};
+        BOOST_REQUIRE(genesis != nullptr);
+        BOOST_REQUIRE_EQUAL(genesis->GetAlgo(), ALGO_SCRYPT);
+        const CBlockIndex* side_tip{chainman.m_blockman.LookupBlockIndex(side_tip_hash)};
+        BOOST_REQUIRE(side_tip != nullptr);
+        BOOST_REQUIRE_EQUAL(side_tip->nHeight, 6);
+        BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgoFast(side_tip, params, ALGO_SCRYPT), genesis);
+        BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgoFast(side_tip, params, ALGO_SHA256D), side_tip->pprev);
+        // 101 blocks of the active chain and 6 of the side branch.
+        BOOST_REQUIRE_EQUAL(chainman.m_blockman.m_block_index.size(), 107U);
+        for (const auto& [hash, index] : chainman.m_blockman.m_block_index) {
+            for (int algo{0}; algo < NUM_ALGOS_IMPL; ++algo) {
+                BOOST_CHECK_EQUAL(GetLastBlockIndexForAlgoFast(&index, params, algo),
+                                  GetLastBlockIndexForAlgo(&index, params, algo));
+            }
+        }
+    };
+
+    uint256 side_tip_hash;
+    {
+        ChainstateManager& chainman{*Assert(m_node.chainman)};
+        LOCK(::cs_main);
+        CBlockIndex* prev{chainman.ActiveChain().Genesis()};
+        for (const int algo : {ALGO_SHA256D, ALGO_GROESTL, ALGO_SHA256D, ALGO_LYRA2RE2, ALGO_SHA256D, ALGO_GROESTL}) {
+            CBlockHeader header;
+            header.nVersion = GetVersionForAlgo(algo);
+            header.hashPrevBlock = prev->GetBlockHash();
+            header.nTime = prev->nTime + 45;
+            header.nBits = prev->nBits;
+            prev = chainman.m_blockman.AddToBlockIndex(header, chainman.m_best_header);
+            BOOST_REQUIRE_EQUAL(prev->GetAlgo(), algo);
+        }
+        side_tip_hash = prev->GetBlockHash();
+    }
+    check_all(*Assert(m_node.chainman), side_tip_hash);
+
+    ChainstateManager& chainman_restarted{this->SimulateNodeRestart()};
+    this->LoadVerifyActivateChainstate();
+    check_all(chainman_restarted, side_tip_hash);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -255,7 +255,10 @@ class InvalidMessagesTest(DigiByteTestFramework):
     def test_oversized_msg(self, msg, size):
         msg_type = msg.msgtype.decode('ascii')
         self.log.info("Test {} message of size {} is logged as misbehaving".format(msg_type, size))
-        with self.nodes[0].assert_debug_log(['Misbehaving', '{} message size = {}'.format(msg_type, size)]):
+        # arg: the peer is new, so its score goes from 0 to 20 once. A second penalty means that the
+        # node went on to process the message after it refused the size.
+        with self.nodes[0].assert_debug_log(['Misbehaving', '{} message size = {}'.format(msg_type, size)],
+                                            unexpected_msgs=['(20 -> ']):
             self.nodes[0].add_p2p_connection(P2PInterface()).send_and_ping(msg)
         self.nodes[0].disconnect_p2ps()
 

@@ -124,6 +124,37 @@ BOOST_AUTO_TEST_CASE(GetBlockProofEquivalentTime_test)
     }
 }
 
+// arg: GetBlockProofEquivalentTime must divide by the tip's tier work (GetBlockProof), not by the
+// tip's own work. The two are the same below nMultiAlgoFork, where the test above runs. Here the tip
+// is in the era where a block's work is the mean over the two algorithms, and the two last blocks
+// have different targets. Each expected number is worked out by hand from the targets:
+// target 0xffff * 2^208 gives work 0x100010001, target 0xffff * 2^200 gives 0x10001000100,
+// their mean is 0x8080808080.
+BOOST_AUTO_TEST_CASE(GetBlockProofEquivalentTime_tier_work)
+{
+    const Consensus::Params& params{Params().GetConsensus()};
+    BOOST_REQUIRE_EQUAL(params.nPowTargetSpacing, 45);
+    BOOST_REQUIRE_EQUAL(NUM_ALGOS, 2);
+
+    CBlockIndex prev, tip;
+    prev.nHeight = params.nMultiAlgoFork;
+    prev.nVersion = GetVersionForAlgo(ALGO_SHA256D);
+    prev.nBits = 0x1d00ffff;
+    tip.pprev = &prev;
+    tip.nHeight = prev.nHeight + 1;
+    tip.nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+    tip.nBits = 0x1c00ffff;
+    BOOST_REQUIRE(tip.nHeight < params.nGeoAvgWork_Start);
+    BOOST_REQUIRE_EQUAL(prev.GetAlgo(), ALGO_SHA256D);
+    BOOST_REQUIRE_EQUAL(tip.GetAlgo(), ALGO_SCRYPT);
+
+    // A work difference of one million blocks of the tip's tier work is one million block intervals.
+    CBlockIndex from, to;
+    from.nChainWork = arith_uint256{0};
+    to.nChainWork = arith_uint256{0x8080808080} * 1000000;
+    BOOST_CHECK_EQUAL(GetBlockProofEquivalentTime(to, from, tip, params), 45000000);
+    BOOST_CHECK_EQUAL(GetBlockProofEquivalentTime(from, to, tip, params), -45000000);
+}
 
 void sanity_check_chainparams(const ArgsManager& args, ChainType chain_type)
 {
