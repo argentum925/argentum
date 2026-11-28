@@ -38,10 +38,11 @@ constexpr unsigned int MAX_FLTR_FILE_SIZE = 0x1000000; // 16 MiB
 constexpr unsigned int FLTR_FILE_CHUNK_SIZE = 0x100000; // 1 MiB
 /** Maximum size of the cfheaders cache
  *  We have a limit to prevent a bug in filling this cache
- *  potentially turning into an OOM. At 2000 entries, this cache
- *  is big enough for a 2,000,000 length block chain, which
- *  we should be enough until ~2047. */
-constexpr size_t CF_HEADERS_CACHE_MAX_SZ{2000};
+ *  potentially turning into an OOM.
+ *  arg: 20000, not Bitcoin's 2000. The cache holds one entry per 1000 blocks,
+ *  and the chain passed 7,400,000 blocks in 2026. At 20000 entries, this cache
+ *  is big enough for a 20,000,000 length block chain. */
+constexpr size_t CF_HEADERS_CACHE_MAX_SZ{20000};
 
 namespace {
 
