@@ -417,7 +417,9 @@ void TestCoinControlCloseWithRecountQueued(WalletModel& walletModel, const Platf
         wallet::CCoinControl coin_control;
         auto dialog = CreateInTreeMode(coin_control, walletModel, platformStyle);
         Show(*dialog);
-        QTreeWidgetItem* coin = dialog->findChild<QTreeWidget*>("treeWidget")->topLevelItem(0)->child(0);
+        QTreeWidgetItem* row = dialog->findChild<QTreeWidget*>("treeWidget")->topLevelItem(0);
+        QVERIFY(row && row->childCount() > 0); // arg: tree mode: the address row holds its coins
+        QTreeWidgetItem* coin = row->child(0);
         coin->setCheckState(0, Qt::Checked); // queues one recount on the dialog
         const QPointer<CoinControlDialog> dialog_alive{dialog.get()};
         if (gui_close) {
@@ -442,6 +444,16 @@ void TestBackupWalletKeepsExistingFile(WalletModel& walletModel, const PlatformS
     QStringList messages;
     QObject::connect(&wallet_view, &WalletView::message, [&messages](const QString&, const QString& text, unsigned int) { messages << text; });
 
+    // arg: this test drives Qt's own file dialog, through its name field. A display plugin with native dialogs (the
+    // Windows one, for example) would show the system's dialog, which has no such field, so ask for Qt's own here and
+    // put the setting back afterwards.
+    const bool native_allowed{!QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs)};
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    struct RestoreNativeDialogs {
+        bool allowed;
+        ~RestoreNativeDialogs() { QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, !allowed); }
+    } restore_native_dialogs{native_allowed};
+
     // Gives `path` to the save dialog and accepts it. If a box then asks a question, notes that and answers yes.
     // The timers belong to `timers`, so that none is left to fire after this function returns.
     bool asked{false};
@@ -459,7 +471,14 @@ void TestBackupWalletKeepsExistingFile(WalletModel& walletModel, const PlatformS
                         }
                     });
                     // selectFile() leaves the name field alone while that field has the focus, so set it directly.
-                    dialog->findChild<QLineEdit*>("fileNameEdit")->setText(path);
+                    QLineEdit* name_field = dialog->findChild<QLineEdit*>("fileNameEdit");
+                    if (!name_field) {
+                        // arg: only Qt's own dialog has it. Close any other dialog, so the test fails here and does
+                        // not wait on it.
+                        QMetaObject::invokeMethod(dialog, "reject");
+                        QFAIL("the file dialog has no fileNameEdit field");
+                    }
+                    name_field->setText(path);
                     QMetaObject::invokeMethod(dialog, "accept");
                 }
             }
@@ -1086,6 +1105,7 @@ void TestAutoSelectClearsOtherTicks(WalletModel& walletModel, const PlatformStyl
     QTreeWidgetItem* row_a = FindRow(*tree, PKHash(f.key_a.GetPubKey()));
     QTreeWidgetItem* row_b = FindRow(*tree, PKHash(f.key_b.GetPubKey()));
     QVERIFY(row_a && row_b);
+    QVERIFY(row_a->childCount() > 0 && row_b->childCount() > 1); // arg: tree mode: each address row holds its coins
     row_b->child(1)->setCheckState(0, Qt::Checked);                       // a coin of another row
     row_a->child(row_a->childCount() - 1)->setCheckState(0, Qt::Checked); // a coin of this row, below the cut
     qApp->processEvents();
