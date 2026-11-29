@@ -264,7 +264,8 @@ arith_uint256 GetPrevWorkForAlgo(const CBlockIndex& block, int algo)
             return GetBlockProofBase(*pindex);
         pindex = pindex->pprev;
     }
-    return UintToArith256(Params().GetConsensus().powLimit);
+    // arg: no block of this algorithm below: it adds no work, as in GetPrevWorkForAlgoWithDecay3.
+    return arith_uint256(0);
 }
 
 arith_uint256 GetPrevWorkForAlgoWithDecay3(const CBlockIndex& block, int algo)

@@ -1395,9 +1395,9 @@ BOOST_FIXTURE_TEST_CASE(headers_work_matches_index, MainnetSetup)
 // arg: the counter must not walk the block index past what it copies when it is made. In the averaging range
 // a header's work reads sha256d's last block however far back. Here the only sha256d block sits 300 blocks
 // below the chain start, and the link 150 blocks below the start is cut after the stored work is computed:
-// a walk through the index stops there and counts the missing block as powLimit, as a walk to genesis does.
+// a walk through the index stops there and counts nothing for the missing block, as a walk to genesis does.
 // The counter finds it through lastAlgoBlocks instead. The second chain has no sha256d block at all, so the
-// counter must count powLimit for it, as the index does.
+// counter must count nothing for it, as the index does.
 BOOST_FIXTURE_TEST_CASE(headers_work_reads_only_its_copies, MainnetSetup)
 {
     const auto check = [](bool with_sha256d) {
@@ -1587,7 +1587,7 @@ BOOST_FIXTURE_TEST_CASE(single_block_gates_count_exact_work, TestnetSetup)
 }
 
 // arg: the counter against a real linked index on random block trees: random algorithms (some missing for a whole
-// round, so the averaging rule falls back to powLimit), random targets, side branches, a chain start anywhere in the
+// round, so the averaging rule counts nothing for it), random targets, side branches, a chain start anywhere in the
 // tree (near its first entry too, with fewer than 100 ancestors), and first heights on both sides of each mainnet
 // tier change. Each new header's counted work must equal the work its real linked entry stores.
 BOOST_FIXTURE_TEST_CASE(headers_work_random_trees, MainnetSetup)

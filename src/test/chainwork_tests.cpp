@@ -7,9 +7,12 @@
 // the block's own work times each other algo's decayed last work, multiplied exactly, then one
 // exact floor root of the product. Every root was checked against v4.14.5's own CBigNum::nthRoot.
 // v4.14.5 has no post-swap tier: swap_tier pins this client's own rule for it (root 4, << 4).
+// The averaging tier below them (heights 1,930,000 to 2,387,837) is tested on a run of real blocks and on
+// made blocks; its expected values are described at the block lists.
 
 #include <arith_uint256.h>
 #include <chain.h>
+#include <primitives/block.h>
 #include <uint256.h>
 #include <util/chaintype.h>
 
@@ -176,6 +179,50 @@ const std::vector<RealBlock> swap_blocks{
     {1019, 614664708, 0x1e0c2051, "35351fdb1d83860"},
 };
 
+// averaging tier (heights 1,930,000 to 2,387,837): the block's own work plus the other algorithm's last
+// work, divided by 2. These blocks are made for the test, not real ones. Versions: 2 is scrypt, 514 is sha256d.
+// Own work, 2**256 / (target + 1), worked out by hand: 133989c5055a for bits 0x1b0d50f0 and d4d55814207ad7c for
+// bits 0x19133ebf.
+
+// no sha256d block anywhere below: the other algorithm adds nothing, so the work is half the block's own
+const std::vector<RealBlock> averaging_no_sha256d{
+    {1929999, 2, 0x1b0d50f0, "133989c5055a"},
+    {1930000, 2, 0x1b0d50f0, "99cc4e282ad"},
+    {1930001, 2, 0x1b0d50f0, "99cc4e282ad"},
+};
+
+// control: with a sha256d block below, its work is added before the division
+const std::vector<RealBlock> averaging_with_sha256d{
+    {1929998, 514, 0x19133ebf, "d4d55814207ad7c"},
+    {1929999, 2, 0x1b0d50f0, "133989c5055a"},
+    {1930000, 2, 0x1b0d50f0, "6a6b45d65e6596b"},
+    {1930001, 514, 0x19133ebf, "6a6b45d65e6596b"},
+};
+
+// across height 1,930,000 on the main chain: the block's own work below it, the average from it. The first
+// row is the last scrypt-coded block below the run. Each expected value is the step of this client's chain
+// work on the main chain; the values at 1,929,999, 1,930,000 and 1,930,001 were also worked out by hand.
+const std::vector<RealBlock> base_to_averaging{
+    {1926751, 77791491, 0x1a1c57c6, ""},
+    {1929996, 77792003, 0x1a71d710, "23faf4a50b8c6"},
+    {1929997, 77792003, 0x1a768d50, "228cdc765af0a"},
+    {1929998, 77792003, 0x1b00806f, "1fe457fbb3ba2"},
+    {1929999, 77792003, 0x1b0080d0, "1fcc53f78db9b"},
+    {1930000, 77792003, 0x1b00825b, "57f80be029c4a"},
+    {1930001, 77791491, 0x1e0fffff, "fb5fcac2f34a"},
+    {1930002, 77791491, 0x1e0effff, "fb5fcac37bd2"},
+    {1930003, 77791491, 0x1e0e1b6c, "fb5fcac40616"},
+    {1930004, 77792003, 0x1b00ac0e, "be73799cf1ec"},
+    {1930005, 77791491, 0x1e0ea3da, "be73799c9d5e"},
+    {1930006, 77791491, 0x1e0d7e1f, "be73799d5bb4"},
+    {1930007, 77791491, 0x1e0c53ff, "be73799e411d"},
+    {1930008, 77792003, 0x1b00daf1, "95aa65b881c9"},
+    {1930009, 77791491, 0x1e0c6909, "95aa65b8702f"},
+    {1930010, 77791491, 0x1e0b0b2e, "95aa65b9b6ed"},
+    {1930011, 77791491, 0x1e09747d, "95aa65bba976"},
+    {1930012, 77792003, 0x1b00ff6a, "804b2c195895"},
+};
+
 void CheckWork(const std::vector<RealBlock>& blocks)
 {
     std::vector<CBlockIndex> chain(blocks.size());
@@ -202,6 +249,28 @@ struct SwapHeightSetup : BasicTestingSetup {
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(chainwork_tests)
+
+BOOST_FIXTURE_TEST_CASE(averaging_tier_without_other_algo, BasicTestingSetup)
+{
+    CheckWork(base_to_averaging);
+    CheckWork(averaging_no_sha256d);
+    CheckWork(averaging_with_sha256d);
+}
+
+// the header-sync work counter on the same made blocks: a scrypt header on a chain with no sha256d block
+BOOST_FIXTURE_TEST_CASE(averaging_tier_headers_counter_without_other_algo, BasicTestingSetup)
+{
+    CBlockIndex start;
+    start.nHeight = 1929999;
+    start.nVersion = 2;
+    start.nBits = 0x1b0d50f0;
+    HeadersWorkState work{start};
+    CBlockHeader header;
+    header.nVersion = 2;
+    header.nBits = 0x1b0d50f0;
+    const arith_uint256 counted{work.AddHeader(header)};
+    BOOST_CHECK_MESSAGE(counted == UintToArith256(uint256S("99cc4e282ad")), "counted " << counted.GetHex());
+}
 
 BOOST_FIXTURE_TEST_CASE(first_geometric_tier, BasicTestingSetup)
 {
