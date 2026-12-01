@@ -42,6 +42,7 @@ namespace wallet {
 RPCHelpMan importmulti();
 RPCHelpMan dumpwallet();
 RPCHelpMan importwallet();
+RPCHelpMan listunspent();
 
 // Ensure that fee levels defined in the wallet are at least as high
 // as the default levels for node policy.
@@ -689,6 +690,43 @@ BOOST_FIXTURE_TEST_CASE(BasicOutputTypesTest, ListCoinsTest)
         expected_coins_sizes[out_type] = 2U;
         TestCoinsResult(*this, out_type, 1 * COIN, expected_coins_sizes);
     }
+}
+
+// arg: a coin stays spendable and listed past 9,999,999 confirmations, which the chain reaches at height
+// 10,000,000. The wallet holds the coinbases of blocks 1 to 101; the test moves only the wallet's tip height.
+BOOST_FIXTURE_TEST_CASE(coins_deeper_than_ten_million_blocks, ListCoinsTestingSetup)
+{
+    const uint256 tip_hash{WITH_LOCK(Assert(m_node.chainman)->GetMutex(), return m_node.chainman->ActiveChain().Tip()->GetBlockHash())};
+    const auto count_coins = [&](int tip_height) {
+        LOCK(wallet->cs_wallet);
+        wallet->SetLastBlockProcessed(tip_height, tip_hash);
+        size_t listed{0};
+        for (const auto& [dest, coins] : ListCoins(*wallet)) listed += coins.size();
+        return std::make_pair(AvailableCoins(*wallet).Size(), listed);
+    };
+    const auto count_listunspent = [&](int tip_height) {
+        WITH_LOCK(wallet->cs_wallet, wallet->SetLastBlockProcessed(tip_height, tip_hash));
+        const std::shared_ptr<CWallet> shared{wallet.get(), [](CWallet*) {}};
+        WalletContext context;
+        context.args = &m_args;
+        AddWallet(context, shared);
+        JSONRPCRequest request;
+        request.context = &context;
+        request.params.setArray();
+        const size_t unspent{listunspent().HandleRequest(request).size()};
+        RemoveWallet(context, shared, /*load_on_start=*/std::nullopt);
+        return unspent;
+    };
+
+    // control: with the tip at 9,999,999 the oldest coin has 9,999,999 confirmations and all 101 are there
+    BOOST_CHECK(count_coins(9'999'999) == std::make_pair(size_t{101}, size_t{101}));
+    BOOST_CHECK_EQUAL(count_listunspent(9'999'999), 101U);
+    // one block later the coin of block 1 has 10,000,000 confirmations
+    BOOST_CHECK(count_coins(10'000'000) == std::make_pair(size_t{101}, size_t{101}));
+    BOOST_CHECK_EQUAL(count_listunspent(10'000'000), 101U);
+    // far past it every coin does
+    BOOST_CHECK(count_coins(20'000'000) == std::make_pair(size_t{101}, size_t{101}));
+    BOOST_CHECK_EQUAL(count_listunspent(20'000'000), 101U);
 }
 
 BOOST_FIXTURE_TEST_CASE(wallet_disableprivkeys, TestChain100Setup)

@@ -14,12 +14,15 @@
 
 #include <algorithm>
 #include <map>
+#include <limits>
 #include <optional>
 #include <set>
 
 namespace wallet {
 const int DEFAULT_MIN_DEPTH = 0;
-const int DEFAULT_MAX_DEPTH = 9999999;
+//! arg: no upper limit. Bitcoin's 9999999 is a number of confirmations that coins on this chain reach
+//! from block height 10,000,000.
+const int DEFAULT_MAX_DEPTH = std::numeric_limits<int>::max();
 
 //! Default for -avoidpartialspends
 static constexpr bool DEFAULT_AVOIDPARTIALSPENDS = false;

@@ -140,7 +140,7 @@ class WalletDandelionDroppedStemTest(DigiByteTestFramework):
         return mw, p1id, p2id
 
     def c_outputs(self, cid, include_unsafe=True):
-        return [u for u in self.nodes[0].listunspent(0, 9999999, [], include_unsafe) if u["txid"] == cid]
+        return [u for u in self.nodes[0].listunspent(0, 999999999, [], include_unsafe) if u["txid"] == cid]
 
     def run_test(self):
         node = self.nodes[0]
