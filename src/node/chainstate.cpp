@@ -121,10 +121,14 @@ static ChainstateLoadResult CompleteChainstateInitialization(
 
         // Refuse to load unsupported database format.
         // This is a no-op if we cleared the coinsviewdb with -reindex or -reindex-chainstate
+        // arg: this format comes from an old v14 (4.14.x) data folder. Its block index was written by the old client,
+        // and -reindex-chainstate keeps that index without re-running this client's header rules
+        // (ContextualCheckBlockHeader). Name -reindex, which rebuilds the index and checks every header, as the
+        // upgrade notes in doc/release-notes.md do.
         if (chainstate->CoinsDB().NeedsUpgrade()) {
             return {ChainstateLoadStatus::FAILURE_INCOMPATIBLE_DB, _("Unsupported chainstate database format found. "
-                                                                     "Please restart with -reindex-chainstate. This will "
-                                                                     "rebuild the chainstate database.")};
+                                                                     "Please restart with -reindex. This will "
+                                                                     "rebuild the block index and chainstate database.")};
         }
 
         // ReplayBlocks is a no-op if we cleared the coinsviewdb with -reindex or -reindex-chainstate
