@@ -130,7 +130,7 @@ bash -c "${BASE_ROOT_DIR}/configure --cache-file=config.cache $DIGIBYTE_CONFIG_A
 
 make distdir VERSION="$HOST"
 
-cd "${BASE_BUILD_DIR}/digibyte-$HOST"
+cd "${BASE_BUILD_DIR}/argentum-$HOST"
 
 bash -c "./configure --cache-file=../config.cache $DIGIBYTE_CONFIG_ALL $DIGIBYTE_CONFIG" || ( (cat config.log) && false)
 
@@ -174,7 +174,7 @@ if [ "${RUN_TIDY}" = "true" ]; then
   cmake --build /tidy-build --target digibyte-tidy-tests "$MAKEJOBS"
 
   set -eo pipefail
-  cd "${BASE_BUILD_DIR}/digibyte-$HOST/src/"
+  cd "${BASE_BUILD_DIR}/argentum-$HOST/src/"
   ( run-clang-tidy-"${TIDY_LLVM_V}" -quiet -load="/tidy-build/libdigibyte-tidy.so" "${MAKEJOBS}" ) | grep -C5 "error"
   # Filter out files by regex here, because regex may not be
   # accepted in src/.bear-tidy-config
@@ -182,10 +182,10 @@ if [ "${RUN_TIDY}" = "true" ]; then
   # * qt qrc and moc generated files
   jq 'map(select(.file | test("src/qt/qrc_.*\\.cpp$|/moc_.*\\.cpp$") | not))' ../compile_commands.json > tmp.json
   mv tmp.json ../compile_commands.json
-  cd "${BASE_BUILD_DIR}/digibyte-$HOST/"
+  cd "${BASE_BUILD_DIR}/argentum-$HOST/"
   python3 "/include-what-you-use/iwyu_tool.py" \
            -p . "${MAKEJOBS}" \
-           -- -Xiwyu --cxx17ns -Xiwyu --mapping_file="${BASE_BUILD_DIR}/digibyte-$HOST/contrib/devtools/iwyu/digibyte.core.imp" \
+           -- -Xiwyu --cxx17ns -Xiwyu --mapping_file="${BASE_BUILD_DIR}/argentum-$HOST/contrib/devtools/iwyu/digibyte.core.imp" \
            -Xiwyu --max_line_length=160 \
            2>&1 | tee /tmp/iwyu_ci.out
   cd "${BASE_ROOT_DIR}/src"

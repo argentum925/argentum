@@ -33,7 +33,7 @@ DOCKER_EXEC "${BASE_ROOT_DIR}/configure" --cache-file=config.cache $DIGIBYTE_CON
 
 DOCKER_EXEC make distdir VERSION=$HOST
 
-export P_CI_DIR="${BASE_BUILD_DIR}/digibyte-$HOST"
+export P_CI_DIR="${BASE_BUILD_DIR}/argentum-$HOST"
 
 DOCKER_EXEC ./configure --cache-file=../config.cache $DIGIBYTE_CONFIG_ALL $DIGIBYTE_CONFIG || ( (DOCKER_EXEC cat config.log) && false)
 
