@@ -56,12 +56,10 @@ Release Process
     - Check that the other variables still look reasonable.
   - Run the script. It works fine in CPython, but PyPy is much faster (seconds instead of minutes): `pypy3 contrib/devtools/headerssync-params.py`.
   - Paste the output defining `HEADER_COMMITMENT_PERIOD` and `REDOWNLOAD_BUFFER_SIZE` into the top of [`src/headerssync.cpp`](/src/headerssync.cpp).
-- Clear the release notes: replace `doc/release-notes.md` with an empty skeleton for the new version.
 
 #### After branch-off (on the major release branch)
 
 - Update the versions.
-- Clear the release notes: replace `doc/release-notes.md` with an empty skeleton for the new version.
 - Create a pinned meta-issue for testing the release candidate (see [this issue](https://github.com/bitcoin/bitcoin/issues/27621) for an example) and provide a link to it in the release announcements where useful.
 - Prune inputs from the fuzzing seed corpus: **not set up yet** -- argentum has no
   `argentum925/qa-assets`; see [fuzzing.md](fuzzing.md#fuzzing-corpora).
@@ -256,7 +254,11 @@ cat "$VERSION"/*/all.SHA256SUMS.asc > SHA256SUMS.asc
 
   - This repo
 
-      - Archive the release notes for the new version to `doc/release-notes/` (branch `master` and branch of the release)
+      - Archive the release notes: **move** `doc/release-notes.md` to `doc/argentum-release-notes/` as
+        `release-notes-<version>.md` (branch `master` and branch of the release). Move, not copy -- the
+        notes are kept, under the version they describe, and the next release starts a fresh
+        `doc/release-notes.md` because this one has been moved out. Never delete or empty the notes.
+        Not `doc/release-notes/`: that is the inherited Bitcoin Core archive, which argentum keeps unchanged.
 
 - Announce the release:
 
