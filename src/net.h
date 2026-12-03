@@ -1765,8 +1765,7 @@ public:
      *  stempool with no embargo, and wallet sends that spend them. One leaves when it gets an embargo, or at the expiry
      *  pass once out of the stempool or in the mempool. A list, since one whose embargo just ended has none either.
      *  It never holds a transaction that has an entry or is in m_dandelion_publishing: holdDandelionTx refuses both,
-     *  and insertDandelionEmbargo takes a transaction off the list when it records an entry. The DANDELIONTX
-     *  handler's Assume on its held branch rests on this. */
+     *  and insertDandelionEmbargo takes a transaction off the list when it records an entry. */
     std::set<uint256> m_dandelion_held GUARDED_BY(m_dandelion_embargo_mutex);
     /** arg: transactions the embargo pass (PeerManagerImpl::CheckDandelionEmbargoes) has taken out of mDandelionEmbargo
      *  and is publishing. The pass erases an expired entry under this mutex and publishes the transaction after it
