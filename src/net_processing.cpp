@@ -1194,6 +1194,17 @@ static bool CanServeWitnesses(const Peer& peer)
     return peer.m_their_services & NODE_WITNESS;
 }
 
+/** arg: whether this header's merge-mining proof is larger than any valid block can hold. A proof counts toward the
+ *  block weight limit at WITNESS_SCALE_FACTOR a byte, as CheckBlock on v14 counted it toward the 10 MB size limit. A
+ *  headers or cmpctblock message from a peer is refused on this before validation sees the header, so nothing is
+ *  marked: the block's hash does not cover its proof, and the same header can come again with another one. A block
+ *  message needs no such check: CheckBlock's size limit refuses the block before its header is looked at. Namecoin
+ *  has no such limit. */
+static bool HasOversizedProof(const CBlockHeader& header)
+{
+    return header.auxpow && ::GetSerializeSize(*header.auxpow, PROTOCOL_VERSION) > MAX_BLOCK_WEIGHT / WITNESS_SCALE_FACTOR;
+}
+
 std::chrono::microseconds PeerManagerImpl::NextInvToInbounds(std::chrono::microseconds now,
                                                              std::chrono::seconds average_interval)
 {
@@ -5241,6 +5252,11 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         CBlockHeaderAndShortTxIDs cmpctblock;
         vRecv >> cmpctblock;
 
+        if (HasOversizedProof(cmpctblock.header)) {
+            Misbehaving(*peer, 100, "merge-mining proof too large");
+            return;
+        }
+
         bool received_new_header = false;
         const auto blockhash = cmpctblock.header.GetHash();
 
@@ -5520,6 +5536,10 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         for (unsigned int n = 0; n < nCount; n++) {
             vRecv >> headers[n];
             ReadCompactSize(vRecv); // ignore tx count; assume it is 0.
+            if (HasOversizedProof(headers[n])) {
+                Misbehaving(*peer, 100, "merge-mining proof too large");
+                return;
+            }
         }
 
         ProcessHeadersMessage(pfrom, *peer, std::move(headers), /*via_compact_block=*/false);

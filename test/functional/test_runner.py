@@ -164,6 +164,7 @@ BASE_SCRIPTS = [
     'p2p_auxpow_known_header.py',
     'p2p_auxpow_zerohash.py',
     'p2p_auxpow_branch_cap.py',
+    'p2p_auxpow_proof_size.py',
     'p2p_headers_sync_auxpow.py',
     'p2p_headers_sync_padded_proofs.py',
     'p2p_headers_sync_retry.py',
