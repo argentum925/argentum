@@ -264,7 +264,7 @@ static RPCHelpMan generatetodescriptor()
             {"num_blocks", RPCArg::Type::NUM, RPCArg::Optional::NO, "How many blocks are generated."},
             {"descriptor", RPCArg::Type::STR, RPCArg::Optional::NO, "The descriptor to send the newly generated argentum to."},
             {"maxtries", RPCArg::Type::NUM, RPCArg::Default{DEFAULT_MAX_TRIES}, "How many iterations to try."},
-            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(ALGO_SCRYPT)}, 
+            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)},
              "The mining algorithm to use (sha256d, scrypt, lyra2re2, groestl, argon2d, yescrypt)"},
         },
         RPCResult{
@@ -290,11 +290,11 @@ static RPCHelpMan generatetodescriptor()
     const CTxMemPool& mempool = EnsureMemPool(node);
     ChainstateManager& chainman = EnsureChainman(node);
 
-    // Add algorithm parsing
-    int algo = ALGO_SCRYPT;  // Default
+    // arg: the algorithm set by -algo, as generatetoaddress and generateblock use, unless the call names one;
+    // an unknown name falls back to it too. DigiByte v8.26.2 uses scrypt here in both cases.
+    int algo = miningAlgo;
     if (!request.params[3].isNull()) {
-        std::string strAlgo = request.params[3].get_str();
-        algo = GetAlgoByName(strAlgo, ALGO_SCRYPT);
+        algo = GetAlgoByName(request.params[3].get_str(), miningAlgo);
     }
 
     // DigiByte: Use specified mining algorithm
@@ -318,7 +318,7 @@ static RPCHelpMan generatetoaddress()
              {"nblocks", RPCArg::Type::NUM, RPCArg::Optional::NO, "How many blocks are generated."},
              {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The address to send the newly generated argentum to."},
              {"maxtries", RPCArg::Type::NUM, RPCArg::Default{DEFAULT_MAX_TRIES}, "How many iterations to try."},
-             {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(ALGO_SCRYPT)}, "Which mining algorithm to use."},
+             {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "Which mining algorithm to use."},
          },
          RPCResult{
              RPCResult::Type::ARR, "", "hashes of blocks generated",

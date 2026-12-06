@@ -430,6 +430,7 @@ BASE_SCRIPTS = [
     'wallet_upgradewallet.py --legacy-wallet',
     'wallet_crosschain.py',
     'mining_basic.py',
+    'mining_algo_option.py',
     'mining_blockversion_algo.py',
     'feature_signet.py',
     'p2p_mutated_blocks.py',
