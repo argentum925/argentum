@@ -4,10 +4,12 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 #include <chain.h>
 #include <chainparams.h>
+#include <common/args.h>
 #include <pow.h>
 #include <test/util/random.h>
 #include <test/util/setup_common.h>
 #include <util/chaintype.h>
+#include <util/string.h>
 
 #include <boost/test/unit_test.hpp>
 #include <primitives/block.h> // For GetVersionForAlgo
@@ -228,6 +230,45 @@ BOOST_AUTO_TEST_CASE(ChainParams_TESTNET_sanity)
 BOOST_AUTO_TEST_CASE(ChainParams_SIGNET_sanity)
 {
     sanity_check_chainparams(*m_node.args, ChainType::SIGNET);
+}
+
+// arg: the regtest height switches take a whole number from 0 up to, not including, INT_MAX, as
+// -testactivationheight does. Text, a negative number, an empty value or the -no form must stop
+// startup instead of reading as 0 or passing through.
+BOOST_AUTO_TEST_CASE(ChainParams_REGTEST_height_switches)
+{
+    const std::vector<std::pair<std::string, int Consensus::Params::*>> switches{
+        {"-verusswapheight", &Consensus::Params::nVerusSwapHeight},
+        {"-digitalsilverheight", &Consensus::Params::nDigitalSilverHeight},
+        {"-strictalgofieldheight", &Consensus::Params::nStrictAlgoFieldHeight},
+        {"-strictchainidheight", &Consensus::Params::nStrictChainIdHeight},
+        {"-startauxpowheight", &Consensus::Params::nStartAuxPow},
+        {"-consensuscleanupheight", &Consensus::Params::nConsensusCleanupHeight},
+        {"-bip146height", &Consensus::Params::nBIP146Height},
+        {"-powwindowstart", &Consensus::Params::nPowWindowStart},
+        {"-powwindowend", &Consensus::Params::nPowWindowEnd},
+    };
+    const auto parse = [](const std::string& name, const std::string& given) {
+        ArgsManager args;
+        args.AddArg(name + "=<n>", "", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+        const char* argv[] = {"argentumd", given.c_str()};
+        std::string error;
+        BOOST_REQUIRE_MESSAGE(args.ParseParameters(2, argv, error), error);
+        return CreateChainParams(args, ChainType::REGTEST);
+    };
+    const auto refused = [](const std::runtime_error& e) {
+        return std::string{e.what()}.find("Invalid height value") != std::string::npos;
+    };
+    for (const auto& [name, field] : switches) {
+        BOOST_TEST_MESSAGE(name);
+        for (const std::string bad : {"abc", "12abc", "", "-1", "2147483647", "99999999999"}) {
+            BOOST_CHECK_EXCEPTION(parse(name, name + "=" + bad), std::runtime_error, refused);
+        }
+        BOOST_CHECK_EXCEPTION(parse(name, "-no" + name.substr(1)), std::runtime_error, refused);
+        for (const int good : {0, 250, 2147483646}) {
+            BOOST_CHECK_EQUAL(parse(name, name + "=" + ToString(good))->GetConsensus().*field, good);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(digibyte_multialgo_test)

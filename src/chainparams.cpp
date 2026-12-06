@@ -39,27 +39,44 @@ void ReadSigNetArgs(const ArgsManager& args, CChainParams::SigNetOptions& option
     }
 }
 
+// arg: a regtest height switch takes a whole number from 0 up to, not including, INT_MAX, as
+// -testactivationheight does. Text, a negative number, an empty value or the -no form stops startup
+// instead of reading as 0 or passing through.
+static void ReadHeightArg(const ArgsManager& args, const std::string& name, std::optional<int>& out)
+{
+    if (!args.IsArgSet(name)) return;
+    if (args.IsArgNegated(name)) {
+        throw std::runtime_error(strprintf("Invalid height value (-no%s) for %s=height.", name.substr(1), name));
+    }
+    const std::string value{args.GetArg(name, "")};
+    int32_t height;
+    if (!ParseInt32(value, &height) || height < 0 || height >= std::numeric_limits<int>::max()) {
+        throw std::runtime_error(strprintf("Invalid height value (%s) for %s=height.", value, name));
+    }
+    out = height;
+}
+
 void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& options)
 {
     if (auto value = args.GetBoolArg("-fastprune")) options.fastprune = *value;
 
     // arg: regtest-only override of the VerusHash algo-swap height (for P2P accept/reject testing).
-    if (args.IsArgSet("-verusswapheight")) options.verus_swap_height = static_cast<int>(args.GetIntArg("-verusswapheight", 0));
+    ReadHeightArg(args, "-verusswapheight", options.verus_swap_height);
 
     // arg: regtest-only override of the DigitalSilver economics height (subsidy boundary + P2P tests).
-    if (args.IsArgSet("-digitalsilverheight")) options.digital_silver_height = static_cast<int>(args.GetIntArg("-digitalsilverheight", 0));
-    if (args.IsArgSet("-strictalgofieldheight")) options.strict_algo_field_height = static_cast<int>(args.GetIntArg("-strictalgofieldheight", 0));
-    if (args.IsArgSet("-strictchainidheight")) options.strict_chain_id_height = static_cast<int>(args.GetIntArg("-strictchainidheight", 0));
-    if (args.IsArgSet("-startauxpowheight")) options.start_aux_pow = static_cast<int>(args.GetIntArg("-startauxpowheight", 0));
-    if (args.IsArgSet("-consensuscleanupheight")) options.consensus_cleanup_height = static_cast<int>(args.GetIntArg("-consensuscleanupheight", 0));
+    ReadHeightArg(args, "-digitalsilverheight", options.digital_silver_height);
+    ReadHeightArg(args, "-strictalgofieldheight", options.strict_algo_field_height);
+    ReadHeightArg(args, "-strictchainidheight", options.strict_chain_id_height);
+    ReadHeightArg(args, "-startauxpowheight", options.start_aux_pow);
+    ReadHeightArg(args, "-consensuscleanupheight", options.consensus_cleanup_height);
     // arg: regtest-only override of the BIP146 (LOW_S/NULLFAIL) boundary, so a test can stage
     // pre-BIP146 script rules (e.g. exercise DERSIG activation with LOW_S out of range).
-    if (args.IsArgSet("-bip146height")) options.bip146_height = static_cast<int>(args.GetIntArg("-bip146height", 0));
+    ReadHeightArg(args, "-bip146height", options.bip146_height);
 
     // arg: regtest-only override of the PoW window [start,end] so a functional test can
     // exercise the in-window PoW rule (declared/sha256d/pin accept + forged-no-work reject) over the wire.
-    if (args.IsArgSet("-powwindowstart")) options.pow_window_start = static_cast<int>(args.GetIntArg("-powwindowstart", 0));
-    if (args.IsArgSet("-powwindowend"))   options.pow_window_end   = static_cast<int>(args.GetIntArg("-powwindowend", 0));
+    ReadHeightArg(args, "-powwindowstart", options.pow_window_start);
+    ReadHeightArg(args, "-powwindowend", options.pow_window_end);
 
     // arg: regtest-only extra checkpoint "<height>:<hash>", so a test can reach the checkpoint rule
     // in ContextualCheckBlockHeader. Regtest's shipped checkpoint set is genesis alone, which no
