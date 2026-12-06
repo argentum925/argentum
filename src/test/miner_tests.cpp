@@ -259,4 +259,44 @@ BOOST_AUTO_TEST_CASE(digibyte_multi_algo_test)
     }
 }
 
+// arg: -blockversion is a regtest-only switch (MineBlocksOnDemand). Off regtest it must change
+// nothing; on regtest it replaces the base version and keeps the requested algorithm.
+static int32_t TemplateVersion(Chainstate& chainstate, int algo)
+{
+    BlockAssembler::Options options;
+    options.test_block_validity = false;
+    return BlockAssembler{chainstate, nullptr, options}.CreateNewBlock(CScript() << OP_TRUE, algo)->block.nVersion;
+}
+
+// The switch comes in as a command-line argument of each fixture: a forced argument would outlive
+// the test case (ClearArgs keeps forced settings) and reach the next one.
+static constexpr int32_t STAMP{1337}; // its algo field (bits 9-11) names lyra2re2
+static constexpr int32_t STAMPED_BASE{STAMP & ~BLOCK_VERSION_ALGO & ~0x100};
+static int32_t BaseOf(int32_t version) { return version & 0xffff & ~BLOCK_VERSION_ALGO & ~0x100; }
+
+struct BlockVersionMainSetup : public TestingSetup {
+    BlockVersionMainSetup() : TestingSetup{ChainType::MAIN, {"-blockversion=1337"}} {}
+};
+struct BlockVersionRegTestSetup : public TestingSetup {
+    BlockVersionRegTestSetup() : TestingSetup{ChainType::REGTEST, {"-blockversion=1337"}} {}
+};
+
+BOOST_FIXTURE_TEST_CASE(blockversion_ignored_off_regtest, BlockVersionMainSetup)
+{
+    BOOST_REQUIRE(!m_node.chainman->GetParams().MineBlocksOnDemand());
+    BOOST_REQUIRE_EQUAL(gArgs.GetIntArg("-blockversion", 0), STAMP);
+    const int32_t version{TemplateVersion(m_node.chainman->ActiveChainstate(), ALGO_SCRYPT)};
+    BOOST_CHECK_NE(BaseOf(version), STAMPED_BASE);
+    BOOST_CHECK_EQUAL(version & BLOCK_VERSION_ALGO, 0); // scrypt
+}
+
+BOOST_FIXTURE_TEST_CASE(blockversion_applies_on_regtest, BlockVersionRegTestSetup)
+{
+    BOOST_REQUIRE(m_node.chainman->GetParams().MineBlocksOnDemand());
+    BOOST_REQUIRE_EQUAL(gArgs.GetIntArg("-blockversion", 0), STAMP);
+    const int32_t version{TemplateVersion(m_node.chainman->ActiveChainstate(), ALGO_SHA256D)};
+    BOOST_CHECK_EQUAL(BaseOf(version), STAMPED_BASE);
+    BOOST_CHECK_EQUAL(version & BLOCK_VERSION_ALGO, BLOCK_VERSION_SHA256D);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

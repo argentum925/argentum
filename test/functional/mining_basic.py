@@ -19,6 +19,8 @@ from test_framework.blocktools import (
 )
 from test_framework.messages import (
     BLOCK_HEADER_SIZE,
+    BLOCK_VERSION_ALGO,
+    BLOCK_VERSION_SHA256D,
     CBlock,
     CBlockHeader,
     COIN,
@@ -80,12 +82,16 @@ class MiningTest(DigiByteTestFramework):
         self.log.info('test blockversion')
         mock_time = TIME_GENESIS_BLOCK + block_count * 15
         # arg: -blockversion=N overrides the BASE (bits 0-15) but the node keeps the auxpow
-        # chain ID (bits 16+) and clears the auxpow flag (bit 8, never set on a native
-        # template). So 1337 -> (1337 & ~0x100) base + chain ID, not the raw 1337 upstream expects.
+        # chain ID (bits 16+), clears the auxpow flag (bit 8, never set on a native template)
+        # and keeps the requested algorithm in the algo field (bits 9-11): 1337 carries algo
+        # value 2 (lyra2re2), which must not replace the algorithm the template was asked for.
         self.restart_node(0, extra_args=[f'-mocktime={mock_time}', '-blockversion=1337'])
         self.connect_nodes(0, 1)
+        stamped_base = 1337 & ~VERSION_AUXPOW_FLAG & ~BLOCK_VERSION_ALGO
         gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS)['version']
-        assert_equal(gbt_version, (1337 & ~VERSION_AUXPOW_FLAG) | (REGTEST_AUXPOW_CHAINID << 16))
+        assert_equal(gbt_version, stamped_base | (REGTEST_AUXPOW_CHAINID << 16))  # scrypt: no algo bits
+        gbt_version = self.nodes[0].getblocktemplate(NORMAL_GBT_REQUEST_PARAMS, "sha256d")['version']
+        assert_equal(gbt_version, stamped_base | BLOCK_VERSION_SHA256D | (REGTEST_AUXPOW_CHAINID << 16))
         self.restart_node(0, extra_args=[f'-mocktime={mock_time}'])
         self.connect_nodes(0, 1)
         # arg: default template version = BIP9 top bit | chain ID (bits 16+) | BLOCK_VERSION_DEFAULT (4).

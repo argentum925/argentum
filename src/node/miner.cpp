@@ -151,6 +151,10 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
         // regtest block (e.g. 0x205A0004 -> 0x005A0004), breaking versionbits.
         pblock->SetBaseVersion(gArgs.GetIntArg("-blockversion", pblock->GetBaseVersion()),
                                chainparams.GetConsensus().nAuxpowChainId);
+        // arg: the algo bits sit inside the base, so N would replace the requested algorithm.
+        // Put it back, as v14 set the algo after this override; clearing the field first
+        // keeps N's own algo bits from mixing in (v14 OR'd them).
+        pblock->nVersion = (pblock->nVersion & ~BLOCK_VERSION_ALGO) | GetVersionForAlgo(algo);
         // A freshly-assembled template is always native (auxpow is attached later by
         // submitauxblock). Never let -blockversion leave the auxpow flag (bit 8) set with
         // no payload -- a bit-8 header with a null auxpow aborts the serializer (block.h).
