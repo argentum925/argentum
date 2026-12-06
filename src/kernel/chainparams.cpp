@@ -331,10 +331,10 @@ public:
         // pass cannot score for un-linked headers. Per-header PoW is the flood defense.
         consensus.nMinimumChainWork = uint256S("0x00");
 
-        // arg: defaultAssumeValid = block 7,200,000, the same block as the last checkpoint.
+        // arg: defaultAssumeValid = block 7,450,000, the same block as the last checkpoint.
         // Signature-check skip only -- PoW and every non-signature rule still run, so it
         // cannot weaken validity.
-        consensus.defaultAssumeValid = uint256S("0xbf2da02731f24cf7010e74fcfa003d3fa81acfdfecba9bb1d3a08db416061bd9");
+        consensus.defaultAssumeValid = uint256S("0x39eb6751a1eabc9c9a125e1653d108a7f622eb45d7506dbd842d139e00985ef0");
 
         /**
          * The message start string is designed to be unlikely to occur in normal data.
@@ -385,7 +385,7 @@ public:
 
         // arg: Argentum checkpoints traced to v14 reference tree src/chainparams.cpp:187-210,
         // then extended toward the tip from a fully-synced node: 500k cadence to
-        // 7,000,000, then 7,200,000 (the defaultAssumeValid block). Checkpoints make future
+        // 7,000,000, then 7,200,000 and 7,450,000 (the defaultAssumeValid block). Checkpoints make future
         // IBD fast and are the surviving anti-deep-reorg protection on the v26 base.
         checkpointData = {
             {
@@ -420,6 +420,7 @@ public:
                 {6500000, uint256S("0x4ed97ff85b8d3240c5f72473e066338aa469b8decb753aed63ad14319e877e0b")},
                 {7000000, uint256S("0x03f3d9df99bfecae16ca89d6741c106c6116636bb7fc21966ade1651eaf4738e")},
                 {7200000, uint256S("0xbf2da02731f24cf7010e74fcfa003d3fa81acfdfecba9bb1d3a08db416061bd9")},
+                {7450000, uint256S("0x39eb6751a1eabc9c9a125e1653d108a7f622eb45d7506dbd842d139e00985ef0")},
             }
         };
 
@@ -430,9 +431,9 @@ public:
 
         // arg: chainTxData = tx-rate estimate for the IBD progress % only (NON-consensus).
         chainTxData = ChainTxData{
-            .nTime    = 1784510059,  // block 7,240,428 (f098934d...b94f04)
-            .nTxCount = 7920274,
-            .dTxRate  = 0.0063,
+            .nTime    = 1795940309,  // block 7,450,000 (39eb6751...985ef0)
+            .nTxCount = 8149700,
+            .dTxRate  = 0.0248,
         };
     }
 };
