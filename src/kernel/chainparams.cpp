@@ -478,6 +478,7 @@ public:
         consensus.nMaxAdjustDown = 22; // arg: 22% adjustment down (v14 reference tree)
         consensus.nMaxAdjustUp = 14; // arg: 14% adjustment up (v14 reference tree)
         consensus.nLocalDifficultyAdjustment = 12; // arg: 12% (v14 reference tree)
+        consensus.fCapEasierStepsAtPowLimit = true; // arg: a long gap on a min-difficulty testnet cannot overflow the target
 
         // arg: hard fork block heights (testnet)
         consensus.nStartAuxPow = 1; // arg: v14 reference tree testnet (chainparams.cpp:238)
@@ -489,7 +490,7 @@ public:
         consensus.nBlockDiffAdjustV2 = 30;
         consensus.nMultiAlgoFork = 0;
         consensus.nGeoAvgWork_Start = 0;
-        consensus.nBIP146Height = 100;
+        consensus.nBIP146Height = 0; // arg: today's rules from block 1 (DigiShield, six algorithms, BIP146), as on regtest
         consensus.nVerusSwapHeight = 0x7FFFFFFF; // arg: VerusHash swap NOT scheduled
         consensus.nDigitalSilverHeight = 1000;   // arg: DigitalSilver economics (fresh testnet; independent of the parked nVerusSwapHeight)
         consensus.nConsensusCleanupHeight = 1000; // arg: BIP54 consensus cleanup (fresh testnet -- exercises the 64-byte ban + per-tx sigop cap)
@@ -500,7 +501,7 @@ public:
         // mined on testnet. Bootstrap plus the four steps now complete at block 10,600 -- under six days.
         consensus.nDsBootstrapBlocks = 1920;
         consensus.nDsStepBlocks = 1920;
-        consensus.nStrictAlgoFieldHeight = 0x7FFFFFFF; // arg: parked, not scheduled
+        consensus.nStrictAlgoFieldHeight = 0; // arg: from the start, like nStrictChainIdHeight below
         consensus.nStrictChainIdHeight = 0; // arg: strict chain ID from the start (fresh net; the genesis block never reaches the check)
         consensus.nBlockSequentialAlgoRuleStart1 = 0;
         consensus.nBlockSequentialAlgoRuleStart2 = 1;
@@ -551,9 +552,9 @@ public:
         m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 2;
 
-        // arg: testnet genesis traced to v14 reference tree src/chainparams.cpp:312-314
-        // (merkle = mainnet's, coinbase identical).
-        // arg: testnet genesis, mined to satisfy PoW (scrypt hash <= target).
+        // arg: testnet genesis: the v14 reference tree's time, target, version and reward
+        // (src/chainparams.cpp:312) with a new nonce, mined so its scrypt hash meets the target;
+        // its hash is therefore not v14's. Merkle root = mainnet's (same coinbase).
         genesis = CreateGenesisBlock(1516763009, 1325059, 0x1e0ffff0, 1, 5 * COIN);
         consensus.hashGenesisBlock = genesis.GetHash();
         assert(consensus.hashGenesisBlock == uint256S("0x4d1ea00598e6ba14db96ca9f26327f2894f68bb78916b1396ce9ae6528727563"));
@@ -588,11 +589,11 @@ public:
             // TODO to be specified in a future patch.
         };
 
+        // arg: no testnet chain yet, so no sync-progress data, as Core's regtest.
         chainTxData = ChainTxData{
-            // arg: testnet estimated data
-            .nTime    = 1700000000,  // Approximate November 2023
-            .nTxCount = 1000000,     // Approximate testnet transactions
-            .dTxRate  = 0.01,        // Lower rate for testnet
+            0,
+            0,
+            0
         };
     }
 };

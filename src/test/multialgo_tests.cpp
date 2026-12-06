@@ -450,13 +450,63 @@ BOOST_AUTO_TEST_CASE(algo_value_assigned)
     }
 }
 
-// arg: on mainnet the rule comes with the first subsidy step-down; on the other networks it is parked.
+// arg: on mainnet the rule comes with the first subsidy step-down; testnet has it from the start; on signet
+// and regtest it is parked.
 BOOST_AUTO_TEST_CASE(strict_algo_field_height)
 {
     BOOST_CHECK_EQUAL(CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus().nStrictAlgoFieldHeight, 7650000);
-    for (const ChainType chain : {ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
+    BOOST_CHECK_EQUAL(CreateChainParams(*m_node.args, ChainType::TESTNET)->GetConsensus().nStrictAlgoFieldHeight, 0);
+    for (const ChainType chain : {ChainType::SIGNET, ChainType::REGTEST}) {
         BOOST_CHECK_EQUAL(CreateChainParams(*m_node.args, chain)->GetConsensus().nStrictAlgoFieldHeight, 0x7FFFFFFF);
     }
+}
+
+// arg: testnet runs today's rules from block 1: no two-algorithm window, so all six algorithms are allowed
+// at block 1; the BIP146 height is 0, as on regtest; and every block's target comes from DigiShield, so
+// StabilX is never used on testnet.
+BOOST_AUTO_TEST_CASE(testnet_rules_from_block_one)
+{
+    const Consensus::Params p{CreateChainParams(*m_node.args, ChainType::TESTNET)->GetConsensus()};
+    BOOST_CHECK_EQUAL(p.nBIP146Height, 0);
+    for (const int algo : {ALGO_SHA256D, ALGO_SCRYPT, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT}) {
+        BOOST_CHECK_MESSAGE(IsAlgoAllowedAtHeight(algo, 1, p), GetAlgoName(algo));
+    }
+
+    // Blocks 0-149, all scrypt, 30 s apart (faster than the 45 s spacing, so the target moves). For each
+    // tip, the next block's target must be DigiShield's.
+    std::vector<CBlockIndex> idx(150);
+    const unsigned int limit_bits{UintToArith256(p.powLimit).GetCompact()};
+    for (size_t i = 0; i < idx.size(); ++i) {
+        idx[i].pprev = i ? &idx[i - 1] : nullptr;
+        idx[i].nHeight = static_cast<int>(i);
+        idx[i].nTime = 1700000000 + 30 * static_cast<uint32_t>(i);
+        idx[i].nBits = limit_bits;
+        idx[i].nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+        if (idx[i].pprev) {
+            for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a) idx[i].lastAlgoBlocks[a] = idx[i].pprev->lastAlgoBlocks[a];
+        }
+        idx[i].lastAlgoBlocks[ALGO_SCRYPT] = &idx[i];
+    }
+    int not_digishield{0}, stabilx_differs{0};
+    for (const CBlockIndex& tip : idx) {
+        CBlockHeader next;
+        next.nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+        next.nTime = tip.nTime + 30; // on time, so testnet's minimum-difficulty rule does not apply
+        const unsigned int digishield{DigiShield(&tip, &next, p, ALGO_SCRYPT)};
+        if (GetNextWorkRequired(&tip, &next, p, ALGO_SCRYPT) != digishield) ++not_digishield;
+        if (StabilX(&tip, &next, p, ALGO_SCRYPT) != digishield) ++stabilx_differs;
+    }
+    BOOST_CHECK_EQUAL(not_digishield, 0);
+    BOOST_CHECK_GT(stabilx_differs, 0); // control: StabilX gives other targets here, so the check above can fail
+}
+
+// arg: testnet has no chain yet, so it carries no sync-progress figures, as Core's regtest.
+BOOST_AUTO_TEST_CASE(testnet_chain_tx_data_empty)
+{
+    const ChainTxData data{CreateChainParams(*m_node.args, ChainType::TESTNET)->TxData()};
+    BOOST_CHECK_EQUAL(data.nTime, 0);
+    BOOST_CHECK_EQUAL(data.nTxCount, 0);
+    BOOST_CHECK_EQUAL(data.dTxRate, 0);
 }
 
 // arg: RUNTIME exercise of the DigiShield nAlgos retarget MATH across the swap (the deferred

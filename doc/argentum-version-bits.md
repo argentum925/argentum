@@ -51,9 +51,10 @@ Their height RESTRICTION (mineable only ≥ `nVerusSwapHeight`) lives in the acc
 `IsAlgoAllowedAtHeight`, never in the decode — the decode stays context-free at every height.
 
 **From `nStrictAlgoFieldHeight` a value with no algorithm is refused.** On mainnet that height is block
-7,650,000, the first subsidy step-down; it is parked on the other networks. At and above it a block whose
-field holds an unassigned value is invalid (`bad-algo-value`). Below it such a block stays valid and reads
-as scrypt, as on the v14 reference tree. Bits outside the field are no part of this rule.
+7,650,000, the first subsidy step-down; on testnet it applies from the start; it is parked on signet and
+regtest. At and above it a block whose field holds an unassigned value is invalid (`bad-algo-value`). Below
+it such a block stays valid and reads as scrypt, as on the v14 reference tree. Bits outside the field are
+no part of this rule.
 
 **"Assigned" ≠ "mineable", and assigned values can NEVER be reclaimed.** The algo-swap retires
 lyra2re2/groestl/argon2d/yescrypt (values 2, 3, 4, 5) from *mining* at `nVerusSwapHeight`, but those values

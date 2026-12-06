@@ -142,6 +142,9 @@ struct Params {
     int64_t nMaxAdjustUp;
 
     int64_t nLocalDifficultyAdjustment;
+    // arg: DigiShield stops each easier per-algorithm step at powLimit, as DigiByte does, so a long gap
+    // since an algorithm's last block cannot overflow the target. Testnet only; mainnet keeps the v14 loop.
+    bool fCapEasierStepsAtPowLimit{false};
 
     // arg: Argentum-specific consensus heights/params (v14 reference tree
     // src/consensus/params.h + src/chainparams.cpp). Argentum's retarget (pow.cpp)

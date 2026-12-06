@@ -1243,4 +1243,99 @@ BOOST_AUTO_TEST_CASE(arg_difficulty_retarget_mainnet_vectors)
     check_run(LEGACY_VEC,     sizeof(LEGACY_VEC) / sizeof(LEGACY_VEC[0]),         2, "Legacy");
 }
 
+// arg: when an algorithm has gone `gap` blocks without a block, DigiShield makes its target easier once per
+// block past the expected spacing. On testnet each easier step stops at powLimit, so a long gap cannot
+// overflow the 256-bit target and come out harder; on mainnet the loop is unchanged. Reached through
+// GetNextWorkRequired, the entry point block validation and the miner call, with the real network params.
+BOOST_AUTO_TEST_CASE(arg_digishield_easier_steps_stop_at_pow_limit_on_testnet)
+{
+    // A chain at 45 s spacing whose only scrypt block, with target start_bits, lies `gap` blocks below the tip.
+    // At that spacing the global term is the identity, so the result is start_bits after gap - 5 easier steps.
+    auto next_scrypt_target = [](const Consensus::Params& params, int tip_height, int gap, unsigned int start_bits, int spacing = 45) {
+        const int len{gap + 100}; // more than the 60-block averaging window behind the scrypt block
+        std::vector<CBlockIndex> idx(len);
+        for (int i = 0; i < len; ++i) {
+            idx[i].pprev = i ? &idx[i - 1] : nullptr;
+            idx[i].nHeight = tip_height - (len - 1) + i;
+            idx[i].nTime = 1700000000 + spacing * i;
+            idx[i].nBits = start_bits;
+            idx[i].nVersion = GetVersionForAlgo(idx[i].nHeight == tip_height - gap ? ALGO_SCRYPT : ALGO_SHA256D);
+            if (idx[i].pprev) {
+                for (unsigned a = 0; a < NUM_ALGOS_IMPL; ++a) idx[i].lastAlgoBlocks[a] = idx[i].pprev->lastAlgoBlocks[a];
+            }
+            idx[i].lastAlgoBlocks[idx[i].GetAlgo()] = &idx[i];
+        }
+        CBlockHeader next;
+        next.nVersion = GetVersionForAlgo(ALGO_SCRYPT);
+        next.nTime = idx.back().nTime + 45; // on time, so testnet's minimum-difficulty rule does not apply
+        return GetNextWorkRequired(&idx.back(), &next, params, ALGO_SCRYPT);
+    };
+    // The loop written out: with cap, each easier step stops at powLimit (DigiByte's loop); without, a step
+    // can overflow and only the end result is held to powLimit (the v14 loop).
+    auto loop_target = [](const Consensus::Params& params, int gap, unsigned int start_bits, bool cap) {
+        const arith_uint256 limit{UintToArith256(params.powLimit)};
+        arith_uint256 bn;
+        bn.SetCompact(start_bits);
+        for (int i = 0; i < gap - 5; ++i) {
+            bn *= 100 + params.nLocalDifficultyAdjustment;
+            bn /= 100;
+            if (cap && bn > limit) {
+                bn = limit;
+                break;
+            }
+        }
+        if (bn > limit) bn = limit;
+        return bn.GetCompact();
+    };
+
+    const auto test_params{CreateChainParams(*m_node.args, ChainType::TESTNET)->GetConsensus()};
+    const auto main_params{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    for (const auto* p : {&test_params, &main_params}) {
+        BOOST_REQUIRE_EQUAL(p->nPowTargetSpacingV2, 45); // the identity global term above needs these
+        BOOST_REQUIRE_EQUAL(p->nAveragingInterval, 10);
+    }
+    const int main_tip{main_params.nBIP146Height + 100000}; // in mainnet's DigiShield era
+    BOOST_REQUIRE(main_tip + 1 < main_params.nVerusSwapHeight);
+
+    // Two starting targets: powLimit, and 2^188, a harder one. Measured with this loop: from powLimit the
+    // overflow first shows at gap 335 on testnet and at no gap up to 2,100 on mainnet; from 2^188 it shows
+    // on mainnet from gap 1,959.
+    struct Net { const Consensus::Params* params; int tip; bool cap; };
+    for (const Net& net : {Net{&test_params, 5000, true}, Net{&main_params, main_tip, false}}) {
+        for (const unsigned int start : {UintToArith256(net.params->powLimit).GetCompact(), arith_uint256{arith_uint256{1} << 188}.GetCompact()}) {
+            int wrong{0}, overflow_shows{0};
+            for (int gap = 6; gap <= 2100; ++gap) {
+                const unsigned int got{next_scrypt_target(*net.params, net.tip, gap, start)};
+                if (got != loop_target(*net.params, gap, start, net.cap)) {
+                    if (!wrong) BOOST_TEST_MESSAGE((net.cap ? "testnet" : "mainnet") << " start " << start << ": first wrong gap " << gap);
+                    ++wrong;
+                }
+                if (loop_target(*net.params, gap, start, true) != loop_target(*net.params, gap, start, false)) ++overflow_shows;
+            }
+            BOOST_CHECK_MESSAGE(wrong == 0, (net.cap ? "testnet" : "mainnet") << " start " << start << ": " << wrong << " gaps");
+            BOOST_TEST_MESSAGE((net.cap ? "testnet" : "mainnet") << " start " << start << ": overflow shows at " << overflow_shows << " gaps");
+            if (start != UintToArith256(net.params->powLimit).GetCompact() || net.cap) {
+                // control: in these cases capped and uncapped differ at some gap, so the check above can fail
+                BOOST_CHECK_GT(overflow_shows, 0);
+            }
+        }
+    }
+
+    // The cap acts on easier steps only. Blocks 90 s apart (slow, yet not late enough for testnet's
+    // minimum-difficulty rule) push the global term above powLimit; a gap under 5 then gives harder steps,
+    // which bring the target back down. Testnet's result must equal its result with the cap off.
+    Consensus::Params test_uncapped{test_params};
+    test_uncapped.fCapEasierStepsAtPowLimit = false;
+    const unsigned int test_limit{UintToArith256(test_params.powLimit).GetCompact()};
+    int harder_differs{0}, below_limit{0};
+    for (int gap = 1; gap <= 5; ++gap) {
+        const unsigned int capped{next_scrypt_target(test_params, 5000, gap, test_limit, 90)};
+        const unsigned int uncapped{next_scrypt_target(test_uncapped, 5000, gap, test_limit, 90)};
+        if (capped != uncapped) ++harder_differs;
+        if (uncapped != test_limit) ++below_limit;
+    }
+    BOOST_CHECK_EQUAL(harder_differs, 0);
+    BOOST_CHECK_GT(below_limit, 0); // control: some harder results land below powLimit, where a cap on harder steps would show
+}
+
 BOOST_AUTO_TEST_SUITE_END()

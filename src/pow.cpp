@@ -272,6 +272,11 @@ unsigned int DigiShield(const CBlockIndex* pindexLast, const CBlockHeader * /*pb
         for (int i = 0; i < -nAdjustments; i++) {
             bnNew *= (100 + params.nLocalDifficultyAdjustment);
             bnNew /= 100;
+            // arg: see fCapEasierStepsAtPowLimit (DigiByte's DigiShield V4 loop, testnet only)
+            if (params.fCapEasierStepsAtPowLimit && bnNew > UintToArith256(params.powLimit)) {
+                bnNew = UintToArith256(params.powLimit);
+                break;
+            }
         }
     }
 
