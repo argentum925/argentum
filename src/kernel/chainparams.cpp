@@ -872,6 +872,8 @@ public:
         if (opts.digital_silver_height) consensus.nDigitalSilverHeight = *opts.digital_silver_height;
         if (opts.strict_algo_field_height) consensus.nStrictAlgoFieldHeight = *opts.strict_algo_field_height;
         if (opts.strict_chain_id_height) consensus.nStrictChainIdHeight = *opts.strict_chain_id_height;
+        // arg: regtest-only override of nStartAuxPow. It moves the subsidy boundary too (GetBlockSubsidy).
+        if (opts.start_aux_pow) consensus.nStartAuxPow = *opts.start_aux_pow;
         // arg: regtest-only override of the PoW window (for in-window P2P accept/reject tests).
         if (opts.pow_window_start) consensus.nPowWindowStart = *opts.pow_window_start;
         if (opts.pow_window_end)   consensus.nPowWindowEnd   = *opts.pow_window_end;

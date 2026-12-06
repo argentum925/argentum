@@ -4083,6 +4083,14 @@ bool CheckStrictChainIdProof(const CBlockHeader& block, BlockValidationState& st
     return true;
 }
 
+bool CheckAuxpowStartHeight(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight)
+{
+    if (block.IsAuxpow() && nHeight < params.nStartAuxPow) {
+        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-auxpow-block", "auxpow blocks are not allowed at this height");
+    }
+    return true;
+}
+
 bool HeaderProofCheckedBySync(const CBlockHeader& block, bool from_headers_sync)
 {
     // arg: a sync lets a proof through only on an algorithm that allows merge mining, so the skip is for those alone.
@@ -4506,8 +4514,7 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // (mainnet 1,825,000). Ported from v14 validation.cpp:2905. Below that
     // height every block must be native. (The PoW itself is checked auxpow-aware
     // in CheckAuxPowProofOfWork; this is the height-context companion rule.)
-    if (block.IsAuxpow() && nHeight < consensusParams.nStartAuxPow)
-        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "early-auxpow-block", "auxpow blocks are not allowed at this height");
+    if (!CheckAuxpowStartHeight(block, state, consensusParams, nHeight)) return false;
 
     // arg: the algo-timeline gate (IsAlgoAllowedAtHeight -> bad-algo-for-height) was HOISTED to run BEFORE
     // GetNextWorkRequired near the top of this function, so a not-allowed / never-mined-below-H algo is

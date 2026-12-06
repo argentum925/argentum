@@ -442,6 +442,10 @@ bool CheckStrictChainId(const CBlockHeader& block, BlockValidationState& state, 
  *  other half, the header's own chain ID: the hash covers it, so header acceptance still checks it on a released header. */
 bool CheckStrictChainIdProof(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight);
 
+/** arg: a merge-mined block (auxpow flag set) below nStartAuxPow is refused (early-auxpow-block, a header
+ *  refusal). Ported from v14 validation.cpp:2905. ContextualCheckBlockHeader calls it. */
+bool CheckAuxpowStartHeight(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& params, int nHeight);
+
 /** arg: whether a block on this algorithm may carry a merge-mining proof: sha256d and scrypt only. */
 bool AlgoAllowsMergeMining(int algo);
 

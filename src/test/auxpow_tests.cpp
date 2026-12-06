@@ -1084,4 +1084,60 @@ BOOST_AUTO_TEST_CASE(strict_chain_id_legacy_version_refused)
 
 /* ************************************************************************** */
 
+// arg: early merge-mined blocks (CheckAuxpowStartHeight). Below nStartAuxPow a block with the auxpow flag is refused as a
+// header, with its proof or without it (a header whose proof a headers sync dropped); from the height it passes. A native
+// block passes at every height.
+
+static void CheckStart(const CBlockHeader& header, const Consensus::Params& p, int nHeight, bool refused)
+{
+    BlockValidationState state;
+    const bool ok{CheckAuxpowStartHeight(header, state, p, nHeight)};
+    BOOST_CHECK_MESSAGE(ok == !refused, "version " << std::hex << header.nVersion << " at height " << std::dec << nHeight);
+    if (refused) {
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), "early-auxpow-block");
+        // The kind decides the sender's punishment, as for the strict chain ID.
+        BOOST_CHECK(state.GetResult() == BlockValidationResult::BLOCK_INVALID_HEADER);
+    } else {
+        BOOST_CHECK(state.IsValid());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(auxpow_start_height_params)
+{
+    const auto params = [&](ChainType chain) { return CreateChainParams(*m_node.args, chain)->GetConsensus(); };
+    BOOST_CHECK_EQUAL(params(ChainType::MAIN).nStartAuxPow, 1825000);
+    BOOST_CHECK_EQUAL(params(ChainType::TESTNET).nStartAuxPow, 1);
+    BOOST_CHECK_EQUAL(params(ChainType::SIGNET).nStartAuxPow, 1);
+    BOOST_CHECK_EQUAL(params(ChainType::REGTEST).nStartAuxPow, 1);
+    ArgsManager args;
+    args.ForceSetArg("-startauxpowheight", "123");
+    BOOST_CHECK_EQUAL(CreateChainParams(args, ChainType::REGTEST)->GetConsensus().nStartAuxPow, 123);
+    BOOST_CHECK_EQUAL(CreateChainParams(args, ChainType::MAIN)->GetConsensus().nStartAuxPow, 1825000); // regtest only
+}
+
+BOOST_AUTO_TEST_CASE(auxpow_start_height)
+{
+    Consensus::Params p{CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus()};
+    for (const int H : {p.nStartAuxPow, 1000}) {
+        p.nStartAuxPow = H;
+        const CBlockHeader merged{MergeMinedHeader(0x24a30304, 1)}; // merge-mined sha256d, with its proof
+        const CBlockHeader flagged{HeaderWithVersion(0x24a30304)};  // the same flag, no proof
+        const CBlockHeader native{HeaderWithVersion(0x24a30204)};   // native sha256d
+        BOOST_REQUIRE(merged.IsAuxpow() && merged.auxpow);
+        BOOST_REQUIRE(flagged.IsAuxpow() && !flagged.auxpow);
+        BOOST_REQUIRE(!native.IsAuxpow());
+        for (const CBlockHeader* header : {&merged, &flagged}) {
+            CheckStart(*header, p, 1, true);
+            CheckStart(*header, p, H - 1, true);
+            CheckStart(*header, p, H, false);
+            CheckStart(*header, p, H + 1, false);
+        }
+        for (const int height : {0, 1, H - 1, H, H + 1}) {
+            CheckStart(native, p, height, false);
+        }
+    }
+}
+
+/* ************************************************************************** */
+
 BOOST_AUTO_TEST_SUITE_END()
