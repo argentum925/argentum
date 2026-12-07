@@ -397,6 +397,18 @@ class ConfArgsTest(DigiByteTestFramework):
             self.nodes[0].assert_start_raises_init_error(expected_msg=f'Error: acceptstalefeeestimates is not supported on {chain} chain.')
         util.write_config(conf_file, n=0, chain="regtest")  # Reset to regtest
 
+    def test_headers_test_switches_regtest_only(self):
+        # arg: the headers test switches act on regtest only; on another chain the node refuses to start.
+        # p2p_headers_size_limit.py starts regtest nodes with them.
+        self.log.info("Test that the headers test switches are refused off regtest")
+        conf_file = self.nodes[0].datadir_path / "argentum.conf"
+        for switch in ("maxheaderssize", "thresholdheaderssize", "maxheadersresults",
+                       "legacymaxheadersresults", "legacymaxheaderssize", "legacythresholdheaderssize"):
+            for chain, chain_name in (("main", ""), ("test", "testnet3"), ("signet", "signet")):
+                util.write_config(conf_file, n=0, chain=chain_name, extra_config=f"{switch}=100\n")
+                self.nodes[0].assert_start_raises_init_error(expected_msg=f"Error: {switch} is not supported on {chain} chain.")
+        util.write_config(conf_file, n=0, chain="regtest")  # Reset to regtest
+
     def run_test(self):
         self.test_log_buffer()
         self.test_args_log()
@@ -411,6 +423,7 @@ class ConfArgsTest(DigiByteTestFramework):
         self.test_ignored_default_conf()
         self.test_default_datadir_name()
         self.test_acceptstalefeeestimates_arg_support()
+        self.test_headers_test_switches_regtest_only()
 
         # Remove the -datadir argument so it doesn't override the config file
         self.nodes[0].args = [arg for arg in self.nodes[0].args if not arg.startswith("-datadir")]

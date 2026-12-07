@@ -1336,6 +1336,16 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
 
     PeerManager::Options peerman_opts{};
     ApplyArgsManOptions(args, peerman_opts);
+    // arg: the headers test switches act on regtest only; on another chain the node refuses to start, as Core
+    // does for -acceptstalefeeestimates.
+    if (chainparams.GetChainType() != ChainType::REGTEST) {
+        for (const char* arg : {"-maxheaderssize", "-thresholdheaderssize", "-maxheadersresults",
+                                "-legacymaxheadersresults", "-legacymaxheaderssize", "-legacythresholdheaderssize"}) {
+            if (args.IsArgSet(arg)) {
+                return InitError(strprintf(_("%s is not supported on %s chain."), arg + 1, chainparams.GetChainTypeString()));
+            }
+        }
+    }
 
     {
 
