@@ -62,8 +62,10 @@ legacy 4.14.x client. Highlights:
   encrypted v2 (BIP324) P2P transport, Tor v3 / I2P / CJDNS support.
 - **Modern wallet**: new wallets are descriptor wallets backed by SQLite —
   replacing v14's Berkeley DB `wallet.dat` — plus PSBT, hardware-wallet
-  signing and HD keys. Existing legacy wallets still open, and convert with
-  `migratewallet`; that path is verified against real v14 wallets.
+  signing and HD keys. Existing legacy wallets still open and work, so
+  migrating is not required yet; `migratewallet` converts them, and that
+  path is verified against real v14 wallets. A wallet created or migrated
+  here does not open in the 4.14.x client.
 - **Privacy relay**: Dandelion++ transaction forwarding, on by default.
 - **First-seen mempool**: replace-by-fee (RBF) removed from the code entirely.
 - **Proof-of-work checked at every height**, including full validation of the
@@ -87,6 +89,11 @@ legacy 4.14.x client. Highlights:
   and lower every year after. The bootstrap regime pays the same 3 ARG miners
   earn today, so there is no reward shock at activation. Full schedule in
   [doc/argentum-digitalsilver.md](doc/argentum-digitalsilver.md).
+- **Strict chain ID from block 7,650,000**: from the first step-down, every
+  block except a version-1 block must carry argentum's chain ID, `0x24A3`, in
+  its version. Miners whose software writes the block version itself must
+  check it before then; see
+  [doc/argentum-version-bits.md](doc/argentum-version-bits.md).
 - **Consensus cleanup** (BIP53/54): at a dedicated activation height, 64-byte
   transactions (which enable forged SPV inclusion proofs) and transactions
   with more than 2500 legacy signature operations (a validation-DoS vector)
