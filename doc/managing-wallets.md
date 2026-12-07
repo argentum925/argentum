@@ -31,6 +31,21 @@ $ argentum-cli createwallet "wallet-01"
 > legacy argentum `wallet.dat` as-is and can convert it with
 > [`migratewallet`](#migrating-legacy-wallets-to-descriptor-wallets). Berkeley DB is needed *only*
 > for that; a new SQLite wallet does not use it at all.
+>
+> **Migrating is not required yet.** A legacy wallet works as it is. Migrate it before a future
+> release stops opening legacy wallets.
+>
+> **The 4.14.x client cannot open a wallet created or migrated here.** Both are SQLite descriptor
+> wallets, which 4.14.x does not support.
+>
+> **Back up `wallet.dat` before you first start this client.** It opens an existing `wallet.dat` at
+> startup and, for an unencrypted wallet, adds keys to it. A 4.14.x wallet that this client has
+> opened but not migrated still opens in 4.14.x. Migration replaces `wallet.dat` with the new
+> wallet, under the same name, and keeps the old file in the wallet directory as
+> `<name>-<timestamp>.legacy.bak`, or `default_wallet-<timestamp>.legacy.bak` for an unnamed wallet.
+> 4.14.x cannot read the new `wallet.dat` and stops at startup with "wallet.dat corrupt, salvage
+> failed". To go back to 4.14.x, move the new `wallet.dat` aside and rename the `.legacy.bak` file
+> to `wallet.dat`.
 
 By default, wallets are created in the `wallets` folder of the data directory, which varies by operating system, as shown below. The user can change the default by using the `-datadir` or `-walletdir` initialization parameters.
 
@@ -161,7 +176,8 @@ The restored wallet can also be loaded in the GUI via `File` ->`Open wallet`.
 > wallet's HD chains and expects every regenerated key to already exist in the wallet, so migrating
 > an original wallet whose keypool has **not been topped up** fails cleanly with
 > *"This wallet has fewer derived keys than the current keypool size…"* (the node is **not** harmed,
-> and the original is preserved as a `<name>-<timestamp>.legacy.bak`).
+> and the original is preserved as a `<name>-<timestamp>.legacy.bak`, or
+> `default_wallet-<timestamp>.legacy.bak` for an unnamed wallet).
 >
 > The fix is to top up the keypool first by **loading and unlocking** the wallet, then migrate:
 >
@@ -170,6 +186,11 @@ The restored wallet can also be loaded in the GUI via `File` ->`Open wallet`.
 >    an unencrypted wallet tops up automatically on load):
 >    `argentum-cli -rpcwallet="<name>" walletpassphrase "<passphrase>" 600`
 > 3. `argentum-cli migratewallet "<name>" ["<passphrase>"]`
+>    For an encrypted wallet the passphrase is required here too: migration opens the wallet again, locked.
+>    Leave it out for an unencrypted wallet.
+>
+> In the graphical wallet, type the step 2 command (`walletpassphrase "<passphrase>" 600`) in
+> Window > Console first, then choose File > Migrate Wallet, which asks for the passphrase again.
 >
 > Migration then completes normally to a descriptor/SQLite wallet with **all keys preserved**.
 
@@ -191,7 +212,8 @@ Legacy wallets can know about, be watching for, and be able to sign for, `migrat
 makes a best effort attempt to capture all of these things into Descriptor wallets. There may be
 unforeseen configurations which result in some scripts being excluded. If a migration fails
 unexpectedly or otherwise misses any scripts, please create an issue on GitHub. A backup of the
-original wallet can be found in the wallet directory with the name `<name>-<timestamp>.legacy.bak`.
+original wallet can be found in the wallet directory with the name `<name>-<timestamp>.legacy.bak`,
+or `default_wallet-<timestamp>.legacy.bak` for an unnamed wallet.
 If that name is taken, because an earlier attempt in the same second kept its backup, the name is
 `<name>-<timestamp>-2.legacy.bak`, then `-3`, and so on.
 
