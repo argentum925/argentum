@@ -11,8 +11,8 @@ the daemon-side multi-algo plumbing end-to-end on regtest:
     header carries the right pow_algo / pow_algo_id and version algo bits (9-11).
   * getdifficulty / getmininginfo expose a per-algo view keyed by GetAlgoName,
     covering all six algos active on regtest, and the default mining algo is scrypt.
-  * GetAlgoByName aliases (lyra2rev2/lyra, argon2, sha/sha256) resolve to the same
-    algo as their canonical name.
+  * GetAlgoByName aliases (lyra2rev2/lyra, argon2, sha/sha256, and the 4.14.x client's
+    lyra2/argon) resolve to the same algo as their canonical name.
 
 Mining is daemon-side (the algo PoW is computed in C++), so the Python framework
 never needs the scrypt extension. The sequential-algo limit is NOT tested here: it
@@ -115,8 +115,8 @@ class MultiAlgoMiningTest(DigiByteTestFramework):
 
     def test_algo_name_aliases(self, node, addr):
         self.log.info("GetAlgoByName aliases resolve to their canonical algo")
-        for alias, expect_id in (("lyra2rev2", 2), ("lyra", 2),
-                                 ("argon2", 4), ("sha256", 0)):
+        for alias, expect_id in (("lyra2rev2", 2), ("lyra", 2), ("lyra2", 2),
+                                 ("argon2", 4), ("argon", 4), ("sha256", 0)):
             h = self.generatetoaddress(node, 1, addr, MAX_TRIES, alias)[0]
             assert_equal(node.getblock(h)["pow_algo_id"], expect_id)
 

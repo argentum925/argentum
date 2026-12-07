@@ -6,9 +6,15 @@
 
 The node starts with -algo=sha256d (regtest's default is scrypt). generatetoaddress and generatetodescriptor both
 mine sha256d when the call names no algorithm, and when it names one this client does not know; an algorithm named in
-the call is used. The help of both names sha256d as the default.
+the call is used. The help of both names sha256d as the default. The 4.14.x client's short names, lyra2 and argon,
+select Lyra2RE2 and Argon2d, both as -algo and as getblocktemplate's algorithm argument.
 """
 from test_framework.descriptors import descsum_create
+from test_framework.messages import (
+    BLOCK_VERSION_ALGO,
+    BLOCK_VERSION_ARGON2D,
+    BLOCK_VERSION_LYRA2RE2,
+)
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import assert_equal
 
@@ -44,6 +50,17 @@ class MiningAlgoOptionTest(DigiByteTestFramework):
         self.log.info("An unknown name falls back to -algo")
         assert_equal(self.algo_of(self.generatetoaddress(node, 1, addr, 1000000, "nosuchalgo")[0]), "sha256d")
         assert_equal(self.algo_of(self.generatetodescriptor(node, 1, desc, 1000000, "nosuchalgo")[0]), "sha256d")
+
+        self.log.info("getblocktemplate takes the 4.14.x short names lyra2 and argon")
+        assert_equal(node.getmininginfo()["pow_algo"], "sha256d")  # an unknown name would give sha256d
+        for name, bits in (("lyra2", BLOCK_VERSION_LYRA2RE2), ("argon", BLOCK_VERSION_ARGON2D)):
+            assert_equal(node.getblocktemplate({"rules": ["segwit"]}, name)["version"] & BLOCK_VERSION_ALGO, bits)
+
+        self.log.info("-algo takes the 4.14.x short names lyra2 and argon")
+        for name, algo in (("lyra2", "lyra2re2"), ("argon", "argon2d")):
+            self.restart_node(0, extra_args=[f"-algo={name}"])
+            assert_equal(node.getmininginfo()["pow_algo"], algo)
+            assert_equal(self.algo_of(self.generatetoaddress(node, 1, addr)[0]), algo)
 
 
 if __name__ == '__main__':

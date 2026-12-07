@@ -162,6 +162,9 @@ class AuxpowMiningTest(DigiByteTestFramework):
         # arg: a TYPO'd algo must be rejected, not silently resolved to the sha256d default
         # (which would hand a scrypt pool sha256d templates -> silent share rejection).
         assert_raises_rpc_error(-8, None, node.createauxblock, addr, "scrpyt")
+        # arg: "lyra2" is the 4.14.x client's short name for Lyra2RE2, which is never merge-mined.
+        assert_raises_rpc_error(-8, "auxpow is only allowed on the sha256d and scrypt algorithms",
+                                node.createauxblock, addr, "lyra2")
         # Valid format but the parent coinbase commits to the wrong block hash.
         aux2 = node.createauxblock(addr)
         forged = build_auxpow(aux2["hash"], aux2["target"], commit_hash_hex="11" * 32)

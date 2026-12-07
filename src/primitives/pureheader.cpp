@@ -199,11 +199,13 @@ int GetAlgoByName(std::string strAlgo, int fallback)
         return ALGO_SHA256D;
     else if (strAlgo == "scrypt")
         return ALGO_SCRYPT;
-    else if (strAlgo == "lyra2re2" || strAlgo == "lyra2rev2" || strAlgo == "lyra")
+    // arg: "lyra2" and "argon" are the 4.14.x client's short names for these two algos; a 4.14.x
+    // -algo setting keeps selecting the same algo.
+    else if (strAlgo == "lyra2re2" || strAlgo == "lyra2rev2" || strAlgo == "lyra" || strAlgo == "lyra2")
         return ALGO_LYRA2RE2;
     else if (strAlgo == "groestl" || strAlgo == "groestlsha2" || strAlgo == "myr-groestl" || strAlgo == "myriad-groestl")
         return ALGO_GROESTL;
-    else if (strAlgo == "argon2d" || strAlgo == "argon2")
+    else if (strAlgo == "argon2d" || strAlgo == "argon2" || strAlgo == "argon")
         return ALGO_ARGON2D;
     else if (strAlgo == "yescrypt")
         return ALGO_YESCRYPT;

@@ -43,8 +43,12 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <limits>
 #include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 using node::BlockAssembler;
 
@@ -170,6 +174,35 @@ BOOST_AUTO_TEST_CASE(algo_version_roundtrip)
 
         bool new_block = false;
         BOOST_CHECK(chainman.ProcessNewBlock(block, true, true, &new_block));
+    }
+}
+
+// arg: -algo and the mining RPCs read an algorithm name through GetAlgoByName. Every name the 4.14.x client
+// accepted for -algo selects the same algorithm here, in any case; "lyra2" and "argon" are its short names.
+BOOST_AUTO_TEST_CASE(algo_names_of_the_4_14_client)
+{
+    constexpr int FALLBACK{-1};
+    const std::vector<std::pair<std::string, int>> v14_names{
+        {"sha", ALGO_SHA256D}, {"sha256", ALGO_SHA256D}, {"sha256d", ALGO_SHA256D},
+        {"scrypt", ALGO_SCRYPT},
+        {"lyra2re2", ALGO_LYRA2RE2}, {"lyra2", ALGO_LYRA2RE2},
+        {"groestl", ALGO_GROESTL}, {"groestlsha2", ALGO_GROESTL},
+        {"argon2d", ALGO_ARGON2D}, {"argon", ALGO_ARGON2D},
+        {"yescrypt", ALGO_YESCRYPT},
+    };
+    for (const auto& [name, algo] : v14_names) {
+        BOOST_CHECK_MESSAGE(GetAlgoByName(name, FALLBACK) == algo, name);
+        std::string upper{name};
+        std::transform(upper.begin(), upper.end(), upper.begin(), ::toupper);
+        BOOST_CHECK_MESSAGE(GetAlgoByName(upper, FALLBACK) == algo, upper);
+    }
+    // the names this client added beside them keep their algorithm
+    BOOST_CHECK_EQUAL(GetAlgoByName("lyra", FALLBACK), ALGO_LYRA2RE2);
+    BOOST_CHECK_EQUAL(GetAlgoByName("lyra2rev2", FALLBACK), ALGO_LYRA2RE2);
+    BOOST_CHECK_EQUAL(GetAlgoByName("argon2", FALLBACK), ALGO_ARGON2D);
+    // a name close to them that no client accepts gives the fallback
+    for (const std::string name : {"lyra2z", "lyra3", "argon2i", "argo", ""}) {
+        BOOST_CHECK_MESSAGE(GetAlgoByName(name, FALLBACK) == FALLBACK, name);
     }
 }
 
