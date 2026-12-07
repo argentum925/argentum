@@ -68,7 +68,7 @@ class AlgoTxoutProofTest(DigiByteTestFramework):
         blocks["scrypt"] = self.mine(addr, "scrypt")[0]
         assert_equal(node.getblock(blocks["scrypt"])["pow_algo"], "scrypt")
 
-        aux = node.createauxblock(addr)
+        aux = node.createauxblock(addr, "sha256d")  # arg: build_auxpow solves a sha256d parent
         assert_equal(node.submitauxblock(aux["hash"], build_auxpow(aux["hash"], aux["target"])), True)
         blocks["auxpow"] = aux["hash"]
         assert_equal(node.getbestblockhash(), aux["hash"])

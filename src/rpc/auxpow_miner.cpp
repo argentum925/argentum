@@ -166,6 +166,12 @@ UniValue
 AuxpowMiner::createAuxBlock(const NodeContext& node,
                             const CScript& scriptPubKey, int algo)
 {
+    // arg: merge mining is allowed only on sha256d and scrypt (the CheckAuxPowProofOfWork rule). Checked here so
+    // createauxblock and the wallet's getauxblock refuse every other algo, including one set by -algo.
+    if (!AlgoAllowsMergeMining(algo))
+        throw JSONRPCError(RPC_INVALID_PARAMETER,
+                           "auxpow is only allowed on the sha256d and scrypt algorithms");
+
     LOCK(cs);
 
     auxMiningCheck(node);

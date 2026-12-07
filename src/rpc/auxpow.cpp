@@ -3,6 +3,7 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 #include <addresstype.h>
+#include <init.h>
 #include <key_io.h>
 #include <node/context.h>
 #include <primitives/pureheader.h>
@@ -18,22 +19,14 @@ using node::NodeContext;
 
 namespace {
 
-/* arg: merge-mining (auxpow) is permitted only on SHA256D and SCRYPT; every other
-   algo is always native (matches the CheckAuxPowProofOfWork rule).
-   Parse the optional algo argument and enforce that restriction. */
+/* arg: parse the optional algo argument; without one, use the -algo setting. AuxpowMiner::createAuxBlock refuses
+   every algo but sha256d and scrypt (the CheckAuxPowProofOfWork rule). */
 int ParseAuxAlgo(const UniValue& param)
 {
-    // arg: strict-parse. GetAlgoByName returns the fallback for an UNRECOGNIZED name, so passing the
-    // sha256d default there means a typo (e.g. "scrpyt") silently resolves to sha256d and hands a
-    // scrypt pool the wrong templates -- 100% silent share rejection. Use a -1 sentinel so an
-    // unknown (or disallowed) algo is rejected explicitly below.
-    const int algo = param.isNull()
-        ? ALGO_SHA256D
-        : GetAlgoByName(param.get_str(), -1);
-    if (!AlgoAllowsMergeMining(algo))
-        throw JSONRPCError(RPC_INVALID_PARAMETER,
-                           "auxpow is only allowed on the sha256d and scrypt algorithms");
-    return algo;
+    // arg: strict-parse. GetAlgoByName returns the fallback for an UNRECOGNIZED name, so a default there would turn a
+    // typo (e.g. "scrpyt") into some algo and hand the pool the wrong templates -- 100% silent share rejection. The -1
+    // sentinel makes an unknown name refused by the merge-mining check instead.
+    return param.isNull() ? miningAlgo : GetAlgoByName(param.get_str(), -1);
 }
 
 } // anonymous namespace
@@ -44,7 +37,7 @@ static RPCHelpMan createauxblock()
         "\nCreates a new block and returns information required to merge-mine it.\n",
         {
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Payout address for the coinbase transaction"},
-            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(ALGO_SHA256D)}, "Parent mining algorithm (sha256d or scrypt)"},
+            {"algo", RPCArg::Type::STR, RPCArg::Default{GetAlgoName(miningAlgo)}, "Parent mining algorithm (sha256d or scrypt)"},
         },
         RPCResult{
             RPCResult::Type::OBJ, "", "",

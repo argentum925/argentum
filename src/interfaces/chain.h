@@ -376,6 +376,8 @@ public:
     //! to scriptPubKey for the given parent algo and returns the merge-mining
     //! info; submitAuxBlock submits a solved auxpow for such a template.
     virtual UniValue createAuxBlock(const CScript& scriptPubKey, int algo) = 0;
+    //! arg: the node's -algo setting, for getauxblock.
+    virtual int miningAlgo() = 0;
     virtual bool submitAuxBlock(const std::string& hash, const std::string& auxpow) = 0;
 
     //! Get internal node context. Useful for testing, but not

@@ -95,6 +95,9 @@ class AuxpowMiningTest(DigiByteTestFramework):
     def set_test_params(self):
         self.num_nodes = 1
         self.setup_clean_chain = True
+        # arg: most steps below solve a SHA256D parent in Python, so the node runs with -algo=sha256d; the last
+        # step restarts it with other -algo settings.
+        self.extra_args = [["-algo=sha256d"]]
 
     def skip_test_if_missing_module(self):
         self.skip_if_no_wallet()
@@ -291,6 +294,32 @@ class AuxpowMiningTest(DigiByteTestFramework):
         # (e) leave an un-submitted reservation outstanding so the node teardown
         # exercises the shutdown path (old code: static-dtor UAF at process exit).
         w.getauxblock()
+
+        self.log.info("with no algorithm named, createauxblock and getauxblock follow -algo")
+        # arg: the template cache is keyed on (payout, algo), so at one tip a call that names no algorithm returns
+        # the template of the call that names the -algo algorithm.
+        assert_equal(node.getmininginfo()["pow_algo"], "sha256d")
+        assert_equal(node.createauxblock(addr)["hash"], node.createauxblock(addr, "sha256d")["hash"])
+        self.restart_node(0, extra_args=["-algo=scrypt"])
+        assert_equal(node.getmininginfo()["pow_algo"], "scrypt")
+        assert_equal(node.createauxblock(addr)["hash"], node.createauxblock(addr, "scrypt")["hash"])
+        assert node.createauxblock(addr)["hash"] != node.createauxblock(addr, "sha256d")["hash"]
+        wallet = node.get_wallet_rpc(self.default_wallet_name)
+        work = wallet.getauxblock()
+        height = node.getblockcount()
+        for nonce in range(128):
+            if wallet.getauxblock(work["hash"], build_auxpow(work["hash"], work["target"], parent_nonce=nonce)):
+                break
+        else:
+            raise AssertionError("no parent satisfied the target in 128 tries")
+        assert_equal(node.getblockcount(), height + 1)
+        assert_equal(node.getblock(work["hash"])["pow_algo"], "scrypt")
+
+        self.log.info("an -algo that cannot be merge-mined is refused by both calls")
+        self.restart_node(0, extra_args=["-algo=lyra2re2"])
+        assert_equal(node.getmininginfo()["pow_algo"], "lyra2re2")
+        for call in (lambda: node.createauxblock(addr), node.get_wallet_rpc(self.default_wallet_name).getauxblock):
+            assert_raises_rpc_error(-8, "auxpow is only allowed on the sha256d and scrypt algorithms", call)
 
 
 if __name__ == "__main__":

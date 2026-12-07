@@ -832,6 +832,7 @@ public:
     {
         return AuxpowMiner::get().createAuxBlock(m_node, scriptPubKey, algo);
     }
+    int miningAlgo() override { return ::miningAlgo; }
     bool submitAuxBlock(const std::string& hash, const std::string& auxpow) override
     {
         return AuxpowMiner::get().submitAuxBlock(m_node, hash, auxpow);

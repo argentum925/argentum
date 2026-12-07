@@ -35,12 +35,10 @@ static constexpr int NUM_GETBLOCKSTATS_PERCENTILES = 5;
  * @return A floating point number that is a multiple of the main net minimum
  * difficulty (4295032833 hashes).
  *
- * arg: default algo = ALGO_SCRYPT, so the bare scalar "difficulty" field
- * (getblockchaininfo / chain data) reports Argentum's primary algo -- scrypt -- matching
- * the (scrypt) genesis, the default miningAlgo (init.cpp), and v14. The DGB base
- * shipped a raw literal `2` here, which is ALGO_LYRA2RE2 in Argentum's algo enum (a latent
- * magic-number bug -- it showed lyra2re2's difficulty, not scrypt's). Use the NAMED
- * constant so it can't silently break again if the enum changes. NB the enum value (1) is
+ * arg: the default algo is the NAMED constant ALGO_SCRYPT. The DGB base shipped a raw literal `2`
+ * here, which is ALGO_LYRA2RE2 in argentum's algo enum, so keep the name so it can't silently break
+ * if the enum changes. The scalar "difficulty" of getblockchaininfo and getchainstates passes the
+ * -algo setting instead, as the v14 client's getblockchaininfo did. NB the enum value (1) is
  * NOT the nVersion algo-field value (scrypt=0 there); GetDifficulty uses the enum.
  * See doc/argentum-version-bits.md.
  */

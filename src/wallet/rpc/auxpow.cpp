@@ -120,8 +120,8 @@ RPCHelpMan getauxblock()
         "\nCreate or submit a merge-mined block.\n"
         "\nWithout arguments, creates a new block and returns information\n"
         "required to merge-mine it (the coinbase pays to a new wallet address,\n"
-        "and the parent algorithm is sha256d).  With arguments, submits a\n"
-        "solved auxpow for a previously returned block.\n"
+        "and the parent algorithm is the -algo setting, sha256d or scrypt).\n"
+        "With arguments, submits a solved auxpow for a previously returned block.\n"
         "\nThis is a wallet convenience wrapper around the createauxblock and\n"
         "submitauxblock RPCs.\n",
         {
@@ -177,7 +177,7 @@ RPCHelpMan getauxblock()
        wallet and cached as a plain script, so repeated polls return the same
        template/hash until a block built on it is submitted. */
     const CScript coinbase_script = g_mining_keys.GetCoinbaseScript(pwallet.get());
-    UniValue res = pwallet->chain().createAuxBlock(coinbase_script, ALGO_SHA256D);
+    UniValue res = pwallet->chain().createAuxBlock(coinbase_script, pwallet->chain().miningAlgo());
     g_mining_keys.AddBlockHash(pwallet.get(), res["hash"].get_str());
     return res;
 },

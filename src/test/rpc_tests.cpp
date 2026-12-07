@@ -2,9 +2,12 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <chain.h>
 #include <core_io.h>
+#include <init.h>
 #include <interfaces/chain.h>
 #include <node/context.h>
+#include <primitives/pureheader.h>
 #include <rpc/blockchain.h>
 #include <rpc/client.h>
 #include <rpc/server.h>
@@ -12,6 +15,7 @@
 #include <test/util/setup_common.h>
 #include <univalue.h>
 #include <util/time.h>
+#include <validation.h>
 
 #include <any>
 
@@ -590,6 +594,30 @@ BOOST_AUTO_TEST_CASE(rpc_getdifficulty_multialgo)
     // The getdifficulty RPC should return an object with a "difficulties" field
     // containing per-algorithm difficulties
     // This test verifies the structure is correct for multi-algo mining
+}
+
+// arg: the scalar "difficulty" of getblockchaininfo and getchainstates follows -algo (miningAlgo), as the v14
+// client's getblockchaininfo did. Regtest gives every algo the same difficulty, so this test sets the genesis
+// block's nBits by hand: scrypt's difficulty (the genesis algo) then differs from sha256d's (no block, powLimit).
+// The RPCs and GetDifficulty run unchanged.
+BOOST_AUTO_TEST_CASE(rpc_scalar_difficulty_follows_algo)
+{
+    CBlockIndex* genesis{WITH_LOCK(::cs_main, return m_node.chainman->ActiveChain().Tip())};
+    BOOST_REQUIRE_EQUAL(genesis->GetAlgo(), ALGO_SCRYPT);
+    const unsigned int old_bits{genesis->nBits};
+    const int old_algo{miningAlgo};
+    WITH_LOCK(::cs_main, genesis->nBits = 0x1f00ffff);
+    const double scrypt_diff{GetDifficulty(genesis, nullptr, ALGO_SCRYPT)};
+    const double sha256d_diff{GetDifficulty(genesis, nullptr, ALGO_SHA256D)};
+    BOOST_REQUIRE(scrypt_diff != sha256d_diff); // the two answers can be told apart
+    for (const auto& [algo, want] : std::vector<std::pair<int, double>>{{ALGO_SCRYPT, scrypt_diff}, {ALGO_SHA256D, sha256d_diff}}) {
+        miningAlgo = algo;
+        // RPC numbers keep 16 significant digits; the two difficulties differ by a factor of 16.
+        BOOST_CHECK_CLOSE(CallRPC("getblockchaininfo").find_value("difficulty").get_real(), want, 1e-9);
+        BOOST_CHECK_CLOSE(CallRPC("getchainstates").find_value("chainstates")[0].find_value("difficulty").get_real(), want, 1e-9);
+    }
+    miningAlgo = old_algo;
+    WITH_LOCK(::cs_main, genesis->nBits = old_bits);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
