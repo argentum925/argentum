@@ -40,7 +40,7 @@ and has been re-based onto a modern Bitcoin Core codebase.
 
 **Maximum money supply**: 47,000,000 ARG
 
-**Block reward**: 3 ARG (since block 1,825,000)
+**Block reward**: 3 ARG (since block 1,825,001)
 
 **Block target**: 45 seconds
 

@@ -22,7 +22,7 @@ subsidy schedule reads only its own height parameter.
 The problem: 9.5% is too much
 -----------------------------
 
-argentum has paid a flat **3.0 ARG** per block since block 1,825,000. At a
+argentum has paid a flat **3.0 ARG** per block since block 1,825,001. At a
 45-second block target that is about 700,800 blocks a year, or ~2.1M new ARG
 minted annually against a supply of 22.10M ARG at block 7,300,000 — an
 inflation rate of roughly **9.5% per year**.

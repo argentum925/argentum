@@ -370,7 +370,7 @@ BOOST_AUTO_TEST_CASE(verus_swap_algo_timeline)
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_GROESTL,   1796711, mp));
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  2000000, mp)); // inside the window -> refused
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_SHA256D,   2000000, mp)); // window allows sha256d/scrypt
-    BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  7300000, mp)); // far past tip (>nBIP146Height): valid
+    BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_LYRA2RE2,  7300000, mp)); // above nBIP146Height: valid
     BOOST_CHECK( IsAlgoAllowedAtHeight(ALGO_YESCRYPT,  7300000, mp));
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_VERUSHASH, 7300000, mp)); // never admitted pre-schedule
     BOOST_CHECK(!IsAlgoAllowedAtHeight(ALGO_EQUIHASH,  7300000, mp)); // equihash never admitted pre-schedule
