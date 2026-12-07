@@ -1115,9 +1115,14 @@ bool AppInitParameterInteraction(const ArgsManager& args)
 
     // Algo
     std::string strAlgo = args.GetArg("-algo", "scrypt");
-    miningAlgo = GetAlgoByName(strAlgo, ALGO_SCRYPT);
+    // arg: refuse an -algo name this client does not know, rather than mine scrypt in its place
+    const int algo{GetAlgoByName(strAlgo, -1)};
+    if (algo == -1) {
+        return InitError(strprintf(_("Unknown mining algorithm in -algo: '%s'"), strAlgo));
+    }
+    miningAlgo = algo;
 
-    LogPrintf("Selected Algo: %s\n", strAlgo);
+    LogPrintf("Selected Algo: %s\n", GetAlgoName(miningAlgo));
 
     if (!g_wallet_init_interface.ParameterInteraction()) return false;
 

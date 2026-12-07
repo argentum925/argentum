@@ -7,7 +7,8 @@
 The node starts with -algo=sha256d (regtest's default is scrypt). generatetoaddress and generatetodescriptor both
 mine sha256d when the call names no algorithm, and when it names one this client does not know; an algorithm named in
 the call is used. The help of both names sha256d as the default. The 4.14.x client's short names, lyra2 and argon,
-select Lyra2RE2 and Argon2d, both as -algo and as getblocktemplate's algorithm argument.
+select Lyra2RE2 and Argon2d, both as -algo and as getblocktemplate's algorithm argument. The node refuses to start
+with an -algo it does not know.
 """
 from test_framework.descriptors import descsum_create
 from test_framework.messages import (
@@ -58,9 +59,22 @@ class MiningAlgoOptionTest(DigiByteTestFramework):
 
         self.log.info("-algo takes the 4.14.x short names lyra2 and argon")
         for name, algo in (("lyra2", "lyra2re2"), ("argon", "argon2d")):
-            self.restart_node(0, extra_args=[f"-algo={name}"])
+            # arg: the startup log names the algorithm the node mines, not the name as typed
+            with node.assert_debug_log([f"Selected Algo: {algo}\n"]):
+                self.restart_node(0, extra_args=[f"-algo={name}"])
             assert_equal(node.getmininginfo()["pow_algo"], algo)
             assert_equal(self.algo_of(self.generatetoaddress(node, 1, addr)[0]), algo)
+
+        self.log.info("an -algo this client does not know stops the node at startup")
+        self.stop_node(0)
+        for name in ("scrpyt", "lyra3", ""):
+            node.assert_start_raises_init_error(
+                extra_args=[f"-algo={name}"],
+                expected_msg=f"Error: Unknown mining algorithm in -algo: '{name}'")
+        # a known name in any case still starts, and logs the official name (not scrypt, the old fallback)
+        with node.assert_debug_log(["Selected Algo: sha256d\n"]):
+            self.start_node(0, extra_args=["-algo=SHA256"])
+        assert_equal(node.getmininginfo()["pow_algo"], "sha256d")
 
 
 if __name__ == '__main__':
