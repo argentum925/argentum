@@ -53,6 +53,19 @@ using node::UpdateTime;
 // DigiByte: Default mining algorithm
 extern int miningAlgo;
 
+/** arg: the algorithm a mining RPC is to use: the one its optional argument names, or the -algo setting without one.
+ *  A name this client does not know is refused, as -algo refuses it at startup, so that no caller gets work or figures
+ *  for an algorithm it did not ask for. DigiByte v8.26.2 uses scrypt for such a name. */
+static int ParseMiningAlgo(const UniValue& param)
+{
+    if (param.isNull()) return miningAlgo;
+    const int algo{GetAlgoByName(param.get_str(), -1)};
+    if (algo == -1) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Unknown mining algorithm: '%s'", param.get_str()));
+    }
+    return algo;
+}
+
 /**
  * Return average network hashes per second based on the last 'lookup' blocks,
  * or from the last difficulty change if 'lookup' is -1.
@@ -152,10 +165,7 @@ static RPCHelpMan getnetworkhashps()
 {
     ChainstateManager& chainman = EnsureAnyChainman(request.context);
     LOCK(cs_main);
-    int algo = miningAlgo;
-    if (!request.params[2].isNull()) {
-        algo = GetAlgoByName(request.params[2].get_str(), algo);
-    }    
+    const int algo{ParseMiningAlgo(request.params[2])};
     return GetNetworkHashPS(!request.params[0].isNull() ? request.params[0].getInt<int>() : 120, 
                            !request.params[1].isNull() ? request.params[1].getInt<int>() : -1, 
                            chainman.ActiveChain(), algo);
@@ -290,12 +300,9 @@ static RPCHelpMan generatetodescriptor()
     const CTxMemPool& mempool = EnsureMemPool(node);
     ChainstateManager& chainman = EnsureChainman(node);
 
-    // arg: the algorithm set by -algo, as generatetoaddress and generateblock use, unless the call names one;
-    // an unknown name falls back to it too. DigiByte v8.26.2 uses scrypt here in both cases.
-    int algo = miningAlgo;
-    if (!request.params[3].isNull()) {
-        algo = GetAlgoByName(request.params[3].get_str(), miningAlgo);
-    }
+    // arg: the algorithm set by -algo, as generatetoaddress and generateblock use, unless the call names one.
+    // DigiByte v8.26.2 uses scrypt here when the call names none.
+    const int algo{ParseMiningAlgo(request.params[3])};
 
     // DigiByte: Use specified mining algorithm
     return generateBlocks(chainman, mempool, coinbase_script, num_blocks, max_tries, algo);
@@ -335,7 +342,7 @@ static RPCHelpMan generatetoaddress()
 {
     const int num_blocks{request.params[0].getInt<int>()};
     const uint64_t max_tries{request.params[2].isNull() ? DEFAULT_MAX_TRIES : request.params[2].getInt<int>()};
-    const int algo{request.params[3].isNull() ? miningAlgo : GetAlgoByName(request.params[3].get_str(), miningAlgo)};
+    const int algo{ParseMiningAlgo(request.params[3])};
 
     CTxDestination destination = DecodeDestination(request.params[1].get_str());
     if (!IsValidDestination(destination)) {
@@ -425,10 +432,7 @@ static RPCHelpMan generateblock()
     const bool process_new_block{request.params[2].isNull() ? true : request.params[2].get_bool()};
     
     // DigiByte: Get algorithm parameter
-    int algo = miningAlgo;
-    if (!request.params[3].isNull()) {
-        algo = GetAlgoByName(request.params[3].get_str(), miningAlgo);
-    }
+    const int algo{ParseMiningAlgo(request.params[3])};
 
     CBlock block;
 
@@ -830,11 +834,7 @@ static RPCHelpMan getblocktemplate()
     }
 
     // DigiByte: Handle algorithm parameter (moved earlier to match v8.22.2)
-    int algo = miningAlgo;
-    if (!request.params[1].isNull()) {
-        std::string strAlgo = request.params[1].get_str();
-        algo = GetAlgoByName(strAlgo, algo);
-    }
+    const int algo{ParseMiningAlgo(request.params[1])};
 
     if (strMode != "template")
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid mode");

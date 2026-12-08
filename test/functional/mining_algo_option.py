@@ -5,19 +5,28 @@
 """The generate RPCs mine with the algorithm set by -algo unless the call names one.
 
 The node starts with -algo=sha256d (regtest's default is scrypt). generatetoaddress and generatetodescriptor both
-mine sha256d when the call names no algorithm, and when it names one this client does not know; an algorithm named in
-the call is used. The help of both names sha256d as the default. The 4.14.x client's short names, lyra2 and argon,
-select Lyra2RE2 and Argon2d, both as -algo and as getblocktemplate's algorithm argument. The node refuses to start
-with an -algo it does not know.
+mine sha256d when the call names no algorithm; an algorithm named in the call is used. The help of both names sha256d
+as the default. generateblock, getblocktemplate and getnetworkhashps follow -algo in the same way: a block mined
+without a name is sha256d, a template without a name has the sha256d version bits, and the hash rate without a name
+is the sha256d figure, which the test makes differ from the scrypt figure. The 4.14.x client's short names, lyra2
+and argon, select Lyra2RE2 and Argon2d, both as -algo and as getblocktemplate's algorithm argument. The node refuses
+to start with an -algo it does not know.
+
+arg: an algorithm name this client does not know is refused, with no block made, by every mining RPC that takes a
+name: generatetoaddress, generatetodescriptor, generateblock, getblocktemplate and getnetworkhashps. DigiByte v8.26.2
+uses scrypt for such a name. That is wrong for a miner, who would get work for an algorithm it did not ask for, so
+the calls answer as -algo does at startup. Control: each call still takes a known name, in any case.
 """
 from test_framework.descriptors import descsum_create
 from test_framework.messages import (
     BLOCK_VERSION_ALGO,
     BLOCK_VERSION_ARGON2D,
     BLOCK_VERSION_LYRA2RE2,
+    BLOCK_VERSION_SCRYPT,
+    BLOCK_VERSION_SHA256D,
 )
 from test_framework.test_framework import DigiByteTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 
 class MiningAlgoOptionTest(DigiByteTestFramework):
@@ -48,9 +57,44 @@ class MiningAlgoOptionTest(DigiByteTestFramework):
         assert_equal(self.algo_of(self.generatetoaddress(node, 1, addr, 1000000, "scrypt")[0]), "scrypt")
         assert_equal(self.algo_of(self.generatetodescriptor(node, 1, desc, 1000000, "scrypt")[0]), "scrypt")
 
-        self.log.info("An unknown name falls back to -algo")
-        assert_equal(self.algo_of(self.generatetoaddress(node, 1, addr, 1000000, "nosuchalgo")[0]), "sha256d")
-        assert_equal(self.algo_of(self.generatetodescriptor(node, 1, desc, 1000000, "nosuchalgo")[0]), "sha256d")
+        self.log.info("An unknown algorithm name is refused by every mining RPC that takes one")
+        height = node.getblockcount()
+        for name in ("nosuchalgo", "scrpyt", ""):
+            unknown = f"Unknown mining algorithm: '{name}'"
+            assert_raises_rpc_error(-8, unknown, self.generatetoaddress, node, 1, addr, 1000000, name)
+            assert_raises_rpc_error(-8, unknown, self.generatetodescriptor, node, 1, desc, 1000000, name)
+            assert_raises_rpc_error(-8, unknown, self.generateblock, node, addr, [], True, name)
+            assert_raises_rpc_error(-8, unknown, node.getblocktemplate, {"rules": ["segwit"]}, name)
+            assert_raises_rpc_error(-8, unknown, node.getnetworkhashps, 120, -1, name)
+        assert_equal(node.getblockcount(), height)
+        # Control: generateblock still takes a known name. The arms around this one give the other calls a known name.
+        assert_equal(self.algo_of(self.generateblock(node, addr, [], True, "SCRYPT")["hash"]), "scrypt")
+
+        self.log.info("Without a name, generateblock, getblocktemplate and getnetworkhashps follow -algo")
+        # Control first: a template for scrypt has the scrypt bits, so the bits tell the two algorithms apart.
+        def gbt_algo_bits(*name):
+            return node.getblocktemplate({"rules": ["segwit"]}, *name)["version"] & BLOCK_VERSION_ALGO
+        assert_equal(gbt_algo_bits("scrypt"), BLOCK_VERSION_SCRYPT)
+        assert_equal(gbt_algo_bits(), BLOCK_VERSION_SHA256D)
+        # Four blocks at set times after the tip: sha256d at +10 s, scrypt at +20 s, sha256d at +40 s, scrypt at +100 s.
+        tip_time = node.getblockheader(node.getbestblockhash())["time"]
+        for offset, name in ((10, None), (20, "scrypt"), (40, None), (100, "scrypt")):
+            node.setmocktime(tip_time + offset)
+            if name is None:
+                block = self.generateblock(node, addr, [])["hash"]
+                assert_equal(self.algo_of(block), "sha256d")
+            else:
+                block = self.generateblock(node, addr, [], True, name)["hash"]
+                assert_equal(self.algo_of(block), name)
+            assert_equal(node.getblockheader(block)["time"], tip_time + offset)  # the figures below rest on these times
+        # Two blocks under the newest block of each algorithm there is one more of that algorithm. The work of the
+        # newer one is 2 hashes on regtest: sha256d has 2 hashes in 30 s, scrypt has 2 hashes in 80 s.
+        sha256d = node.getnetworkhashps(2, -1, "sha256d")
+        scrypt = node.getnetworkhashps(2, -1, "Scrypt")
+        assert abs(sha256d * 30 - 2) < 0.0001, sha256d
+        assert abs(scrypt * 80 - 2) < 0.0001, scrypt
+        assert_equal(node.getnetworkhashps(2, -1), sha256d)
+        node.setmocktime(0)
 
         self.log.info("getblocktemplate takes the 4.14.x short names lyra2 and argon")
         assert_equal(node.getmininginfo()["pow_algo"], "sha256d")  # an unknown name would give sha256d

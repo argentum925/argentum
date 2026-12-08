@@ -116,7 +116,10 @@ client. Check the ones you use before you upgrade.
   built a block template, and `errors` is now `warnings`.
 - **Unknown `-algo` names**: a name this client does not know now stops
   startup with an error; 4.14.x mined scrypt in its place. Every name
-  4.14.x accepted still works, in any case.
+  4.14.x accepted still works, in any case. The calls that take an
+  algorithm name (`getblocktemplate`, `getnetworkhashps`,
+  `generatetoaddress`, `generatetodescriptor`, `generateblock`) return an
+  error for an unknown name as well.
 
 **Exchanges, explorers and scripts**
 
@@ -182,12 +185,13 @@ client. Check the ones you use before you upgrade.
 
 **Node operators**
 
-- **RPC from other computers**: `rpcallowip` alone no longer opens RPC to
-  the network; without `rpcbind`, RPC listens on this computer only. Add
-  an `rpcbind=<address>` line next to `rpcallowip`, or a pool, explorer or
-  wallet on another computer cannot connect. `<address>` is an address of
-  this computer, not of the other one: `rpcbind=0.0.0.0` listens on all of
-  its IPv4 addresses.
+- **RPC from other computers**: `rpcallowip` on its own no longer opens
+  RPC to other computers; RPC then listens on this computer only. For a
+  pool, explorer or wallet on another computer to connect, `argentum.conf`
+  needs two lines: `rpcallowip`, which says who may connect, and
+  `rpcbind=<address>`, which says where this computer listens.
+  `<address>` is one of this computer's own addresses: `rpcbind=0.0.0.0`
+  listens on all of its IPv4 addresses.
 - **Unknown config-file options are skipped**: an `argentum.conf` line
   that this client does not know is skipped, and only an "Ignoring
   unknown configuration value" line in `debug.log` records it; check the
