@@ -13,13 +13,14 @@ auxpow verification through ProcessNewBlock:
 
 Merge-mining is restricted to SHA256D / SCRYPT, and both are exercised:
   * SHA256D parent -- solved directly in Python with hash256.
-  * SCRYPT parent -- Python has no scrypt binding, so the parent is not solved
-    here; instead nonces are tried by submission and the daemon computes
-    scrypt(parent) and judges it against the (easy regtest) target. ~half of all
-    nonces satisfy a ~2**255 regtest target, so a valid parent is found in a few
-    tries.
+  * SCRYPT parent -- not solved here: nonces are tried by submission and the daemon
+    computes scrypt(parent) and judges it against the (easy regtest) target. ~half of
+    all nonces satisfy a ~2**255 regtest target, so a valid parent is found in a few
+    tries. (build_auxpow can also solve a scrypt parent, with algo="scrypt";
+    feature_argentum_auxpow_matrix.py uses that.)
 """
 
+import hashlib
 import struct
 
 from test_framework.test_framework import DigiByteTestFramework
@@ -38,13 +39,27 @@ from test_framework.util import (
 )
 
 
-def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None, padding=0, parent_version=1):
+def parent_pow_hash(header, algo):
+    """arg: a parent header's proof-of-work hash under a merge-mining algorithm, as an integer.
+
+    Scrypt is the node's scrypt_1024_1_1_256 (src/crypto/scrypt.h): N=1024, r=1, p=1, 32 bytes, the header as both
+    password and salt. It needs a Python whose OpenSSL has scrypt (hashlib.scrypt)."""
+    if algo == "sha256d":
+        return uint256_from_str(hash256(header))
+    if algo == "scrypt":
+        return uint256_from_str(hashlib.scrypt(header, salt=header, n=1024, r=1, p=1, dklen=32))
+    raise ValueError(f"no merge mining on {algo}")
+
+
+def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce=None, padding=0, parent_version=1,
+                 fail_pow=False, algo="sha256d", pow_ok=None):
     """Build a serialized CAuxPow (hex) committing to aux_hash_hex.
 
-    With parent_nonce=None the SHA256D parent is solved against target_hex (used for
-    SHA256D aux blocks). With parent_nonce set, the parent is left at that nonce and
-    NOT solved -- used to grind a SCRYPT parent by trial submission, since Python has
-    no scrypt binding and only the daemon can judge scrypt(parent) <= target.
+    With parent_nonce=None the parent is solved against target_hex under algo (sha256d by
+    default, or scrypt). With parent_nonce set, the parent is left at that nonce and
+    NOT solved -- used to grind a SCRYPT parent by trial submission, where the daemon
+    judges scrypt(parent) <= target. pow_ok, a test of the serialized parent header,
+    replaces the solve rule: the nonce advances until it holds.
     commit_hash_hex overrides what the parent coinbase commits to (to forge an
     invalid auxpow for negative tests). padding adds that many bytes to the coinbase's script. parent_version sets
     the parent header's nVersion (a version with the auxpow flag would make the proof invalid)."""
@@ -72,7 +87,11 @@ def build_auxpow(aux_hash_hex, target_hex, *, commit_hash_hex=None, parent_nonce
 
     if parent_nonce is None:
         target = uint256_from_str(bytes.fromhex(target_hex))
-        while uint256_from_str(hash256(parent.serialize())) > target:
+        if pow_ok is None:
+            # arg: fail_pow=True stops at the first nonce whose parent does NOT meet the target (a refused proof)
+            def pow_ok(header):
+                return (parent_pow_hash(header, algo) <= target) != fail_pow
+        while not pow_ok(parent.serialize()):
             parent.nNonce += 1
     else:
         parent.nNonce = parent_nonce
@@ -212,10 +231,44 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert coinbase_script(work3["hash"]) != coinbase_script(work2["hash"]), \
             "reserved key not rotated after an accepted mixed-case submit"
 
+        self.log.info("wallet getauxblock rejects a bad submit as submitauxblock does, and keeps its key")
+        # arg: the submit form of getauxblock goes through the same AuxpowMiner::submitAuxBlock and block checks
+        # as submitauxblock, so it must refuse the same bad input. Its own step, moving to a new payout key, must
+        # follow only an accepted block: after a refused one the next request returns the same work.
+        work4 = node.getauxblock()
+        height = node.getblockcount()
+        assert_raises_rpc_error(-8, "block hash unknown",
+                                node.getauxblock, "00" * 32, build_auxpow(work4["hash"], work4["target"]))
+        for bad in ("not-a-hex-string!", "abcd", "00" * 31):
+            assert_raises_rpc_error(-8, "invalid block hash hex",
+                                    node.getauxblock, bad, build_auxpow(work4["hash"], work4["target"]))
+        # The parent coinbase commits to the wrong block hash: refused, in either case of the hash.
+        assert_equal(node.getauxblock(work4["hash"],
+                                      build_auxpow(work4["hash"], work4["target"], commit_hash_hex="11" * 32)), False)
+        assert_equal(node.getauxblock(work4["hash"].upper(),
+                                      build_auxpow(work4["hash"], work4["target"], commit_hash_hex="22" * 32)), False)
+        # The SHA256D parent does not meet the target: refused by both submit calls.
+        aux4 = node.createauxblock(addr, "sha256d")
+        for call, bhash, target in ((node.getauxblock, work4["hash"], work4["target"]),
+                                    (node.submitauxblock, aux4["hash"], aux4["target"])):
+            assert_equal(call(bhash, build_auxpow(bhash, target, fail_pow=True)), False)
+        assert_equal(node.getblockcount(), height)
+        assert_equal(node.getauxblock()["hash"], work4["hash"])  # no new key after a refused block
+        # Control: the same work with a correct proof is accepted.
+        assert_equal(node.getauxblock(work4["hash"], build_auxpow(work4["hash"], work4["target"])), True)
+        assert_equal(node.getblockcount(), height + 1)
+
+        self.log.info("both submit calls refuse a proof that cannot be read")
+        work5 = node.getauxblock()
+        aux5 = node.createauxblock(addr, "sha256d")
+        for call, bhash in ((node.getauxblock, work5["hash"]), (node.submitauxblock, aux5["hash"])):
+            assert_raises_rpc_error(-1, None, call, bhash, "00")
+        assert_equal(node.getblockcount(), height + 1)
+
         self.log.info("scrypt-parent merge-mining round-trip")
         height = node.getblockcount()
         aux_s = node.createauxblock(addr, "scrypt")
-        # Python can't solve a scrypt parent; try nonces and let the daemon judge
+        # The scrypt parent is not solved here; try nonces and let the daemon judge
         # scrypt(parent) <= target. A failed submit leaves the saved block intact,
         # so the same aux hash can be retried with a fresh parent.
         for nonce in range(128):
@@ -305,15 +358,27 @@ class AuxpowMiningTest(DigiByteTestFramework):
         assert_equal(node.createauxblock(addr)["hash"], node.createauxblock(addr, "scrypt")["hash"])
         assert node.createauxblock(addr)["hash"] != node.createauxblock(addr, "sha256d")["hash"]
         wallet = node.get_wallet_rpc(self.default_wallet_name)
-        work = wallet.getauxblock()
-        height = node.getblockcount()
-        for nonce in range(128):
-            if wallet.getauxblock(work["hash"], build_auxpow(work["hash"], work["target"], parent_nonce=nonce)):
+        # arg: this loop does not solve scrypt in Python: the node judges each try. Keep asking getauxblock for
+        # scrypt work until it has both refused a parent that misses the target and accepted one that meets it: a
+        # refusal leaves the tip and the work (so the payout key) as they were; an acceptance adds one scrypt block.
+        refused = accepted = 0
+        for _ in range(32):
+            work = wallet.getauxblock()
+            height = node.getblockcount()
+            for nonce in range(128):
+                if wallet.getauxblock(work["hash"], build_auxpow(work["hash"], work["target"], parent_nonce=nonce)):
+                    accepted += 1
+                    assert_equal(node.getblockcount(), height + 1)
+                    assert_equal(node.getblock(work["hash"])["pow_algo"], "scrypt")
+                    break
+                refused += 1
+                assert_equal(node.getblockcount(), height)
+                assert_equal(wallet.getauxblock()["hash"], work["hash"])
+            else:
+                raise AssertionError("no parent satisfied the target in 128 tries")
+            if refused and accepted:
                 break
-        else:
-            raise AssertionError("no parent satisfied the target in 128 tries")
-        assert_equal(node.getblockcount(), height + 1)
-        assert_equal(node.getblock(work["hash"])["pow_algo"], "scrypt")
+        assert refused > 0 and accepted > 0, f"scrypt getauxblock: {refused} refused, {accepted} accepted"
 
         self.log.info("an -algo that cannot be merge-mined is refused by both calls")
         self.restart_node(0, extra_args=["-algo=lyra2re2"])

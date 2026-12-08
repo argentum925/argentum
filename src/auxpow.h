@@ -155,8 +155,9 @@ public:
     bool check(const uint256& hashAuxBlock, int nChainId,
                const Consensus::Params& params) const;
 
-    /** Returns the parent block hash (SHA256d), used to validate the PoW. arg: over the BASE 80-byte
-     *  header -- the parent is a foreign header, never an ARG equihash block (see the serializer). */
+    /** Returns the parent block hash (SHA256d). arg: not the PoW hash: the proof of work is checked with
+     *  getParentBlockPoWHash, for the block's algo. Over the BASE 80-byte header -- the parent is a foreign
+     *  header, never an ARG equihash block (see the serializer). */
     inline uint256 getParentBlockHash() const
     {
         return parentBlock.GetBaseHash();

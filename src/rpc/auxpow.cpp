@@ -19,8 +19,9 @@ using node::NodeContext;
 
 namespace {
 
-/* arg: parse the optional algo argument; without one, use the -algo setting. AuxpowMiner::createAuxBlock refuses
-   every algo but sha256d and scrypt (the CheckAuxPowProofOfWork rule). */
+/* arg: parse the optional algo argument; without one, use the -algo setting. AuxpowMiner::createAuxBlock, which
+   createauxblock and the wallet's getauxblock both call, refuses every algo but sha256d and scrypt (the
+   CheckAuxPowProofOfWork rule). */
 int ParseAuxAlgo(const UniValue& param)
 {
     // arg: strict-parse. GetAlgoByName returns the fallback for an UNRECOGNIZED name, so a default there would turn a
