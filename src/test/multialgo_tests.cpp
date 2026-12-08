@@ -849,33 +849,51 @@ BOOST_AUTO_TEST_CASE(last_algo_lookup_genesis_reload_slot)
 // Pinned, because nothing asserted it: if a regime is ever written to honour the flag, or the deleted
 // function comes back, this fails and says the parameter has regained a meaning the chainparams
 // comments deny it.
+// arg: mainnet params, because mainnet is the only network that uses all four regimes. Testnet, signet
+// and regtest (unless overridden) set nBIP146Height to 0, so every run on them reaches DigiShield alone.
 BOOST_AUTO_TEST_CASE(pow_no_retargeting_is_difficulty_neutral)
 {
-    const auto tn = CreateChainParams(*m_node.args, ChainType::TESTNET);
-    Consensus::Params on{tn->GetConsensus()};
-    Consensus::Params off{tn->GetConsensus()};
+    const auto mn = CreateChainParams(*m_node.args, ChainType::MAIN);
+    Consensus::Params on{mn->GetConsensus()};
+    Consensus::Params off{mn->GetConsensus()};
     on.fPowNoRetargeting = true;
     off.fPowNoRetargeting = false;
-    // the min-difficulty short circuit returns powLimit before the dispatch is reached, so switch it
-    // off on BOTH copies: what gets compared has to be the regimes, not the testnet escape hatch
+    // the min-difficulty short circuit returns powLimit before the dispatch is reached. Mainnet has it
+    // off already; it is switched off on BOTH copies so that what gets compared stays the regimes, not
+    // the escape hatch, even if the mainnet value changes
     on.fPowAllowMinDifficultyBlocks = off.fPowAllowMinDifficultyBlocks = false;
 
+    using Regime = unsigned int (*)(const CBlockIndex*, const CBlockHeader*, const Consensus::Params&, int);
+    const Regime regimes[4]{GetNextWorkRequired_Legacy, DarkGravityWave3, StabilX, DigiShield};
+    const char* const names[4]{"Legacy", "DarkGravityWave3", "StabilX", "DigiShield"};
+    // first height of each regime, and the end of the last one, as the dispatch in pow.cpp reads them
+    const int first[5]{0, off.nBlockDiffAdjustV2, off.nMultiAlgoFork, off.nBIP146Height, std::numeric_limits<int>::max()};
+
     const int algos[6]{ALGO_SCRYPT, ALGO_SHA256D, ALGO_LYRA2RE2, ALGO_GROESTL, ALGO_ARGON2D, ALGO_YESCRYPT};
-    const unsigned powlimit_compact{UintToArith256(on.powLimit).GetCompact()};
-    int compared{0}, differing{0}, nontrivial{0};
+    // a target harder than powLimit. At powLimit, Legacy and DarkGravityWave3 want an easier target,
+    // are clamped back to powLimit, and so return the last block's target -- the value a regime that
+    // honoured the flag would return, which would hide it
+    const unsigned start_bits{arith_uint256{UintToArith256(on.powLimit) >> 8}.GetCompact()};
+    int compared{0};
+    int differing[4]{}, reached[4]{}, sole[4]{}, moved[4]{};
     std::set<unsigned> seen;
 
-    // one synthetic run per regime, seeded at a height that selects it: Legacy (below
-    // nBlockDiffAdjustV2), DarkGravityWave3, StabilX, DigiShield
-    for (int base : {1000, 1700000, 2400000, 7000000}) {
+    // one synthetic run per regime. Each base is 200 above a multiple of 250, so the one Legacy retarget
+    // in the compared window (a tip whose height + 1 is a multiple of 250) is the last tip, which has
+    // the 250 earlier blocks Legacy reads; at a lower tip Legacy would abort on its assert
+    const int bases[4]{950, 1700200, 2400200, 7000200};
+    for (int r = 0; r < 4; r++) {
+        const int base{bases[r]};
         const size_t n{300};
+        // the compared tips (base + 100 to base + 299) must all lie in regime r
+        BOOST_REQUIRE_MESSAGE(base + 100 >= first[r] && base + static_cast<int>(n) - 1 < first[r + 1], names[r]);
         std::vector<CBlockIndex> chain(n);
         for (size_t i = 0; i < n; i++) {
             chain[i].nHeight = base + static_cast<int>(i);
             chain[i].pprev = (i == 0) ? nullptr : &chain[i - 1];
             chain[i].nVersion = GetVersionForAlgo(algos[i % 6]);
             chain[i].nTime = 1700000000u + 45u * static_cast<uint32_t>(i);
-            chain[i].nBits = powlimit_compact;
+            chain[i].nBits = start_bits;
             // lastAlgoBlocks maintained as blockstorage maintains it: copy pprev's array, then
             // self-point this block's own algo
             if (chain[i].pprev) {
@@ -893,18 +911,33 @@ BOOST_AUTO_TEST_CASE(pow_no_retargeting_is_difficulty_neutral)
                 const unsigned a{GetNextWorkRequired(&chain[i], &hdr, on, algo)};
                 const unsigned b{GetNextWorkRequired(&chain[i], &hdr, off, algo)};
                 compared++;
-                if (a != b) differing++;
-                seen.insert(a);
-                if (a != powlimit_compact) nontrivial++;
+                if (a != b) differing[r]++;
+                // the dispatch reached regime r: its answer is regime r's, and at "sole" tips no other
+                // regime gives that answer
+                bool alone{true};
+                for (int q = 0; q < 4; q++) {
+                    const unsigned direct{regimes[q](&chain[i], &hdr, off, algo)};
+                    if (q == r && direct == b) reached[r]++;
+                    if (q != r && direct == b) alone = false;
+                }
+                if (alone) sole[r]++;
+                // the regime computed a new target instead of keeping the last block's
+                if (b != chain[i].nBits) moved[r]++;
+                seen.insert(b);
             }
         }
     }
 
-    BOOST_CHECK_EQUAL(differing, 0);
-    // the equality above would be VACUOUS if every call had short-circuited to the easiest target, so
-    // prove the regimes computed: most outputs differ from powLimit, over more than one value. The
-    // ones that do equal it are the Legacy regime between its 250-block retargets.
-    BOOST_CHECK(nontrivial > compared / 2);
+    for (int r = 0; r < 4; r++) {
+        BOOST_TEST_MESSAGE(names[r] << ": reached " << reached[r] << ", sole " << sole[r] << ", moved " << moved[r]
+                           << ", differing " << differing[r]);
+        BOOST_CHECK_MESSAGE(differing[r] == 0, names[r] << " gives a different target when fPowNoRetargeting is set");
+        BOOST_CHECK_MESSAGE(reached[r] == 1200, names[r] << " reached at " << reached[r] << " of 1200 calls");
+        BOOST_CHECK_MESSAGE(sole[r] > 0, names[r] << " never told apart from the other regimes");
+        // the equality above would be VACUOUS if a regime only ever kept the last block's target, which
+        // is what one that honoured the flag would return: prove each regime moved it
+        BOOST_CHECK_MESSAGE(moved[r] > 0, names[r] << " never moved the target");
+    }
     BOOST_CHECK(seen.size() > 1);
     BOOST_CHECK_EQUAL(compared, 4800);   // 4 regimes * 200 heights * 6 algos; pins a loop that stops early
 }
