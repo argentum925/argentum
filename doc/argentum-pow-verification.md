@@ -96,7 +96,8 @@ Per client type:
   ≥ 2,387,838; verify chunks forward as Bitcoin Electrum does. Cross-checking multiple servers is a cheap
   extra margin for the recent chunk.
 - **Mobile SPV (BIP37 bloom):** headers + bloom-filtered merkleblocks. Bloom matching is algo-independent;
-  only the header-chain PoW needs the anchor. Full nodes serve BIP37 as usual.
+  only the header-chain PoW needs the anchor. Full nodes do not serve BIP37 by default; a node serves it
+  only when started with `-peerbloomfilters`.
 - **Neutrino (BIP157/158 compact block filters):** the modern, privacy-preserving path, and argentum
   supports it out of the box. Full nodes serve it with `-blockfilterindex=1 -peerblockfilters=1`
   (signals `NODE_COMPACT_FILTERS`). The BIP158 filters are SipHash-keyed on the sha256d block hash, so the
