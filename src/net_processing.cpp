@@ -1198,8 +1198,8 @@ static bool CanServeWitnesses(const Peer& peer)
  *  block weight limit at WITNESS_SCALE_FACTOR a byte, as CheckBlock on v14 counted it toward the 10 MB size limit. A
  *  headers or cmpctblock message from a peer is refused on this before validation sees the header, so nothing is
  *  marked: the block's hash does not cover its proof, and the same header can come again with another one. A block
- *  message needs no such check: CheckBlock's size limit refuses the block before its header is looked at. Namecoin
- *  has no such limit. */
+ *  message needs no such check: CheckBlock's size limit refuses the block, after its header and merkle root checks,
+ *  in the same order as upstream. Namecoin has no such limit. */
 static bool HasOversizedProof(const CBlockHeader& header)
 {
     return header.auxpow && ::GetSerializeSize(*header.auxpow, PROTOCOL_VERSION) > MAX_BLOCK_WEIGHT / WITNESS_SCALE_FACTOR;
