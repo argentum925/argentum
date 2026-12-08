@@ -565,7 +565,7 @@ Node and RPC
 - **Address errors** (BTC/ARG): `validateaddress` says what is wrong
   with a bech32 address that does not decode (bad checksum, character,
   length or separator) and where. A mixed-case string gets the base58
-  error, since a legacy address can start with "Ag" or "AG".
+  error, since a legacy address can start with "AG".
 - **ZMQ notifications** (BTC): block/transaction pub notifications for
   infrastructure integration.
 - **`argentum-cli -getinfo`** (BTC): one command shows a summary of the node

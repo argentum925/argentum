@@ -131,7 +131,7 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
         return CNoDestination();
     } else if (!is_bech32 || HasMixedCase(str)) {
         // arg: a mixed-case string is never bech32 (BIP 173), but a base58 address nearly always is. A
-        // mainnet P2PKH address starting "Ag" or "AG" lower-cases to the "ag" prefix, so a mistyped one
+        // mainnet P2PKH address starting "AG" lower-cases to the "ag" prefix, so a mistyped one
         // gets the base58 error here instead of bech32's error locations.
         // Try Base58 decoding without the checksum, using a much larger max length
         if (!DecodeBase58(str, data, 100)) {

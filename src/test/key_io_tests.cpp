@@ -165,7 +165,7 @@ BOOST_AUTO_TEST_CASE(key_io_invalid)
 }
 
 
-// arg: a mainnet P2PKH address can begin with "Ag" or "AG", which lower-cases to the mainnet bech32
+// arg: a mainnet P2PKH address can begin with "AG", which lower-cases to the mainnet bech32
 // prefix "ag". A mistyped one must get the base58 error, not bech32 error locations; a single-case
 // bech32 string with an error must still get its locations. The addresses were made with the test
 // framework's encoders (base58 version 23 for a hash of a fixed label; the BIP 173 P2WPKH program
