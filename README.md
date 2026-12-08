@@ -10,6 +10,11 @@ argentum integration/staging tree
 
 </div>
 
+> **Miners and pools: action needed before block 7,650,000.** From that block, a
+> block whose version starts with `23df` is refused. Your block version must start
+> with `24a3`. Check one of your recent blocks now. Details:
+> [doc/argentum-version-bits.md](doc/argentum-version-bits.md).
+
 
 What is argentum?
 ---------------------
