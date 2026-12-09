@@ -348,6 +348,7 @@ test_fuzz_fuzz_SOURCES = \
  test/fuzz/socks5.cpp \
  test/fuzz/span.cpp \
  test/fuzz/spanparsing.cpp \
+ test/fuzz/strict_chain_id.cpp \
  test/fuzz/string.cpp \
  test/fuzz/strprintf.cpp \
  test/fuzz/system.cpp \
