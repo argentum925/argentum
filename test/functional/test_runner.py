@@ -222,6 +222,7 @@ BASE_SCRIPTS = [
     'p2p_headers_sync_with_minchainwork.py',
     'p2p_headers_fork_work.py',
     'p2p_headers_work_claim.py',
+    'p2p_headers_work_cost.py',
     'p2p_feefilter.py',
     'feature_csv_activation.py',
     'p2p_sendheaders.py',

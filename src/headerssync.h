@@ -324,4 +324,15 @@ private:
 bool HeadersProveWork(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start,
                       const arith_uint256& minimum_work, const Consensus::Params& params);
 
+/** arg: whether chain_start's work plus the headers' claimed work reaches minimum_work.
+ *
+ * Adds the claims in order and stops once the total reaches minimum_work, because a header's work is
+ * costly to compute on this chain. The claims are not proven here; HeadersProveWork does that.
+ *
+ * @param[in] headers      A continuous chain of headers.
+ * @param[in] chain_start  The block index entry the first header connects to.
+ */
+bool HeadersWorkReachesMinimum(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start,
+                               const arith_uint256& minimum_work);
+
 #endif // DIGIBYTE_HEADERSSYNC_H

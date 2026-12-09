@@ -3349,15 +3349,15 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
     if (known_headers > 0) trimmed.assign(headers.begin() + known_headers, headers.end());
     const std::vector<CBlockHeader>& new_headers{known_headers > 0 ? trimmed : headers};
 
-    // Calculate the total work on this chain.
-    arith_uint256 total_work = chain_start_header->nChainWork + CalculateHeadersWork(new_headers, *chain_start_header);
-
     // Our dynamic anti-DoS threshold (minimum work required on a headers chain
     // before we'll store it)
     arith_uint256 minimum_chain_work = GetAntiDoSWorkThreshold();
 
-    // arg: total_work is what these headers claim, so prove it before relying on it. See HeadersProveWork.
-    if (total_work >= minimum_chain_work &&
+    // arg: a header's work is costly to compute on this chain, so stop adding once the threshold is
+    // reached instead of adding up every header first. See HeadersWorkReachesMinimum.
+    const bool reaches_minimum{HeadersWorkReachesMinimum(new_headers, *chain_start_header, minimum_chain_work)};
+
+    if (reaches_minimum &&
         !HeadersProveWork(new_headers, *chain_start_header, minimum_chain_work, m_chainparams.GetConsensus())) {
         Misbehaving(peer, 100, "header with invalid proof of work");
         headers = {};
@@ -3366,7 +3366,7 @@ bool PeerManagerImpl::TryLowWorkHeadersSync(Peer& peer, CNode& pfrom, const CBlo
 
     // Avoid DoS via low-difficulty-headers by only processing if the headers
     // are part of a chain with sufficient work.
-    if (total_work < minimum_chain_work) {
+    if (!reaches_minimum) {
         // Only try to sync with this peer if their headers message was full;
         // otherwise they don't have more headers after this so no point in
         // trying to sync their too-little-work chain.

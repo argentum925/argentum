@@ -396,3 +396,17 @@ bool HeadersProveWork(const std::vector<CBlockHeader>& headers, const CBlockInde
     }
     return false;
 }
+
+bool HeadersWorkReachesMinimum(const std::vector<CBlockHeader>& headers, const CBlockIndex& chain_start,
+                               const arith_uint256& minimum_work)
+{
+    arith_uint256 total{chain_start.nChainWork};
+    if (total >= minimum_work) return true;
+
+    HeadersWorkState work{chain_start};
+    for (const CBlockHeader& header : headers) {
+        total += work.AddHeader(header);
+        if (total >= minimum_work) return true;
+    }
+    return false;
+}

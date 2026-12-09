@@ -1077,6 +1077,47 @@ BOOST_AUTO_TEST_CASE(headers_prove_work)
     BOOST_CHECK(HeadersProveWork(shuffled, later_start, base + larger_claim + small_claim + small_claim, window_params));
 }
 
+// arg: HeadersWorkReachesMinimum gives the same answer as the full sum (CalculateHeadersWork), counts the
+// work the chain start already carries, and does not check proof of work.
+BOOST_AUTO_TEST_CASE(headers_work_reaches_minimum)
+{
+    const CBlockIndex* start = WITH_LOCK(::cs_main, return m_node.chainman->m_blockman.LookupBlockIndex(Params().GenesisBlock().GetHash()));
+    BOOST_REQUIRE(start);
+
+    std::vector<CBlockHeader> solved;
+    GenerateHeaders(solved, 6, Params().GenesisBlock().GetHash(), Params().GenesisBlock().nVersion,
+            Params().GenesisBlock().nTime, ArithToUint256(0), Params().GenesisBlock().nBits);
+
+    const Consensus::Params& params = Params().GetConsensus();
+    const auto unsolved = [&](CBlockHeader header) {
+        while (CheckProofOfWork(GetPoWAlgoHash(header), header.nBits, params)) ++header.nNonce;
+        return header;
+    };
+
+    const arith_uint256 base{start->nChainWork};
+    const arith_uint256 small_claim{CalculateHeadersWork({solved[0]}, *start)};
+    const arith_uint256 six{6};
+    // One algorithm and one target, so each of the six headers claims the same work.
+    BOOST_REQUIRE(CalculateHeadersWork(solved, *start) == six * small_claim);
+
+    // The answer tracks the full sum: reached when the total meets the threshold, below when it is short.
+    BOOST_CHECK(HeadersWorkReachesMinimum(solved, *start, base + six * small_claim));
+    BOOST_CHECK(!HeadersWorkReachesMinimum(solved, *start, base + six * small_claim + 1));
+    // Just inside the threshold, with one header to spare.
+    BOOST_CHECK(HeadersWorkReachesMinimum(solved, *start, base + 5 * small_claim));
+
+    // The chain start's own work counts.
+    BOOST_CHECK(HeadersWorkReachesMinimum(solved, *start, base));
+    BOOST_CHECK(HeadersWorkReachesMinimum({}, *start, base));
+    BOOST_CHECK(!HeadersWorkReachesMinimum({}, *start, base + 1));
+
+    // Unmined headers get the same answers: proof of work is not checked here.
+    std::vector<CBlockHeader> all_unsolved;
+    for (const CBlockHeader& header : solved) all_unsolved.push_back(unsolved(header));
+    BOOST_CHECK(HeadersWorkReachesMinimum(all_unsolved, *start, base + six * small_claim));
+    BOOST_CHECK(!HeadersWorkReachesMinimum(all_unsolved, *start, base + six * small_claim + 1));
+}
+
 // arg: mainnet settings, because this is where a header's claim and the work stored for it differ. A real
 // merge-mined sha256d header from height 7,406,663 and its parent. The stored work is the real difference
 // between their chainwork values. The limit sits between that and the claim. It is set through the tip's
