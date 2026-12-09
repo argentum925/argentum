@@ -59,6 +59,7 @@ static void ReadHeightArg(const ArgsManager& args, const std::string& name, std:
 void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& options)
 {
     if (auto value = args.GetBoolArg("-fastprune")) options.fastprune = *value;
+    if (auto value = args.GetBoolArg("-enforcesequentialalgo")) options.enforce_sequential_algo = *value;
 
     // arg: regtest-only override of the VerusHash algo-swap height (for P2P accept/reject testing).
     ReadHeightArg(args, "-verusswapheight", options.verus_swap_height);

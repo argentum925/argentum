@@ -859,6 +859,7 @@ public:
         pchMessageStart[3] = 0xdb;
         nDefaultPort = 18445;
         nPruneAfterHeight = opts.fastprune ? 100 : 1000;
+        m_enforce_sequential_algo = opts.enforce_sequential_algo;
         m_assumed_blockchain_size = 0;
         m_assumed_chain_state_size = 0;
 

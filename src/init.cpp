@@ -475,6 +475,7 @@ void SetupServerArgs(ArgsManager& argsman)
     argsman.AddArg("-bip146height=<n>", "Override the BIP146 (LOW_S/NULLFAIL) activation height (regtest-only; for staging pre-BIP146 script rules in tests)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-powwindowstart=<n>", "Override the PoW window start (regtest-only; for in-window PoW accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-powwindowend=<n>", "Override the PoW window end (regtest-only; for in-window PoW accept/reject testing)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-enforcesequentialalgo", "Refuse a block that makes too many blocks in a row with the same algorithm, instead of only logging it (regtest-only; for P2P accept/reject testing; default: 0)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-checkpoint=<height:hash>", "Add a checkpoint at the given height and block hash (regtest-only; regtest ships only the genesis checkpoint, so the fork-prior-to-checkpoint rule is otherwise unreachable in tests)", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::DEBUG_TEST);
 #if HAVE_SYSTEM
     argsman.AddArg("-blocknotify=<cmd>", "Execute command when the best block changes (%s in cmd is replaced by block hash)", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
@@ -1349,6 +1350,11 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
             if (args.IsArgSet(arg)) {
                 return InitError(strprintf(_("%s is not supported on %s chain."), arg + 1, chainparams.GetChainTypeString()));
             }
+        }
+        // arg: the other chains always enforce the sequential-algo rule, so this regtest switch has no
+        // meaning there; refuse it rather than ignore it.
+        if (args.IsArgSet("-enforcesequentialalgo")) {
+            return InitError(strprintf(_("%s is not supported on %s chain."), "enforcesequentialalgo", chainparams.GetChainTypeString()));
         }
     }
 

@@ -4547,9 +4547,10 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // from height > nBlockSequentialAlgoRuleStart1, then MaxCount2 (6) from > RuleStart2.
     // The block that would make the (N+1)th consecutive same-algo block is rejected.
     // (DGB had NO such rule; this is Argentum/Myriadcoin heritage.) Historical values
-    // are kept; MineBlocksOnDemand() (regtest/no-retarget chains) bypasses, as v14.
+    // are kept; MineBlocksOnDemand() (regtest/no-retarget chains) bypasses, as v14, unless
+    // regtest's -enforcesequentialalgo asks for the rule, so a test can see it refuse a block.
     if (IsSequentialAlgoViolation(algo, nHeight, pindexPrev, consensusParams)) {
-        if (chainman.GetParams().MineBlocksOnDemand()) {
+        if (chainman.GetParams().MineBlocksOnDemand() && !chainman.GetParams().EnforceSequentialAlgo()) {
             LogPrintf("WARNING: REGTEST/no-retarget ONLY: max sequential-algo count reached, allowed via MineBlocksOnDemand()\n");
         } else {
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "algo-toomany", "too many blocks from same algo");

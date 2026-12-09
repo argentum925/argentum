@@ -210,6 +210,8 @@ void sanity_check_chainparams(const ArgsManager& args, ChainType chain_type)
     // testnet too, so a testnet started on those values would not have enforced the rule; nothing
     // caught that, because no test asserted where the bypass may live. This is that assertion.
     BOOST_CHECK_EQUAL(chainParams->MineBlocksOnDemand(), chain_type == ChainType::REGTEST);
+    // arg: no chain turns the bypass off by default; only regtest's -enforcesequentialalgo does.
+    BOOST_CHECK(!chainParams->EnforceSequentialAlgo());
 }
 
 BOOST_AUTO_TEST_CASE(ChainParams_MAIN_sanity)
@@ -269,6 +271,25 @@ BOOST_AUTO_TEST_CASE(ChainParams_REGTEST_height_switches)
             BOOST_CHECK_EQUAL(parse(name, name + "=" + ToString(good))->GetConsensus().*field, good);
         }
     }
+}
+
+// arg: -enforcesequentialalgo reaches the regtest params; its -no form and its absence leave the bypass in place.
+BOOST_AUTO_TEST_CASE(ChainParams_REGTEST_enforce_sequential_algo)
+{
+    const auto parse = [](const std::vector<const char*>& given) {
+        ArgsManager args;
+        args.AddArg("-enforcesequentialalgo", "", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+        std::vector<const char*> argv{"argentumd"};
+        argv.insert(argv.end(), given.begin(), given.end());
+        std::string error;
+        BOOST_REQUIRE_MESSAGE(args.ParseParameters(argv.size(), argv.data(), error), error);
+        return CreateChainParams(args, ChainType::REGTEST)->EnforceSequentialAlgo();
+    };
+    BOOST_CHECK(!parse({}));
+    BOOST_CHECK(parse({"-enforcesequentialalgo"}));
+    BOOST_CHECK(parse({"-enforcesequentialalgo=1"}));
+    BOOST_CHECK(!parse({"-enforcesequentialalgo=0"}));
+    BOOST_CHECK(!parse({"-noenforcesequentialalgo"}));
 }
 
 BOOST_AUTO_TEST_CASE(digibyte_multialgo_test)

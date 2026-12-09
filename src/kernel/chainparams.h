@@ -110,6 +110,8 @@ public:
     uint64_t AssumedChainStateSize() const { return m_assumed_chain_state_size; }
     /** Whether it is possible to mine blocks on demand (no retargeting) */
     bool MineBlocksOnDemand() const { return consensus.fPowNoRetargeting; }
+    /** arg: true when a chain that mines on demand still refuses a block that breaks the sequential-algo rule */
+    bool EnforceSequentialAlgo() const { return m_enforce_sequential_algo; }
     /** Return the chain type string */
     std::string GetChainTypeString() const { return ChainTypeToString(m_chain_type); }
     /** Return the chain type */
@@ -171,6 +173,7 @@ public:
         // without one. The hash is not knowable before the chain exists, so a test mines to the
         // height first, then restarts the node passing the mined hash back in.
         std::optional<std::pair<int, uint256>> extra_checkpoint{};
+        bool enforce_sequential_algo{false}; // arg: regtest-only; refuse algo-toomany instead of only logging it (P2P accept/reject tests)
     };
 
     static std::unique_ptr<const CChainParams> RegTest(const RegTestOptions& options);
@@ -195,6 +198,7 @@ protected:
     std::vector<uint8_t> vFixedSeeds;
     bool fDefaultConsistencyChecks;
     bool m_is_mockable_chain;
+    bool m_enforce_sequential_algo{false}; // arg: set only by the regtest -enforcesequentialalgo switch
     CCheckpointData checkpointData;
     std::vector<AssumeutxoData> m_assumeutxo_data;
     ChainTxData chainTxData;
