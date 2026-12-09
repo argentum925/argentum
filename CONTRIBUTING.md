@@ -87,11 +87,6 @@ request. However:
 * Changes in `src/interfaces` need to go to the node repository because they
   might affect other components like the wallet.
 
-For large GUI changes that include build system and interface changes, it is
-recommended to first open a pull request against the GUI repository. When there
-is agreement to proceed with the changes, a pull request with the build system
-and interfaces changes can be submitted to the node repository.
-
 The project coding conventions in the [developer notes](doc/developer-notes.md)
 must be followed.
 

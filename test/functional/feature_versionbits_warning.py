@@ -18,7 +18,7 @@ from test_framework.test_framework import DigiByteTestFramework
 VB_PERIOD = 144           # versionbits period length for regtest
 VB_THRESHOLD = 108        # versionbits activation threshold for regtest
 VB_TOP_BITS = 0x20000000
-# arg: must be a free bit {0-7, 14, 15} -- structural bits (8/9-13/16-28) are masked
+# arg: must be a free bit {0-7, 12-15} -- structural bits (8/9-11/16-28) are masked
 # out of the warning scan (BLOCK_VERSION_STRUCTURAL_MASK).
 VB_UNKNOWN_BIT = 5
 VB_UNKNOWN_VERSION = VB_TOP_BITS | (1 << VB_UNKNOWN_BIT)

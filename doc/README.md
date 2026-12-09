@@ -65,7 +65,6 @@ The argentum repo's [root README](/README.md) contains relevant information on t
 
 ### argentum protocol & consensus
 - [nVersion bit map / mining & deployment bits](argentum-version-bits.md)
-- [argentum oddities — non-obvious, easy-to-break things](argentum-oddities.md)
 - [v2 P2P transport — 4-byte packet length (BIP324 deviation)](argentum-v2-transport.md)
 
 ### Resources

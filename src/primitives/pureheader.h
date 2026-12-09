@@ -75,7 +75,7 @@ enum {
     // arg: structural fields, never BIP9 signals: auxpow flag (8) | algo (9-11) | chain ID
     // in-range (16-28; the field is 16-31, 29-31 being the BIP9 top bits). The warning
     // scan excludes them by position -- the ID field is no signal (below
-    // nStrictChainIdHeight it may hold any value) -- leaving {0-7, 14, 15} for deployment signalling.
+    // nStrictChainIdHeight it may hold any value) -- leaving {0-7, 12-15} for deployment signalling.
     BLOCK_VERSION_STRUCTURAL_MASK = 0x100 | BLOCK_VERSION_ALGO | 0x1FFF0000,
 };
 

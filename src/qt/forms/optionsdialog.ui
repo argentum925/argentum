@@ -791,9 +791,6 @@
            <property name="placeholderText">
             <string notr="true">https://example.com/tx/%s</string>
            </property>
-           <property name="placeholderText">
-            <string notr="true">https://example.com/tx/%s</string>
-           </property>
           </widget>
          </item>
         </layout>

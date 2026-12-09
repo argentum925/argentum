@@ -253,4 +253,3 @@ can exceed 32 MiB.
   tamper-rejection case. `packet_error_matrix` runs upstream's decryption error matrix over the inputs of the
   seven BIP324 packet vectors, without their expected outputs: a packet must not decrypt for the wrong side,
   with one bit flipped, with changed or longer associated data, or at a wrong packet index.
-- Summary entry: `doc/argentum-oddities.md` §8.

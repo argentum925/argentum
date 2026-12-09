@@ -12,8 +12,7 @@ inflation down on a predictable, multi-year path.
 
 It ships **on its own**, at its own height. A separate change retires four idle
 mining algorithms and admits VerusHash + Equihash (see
-[argentum-version-bits.md](argentum-version-bits.md) and
-[argentum-oddities.md](argentum-oddities.md) §4); that one is **parked** — it
+[argentum-version-bits.md](argentum-version-bits.md)); that one is **parked** — it
 needs mining consensus that does not exist yet, so `nVerusSwapHeight` holds a
 placeholder and nothing about the active algorithm set changes. The two were
 once planned as halves of a single fork; they are now independent, and the
@@ -125,4 +124,4 @@ See also
 
 - [argentum · why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/) — the chain-data case for the algorithm side of the upgrade.
 - [release-notes.md](release-notes.md) — the full v5.26.2 change list, including the staged network upgrade.
-- [argentum-version-bits.md](argentum-version-bits.md) · [argentum-oddities.md](argentum-oddities.md) — the algorithm-swap mechanics.
+- [argentum-version-bits.md](argentum-version-bits.md) — the algorithm-swap mechanics.

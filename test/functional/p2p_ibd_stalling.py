@@ -49,7 +49,7 @@ class P2PIBDStallingTest(DigiByteTestFramework):
         self.setup_clean_chain = True
         self.num_nodes = 1
         self.extra_args = [["-dandelion=0", "-easypow", "-peertimeout=300"]]
-        self.rpc_timeout *= 4  # DigiByte: Scale timeouts for 15s blocks
+        self.rpc_timeout *= 4  # arg: kept from DigiByte, whose note tied it to its 15 s blocks; argentum targets 45 s
 
     def run_test(self):
         NUM_BLOCKS = 1025

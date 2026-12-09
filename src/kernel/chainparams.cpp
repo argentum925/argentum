@@ -95,8 +95,9 @@ public:
         // forced). See vDeployments[DEPLOYMENT_SEGWIT] below.
         // arg: unknown-rules warning armed from 7,000,000. Structural bits are masked
         // (BLOCK_VERSION_STRUCTURAL_MASK -- any chain-ID value passes, 0x23DF included),
-        // so only the free bits {0-7, 14, 15} can fire; none is set on any block in
-        // [3,064,320 .. 7,242,581] (census + gap scan), so arming is silent
+        // so only bits {0-7, 12-15} can fire. Of these, only bit 2 is set on blocks in
+        // [3,064,320 .. 7,242,581] (census + gap scan), and the check skips bit 2 because
+        // ComputeBlockVersion sets it too (BLOCK_VERSION_DEFAULT), so arming is silent
         // on the existing chain. Warning-only / non-consensus.
         consensus.MinBIP9WarningHeight = 7000000;
         // arg: warning-walk time bound, just under block 7,000,000's MTP (1,756,691,313);
@@ -121,7 +122,7 @@ public:
         // the geometric-mean chainwork start (nGeoAvgWork_Start, below), and a checkpoint. It is
         // NOT the PoW-window boundary: the hash<=target recovery region is the narrower
         // window [nPowWindowStart..nPowWindowEnd] = [1,796,711..2,387,742], ending 96
-        // blocks EARLIER (see pow.cpp / doc/argentum-oddities.md #2). Reference the specific param
+        // blocks EARLIER (see pow.cpp / doc/argentum-pow-verification.md). Reference the specific param
         // you mean; do NOT reuse nCoinbaseMaturityV2Start as a generic "fork height."
         consensus.nCoinbaseMaturityV2Start = 2387838;
         consensus.nPowWindowStart = 1796711; // arg: IBD-measured PoW window (inclusive)
@@ -270,7 +271,7 @@ public:
         //                algo VALUE differs from the ALGO_* enum (nVersion: scrypt=0/sha256d=1;
         //                enum: sha256d=0/scrypt=1); GetAlgo() bridges.
         //                See doc/argentum-version-bits.md.
-        //   bits 12-13 : 0.00% across history -- bit 12 is BELOW the BIP320 roll range, bit 13 is
+        //   bits 12-13 : 0.00% across history -- free; bit 12 is BELOW the BIP320 roll range, bit 13 is
         //                inside it
         //   bits 14-15 : 0.00% -- free but version-roll-EXPOSED (inside 0x1fffe000)
         //   bits 16-28 : CHAIN ID field -- reserved; touching it corrupts it. FOUR non-zero
@@ -283,11 +284,11 @@ public:
         //                2,976,981, NOT the fold start 2,876,579 (which would reject 66,987
         //                real blocks). Not checked below nStrictChainIdHeight; from it every
         //                block must carry the folded value (CheckStrictChainId), so the field
-        //                can never host anything else. See doc/argentum-oddities.md section 10.
+        //                can never host anything else.
         //   bits 29-31 : BIP9 top bits (001)
         // => FREE for future deployments: bits 5-7 (PREFERRED -- below the BIP320 roll mask
-        // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit), NOT 12-13
-        // (algo-reserved). SegWit signals on bit 3; Taproot, co-armed with it, uses bit 4.
+        // 0x1fffe000) and 14-15 (roll-exposed). NOT 0/1/2 (legacy/legbit).
+        // SegWit signals on bit 3; Taproot, co-armed with it, uses bit 4.
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 27;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
@@ -297,7 +298,7 @@ public:
         // (height-H activation scratched as unsafe: pool/miner upgrades can't be forced).
         //   - bit 3: the lowest bit never set anywhere on-chain (full-chain
         //     census, 7,231,274 blocks; bits 4-7 equally free). NOT bit 2 (legbit, set on
-        //     ~all live blocks), NOT 8 (auxpow flag), NOT 9-13 (algo selector), NOT 16+
+        //     ~all live blocks), NOT 8 (auxpow flag), NOT 9-11 (algo selector), NOT 16+
         //     (chain ID).
         //   - armed from release (nStartTime 2026-08-18), NO_TIMEOUT: activates if and only
         //     if 95% of a full 26,880-block window signals -- never forced, never expires.
@@ -332,7 +333,7 @@ public:
         consensus.nMinimumChainWork = uint256S("0x00");
 
         // arg: defaultAssumeValid = block 7,450,000, the same block as the last checkpoint.
-        // Signature-check skip only -- PoW and every non-signature rule still run, so it
+        // Script-check skip only -- PoW and every non-script rule still run, so it
         // cannot weaken validity.
         consensus.defaultAssumeValid = uint256S("0x39eb6751a1eabc9c9a125e1653d108a7f622eb45d7506dbd842d139e00985ef0");
 
