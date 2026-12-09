@@ -37,7 +37,7 @@ Test and Verify Tools
 Utilities to generate test vectors for the data-driven DigiByte tests.
 
 ### [Verify-Binaries](/contrib/verify-binaries) ###
-This script attempts to download and verify the signature file SHA256SUMS.asc from digibyte.org.
+To check an argentum download, see [builder-keys/README.md](/contrib/builder-keys/README.md).
 
 Command Line Tools
 ---------------------

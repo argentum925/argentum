@@ -2,7 +2,7 @@
 
 #### Preparation
 
-> **Not available yet.** argentum releases are not signed yet: the `argentum925/guix.sigs` repository does not exist (see [release-process.md](/doc/release-process.md#codesigning)).
+> To check a download, see [contrib/builder-keys/README.md](/contrib/builder-keys/README.md).
 
 argentum releases will be signed by a number of public keys on the basis
 of the [guix.sigs repository](https://github.com/argentum925/guix.sigs/). When

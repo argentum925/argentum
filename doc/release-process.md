@@ -220,6 +220,21 @@ Combine the `all.SHA256SUMS.asc` file from all signers into `SHA256SUMS.asc`:
 cat "$VERSION"/*/all.SHA256SUMS.asc > SHA256SUMS.asc
 ```
 
+### Until the guix.sigs flow exists: one maintainer signs with the SSH key
+
+argentum has no `guix.sigs` repository yet, so the steps above cannot be done. Until they can, the maintainer who
+made the Guix build joins the per-host checksum files into one `SHA256SUMS` and signs it with the SSH key that signs
+the commits and tags (see [contrib/builder-keys/README.md](/contrib/builder-keys/README.md)):
+
+```bash
+cat guix-build-${VERSION}/output/*/SHA256SUMS.part | sort -u | sort -k2 \
+    | sed -E 's@(^[[:xdigit:]]{64}[[:space:]]+).+/([^/]+$)@\1\2@' > SHA256SUMS
+ssh-keygen -Y sign -f <signing key> -n file SHA256SUMS
+```
+
+This writes `SHA256SUMS.sig`. Check it with the "Verify a signed release file" command in that README before
+publishing.
+
 
 - Publish the binaries as a **GitHub release** at
   <https://github.com/argentum925/argentum/releases/new>, attaching:
@@ -237,7 +252,8 @@ cat "$VERSION"/*/all.SHA256SUMS.asc > SHA256SUMS.asc
 
     2. The `SHA256SUMS` file.
 
-    3. The `SHA256SUMS.asc` combined signature file created above.
+    3. The signature file created above: `SHA256SUMS.sig` (SSH), or the combined `SHA256SUMS.asc` once the
+       guix.sigs flow exists.
 
 - Update other repositories and websites for the new version
 

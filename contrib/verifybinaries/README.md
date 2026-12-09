@@ -1,5 +1,7 @@
 ### Verify Binaries
 
+> To check a download, see [contrib/builder-keys/README.md](/contrib/builder-keys/README.md).
+
 #### Preparation:
 
 Make sure you obtain the proper release signing key and verify the fingerprint with several independent sources.
