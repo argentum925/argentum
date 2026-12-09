@@ -115,6 +115,7 @@ BASE_SCRIPTS = [
     # arg: BIP157/158 compact filters over the six pre-swap algos; the post-swap algos wait for
     # the algo swap (RESTORE-WITH-ALGO-SWAP), and no equihash solve runs until then.
     'feature_argentum_algo_blockfilters.py',
+    'feature_argentum_blockfilters.py --descriptors',
     # arg: -reindex, -txindex, -coinstatsindex and chainwork over a scrypt block; the
     # verushash/equihash blocks wait for the algo swap (RESTORE-WITH-ALGO-SWAP).
     'feature_argentum_algo_index_reindex.py',
