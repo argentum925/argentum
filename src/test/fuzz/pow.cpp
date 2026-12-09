@@ -1,6 +1,7 @@
 // Copyright (c) 2014-2025 The DigiByte Core developers
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+#include <arith_uint256.h>
 #include <chain.h>
 #include <chainparams.h>
 #include <pow.h>
@@ -119,4 +120,51 @@ FUZZ_TARGET(pow_transition, .init = initialize_pow)
     auto last_block{blocks.back().get()};
     unsigned int new_nbits{GetNextWorkRequired(last_block, nullptr, consensus_params, ALGO_SCRYPT)};
     Assert(PermittedDifficultyTransition(consensus_params, last_block->nHeight + 1, last_block->nBits, new_nbits));
+}
+
+namespace {
+//! arg: a * b, or false when the product does not fit in 256 bits.
+bool MulFits(const arith_uint256& a, const arith_uint256& b, arith_uint256& out)
+{
+    const arith_uint256 product{a * b};
+    const bool fits{a == 0 || b == 0 || product / b == a};
+    out = product;
+    return fits;
+}
+
+//! arg: r^n, or false when it does not fit in 256 bits.
+bool PowFits(const arith_uint256& r, int n, arith_uint256& out)
+{
+    out = 1;
+    for (int i = 0; i < n; ++i) {
+        if (!MulFits(out, r, out)) return false;
+    }
+    return true;
+}
+} // namespace
+
+// arg: NthRootOfProduct is the root of the chain work (chain.cpp GetGeometricMeanPrevWork*). When the
+// product of the factors fits in 256 bits, the floor root r must meet r^n <= product < (r+1)^n. The
+// product r taken n times, which may be wider than 256 bits, must give r back.
+FUZZ_TARGET(nth_root_of_product)
+{
+    FuzzedDataProvider fuzzed_data_provider(buffer.data(), buffer.size());
+    const int n{fuzzed_data_provider.ConsumeIntegralInRange<int>(2, 8)};
+    std::vector<arith_uint256> factors;
+    arith_uint256 product{1};
+    bool fits{true};
+    LIMITED_WHILE(fuzzed_data_provider.remaining_bytes() > 0, 8) {
+        // Shift right so that small factors, and so products that fit, are common.
+        const arith_uint256 factor{ConsumeArithUInt256(fuzzed_data_provider) >> fuzzed_data_provider.ConsumeIntegralInRange<int>(0, 255)};
+        factors.push_back(factor);
+        if (fits) fits = MulFits(product, factor, product);
+    }
+    const arith_uint256 root{NthRootOfProduct(factors, n)};
+    if (fits) {
+        arith_uint256 power;
+        Assert(PowFits(root, n, power));
+        Assert(power <= product);
+        Assert(!PowFits(root + 1, n, power) || product < power);
+    }
+    Assert(NthRootOfProduct(std::vector<arith_uint256>(n, root), n) == root);
 }

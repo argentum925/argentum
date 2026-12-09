@@ -139,6 +139,7 @@ BASE_SCRIPTS = [
     'feature_argentum_segwit_premature_witness.py',  # a pre-activation witness spend in the mempool must not break block creation
     'feature_argentum_segwit_premature_reject.py',  # before activation the mempool refuses witness txs and witness outputs
     'feature_argentum_taproot_activation.py',
+    'feature_argentum_taproot_without_segwit.py',  # Taproot active before SegWit changes nothing until SegWit activates
     'feature_argentum_taproot_threshold.py',
     'feature_argentum_algo_field_parity.py',
     'feature_argentum_algo_field_strict.py',

@@ -18,6 +18,7 @@
 #include <validation.h>
 
 #include <any>
+#include <array>
 
 #include <boost/test/unit_test.hpp>
 
@@ -587,15 +588,67 @@ BOOST_AUTO_TEST_CASE(help_example)
     BOOST_CHECK_NE(HelpExampleRpcNamed("foo", {{"arg", true}}), HelpExampleRpcNamed("foo", {{"arg", "true"}}));
 }
 
+// arg: getdifficulty reports one difficulty per active algo, each read from that algo's own last block. The
+// fixture chain is the regtest genesis block only, so the test gives each algo its own nBits by hand: the
+// genesis block (scrypt) gets a new nBits, and its per-algo links (lastAlgoBlocks, which block acceptance
+// normally fills) point at five detached block index entries, one per other algo. The RPC, IsAlgoActive,
+// GetLastBlockIndexForAlgoFast and GetDifficulty run unchanged. Each expected value is worked out here from its
+// nBits, as 0xffff / mantissa * 256^(29 - exponent), not through GetDifficulty.
 BOOST_AUTO_TEST_CASE(rpc_getdifficulty_multialgo)
 {
-    // Test that getdifficulty returns a multi-algorithm object for DigiByte multi-algo
-    // This is a simple check that the RPC structure is correct
-    // Note: We can't easily test actual values without a full chain setup
-    
-    // The getdifficulty RPC should return an object with a "difficulties" field
-    // containing per-algorithm difficulties
-    // This test verifies the structure is correct for multi-algo mining
+    struct Case {
+        int algo;
+        int32_t version;
+        uint32_t bits;
+        std::string name;
+        double want;
+    };
+    const std::vector<Case> cases{
+        {ALGO_SCRYPT, 0, 0x1d00ffff, "scrypt", 1.0},
+        {ALGO_SHA256D, BLOCK_VERSION_SHA256D, 0x1c00ffff, "sha256d", 256.0},
+        {ALGO_LYRA2RE2, BLOCK_VERSION_LYRA2RE2, 0x1b00ffff, "lyra2re2", 65536.0},
+        {ALGO_GROESTL, BLOCK_VERSION_GROESTL, 0x1d007fff, "groestl", 65535.0 / 32767.0},
+        {ALGO_ARGON2D, BLOCK_VERSION_ARGON2D, 0x1e00ffff, "argon2d", 1.0 / 256.0},
+        {ALGO_YESCRYPT, BLOCK_VERSION_YESCRYPT, 0x1c007fff, "yescrypt", 256.0 * 65535.0 / 32767.0},
+    };
+    CBlockIndex* genesis{WITH_LOCK(::cs_main, return m_node.chainman->ActiveChain().Tip())};
+    BOOST_REQUIRE_EQUAL(genesis->nHeight, 0);
+    BOOST_REQUIRE_EQUAL(genesis->GetAlgo(), ALGO_SCRYPT);
+    std::array<CBlockIndex, NUM_ALGOS_IMPL> others{};
+    std::array<CBlockIndex*, NUM_ALGOS_IMPL> old_links;
+    const unsigned int old_bits{genesis->nBits};
+    {
+        LOCK(::cs_main);
+        std::copy(std::begin(genesis->lastAlgoBlocks), std::end(genesis->lastAlgoBlocks), old_links.begin());
+        for (const auto& c : cases) {
+            if (c.algo == ALGO_SCRYPT) {
+                genesis->nBits = c.bits;
+                continue;
+            }
+            others[c.algo].nVersion = c.version;
+            others[c.algo].nBits = c.bits;
+            BOOST_REQUIRE_EQUAL(others[c.algo].GetAlgo(), c.algo);
+            genesis->lastAlgoBlocks[c.algo] = &others[c.algo];
+        }
+    }
+    const UniValue result{CallRPC("getdifficulty")};
+    {
+        LOCK(::cs_main);
+        genesis->nBits = old_bits;
+        std::copy(old_links.begin(), old_links.end(), std::begin(genesis->lastAlgoBlocks));
+    }
+    const UniValue& diffs{result.find_value("difficulties")};
+    BOOST_REQUIRE(diffs.isObject());
+    // The six algos are active on regtest; verushash and equihash wait for nVerusSwapHeight.
+    BOOST_CHECK_EQUAL(diffs.size(), cases.size());
+    BOOST_CHECK(diffs.find_value("verushash").isNull());
+    BOOST_CHECK(diffs.find_value("equihash").isNull());
+    for (const auto& c : cases) {
+        const UniValue& got{diffs.find_value(c.name)};
+        BOOST_REQUIRE_MESSAGE(got.isNum(), c.name);
+        // RPC numbers keep 16 significant digits; the expected values differ by at least a factor of 2.
+        BOOST_CHECK_CLOSE(got.get_real(), c.want, 1e-9);
+    }
 }
 
 // arg: the scalar "difficulty" of getblockchaininfo and getchainstates follows -algo (miningAlgo), as the v14
