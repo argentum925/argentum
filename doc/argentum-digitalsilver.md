@@ -123,5 +123,5 @@ See also
 --------
 
 - [argentum · why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/) — the chain-data case for the algorithm side of the upgrade.
-- [release-notes.md](release-notes.md) — the full v5.26.2 change list, including the staged network upgrade.
+- [release-notes-5.26.2.md](argentum-release-notes/release-notes-5.26.2.md) — the full v5.26.2 change list, including the staged network upgrade.
 - [argentum-version-bits.md](argentum-version-bits.md) — the algorithm-swap mechanics.

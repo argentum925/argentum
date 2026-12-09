@@ -4,7 +4,7 @@ argentum integration/staging tree
 
 <div align="center">
 
-### 🪙 [DigitalSilver](doc/argentum-digitalsilver.md) &nbsp;·&nbsp; 📄 [Release notes](doc/release-notes.md) &nbsp;·&nbsp; ⚙️ [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/)
+### 🪙 [DigitalSilver](doc/argentum-digitalsilver.md) &nbsp;·&nbsp; 📄 [Release notes](doc/argentum-release-notes/release-notes-5.26.2.md) &nbsp;·&nbsp; ⚙️ [Why four algorithms](https://plutus47.github.io/ARG-algo-upgrade/)
 
 *The block-reward glide-path &nbsp;·&nbsp; the full v5.26.2 change list &nbsp;·&nbsp; the chain-data case for the network upgrade*
 
@@ -104,7 +104,8 @@ legacy 4.14.x client. Highlights:
   with more than 2500 legacy signature operations (a validation-DoS vector)
   become invalid. No existing coins are affected.
 
-The complete feature list is in [doc/release-notes.md](doc/release-notes.md).
+The complete feature list is in
+[doc/argentum-release-notes/release-notes-5.26.2.md](doc/argentum-release-notes/release-notes-5.26.2.md).
 
 Built on
 --------

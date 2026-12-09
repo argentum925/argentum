@@ -53,7 +53,7 @@ The argentum repo's [root README](/README.md) contains relevant information on t
 
 - [Developer Notes](developer-notes.md)
 - [Productivity Notes](productivity.md)
-- [Release Notes](release-notes.md)
+- [Release Notes](argentum-release-notes/)
 - [Release Process](release-process.md)
 - [Translation Strings Policy](translation_strings_policy.md)
 - [JSON-RPC Interface](JSON-RPC-interface.md)

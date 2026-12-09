@@ -124,7 +124,7 @@ static ChainstateLoadResult CompleteChainstateInitialization(
         // arg: this format comes from an old v14 (4.14.x) data folder. Its block index was written by the old client,
         // and -reindex-chainstate keeps that index without re-running this client's header rules
         // (ContextualCheckBlockHeader). Name -reindex, which rebuilds the index and checks every header, as the
-        // upgrade notes in doc/release-notes.md do.
+        // upgrade notes in doc/argentum-release-notes/release-notes-5.26.2.md do.
         if (chainstate->CoinsDB().NeedsUpgrade()) {
             return {ChainstateLoadStatus::FAILURE_INCOMPATIBLE_DB, _("Unsupported chainstate database format found. "
                                                                      "Please restart with -reindex. This will "

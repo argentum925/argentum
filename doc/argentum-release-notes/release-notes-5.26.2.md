@@ -9,7 +9,7 @@ generation.
 > **Miners and pools: action needed before block 7,650,000.** From that block, a
 > block whose version starts with `23df` is refused. Your block version must start
 > with `24a3`. Check one of your recent blocks now. Details:
-> [doc/argentum-version-bits.md](argentum-version-bits.md).
+> [doc/argentum-version-bits.md](../argentum-version-bits.md).
 
 **Why the network upgrade — the chain data behind argentum's move to four
 algorithms:** <https://plutus47.github.io/ARG-algo-upgrade/>
