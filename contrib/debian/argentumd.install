@@ -1,0 +1,6 @@
+usr/bin/argentumd
+usr/bin/argentum-cli
+usr/bin/argentum-wallet
+usr/share/man/man1/argentumd.1
+usr/share/man/man1/argentum-cli.1
+usr/share/man/man1/argentum-wallet.1

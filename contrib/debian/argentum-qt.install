@@ -1,0 +1,5 @@
+usr/bin/argentum-qt
+usr/share/man/man1/argentum-qt.1
+usr/share/applications/argentum-qt.desktop
+usr/share/icons/hicolor
+debian/argentum-qt.protocol usr/share/kde4/services/

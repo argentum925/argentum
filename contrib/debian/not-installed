@@ -1,0 +1,4 @@
+usr/bin/test_argentum
+usr/include/digibyteconsensus.h
+usr/lib/libdigibyteconsensus.*
+usr/lib/pkgconfig/libdigibyteconsensus.pc

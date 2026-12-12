@@ -1,14 +1,13 @@
 Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: DigiByte
-Upstream-Contact: Satoshi Nakamoto <satoshin@gmx.com>
- irc://#digibyte-core-dev@libera.chat
-Source: https://github.com/digibyte/digibyte
+Upstream-Name: argentum
+Upstream-Contact: https://github.com/argentum925/argentum/issues
+Source: https://github.com/argentum925/argentum
 
 Files: *
-Copyright: 2009-2023, DigiByte Core Developers
+Copyright: 2009-2023, The Bitcoin Core developers
+           2014-2023, DigiByte Developers
+           2026, The argentum developers
 License: Expat
-Comment: The DigiByte Core Developers encompasses the current developers listed on digibyte.org,
-         as well as the numerous contributors to the project.
 
 Files: debian/*
 Copyright: 2010-2011, Jonas Smedegaard <dr@jones.dk>

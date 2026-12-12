@@ -1,23 +1,36 @@
 #!/usr/bin/make -f
 # -*- mode: makefile; coding: utf-8 -*-
 
-#DEB_MAKE_CHECK_TARGET = test_digibyte
-#build/digibyted::
-#	$(if $(filter nocheck,$(DEB_BUILD_OPTIONS)),,src/test_digibyte)
+# arg: build against depends/, as the release binaries are, so the packages use the same library
+# versions (Berkeley DB 5.1 for legacy wallets among them). The depends build downloads its sources.
+DEPENDS_HOST := $(shell ./depends/config.guess)
+JOBS := $(patsubst parallel=%,-j%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+
+# arg: drop the distribution's compiler flags. They turn on link-time optimization on Ubuntu, and the
+# proof-of-work code must be compiled with the flags this repository sets. configure adds its own hardening.
+CLEAN_ENV = env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS
 
 %:
-	dh --with bash-completion $@
+	dh $@
 
 override_dh_auto_clean:
 	if [ -f Makefile ]; then $(MAKE) distclean; fi
-	rm -rf Makefile.in aclocal.m4 configure src/Makefile.in src/argentum-config.h.in src/build-aux src/qt/Makefile.in src/qt/test/Makefile.in src/test/Makefile.in
 
-QT=$(shell dpkg-vendor --derives-from Ubuntu && echo qt4 || echo qt5)
+# arg: debhelper replaces every config.guess and config.sub it finds and puts them back on clean. Inside depends/
+# those files come and go with the build, so a second build in the same folder would fail to clean.
+override_dh_update_autotools_config:
 
-# Yea, autogen should be run on the source archive, but I like doing git archive
-override_dh_auto_configure:
+override_dh_autoreconf:
 	./autogen.sh
-	./configure --with-gui=$(QT)
+
+override_dh_auto_configure:
+	$(CLEAN_ENV) $(MAKE) -C depends $(JOBS) HOST=$(DEPENDS_HOST)
+	$(CLEAN_ENV) CONFIG_SITE=$(CURDIR)/depends/$(DEPENDS_HOST)/share/config.site \
+	  ./configure --prefix=/usr --with-gui=qt5 --with-bdb --enable-reduce-exports \
+	  --disable-bench --disable-gui-tests --disable-fuzz-binary
+
+override_dh_auto_build:
+	$(CLEAN_ENV) $(MAKE) $(JOBS)
 
 override_dh_auto_test:
-	make check
+	$(CLEAN_ENV) $(MAKE) $(JOBS) check

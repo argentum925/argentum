@@ -1,6 +1,6 @@
 [Protocol]
-exec=digibyte-qt '%u'
-protocol=digibyte
+exec=argentum-qt '%u'
+protocol=argentum
 input=none
 output=none
 helper=true

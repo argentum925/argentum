@@ -1,3 +1,9 @@
+argentum (5.26.2-1) noble; urgency=medium
+
+  * Package argentum. Build against depends/, with Qt 5 and Berkeley DB 5.1.
+
+ -- The argentum developers <https://github.com/argentum925/argentum/issues>  Sat, 12 Dec 2026 03:55:45 +0000
+
 digibyte (0.14.1-trusty4) trusty; urgency=medium
 
   * Re-enable UPnP support.

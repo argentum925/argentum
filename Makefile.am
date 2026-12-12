@@ -29,7 +29,7 @@ ICON_SIZES = 16 32 64 128 256
 
 install-data-local:
 	$(MKDIR_P) $(DESTDIR)$(datadir)/applications
-	$(INSTALL_DATA) $(top_srcdir)/contrib/debian/digibyte-qt.desktop \
+	$(INSTALL_DATA) $(top_srcdir)/contrib/debian/argentum-qt.desktop \
 	  $(DESTDIR)$(datadir)/applications/$(DIGIBYTE_GUI_NAME).desktop
 	for s in $(ICON_SIZES); do \
 	  $(MKDIR_P) $(DESTDIR)$(datadir)/icons/hicolor/$${s}x$${s}/apps; \
