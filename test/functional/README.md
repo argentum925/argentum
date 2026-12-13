@@ -46,7 +46,7 @@ don't have test cases for.
     - `mempool` for tests for mempool behaviour, eg `mempool_reorg.py`
     - `mining` for tests for mining features, eg `mining_prioritisetransaction.py`
     - `p2p` for tests that explicitly test the p2p interface, eg `p2p_disconnect_ban.py`
-    - `rpc` for tests for individual RPC methods or features, eg `rpc_listtransactions.py`
+    - `rpc` for tests for individual RPC methods or features, eg `rpc_blockchain.py`
     - `tool` for tests for tools, eg `tool_wallet.py`
     - `wallet` for tests for wallet features, eg `wallet_keypool.py`
 - Use an underscore to separate words
@@ -100,12 +100,12 @@ over the network (`CBlock`, `CTransaction`, etc, along with the network-level
 wrappers for them, `msg_block`, `msg_tx`, etc).
 
 - P2P tests have two threads. One thread handles all network communication
-with the digibyted(s) being tested in a callback-based event loop; the other
+with the argentumd(s) being tested in a callback-based event loop; the other
 implements the test logic.
 
-- `P2PConnection` is the class used to connect to a digibyted.  `P2PInterface`
+- `P2PConnection` is the class used to connect to a argentumd.  `P2PInterface`
 contains the higher level logic for processing P2P payloads and connecting to
-the DigiByte Core node application logic. For custom behaviour, subclass the
+the argentum node application logic. For custom behaviour, subclass the
 P2PInterface object and override the callback methods.
 
 `P2PConnection`s can be used as such:
@@ -141,7 +141,7 @@ The following are useful modules for test developers. They are located in
 [test/functional/test_framework/](test_framework).
 
 #### [authproxy.py](test_framework/authproxy.py)
-Taken from the [python-digibyterpc repository](https://github.com/jgarzik/python-digibyterpc).
+Taken from the [python-bitcoinrpc repository](https://github.com/jgarzik/python-bitcoinrpc).
 
 #### [test_framework.py](test_framework/test_framework.py)
 Base class for functional tests.
@@ -150,10 +150,10 @@ Base class for functional tests.
 Generally useful functions.
 
 #### [p2p.py](test_framework/p2p.py)
-Test objects for interacting with a digibyted node over the p2p interface.
+Test objects for interacting with a argentumd node over the p2p interface.
 
 #### [script.py](test_framework/script.py)
-Utilities for manipulating transaction scripts (originally from python-digibytelib)
+Utilities for manipulating transaction scripts (originally from python-bitcoinlib)
 
 #### [key.py](test_framework/key.py)
 Test-only secp256k1 elliptic curve implementation

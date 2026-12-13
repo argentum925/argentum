@@ -66,6 +66,10 @@ following from the top of a clean repository:
 
 ## Codesigning build outputs
 
+> **Not available yet:** argentum has no code-signing certificates and no `argentum-detached-sigs`
+> repository, so the Windows programs carry no code signature. The release checksums are signed. See
+> [doc/release-process.md](/doc/release-process.md#codesigning).
+
 The `guix-codesign` command attaches codesignatures (produced by codesigners) to
 existing non-codesigned outputs. Please see the [release process
 documentation](/doc/release-process.md) for more context.
@@ -105,6 +109,9 @@ worktree to save disk space:
 
 
 ## Attesting to build outputs
+
+> **Not available yet:** the `guix.sigs` repository does not exist for argentum yet. See
+> [doc/release-process.md](/doc/release-process.md#codesigning).
 
 Much like how Gitian build outputs are attested to in a `gitian.sigs`
 repository, Guix build outputs are attested to in the [`guix.sigs`

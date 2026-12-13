@@ -2,10 +2,9 @@
 
 ## Supported Versions
 
-argentum is under active development toward its initial release. Until a
-formal release and support schedule is published at https://argentum925.github.io,
-only the latest build from the active development branch is supported with
-security fixes.
+Only the latest release and the latest build from the active development
+branch are supported with security fixes. Published security advisories are
+listed at https://github.com/argentum925/argentum/security/advisories.
 
 ## Reporting a Vulnerability
 

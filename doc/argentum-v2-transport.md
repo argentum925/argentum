@@ -173,12 +173,9 @@ strings where they differ from Bitcoin, but the *encoding* is stock. (argentum: 
 
 ## Why argentum deviates (the 4-byte length)
 
-The v2 length field bounds a single P2P message. Bitcoin sized its field to 3 bytes because its largest
-message is ~4 MB (16.7 MiB gives headroom). **argentum's message envelope is 64 MiB**
-(`MAX_PROTOCOL_MESSAGE_LENGTH` == `MAX_SIZE`; DECOUPLED from the 40 MB block cap
-`MAX_BLOCK_SERIALIZED_SIZE` == `MAX_BLOCK_WEIGHT`), and real traffic exceeds the 3-byte ceiling: **a block
-can be 40 MB**. Over stock BIP324, such a block cannot fit one packet, and v2 sync would break. 4 bytes is the minimal width that clears the 64 MiB envelope (and removes the 3-byte
-length-wraparound hazard entirely — no message < 4 GiB can wrap the field).
+Stock BIP324 has a 3-byte length field, so one message can be at most 16.7 MB. argentum first needed more
+for `headers`: with merge-mining proofs, one batch could reach about 23 MiB. Batches are smaller now, but
+blocks still need it: a block can be up to 10 MB before SegWit and 40 MB with it.
 
 ## Interoperability
 
@@ -220,8 +217,8 @@ required:
   A v14 peer gets the legacy count cap `MAX_HEADERS_RESULTS_LEGACY = 8,000` (`HeadersCountCap`), the same
   response v14 nodes have served each other on the live network for years, and the send stops by bytes
   within its 32 MiB.
-- **v2 transport.** The 4-byte packet length that the 64 MiB envelope drives (this document's subject) is a
-  v2/BIP324 feature, and v2 is v26-only; v14 speaks v1 exclusively and never negotiates it.
+- **v2 transport.** The 4-byte packet length (this document's subject) is a v2/BIP324
+  feature, and v2 is v26-only; v14 speaks v1 exclusively and never negotiates it.
 
 So the v14 tier cannot be partitioned off by an oversize message — nothing a v26 node emits to a v14 peer
 can exceed 32 MiB.

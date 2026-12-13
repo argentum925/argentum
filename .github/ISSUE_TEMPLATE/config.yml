@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: DigiByte Core Security Policy
-    url: https://github.com/digibyte/digibyte/blob/master/SECURITY.md
+  - name: argentum Security Policy
+    url: https://github.com/argentum925/argentum/blob/master/SECURITY.md
     about: View security policy
-  - name: DigiByte Core Developers
-    url: https://digibytecore.org
-    about: DigiByte Core homepage
+  - name: argentum homepage
+    url: https://argentum925.github.io
+    about: argentum homepage

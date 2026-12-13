@@ -43,7 +43,8 @@ and has been re-based onto a modern Bitcoin Core codebase.
 
 **Genesis headline**: "Edward Snowden says he's behind NSA leaks - CNN - June 10 2013"
 
-**Maximum money supply**: 47,000,000 ARG
+**Maximum value per amount** (`MAX_MONEY`): 47,000,000 ARG. This bounds a single
+value; it is not a total-supply cap.
 
 **Block reward**: 3 ARG (since block 1,825,001)
 
@@ -99,7 +100,8 @@ legacy 4.14.x client. Highlights:
   its version. Miners whose software writes the block version itself must
   check it before then; see
   [doc/argentum-version-bits.md](doc/argentum-version-bits.md).
-- **Consensus cleanup** (BIP53/54): at a dedicated activation height, 64-byte
+- **Consensus cleanup** (BIP53/54): at a dedicated activation height, not yet
+  scheduled, 64-byte
   transactions (which enable forged SPV inclusion proofs) and transactions
   with more than 2500 legacy signature operations (a validation-DoS vector)
   become invalid. No existing coins are affected.
@@ -128,7 +130,7 @@ Development Process
 -------------------
 
 The `master` branch is regularly built (see `doc/build-*.md` for instructions) and tested, but it is not guaranteed to be
-completely stable. [Tags](https://github.com/argentum925/argentum) are created
+completely stable. [Tags](https://github.com/argentum925/argentum/tags) are created
 regularly from release branches to indicate new official, stable release versions of argentum.
 
 The contribution workflow is described in [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -155,7 +157,7 @@ There are also [regression and integration tests](/test), written
 in Python.
 These tests can be run (if the [test dependencies](/test) are installed) with: `test/functional/test_runner.py`
 
-The CI (Continuous Integration) systems make sure that every pull request is built for Windows, Linux, and macOS,
+The CI (Continuous Integration) systems make sure that every pull request is built for Linux and macOS,
 and that unit/sanity tests are run automatically.
 
 ### Manual Quality Assurance (QA) Testing

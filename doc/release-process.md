@@ -34,20 +34,20 @@ Release Process
 #### Before branch-off
 
 * Update hardcoded [seeds](/contrib/seeds/README.md), see [this pull request](https://github.com/bitcoin/bitcoin/pull/27488) for an example.
-* Update the following variables in [`src/kernel/chainparams.cpp`](/src/kernel/chainparams.cpp) for mainnet, testnet, and signet:
+* Update the following variables in [`src/kernel/chainparams.cpp`](/src/kernel/chainparams.cpp) for mainnet and testnet (argentum ships no signet network; leave the signet values unchanged):
   - `m_assumed_blockchain_size` and `m_assumed_chain_state_size` with the current size plus some overhead (see
     [this](#how-to-calculate-assumed-blockchain-and-chain-state-size) for information on how to calculate them).
   - The following updates should be reviewed with `reindex-chainstate` and `assumevalid=0` to catch any defect
     that causes rejection of blocks in the past history.
   - `chainTxData` with statistics about the transaction count and rate. Use the output of the `getchaintxstats` RPC with an
-    `nBlocks` of 4096 (28 days) and a `bestblockhash` of RPC `getbestblockhash`; see
+    `nBlocks` of 4096 (about 2 days at 45-second blocks) and a `bestblockhash` of RPC `getbestblockhash`; see
     [this pull request](https://github.com/bitcoin/bitcoin/pull/28591) for an example. Reviewers can verify the results by running
     `getchaintxstats <window_block_count> <window_final_block_hash>` with the `window_block_count` and `window_final_block_hash` from your output.
   - `defaultAssumeValid` with the output of RPC `getblockhash` using the `height` of `window_final_block_height` above
     (and update the block height comment with that height), taking into account the following:
     - On mainnet, the selected value must not be orphaned, so it may be useful to set the height two blocks back from the tip.
     - Testnet should be set with a height some tens of thousands back from the tip, due to reorgs there.
-  - `nMinimumChainWork` with the "chainwork" value of RPC `getblockheader` using the same height as that selected for the previous step.
+  - `nMinimumChainWork`: not on argentum. Mainnet and testnet keep it at 0 by design (see the comment above it in `chainparams.cpp`).
 * Consider updating the headers synchronization tuning parameters to account for the chainparams updates.
   The optimal values change very slowly, so this isn't strictly necessary every release, but doing so doesn't hurt.
   - Update configuration variables in [`contrib/devtools/headerssync-params.py`](/contrib/devtools/headerssync-params.py):
@@ -90,6 +90,9 @@ Check out the source code in the following directory hierarchy.
     git clone https://github.com/argentum925/guix.sigs.git
     git clone https://github.com/argentum925/argentum-detached-sigs.git
     git clone https://github.com/argentum925/argentum.git
+
+`guix.sigs` and `argentum-detached-sigs` do not exist yet (see [Codesigning](#codesigning)), so for now
+clone only `argentum`.
 
 ### Write the release notes
 
@@ -144,15 +147,16 @@ git commit -m "Add attestations by ${SIGNER} for ${VERSION} non-codesigned"
 popd
 ```
 
-Then open a Pull Request to the [guix.sigs repository](https://github.com/argentum925/guix.sigs).
+Then open a Pull Request to the [guix.sigs repository](https://github.com/argentum925/guix.sigs) (not available yet; see [Codesigning](#codesigning)).
 
 ## Codesigning
 
 > ⚠️ **Not available yet.** argentum has no macOS or Windows code-signing certificates, and neither
-> `argentum925/guix.sigs` nor `argentum925/argentum-detached-sigs` exists. Releases are therefore
-> **unsigned**: the steps in this section, and the guix attestation flow they depend on, cannot be
-> performed until those certificates and repositories are in place. They are kept here because the
-> mechanics are correct and will be needed unchanged once they are.
+> `argentum925/guix.sigs` nor `argentum925/argentum-detached-sigs` exists. The released programs
+> therefore carry no code signature (the checksums file is signed, see below): the steps in this
+> section, and the guix attestation flow they depend on, cannot be performed until those certificates
+> and repositories are in place. They are kept here because the mechanics are correct and will be
+> needed unchanged once they are.
 
 
 ### macOS codesigner only: Create detached macOS signatures (assuming [signapple](https://github.com/achow101/signapple/) is installed and up to date with master branch)
@@ -210,7 +214,7 @@ git commit -m "Add attestations by ${SIGNER} for ${VERSION} codesigned"
 popd
 ```
 
-Then open a Pull Request to the [guix.sigs repository](https://github.com/argentum925/guix.sigs).
+Then open a Pull Request to the [guix.sigs repository](https://github.com/argentum925/guix.sigs) (not available yet; see [Codesigning](#codesigning)).
 
 ## After 3 or more people have guix-built and their results match
 

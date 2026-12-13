@@ -244,10 +244,11 @@ Consensus and proof of work — active now
   where a bounded defect in pre-v14 code left `hash <= target` unenforced,
   ~32,029 blocks whose algorithm field was mis-set are validated under their
   real sha256d work. Details: `doc/argentum-pow-verification.md`.
-- **Algorithm timeline enforcement** (ARG): a block whose algorithm is not
-  permitted at its height is rejected outright (`bad-algo-for-height`),
-  including over the P2P network — retired algorithms cannot be revived by
-  a rogue miner.
+- **Algorithm timeline enforcement** (ARG): each block's algorithm is
+  checked against the set permitted at its height. A block outside that
+  set is rejected outright (`bad-algo-for-height`), including when a peer
+  sends it over the P2P network. The same rule will retire algorithms
+  once a future algorithm change is scheduled.
 - **Strict header anti-DoS** (ARG/BTC): headers-first sync with
   low-work-headers presync, size-bounded headers batches, and
   checkpoint-anchored acceptance in the historical window. A header whose
@@ -281,11 +282,11 @@ unaffected until then.
   SHA256D, Scrypt, VerusHash, Equihash. Per-algorithm difficulty carries
   over; retired algorithms are rejected from the swap height on. The chain
   data behind the four-algorithm decision: <https://plutus47.github.io/ARG-algo-upgrade/>.
-- **DigitalSilver economics** (ARG): at **block 7,300,000** — its own height,
-  independent of the parked algorithm swap — the block
-  subsidy changes from the flat 3 ARG to a stepped schedule — a 350,000-block
-  bootstrap at 3.0 ARG, then steps of 700,000 blocks at 2.0, 1.5, 1.0 and 0.5
-  ARG from block 7,650,000, settling to a perpetual 0.25 ARG floor at block
+- **DigitalSilver economics** (ARG): active since **block 7,300,000** — its own
+  height, independent of the parked algorithm swap. The block subsidy follows a
+  stepped schedule — a 350,000-block bootstrap at 3.0 ARG, then steps of
+  700,000 blocks at 2.0, 1.5, 1.0 and 0.5 ARG from block 7,650,000 (the first
+  block where the reward changes), settling to a perpetual 0.25 ARG floor at block
   10,450,000, about four and a half years after activation at the 45-second
   target. Annual inflation falls from ~9.5% at activation to ~0.66% at the
   floor, and keeps falling as the supply grows beneath a fixed issuance.
@@ -297,7 +298,8 @@ unaffected until then.
   argentum is named for. It is a value-range bound rather than a supply cap, and
   unlike the schedule above it is **not** staged: it applies from this release,
   unconditionally, at every height. It is also not the meaningful number — the
-  supply settles near 26.65M and the floor would take about 116 years to
+  supply reaches about 26.65M when the floor starts (block 10,450,000) and then
+  grows by about 175,320 ARG a year, so it would take about 116 years to
   approach 47M. The emission floor, not the ceiling, is what bounds inflation.
 - **Algorithm field values with no algorithm** (ARG): from **block 7,650,000**,
   the DigitalSilver step-1 boundary, a block whose algorithm field holds a

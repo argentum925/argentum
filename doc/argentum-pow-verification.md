@@ -79,8 +79,8 @@ Argentum's algo-swap fork (at
 the active set **{sha256d, scrypt, verushash, equihash}**. A light client whose anchor is **at or after
 that fork height only ever verifies post-fork headers, so it only needs those four algorithms — it never
 has to implement the four retired ones.** Checkpoints are placed to make this easy: there is a checkpoint
-at height **7,000,000** today (near the tip; hash
-`03f3d9df99bfecae16ca89d6741c106c6116636bb7fc21966ade1651eaf4738e`), and a checkpoint will be published
+at height **7,450,000** (the most recent; hash
+`39eb6751a1eabc9c9a125e1653d108a7f622eb45d7506dbd842d139e00985ef0`), and a checkpoint will be published
 just after the algo fork at the network upgrade. **Recommended anchor: the most recent checkpoint you ship** — it is
 above both the PoW window and (post-upgrade) the algo fork, so the client needs neither the window
 handling nor the retired algorithms.

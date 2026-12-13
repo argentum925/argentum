@@ -28,8 +28,8 @@ calculating the target.
 
 ## 2. Disable "listening" (`-listen=0`)
 
-Disabling listening will result in fewer nodes connected (remember the maximum of 10
-outbound peers). Fewer nodes will result in less traffic usage as you are relaying
+Disabling listening will result in fewer nodes connected (remember the maximum of 19
+outbound connections: 16 full-relay, 2 block-relay-only and 1 feeler). Fewer nodes will result in less traffic usage as you are relaying
 blocks and transactions to fewer nodes.
 
 ## 3. Reduce maximum connections (`-maxconnections=<num>`)

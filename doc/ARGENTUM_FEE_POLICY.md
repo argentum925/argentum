@@ -118,8 +118,8 @@ Two functional tests exercise the shipped values above:
   floor, the P2PKH dust boundary (181,999 sat rejected, 182,000 accepted), the
   broadcast ceiling, runtime overrides, the eviction ratchet, the wallet paying
   the fallback rate, and the wallet guard that refuses a rate below the floor.
-- `test/functional/mempool_dust.py` — sweeps the dust rate across 0, 3,000,
-  5,000,000 and the shipped 1,000,000 sat/kvB, with the shipped value run last
+- `test/functional/mempool_dust.py` — sweeps the dust rate across ten configured rates
+  from 0 to 5,000,000 sat/kvB, then the shipped 1,000,000 sat/kvB, run last
   and unoverridden, so a wrong default cannot hide behind a configured one.
 
 `src/test/transaction_tests.cpp` checks the dust thresholds at the shipped dust

@@ -2,18 +2,18 @@
 
 | Name                     | Description |
 |--------------------------|-------------|
-| *libdigibyte_cli*         | RPC client functionality used by *digibyte-cli* executable |
+| *libdigibyte_cli*         | RPC client functionality used by *argentum-cli* executable |
 | *libdigibyte_common*      | Home for common functionality shared by different executables and libraries. Similar to *libdigibyte_util*, but higher-level (see [Dependencies](#dependencies)). |
 | *libdigibyte_consensus*   | Stable, backwards-compatible consensus functionality used by *libdigibyte_node* and *libdigibyte_wallet* and also exposed as a [shared library](../shared-libraries.md). |
 | *libdigibyteconsensus*    | Shared library build of static *libdigibyte_consensus* library |
 | *libdigibyte_kernel*      | Consensus engine and support library used for validation by *libdigibyte_node* and also exposed as a [shared library](../shared-libraries.md). |
-| *libdigibyteqt*           | GUI functionality used by *digibyte-qt* and *digibyte-gui* executables |
-| *libdigibyte_ipc*         | IPC functionality used by *digibyte-node*, *digibyte-wallet*, *digibyte-gui* executables to communicate when [`--enable-multiprocess`](multiprocess.md) is used. |
-| *libdigibyte_node*        | P2P and RPC server functionality used by *digibyted* and *digibyte-qt* executables. |
+| *libdigibyteqt*           | GUI functionality used by *argentum-qt* and *argentum-gui* executables |
+| *libdigibyte_ipc*         | IPC functionality used by *argentum-node*, *argentum-wallet*, *argentum-gui* executables to communicate when [`--enable-multiprocess`](multiprocess.md) is used. |
+| *libdigibyte_node*        | P2P and RPC server functionality used by *argentumd* and *argentum-qt* executables. |
 | *libdigibyte_util*        | Home for common functionality shared by different executables and libraries. Similar to *libdigibyte_common*, but lower-level (see [Dependencies](#dependencies)). |
-| *libdigibyte_wallet*      | Wallet functionality used by *digibyted* and *digibyte-wallet* executables. |
-| *libdigibyte_wallet_tool* | Lower-level wallet functionality used by *digibyte-wallet* executable. |
-| *libdigibyte_zmq*         | [ZeroMQ](../zmq.md) functionality used by *digibyted* and *digibyte-qt* executables. |
+| *libdigibyte_wallet*      | Wallet functionality used by *argentumd* and *argentum-wallet* executables. |
+| *libdigibyte_wallet_tool* | Lower-level wallet functionality used by *argentum-wallet* executable. |
+| *libdigibyte_zmq*         | [ZeroMQ](../zmq.md) functionality used by *argentumd* and *argentum-qt* executables. |
 
 ## Conventions
 
@@ -39,17 +39,17 @@
 
 graph TD;
 
-digibyte-cli[digibyte-cli]-->libdigibyte_cli;
+argentum-cli[argentum-cli]-->libdigibyte_cli;
 
-digibyted[digibyted]-->libdigibyte_node;
-digibyted[digibyted]-->libdigibyte_wallet;
+argentumd[argentumd]-->libdigibyte_node;
+argentumd[argentumd]-->libdigibyte_wallet;
 
-digibyte-qt[digibyte-qt]-->libdigibyte_node;
-digibyte-qt[digibyte-qt]-->libdigibyteqt;
-digibyte-qt[digibyte-qt]-->libdigibyte_wallet;
+argentum-qt[argentum-qt]-->libdigibyte_node;
+argentum-qt[argentum-qt]-->libdigibyteqt;
+argentum-qt[argentum-qt]-->libdigibyte_wallet;
 
-digibyte-wallet[digibyte-wallet]-->libdigibyte_wallet;
-digibyte-wallet[digibyte-wallet]-->libdigibyte_wallet_tool;
+argentum-wallet[argentum-wallet]-->libdigibyte_wallet;
+argentum-wallet[argentum-wallet]-->libdigibyte_wallet_tool;
 
 libdigibyte_cli-->libdigibyte_util;
 libdigibyte_cli-->libdigibyte_common;
@@ -75,7 +75,7 @@ libdigibyte_wallet_tool-->libdigibyte_wallet;
 libdigibyte_wallet_tool-->libdigibyte_util;
 
 classDef bold stroke-width:2px, font-weight:bold, font-size: smaller;
-class digibyte-qt,digibyted,digibyte-cli,digibyte-wallet bold
+class argentum-qt,argentumd,argentum-cli,argentum-wallet bold
 ```
 </td></tr><tr><td>
 

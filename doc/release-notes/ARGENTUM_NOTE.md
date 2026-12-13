@@ -10,7 +10,8 @@ developer reference**.
 
 **They are NOT argentum release notes** and do not describe argentum's consensus
 rules, identity, fees, or features. argentum's own release notes live in
-`doc/release-notes.md` — never in these inherited upstream notes.
+`doc/argentum-release-notes/` (drafted in `doc/release-notes.md` during a
+release cycle) — never in these inherited upstream notes.
 
 They are kept as-is (not rebranded or deleted) deliberately, to minimize
 divergence from the Bitcoin/DigiByte upstream that argentum tracks.

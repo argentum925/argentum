@@ -103,5 +103,7 @@ deterministic. Here's how it works:
   of a tarball.
 - The Apple keyholder uses this unsigned app to create a detached signature, using the
   script that is also included there. Detached signatures are available from this [repository](https://github.com/argentum925/argentum-detached-sigs).
+  (Not available yet: argentum has no Apple signing key and this repository does not exist;
+  see [doc/release-process.md](/doc/release-process.md#codesigning).)
 - Builders feed the unsigned app + detached signature back into Guix. It uses the
   pre-built tools to recombine the pieces into a deterministic ZIP.

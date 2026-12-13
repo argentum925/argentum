@@ -35,7 +35,5 @@ the unconfirmed ancestors it spends.
 
 * Opt-in replace-by-fee (BIP125) existed in the Bitcoin/DigiByte lineage this
   codebase derives from (opt-in RBF as of v0.12, full-RBF option as of v24).
-  DigiByte disabled RBF in its GUI/wallet defaults but retained the mempool
-  replacement path.
 * argentum removed the replacement path and every RBF surface (mempool policy,
   wallet, RPC, GUI, tx utility) at the network upgrade (2026), enforcing first-seen-final.
