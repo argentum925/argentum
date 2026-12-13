@@ -1,6 +1,7 @@
 package=qrencode
 $(package)_version=4.1.1
-$(package)_download_path=https://fukuchi.org/works/qrencode/
+# arg: the original site, fukuchi.org/works/qrencode, no longer serves this archive. This is an unmodified copy.
+$(package)_download_path=https://github.com/argentum925/qrencode/releases/download/v$($(package)_version)/
 $(package)_file_name=$(package)-$($(package)_version).tar.gz
 $(package)_sha256_hash=da448ed4f52aba6bcb0cd48cac0dd51b8692bccc4cd127431402fca6f8171e8e
 
