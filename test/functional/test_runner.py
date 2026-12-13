@@ -491,6 +491,7 @@ BASE_SCRIPTS = [
     'p2p_add_connections.py',
     'feature_bind_port_discover.py',
     'p2p_unrequested_blocks.py',
+    'p2p_max_blocks_in_flight.py',
     'p2p_message_capture.py',
     'feature_includeconf.py',
     'feature_addrman.py',
