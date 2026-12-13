@@ -254,10 +254,22 @@ publishing.
        build to regenerate them. Leaving them out avoids end-user confusion about which file to pick
        and keeps the release small.
 
-    2. The `SHA256SUMS` file.
+    2. The source archive, `./argentum/guix-build-${VERSION}/output/dist-archive/argentum-${VERSION}.tar.gz`.
 
-    3. The signature file created above: `SHA256SUMS.sig` (SSH), or the combined `SHA256SUMS.asc` once the
+    3. The `SHA256SUMS` file.
+
+    4. The signature file created above: `SHA256SUMS.sig` (SSH), or the combined `SHA256SUMS.asc` once the
        guix.sigs flow exists.
+
+  Put all these files in one folder and check it **before** you publish. A published release is locked, so a
+  file that was left out cannot be added later:
+
+  ```sh
+  ./contrib/verify-binaries/verify.py bin --complete <folder>/SHA256SUMS
+  ```
+
+  Publish only if every file shows `VERIFIED`. If a file is left out, or a file is there that does not belong,
+  the command fails and names it.
 
 - Update other repositories and websites for the new version
 

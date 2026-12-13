@@ -1,90 +1,72 @@
 ### Verify Binaries
 
-#### Preparation
+`verify.py` checks that argentum release files are genuine.
 
-> To check a download, see [contrib/builder-keys/README.md](/contrib/builder-keys/README.md).
+Every argentum release has a file `SHA256SUMS` with the checksum of each release file, and a file
+`SHA256SUMS.sig` with a maintainer's SSH signature of that list. The script checks the signature against
+the keys in [contrib/builder-keys/allowed_signers](/contrib/builder-keys/allowed_signers), and then checks
+the release files against the list.
 
-argentum releases will be signed by a number of public keys on the basis
-of the [guix.sigs repository](https://github.com/argentum925/guix.sigs/). When
-verifying binary downloads, you (the end user) decide which of these public keys you
-trust and then use that trust model to evaluate the signature on a file that contains
-hashes of the release binaries. The downloaded binaries are then hashed and compared to
-the signed checksum file.
+It needs Python 3 and `ssh-keygen`, which is part of OpenSSH (8.2 or later).
 
-First, you have to figure out which public keys to recognize. Browse the [list of frequent
-builder-keys](https://github.com/argentum925/guix.sigs/tree/main/builder-keys) and
-decide which of these keys you would like to trust. For each key you want to trust, you
-must obtain that key for your local GPG installation.
-
-You can obtain these keys by
-  - through a browser using a key server (e.g. keyserver.ubuntu.com),
-  - manually using the `gpg --keyserver <url> --recv-keys <key>` command, or
-  - you can run the packaged `verify.py --import-keys ...` script to
-    have it automatically retrieve unrecognized keys.
+The script trusts the key file in your copy of this repository, so get the repository from a source you trust.
+To do the same check by hand, see [contrib/builder-keys/README.md](/contrib/builder-keys/README.md).
 
 #### Usage
 
-This script attempts to download the checksum file (`SHA256SUMS`) and corresponding
-signature file `SHA256SUMS.asc` from https://digibytecore.org and https://digibyte.org.
-
-It first checks if the checksum file is valid based upon a plurality of signatures, and
-then downloads the release files specified in the checksum file, and checks if the
-hashes of the release files are as expected.
-
-If we encounter pubkeys in the signature file that we do not recognize, the script
-can prompt the user as to whether they'd like to download the pubkeys. To enable
-this behavior, use the `--import-keys` flag.
-
-The script returns 0 if everything passes the checks. It returns 1 if either the
-signature check or the hash check doesn't pass. An exit code of >2 indicates an error.
-
-See the `Config` object for various options.
-
-#### Examples
-
-Validate releases with default settings:
-```sh
-./contrib/verify-binaries/verify.py pub 22.0
-./contrib/verify-binaries/verify.py pub 22.0-rc3
-```
-
-Get JSON output and don't prompt for user input (no auto key import):
+Download a release and verify it:
 
 ```sh
-./contrib/verify-binaries/verify.py --json pub 22.0-x86
+./contrib/verify-binaries/verify.py pub 5.26.2
 ```
 
-Rely only on local GPG state and manually specified keys, while requiring a
-threshold of at least 10 trusted signatures:
-```sh
-./contrib/verify-binaries/verify.py \
-    --trusted-keys 74E2DEF5D77260B98BC19438099BAD163C70FBFA,9D3CC86A72F8494342EA5FD10A41BDC3F4FAFF1C \
-    --min-good-sigs 10 pub 22.0-x86
-```
+The script prints `VERIFIED` for each file that passes, and says which folder the files are in. It prints
+`MISSING` for a file that is in the checksum list but not in the release. Files with debug symbols are never
+part of a release, so it skips those. If the signature, the list or any file is not good, it deletes what it
+downloaded.
 
-If you only want to download the binaries for a certain platform, add the corresponding suffix, e.g.:
+Download only the files for one platform, by adding a part of the file name:
 
 ```sh
-./contrib/verify-binaries/verify.py pub 24.0.1-darwin
-./contrib/verify-binaries/verify.py pub 23.1-rc1-win64
+./contrib/verify-binaries/verify.py pub 5.26.2-win64
+./contrib/verify-binaries/verify.py pub 5.26.2-x86_64-linux-gnu
 ```
 
-If you do not want to keep the downloaded binaries, specify the cleanup option.
+Verify a release, but do not keep the downloaded files:
 
 ```sh
-./contrib/verify-binaries/verify.py pub --cleanup 22.0
+./contrib/verify-binaries/verify.py pub --cleanup 5.26.2
 ```
 
-Use the bin subcommand to verify all files listed in a local checksum file
-
-```sh
-./contrib/verify-binaries/verify.py bin SHA256SUMS
-```
-
-Verify only a subset of the files listed in a local checksum file
+Verify files that you already have. `SHA256SUMS.sig` must be in the same folder as `SHA256SUMS`:
 
 ```sh
 ./contrib/verify-binaries/verify.py bin ~/Downloads/SHA256SUMS \
-    ~/Downloads/digibyte-24.0.1-x86_64-linux-gnu.tar.gz \
-    ~/Downloads/digibyte-24.0.1-arm-linux-gnueabihf.tar.gz
+    ~/Downloads/argentum-5.26.2-x86_64-linux-gnu.tar.gz
 ```
+
+Without file names, `bin` checks every listed file that it finds next to `SHA256SUMS`.
+
+Check a folder before you publish it as a release. This fails if a release file is left out, or if the folder
+holds a file that does not belong in the release:
+
+```sh
+./contrib/verify-binaries/verify.py bin --complete <folder>/SHA256SUMS
+```
+
+Get the result as JSON:
+
+```sh
+./contrib/verify-binaries/verify.py --json pub 5.26.2
+```
+
+The script returns 0 if everything passes the checks. It returns 1 if the signature, the list or a file is not
+good. Any other number is another error, such as a failed download.
+
+#### Tests
+
+```sh
+./contrib/verify-binaries/test.py
+```
+
+The tests need no network. With `--network` they also check one file of the real v5.26.2 release.
