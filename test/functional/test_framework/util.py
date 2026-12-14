@@ -230,6 +230,12 @@ def ceildiv(a, b):
     return -(-a // b)
 
 
+def random_bitflip(data):
+    data = list(data)
+    data[random.randrange(len(data))] ^= (1 << (random.randrange(8)))
+    return bytes(data)
+
+
 def get_fee(tx_size, feerate_dgb_kvb):
     """Calculate the fee in DGB given a feerate is DGB/kvB. Reflects CFeeRate::GetFee"""
     feerate_sat_kvb = int(feerate_dgb_kvb * Decimal(1e8)) # Fee in sat/kvb as an int to avoid float precision errors
