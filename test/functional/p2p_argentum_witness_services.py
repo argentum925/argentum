@@ -107,7 +107,7 @@ class WitnessServicesGateTest(DigiByteTestFramework):
         peer.p2p_connected_to_node = False
 
         def addconnection_callback(address, port):
-            node.addconnection(f"{address}:{port}", "outbound-full-relay")
+            node.addconnection(f"{address}:{port}", "outbound-full-relay", v2transport=False)
 
         with node.assert_debug_log([EXPECTED_SERVICES_LOG], timeout=10):
             peer.peer_accept_connection(
