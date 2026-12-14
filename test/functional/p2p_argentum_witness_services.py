@@ -103,8 +103,6 @@ class WitnessServicesGateTest(DigiByteTestFramework):
         # counts instead, like the framework's own feeler path.
         node = self.nodes[0]
         peer = P2PInterface()
-        # arg: a peer opened by hand: the test node's helpers, which set this flag, are not used
-        peer.p2p_connected_to_node = False
 
         def addconnection_callback(address, port):
             node.addconnection(f"{address}:{port}", "outbound-full-relay", v2transport=False)
