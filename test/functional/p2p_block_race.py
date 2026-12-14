@@ -40,7 +40,8 @@ At the end a control peer sends something that is punished. The test asserts tha
 its id and that the not-punished check fails for it, so the log matching and that check are shown to work.
 
 With --v2transport, node 2's links to node 0 and node 1 are V2, and the test asserts it; the races of A and B and
-node 0's relays then run over V2. The test peers of C and D still speak V1: the test framework's peers have no V2.
+node 0's relays then run over V2. The test peers of C and D still speak V1: the test framework's V2 peer encrypts in
+plain Python, too slowly for these messages of 10 MB and more.
 
 The test stops node processes with SIGSTOP and finds them in /proc, so it runs on Linux only. --scenario takes one
 name or several, comma separated; the default, all, runs every scenario in the order above.
@@ -546,7 +547,7 @@ class BlockRaceTest(DigiByteTestFramework):
         self.configure_node2(blocksonly=False)
         window = LogWindow(node2)
         peers = {"node 0": self.peer_id(node2, node0), "node 1": self.peer_id(node2, node1)}
-        peer = node2.add_p2p_connection(RacePeer())
+        peer = node2.add_p2p_connection(RacePeer(), supports_v2_p2p=False)
         peer.send_and_ping(msg_sendcmpct(announce=False, version=2))
         peer_id = self.test_peer_id(node2, peer)
         peers["the test peer"] = peer_id
@@ -611,7 +612,7 @@ class BlockRaceTest(DigiByteTestFramework):
         window = LogWindow(node2)
         peers = {"node 0": self.peer_id(node2, node0), "node 1": self.peer_id(node2, node1)}
         # No sendcmpct from this peer, so node 2 asks it for a whole block, not a compact one.
-        peer = node2.add_p2p_connection(RacePeer())
+        peer = node2.add_p2p_connection(RacePeer(), supports_v2_p2p=False)
         peer_id = self.test_peer_id(node2, peer)
         peers["the test peer"] = peer_id
         self.ensure_high_bandwidth([node0])

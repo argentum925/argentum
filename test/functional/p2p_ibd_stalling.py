@@ -82,7 +82,9 @@ class P2PIBDStallingTest(DigiByteTestFramework):
 
         # Need to wait until 1023 blocks are received - the magic total bytes number is a workaround in lack of an rpc
         # returning the number of downloaded (but not connected) blocks.
-        self.wait_until(lambda: self.total_bytes_recv_for_blocks() == 172761)
+        # arg: 2 bytes less per block under v2 (1023 * 2), not 3: the node's packet length field is 4 bytes
+        bytes_recv = 172761 if not self.options.v2transport else 170715
+        self.wait_until(lambda: self.total_bytes_recv_for_blocks() == bytes_recv)
 
         self.all_sync_send_with_ping(peers)
         # If there was a peer marked for stalling, it would get disconnected
