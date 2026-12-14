@@ -113,6 +113,7 @@ class WitnessServicesGateTest(DigiByteTestFramework):
             peer.peer_accept_connection(
                 connect_cb=addconnection_callback, connect_id=p2p_idx + 1,
                 net=node.chain, timeout_factor=node.timeout_factor,
+                supports_v2_p2p=False, reconnect=False,
                 services=NODE_NETWORK)()
             # The node always pushes its own VERSION first, so receiving it
             # proves the connection was made; the gate then rejects ours.

@@ -110,6 +110,13 @@ MAX_OP_RETURN_RELAY = 100000
 
 DEFAULT_MEMPOOL_EXPIRY_HOURS = 336  # hours
 
+MAGIC_BYTES = {
+    "mainnet": b"\xfb\xc1\xb8\xdc",   # arg: Argentum mainnet pchMessageStart
+    "testnet3": b"\xfc\xc1\xb7\xdc",  # arg: Argentum testnet
+    "regtest": b"\xfa\xbf\xb5\xdb",   # arg: Argentum regtest
+    "signet": b"\xfa\xbf\xb5\xdb",    # arg: regtest magic, NOT chainparams (signet magic = challenge hash; default 0a03cf40)
+}
+
 def sha256(s):
     return hashlib.sha256(s).digest()
 
