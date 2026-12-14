@@ -212,6 +212,8 @@ class DandelionPlainDestinationTest(DigiByteTestFramework):
         node keeps without NODE_WITNESS."""
         def connect(address, port):
             node.addnode("{}:{}".format(address, port), "onetry")
+        # arg: a peer opened by hand: the test node's helpers, which set this flag, are not used
+        peer.p2p_connected_to_node = False
         peer.peer_accept_connection(connect_cb=connect, connect_id=p2p_idx + 1, net=node.chain,
                                     timeout_factor=node.timeout_factor, services=services)()
         peer.wait_for_connect()
