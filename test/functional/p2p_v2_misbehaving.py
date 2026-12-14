@@ -10,7 +10,10 @@ from enum import Enum
 from test_framework.messages import MAGIC_BYTES
 from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
-from test_framework.util import random_bitflip
+from test_framework.util import (
+    assert_equal,
+    random_bitflip,
+)
 from test_framework.v2_p2p import (
     EncryptedP2PState,
     MAX_GARBAGE_LEN,
@@ -143,6 +146,15 @@ class EncryptedP2PMisbehaving(DigiByteTestFramework):
         with node0.wait_for_new_peer():
             peer1 = node0.add_p2p_connection(MisbehavingV2Peer(TestType.EARLY_KEY_RESPONSE), wait_for_verack=False, send_version=False, supports_v2_p2p=True, wait_for_v2_handshake=False)
         peer1.send_raw_message(MAGIC_BYTES['regtest'])
+        # arg: without a wait here the flag below is set at once, so an early reply usually arrives
+        # after it and the assert in data_received() does not fire. Wait until the node holds exactly the 4 magic
+        # bytes, give it time to answer, then check that it has sent nothing. An early reply also
+        # trips the assert in data_received(), which closes the connection, so the peer must still be there.
+        self.wait_until(lambda: node0.getpeerinfo()[-1]["bytesrecv"] == 4)
+        time.sleep(1)
+        peer_info = node0.getpeerinfo()
+        assert_equal(len(peer_info), 1)
+        assert_equal(peer_info[0]["bytessent"], 0)
         self.log.info('Sending remaining ellswift and garbage which are different from V1_PREFIX. Since a response is')
         self.log.info('expected now, our custom data_received() function wouldn\'t result in assertion failure')
         peer1.v2_state.can_data_be_received = True
