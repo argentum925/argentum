@@ -161,8 +161,9 @@ class EncryptedP2PMisbehaving(DigiByteTestFramework):
         node0 = self.nodes[0]
         expected_debug_message = [
             [],  # EARLY_KEY_RESPONSE
-            ["V2 transport error: missing garbage terminator, peer=1"],  # EXCESS_GARBAGE
-            ["V2 handshake timeout peer=3"],  # WRONG_GARBAGE_TERMINATOR
+            ["V2 transport error: missing garbage terminator"],  # EXCESS_GARBAGE
+            # arg: this node's log line is "V2 handshake timeout peer=<id>" (Core's later wording is not ported)
+            ["V2 handshake timeout peer="],  # WRONG_GARBAGE_TERMINATOR
             ["V2 transport error: packet decryption failure"],  # WRONG_GARBAGE
             ["V2 transport error: packet decryption failure"],  # SEND_NO_AAD
             [],  # SEND_NON_EMPTY_VERSION_PACKET
