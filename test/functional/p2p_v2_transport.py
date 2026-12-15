@@ -7,8 +7,8 @@ Test v2 transport
 """
 import socket
 
-from test_framework.messages import NODE_P2P_V2
-from test_framework.p2p import MAGIC_BYTES
+from test_framework.authproxy import JSONRPCException
+from test_framework.messages import MAGIC_BYTES, NODE_P2P_V2
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
@@ -167,6 +167,104 @@ class V2TransportTest(DigiByteTestFramework):
                 s.sendall(b'\x00')  # send out last byte
                 # should disconnect immediately
                 self.wait_until(lambda: not peer_id in [p["id"] for p in self.nodes[0].getpeerinfo()])
+
+        self.test_manual_connections_follow_v2transport()
+
+    # arg: added coverage, not in Bitcoin Core. Core made this change in PRs 29058 and 29239; its functional
+    # tests reach the addnode RPC default only through connect_nodes, and do not check -addnode, -connect,
+    # -seednode or the v1 retry. Every manual way to open a link must follow the connecting node's own
+    # -v2transport setting: v2 when it is on, with a v1 retry when the peer is v1 only, and v1 when it is off.
+    def disconnect_all(self):
+        for node in self.nodes:
+            for peer in node.getpeerinfo():
+                try:
+                    node.disconnectnode(nodeid=peer["id"])
+                except JSONRPCException:
+                    pass  # already gone
+        for node in self.nodes:
+            self.wait_until(lambda: len(node.getpeerinfo()) == 0)
+
+    def wait_for_link(self, a, b):
+        """Wait until nodes a and b each have exactly one peer that completed the version handshake."""
+        for n in (a, b):
+            self.wait_until(lambda: len(self.nodes[n].getpeerinfo()) == 1 and self.nodes[n].getpeerinfo()[0]["version"] != 0)
+        return self.nodes[a].getpeerinfo()[0], self.nodes[b].getpeerinfo()[0]
+
+    def assert_link(self, a, b, transport, conn_type="manual"):
+        out_peer, in_peer = self.wait_for_link(a, b)
+        assert_equal(out_peer["inbound"], False)
+        assert_equal(out_peer["connection_type"], conn_type)
+        assert_equal(out_peer["transport_protocol_type"], transport)
+        assert_equal(in_peer["transport_protocol_type"], transport)
+
+    def test_manual_connections_follow_v2transport(self):
+        sending_handshake = "start sending v2 handshake to peer"
+        downgrading_to_v1 = "retrying with v1 transport protocol for peer"
+        v2_args = ["-v2transport=1"]
+        v1_args = ["-v2transport=0"]
+        ip_port_1 = "127.0.0.1:{}".format(p2p_port(1))  # node 1 runs -v2transport=1
+        ip_port_3 = "127.0.0.1:{}".format(p2p_port(3))  # node 3 runs -v2transport=0
+        self.disconnect_all()
+
+        self.log.info("addnode onetry without the v2transport argument uses v2 when -v2transport=1")
+        self.nodes[0].addnode(node=ip_port_1, command="onetry")
+        self.assert_link(0, 1, "v2")
+        self.disconnect_all()
+
+        self.log.info("addnode add without the v2transport argument uses v2 when -v2transport=1")
+        self.nodes[0].addnode(node=ip_port_1, command="add")
+        self.assert_link(0, 1, "v2")
+        self.nodes[0].addnode(node=ip_port_1, command="remove")
+        self.disconnect_all()
+
+        self.log.info("-addnode uses v2 when -v2transport=1")
+        self.restart_node(0, extra_args=v2_args + [f"-addnode={ip_port_1}"])
+        self.assert_link(0, 1, "v2")
+
+        self.log.info("-connect uses v2 when -v2transport=1")
+        self.restart_node(0, extra_args=v2_args + [f"-connect={ip_port_1}"])
+        self.assert_link(0, 1, "v2")
+
+        self.log.info("-seednode (address fetch) uses v2 when -v2transport=1")
+        # The framework's connect=0 stops the thread that opens address-fetch links, so drop it for this start.
+        conf = self.nodes[0].digibyteconf
+        conf_text = conf.read_text(encoding="utf8")
+        assert "connect=0\n" in conf_text
+        conf.write_text(conf_text.replace("connect=0\n", ""), encoding="utf8")
+        self.restart_node(0, extra_args=v2_args + [f"-seednode={ip_port_1}"])
+        self.assert_link(0, 1, "v2", conn_type="addr-fetch")
+        conf.write_text(conf_text, encoding="utf8")
+
+        self.log.info("A v2 manual connection to a v1-only peer retries with v1")
+        self.restart_node(0, extra_args=v2_args)
+        self.disconnect_all()
+        with self.nodes[0].assert_debug_log(expected_msgs=[sending_handshake, downgrading_to_v1], timeout=30):
+            self.nodes[0].addnode(node=ip_port_3, command="add")
+            self.assert_link(0, 3, "v1")
+        self.nodes[0].addnode(node=ip_port_3, command="remove")
+        self.disconnect_all()
+        with self.nodes[0].assert_debug_log(expected_msgs=[sending_handshake, downgrading_to_v1], timeout=30):
+            self.restart_node(0, extra_args=v2_args + [f"-addnode={ip_port_3}"])
+            self.assert_link(0, 3, "v1")
+        with self.nodes[0].assert_debug_log(expected_msgs=[sending_handshake, downgrading_to_v1], timeout=30):
+            self.restart_node(0, extra_args=v2_args + [f"-connect={ip_port_3}"])
+            self.assert_link(0, 3, "v1")
+        self.restart_node(0, extra_args=v2_args)
+        self.disconnect_all()
+
+        self.log.info("Control: an explicit v2transport=false still gives v1")
+        self.nodes[0].addnode(node=ip_port_1, command="onetry", v2transport=False)
+        self.assert_link(0, 1, "v1")
+        self.disconnect_all()
+
+        self.log.info("Control: with -v2transport=0 the connecting node stays on v1, also towards a v2 peer")
+        with self.nodes[2].assert_debug_log(expected_msgs=[], unexpected_msgs=[sending_handshake, downgrading_to_v1]):
+            self.nodes[2].addnode(node=ip_port_1, command="onetry")
+            self.assert_link(2, 1, "v1")
+        self.disconnect_all()
+        with self.nodes[3].assert_debug_log(expected_msgs=[], unexpected_msgs=[sending_handshake, downgrading_to_v1]):
+            self.restart_node(3, extra_args=v1_args + [f"-addnode={ip_port_1}"])
+            self.assert_link(3, 1, "v1")
 
 
 if __name__ == '__main__':

@@ -105,12 +105,13 @@ class WitnessServicesGateTest(DigiByteTestFramework):
         peer = P2PInterface()
 
         def addconnection_callback(address, port):
-            node.addconnection(f"{address}:{port}", "outbound-full-relay")
+            node.addconnection(f"{address}:{port}", "outbound-full-relay", v2transport=False)
 
         with node.assert_debug_log([EXPECTED_SERVICES_LOG], timeout=10):
             peer.peer_accept_connection(
                 connect_cb=addconnection_callback, connect_id=p2p_idx + 1,
                 net=node.chain, timeout_factor=node.timeout_factor,
+                supports_v2_p2p=False, reconnect=False,
                 services=NODE_NETWORK)()
             # The node always pushes its own VERSION first, so receiving it
             # proves the connection was made; the gate then rejects ours.
