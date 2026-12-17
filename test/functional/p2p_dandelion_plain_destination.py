@@ -211,7 +211,8 @@ class DandelionPlainDestinationTest(DigiByteTestFramework):
         """Connect a mock as a manual (addnode onetry) peer: the one outbound connection type the
         node keeps without NODE_WITNESS."""
         def connect(address, port):
-            node.addnode("{}:{}".format(address, port), "onetry")
+            # arg: the mock listens for v1 only, so ask for v1 even when the run sets -v2transport.
+            node.addnode("{}:{}".format(address, port), "onetry", v2transport=False)
         peer.peer_accept_connection(connect_cb=connect, connect_id=p2p_idx + 1, net=node.chain,
                                     timeout_factor=node.timeout_factor, supports_v2_p2p=False, reconnect=False,
                                     services=services)()

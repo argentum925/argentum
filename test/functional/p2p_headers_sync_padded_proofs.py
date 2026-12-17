@@ -172,7 +172,8 @@ class PaddedProofsTest(DigiByteTestFramework):
             prev_bytes = hash256(raw)
             positions[int.from_bytes(prev_bytes, "little")] = i
 
-        peer = node.add_p2p_connection(ServingPeer(chain, positions, SECOND_PHASE_HEADERS))
+        # arg: v1, as Core does for its large sends: the Python ChaCha20 is too slow for the padded proofs.
+        peer = node.add_p2p_connection(ServingPeer(chain, positions, SECOND_PHASE_HEADERS), supports_v2_p2p=False)
         peer.sync_with_ping()
         peer.serving = True
         with node.assert_debug_log(["Initial headers sync started", "Initial headers sync transition"], timeout=300):
