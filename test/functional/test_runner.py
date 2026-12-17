@@ -260,7 +260,6 @@ BASE_SCRIPTS = [
     'p2p_compactblocks_blocksonly.py',
     'p2p_block_race.py --v1transport',
     'p2p_block_race.py --v2transport',
-    'p2p_block_sync.py --v2transport',
     'wallet_hd.py --legacy-wallet',
     'wallet_hd.py --descriptors',
     'wallet_blank.py --legacy-wallet',
@@ -290,8 +289,7 @@ BASE_SCRIPTS = [
     'wallet_avoid_mixing_output_types.py --descriptors',
     'mempool_reorg.py',
     'p2p_block_sync.py --v1transport',
-    # DigiByte: v2transport disabled
-    # 'p2p_block_sync.py --v2transport',
+    'p2p_block_sync.py --v2transport',
     'wallet_createwallet.py --legacy-wallet',
     'wallet_createwallet.py --usecli',
     'wallet_createwallet.py --descriptors',
