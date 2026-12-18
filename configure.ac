@@ -469,6 +469,18 @@ if test "$CXXFLAGS_overridden" = "no"; then
   fi
 fi
 
+dnl arg: flags for crypto/yescrypt-best.cpp only (see src/Makefile.am). They are set outside the block
+dnl above, because both warnings are on by default, so --enable-werror stops the build on them even
+dnl when CXXFLAGS is overridden. Test the -Wfoo case and set the -Wno-foo case, as above.
+AX_CHECK_COMPILE_FLAG([-Wcpp], [YESCRYPT_NOWARN_CXXFLAGS="$YESCRYPT_NOWARN_CXXFLAGS -Wno-cpp"], [], [$CXXFLAG_WERROR])
+AX_CHECK_COMPILE_FLAG([-Wtautological-constant-out-of-range-compare], [YESCRYPT_NOWARN_CXXFLAGS="$YESCRYPT_NOWARN_CXXFLAGS -Wno-tautological-constant-out-of-range-compare"], [], [$CXXFLAG_WERROR])
+
+dnl arg: flags for crypto/haraka_portable.cpp only (see src/Makefile.am), outside the block above for the
+dnl same reason: clang 18 warns about the variable-length array by default, and the hardening flags
+dnl below add -Wstack-protector in both cases.
+AX_CHECK_COMPILE_FLAG([-Wvla], [HARAKA_NOWARN_CXXFLAGS="$HARAKA_NOWARN_CXXFLAGS -Wno-vla"], [], [$CXXFLAG_WERROR])
+AX_CHECK_COMPILE_FLAG([-Wstack-protector], [HARAKA_NOWARN_CXXFLAGS="$HARAKA_NOWARN_CXXFLAGS -Wno-stack-protector"], [], [$CXXFLAG_WERROR])
+
 dnl Don't allow extended (non-ASCII) symbols in identifiers. This is easier for code review.
 AX_CHECK_COMPILE_FLAG([-fno-extended-identifiers], [CORE_CXXFLAGS="$CORE_CXXFLAGS -fno-extended-identifiers"], [], [$CXXFLAG_WERROR])
 
@@ -1914,6 +1926,8 @@ AC_SUBST(CORE_CXXFLAGS)
 AC_SUBST(DEBUG_CPPFLAGS)
 AC_SUBST(WARN_CXXFLAGS)
 AC_SUBST(NOWARN_CXXFLAGS)
+AC_SUBST(YESCRYPT_NOWARN_CXXFLAGS)
+AC_SUBST(HARAKA_NOWARN_CXXFLAGS)
 AC_SUBST(DEBUG_CXXFLAGS)
 AC_SUBST(ERROR_CXXFLAGS)
 AC_SUBST(GPROF_CXXFLAGS)

@@ -1204,6 +1204,39 @@ ARGENTUM_CRYPTO_DIST += crypto/yescrypt-simd.c
 ARGENTUM_CRYPTO_DIST += crypto/yescrypt-platform.c
 EXTRA_DIST += $(ARGENTUM_CRYPTO_DIST)
 
+# arg: switch off two yescrypt warnings, for the yescrypt-best.cpp objects only, so that
+# --enable-werror builds do not stop on them. The yescrypt code is consensus code and stays unchanged.
+# - yescrypt-simd.c's #warning (-Wcpp) is a speed hint: build with SSE4.1, AVX or XOP. Release builds
+#   pass no -march or -msse flags, so this code is built for the base x86-64 instruction set. A build
+#   that used those instructions would not run on CPUs that lack them.
+# - yescrypt-simd.c's "p > SIZE_MAX / S_SIZE_ALL" (clang: -Wtautological-constant-out-of-range-compare)
+#   is a guard for 32-bit builds. With a 32-bit p and a 64-bit size_t it is always false. A similar
+#   guard in yescrypt-opt.c, which builds for other CPUs use, gives the same warning on aarch64.
+# YESCRYPT_NOWARN_CXXFLAGS comes from configure.ac. These are GNU make target-specific values: they
+# reach these two objects and no other, after the -fno-strict-aliasing that the two libraries set.
+crypto/libdigibyte_consensus_a-yescrypt-best.$(OBJEXT): libdigibyte_consensus_a_CXXFLAGS += $(YESCRYPT_NOWARN_CXXFLAGS)
+crypto/libdigibyteconsensus_la-yescrypt-best.l$(OBJEXT): libdigibyteconsensus_la_CXXFLAGS += $(YESCRYPT_NOWARN_CXXFLAGS)
+
+# arg: Windows only, the same two objects. yescrypt-platform.c includes windows.h, and mingw-w64's
+# minwindef.h then defines OUT as an empty macro. yescrypt-simd.c defines its own OUT(out), so the
+# compiler warns that "OUT" is redefined. GCC has no -Wno- flag for this warning.
+# _NO_W32_PSEUDO_MODIFIERS is mingw-w64's own switch to leave out its empty IN, OUT and OPTIONAL macros.
+if TARGET_WINDOWS
+crypto/libdigibyte_consensus_a-yescrypt-best.$(OBJEXT): libdigibyte_consensus_a_CPPFLAGS += -D_NO_W32_PSEUDO_MODIFIERS
+crypto/libdigibyteconsensus_la-yescrypt-best.l$(OBJEXT): libdigibyteconsensus_la_CPPFLAGS += -D_NO_W32_PSEUDO_MODIFIERS
+endif
+
+# arg: switch off two warnings for the haraka_portable.cpp object only, for the same reason: it is
+# VerusHash code, so consensus code, and stays unchanged. haraka_S_absorb holds a variable-length
+# array, "unsigned char t[r]", and its only caller passes 32 for r.
+# - clang 18 warns about the array by default (-Wvla-cxx-extension, which -Wno-vla covers).
+# - gcc's -Wstack-protector warns that the stack protector does not cover such an array.
+# Only tweak_constants reaches this function, and nothing in the tree calls tweak_constants, so the
+# VerusHash proof of work never runs it. -fstack-protector-all stays on.
+# Keep the .l$(OBJEXT) spelling here and above: automake leaves out its own compile rule for an object
+# when this file names that object in exactly automake's spelling, which is ".lo".
+crypto/libargentum_crypto_verus_port_la-haraka_portable.l$(OBJEXT): crypto_libargentum_crypto_verus_port_la_CXXFLAGS += $(HARAKA_NOWARN_CXXFLAGS)
+
 
 config/argentum-config.h: config/stamp-h1
 	@$(MAKE) -C $(top_builddir) $(subdir)/$(@)
