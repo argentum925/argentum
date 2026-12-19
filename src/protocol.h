@@ -366,6 +366,18 @@ static inline bool HasAllDesirableServiceFlags(ServiceFlags services)
 }
 
 /**
+ * Service flags we assume for addresses obtained from the DNS seeds and the
+ * fixed seeds, which don't come with service flags attached.
+ * arg: many listening nodes are still v14, which has no BIP324. If the assumption is wrong for a given
+ * peer we simply reconnect using v1 transport.
+ * arg: not constexpr as in Bitcoin: the flags we require depend on whether SegWit is active.
+ */
+static inline ServiceFlags SeedsAssumedServiceFlags()
+{
+    return ServiceFlags(GetDesirableServiceFlags(NODE_NONE) | NODE_P2P_V2);
+}
+
+/**
  * Checks if a peer with the given service flags may be capable of having a
  * robust address-storage DB.
  */

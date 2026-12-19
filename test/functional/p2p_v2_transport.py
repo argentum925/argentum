@@ -13,6 +13,7 @@ from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
     p2p_port,
+    assert_raises_rpc_error
 )
 
 
@@ -60,6 +61,11 @@ class V2TransportTest(DigiByteTestFramework):
         # V1 nodes can sync with each other
         assert_equal(self.nodes[2].getblockcount(), 0)
         assert_equal(self.nodes[3].getblockcount(), 0)
+
+        # addnode rpc error when v2transport requested but not enabled
+        ip_port = "127.0.0.1:{}".format(p2p_port(3))
+        assert_raises_rpc_error(-8, "Error: v2transport requested but not enabled (see -v2transport)", self.nodes[2].addnode, node=ip_port, command='add', v2transport=True)
+
         with self.nodes[2].assert_debug_log(expected_msgs=[],
                                             unexpected_msgs=[sending_handshake, downgrading_to_v1]):
             self.connect_nodes(2, 3, peer_advertises_v2=False)
@@ -170,10 +176,12 @@ class V2TransportTest(DigiByteTestFramework):
 
         self.test_manual_connections_follow_v2transport()
 
-    # arg: added coverage, not in Bitcoin Core. Core made this change in PRs 29058 and 29239; its functional
-    # tests reach the addnode RPC default only through connect_nodes, and do not check -addnode, -connect,
-    # -seednode or the v1 retry. Every manual way to open a link must follow the connecting node's own
-    # -v2transport setting: v2 when it is on, with a v1 retry when the peer is v1 only, and v1 when it is off.
+    # arg: added coverage, not in Bitcoin Core. Core made manual and address-fetch connections follow -v2transport
+    # in PRs 29058 and 29239. Its functional tests check the addnode RPC default and the v1 retry only for "onetry"
+    # (connect_nodes above, rpc_setban.py --v2transport). They do not check addnode "add", -addnode, -connect or
+    # -seednode. The checks below: all four use v2 when the connecting node runs -v2transport=1; "add", -addnode
+    # and -connect retry with v1 when the peer is v1 only; -addnode stays on v1 when the connecting node runs
+    # -v2transport=0.
     def disconnect_all(self):
         for node in self.nodes:
             for peer in node.getpeerinfo():
@@ -186,8 +194,13 @@ class V2TransportTest(DigiByteTestFramework):
 
     def wait_for_link(self, a, b):
         """Wait until nodes a and b each have exactly one peer that completed the version handshake."""
+        def linked(n):
+            # arg: read getpeerinfo once per poll. A v2 attempt to a v1-only peer shows as one peer until the node drops
+            # it to retry with v1, so a second read in the same poll can find no peer at all.
+            peers = self.nodes[n].getpeerinfo()
+            return len(peers) == 1 and peers[0]["version"] != 0
         for n in (a, b):
-            self.wait_until(lambda: len(self.nodes[n].getpeerinfo()) == 1 and self.nodes[n].getpeerinfo()[0]["version"] != 0)
+            self.wait_until(lambda: linked(n))
         return self.nodes[a].getpeerinfo()[0], self.nodes[b].getpeerinfo()[0]
 
     def assert_link(self, a, b, transport, conn_type="manual"):
@@ -204,11 +217,6 @@ class V2TransportTest(DigiByteTestFramework):
         v1_args = ["-v2transport=0"]
         ip_port_1 = "127.0.0.1:{}".format(p2p_port(1))  # node 1 runs -v2transport=1
         ip_port_3 = "127.0.0.1:{}".format(p2p_port(3))  # node 3 runs -v2transport=0
-        self.disconnect_all()
-
-        self.log.info("addnode onetry without the v2transport argument uses v2 when -v2transport=1")
-        self.nodes[0].addnode(node=ip_port_1, command="onetry")
-        self.assert_link(0, 1, "v2")
         self.disconnect_all()
 
         self.log.info("addnode add without the v2transport argument uses v2 when -v2transport=1")
@@ -252,16 +260,7 @@ class V2TransportTest(DigiByteTestFramework):
         self.restart_node(0, extra_args=v2_args)
         self.disconnect_all()
 
-        self.log.info("Control: an explicit v2transport=false still gives v1")
-        self.nodes[0].addnode(node=ip_port_1, command="onetry", v2transport=False)
-        self.assert_link(0, 1, "v1")
-        self.disconnect_all()
-
-        self.log.info("Control: with -v2transport=0 the connecting node stays on v1, also towards a v2 peer")
-        with self.nodes[2].assert_debug_log(expected_msgs=[], unexpected_msgs=[sending_handshake, downgrading_to_v1]):
-            self.nodes[2].addnode(node=ip_port_1, command="onetry")
-            self.assert_link(2, 1, "v1")
-        self.disconnect_all()
+        self.log.info("-addnode uses v1 when -v2transport=0, also towards a v2 peer")
         with self.nodes[3].assert_debug_log(expected_msgs=[], unexpected_msgs=[sending_handshake, downgrading_to_v1]):
             self.restart_node(3, extra_args=v1_args + [f"-addnode={ip_port_1}"])
             self.assert_link(3, 1, "v1")

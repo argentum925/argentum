@@ -93,9 +93,9 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
     def setup_network(self):
         self.setup_nodes()
 
-    def announce(self, node, block, proof):
+    def announce(self, node, block, proof, supports_v2_p2p=None):
         """A new peer sends the header with this proof. The node asks that peer for the block."""
-        peer = node.add_p2p_connection(P2PInterface())
+        peer = node.add_p2p_connection(P2PInterface(), supports_v2_p2p=supports_v2_p2p)
         peer.sync_with_ping()
         header = CBlockHeader(block)
         header.auxpow = proof
@@ -182,7 +182,8 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
             self.attach_padded_proof(block, padding)
             good = block.auxpow
             plain = block.serialize().hex()
-            peer = self.announce(node, block, good)
+            # arg: v1, as Core does for its large sends: the Python ChaCha20 is too slow for these blocks.
+            peer = self.announce(node, block, good, supports_v2_p2p=False)
             with node.assert_debug_log(["received: block"], unexpected_msgs=[PUNISHED], timeout=120):
                 peer.send_message(RawBlock(with_witness_in_proof(block, witness_len)))
                 peer.sync_with_ping(timeout=120)
@@ -242,7 +243,8 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
         block = self.heavy_block(node, 39_700_000)
         self.attach_padded_proof(block, 0)
         light = block.auxpow
-        peer = self.announce(node, block, light)
+        # arg: v1 for these blocks of about 40 MB too, as for the witness ones above.
+        peer = self.announce(node, block, light, supports_v2_p2p=False)
         self.attach_padded_proof(block, 100_000)
         with node.assert_debug_log(["bad-blk-weight", PUNISHED], timeout=120):
             peer.send_message(msg_block(block))
@@ -250,7 +252,7 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
         assert_equal(node.getbestblockhash(), tip)
         self.check_not_marked_invalid(node, block.hash)
         block.auxpow = light
-        peer = self.announce(node, block, light)
+        peer = self.announce(node, block, light, supports_v2_p2p=False)
         peer.send_message(msg_block(block))
         peer.sync_with_ping(timeout=120)
         assert_equal(node.getbestblockhash(), block.hash)
@@ -267,7 +269,7 @@ class AuxpowKnownHeaderTest(DigiByteTestFramework):
         without_proof = no_witness * 3 + full - 4 * len(utxo_block.auxpow.serialize())
         block = self.heavy_block(node, 37_000_000 - (without_proof - 40_000_100), filler=filler)
         self.attach_padded_proof(block, 50_000)
-        peer = self.announce(node, block, block.auxpow)
+        peer = self.announce(node, block, block.auxpow, supports_v2_p2p=False)
         with node.assert_debug_log(["bad-blk-weight", PUNISHED], timeout=120):
             peer.send_message(msg_block(block))
             peer.wait_for_disconnect(timeout=120)

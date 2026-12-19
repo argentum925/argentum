@@ -182,6 +182,10 @@ class AcceptBlockTest(DigiByteTestFramework):
         assert_raises_rpc_error(-5, "Block not found", self.nodes[0].getblockheader, all_blocks[1].hash)
 
         # The block at height 5 should be accepted if we provide the missing header, though
+        # arg: the header makes node0 request block_h1f as well, which we hold back until step 7.
+        # A request may stay open for one block interval, 45 s here and 600 s in Bitcoin, and the
+        # 3840 blocks below can take longer than 45 s. So stop node0's clock until we disconnect.
+        self.nodes[0].setmocktime(int(time.time()))
         headers_message = msg_headers()
         headers_message.headers.append(CBlockHeader(all_blocks[0]))
         test_node.send_message(headers_message)
@@ -207,6 +211,7 @@ class AcceptBlockTest(DigiByteTestFramework):
 
         self.nodes[0].disconnect_p2ps()
         self.nodes[1].disconnect_p2ps()
+        self.nodes[0].setmocktime(0)  # arg: the clock runs again
 
         test_node = self.nodes[0].add_p2p_connection(P2PInterface())
 

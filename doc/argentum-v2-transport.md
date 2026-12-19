@@ -16,8 +16,9 @@ wrong keys (deviation 2) and, even if you fix the salt, misreads every packet le
 
 ## Do you actually need v2?
 
-Usually **no**. v1 (plaintext) is the default (`DEFAULT_V2_TRANSPORT = false`) and carries the full
-64 MiB message envelope on its own (its length field is already 4 bytes). A pool or wallet that talks to
+Usually **no**. v2 is the node's default (`DEFAULT_V2_TRANSPORT = true`), but every node still accepts
+and makes v1 (plaintext) connections, and v1 carries the full 64 MiB message envelope on its own (its
+length field is already 4 bytes). A pool or wallet that talks to
 a node over **RPC** never touches the P2P transport at all. A pool or wallet that opens **P2P** sockets
 can simply speak **v1** and interoperate with the whole network.
 
@@ -195,8 +196,9 @@ So an argentum v2 client must use BOTH argentum's salt (coin string + argentum m
 the 4-byte length. A stock BIP324 library has neither. The argentum network is argentum-only, so no
 stock-BIP324 peer legitimately exists.
 
-**v1 (plaintext) transport is unchanged** and is the default (`DEFAULT_V2_TRANSPORT = false`). v1 already
-carries the full 64 MiB envelope (its length field is 4 bytes), so v1 nodes are unaffected by any of this.
+**v1 (plaintext) transport is unchanged**, and every node still accepts it, although v2 is the default
+(`DEFAULT_V2_TRANSPORT = true`). v1 already carries the full 64 MiB envelope (its length field is 4
+bytes), so v1 nodes are unaffected by any of this.
 
 ### The 64 MiB envelope never reaches a legacy (v14) peer
 
