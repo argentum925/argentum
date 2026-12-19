@@ -95,6 +95,15 @@ OSX_PACKAGING = $(OSX_DEPLOY_SCRIPT) $(OSX_INSTALLER_ICONS) \
   $(top_srcdir)/contrib/macdeploy/$(OSX_BACKGROUND_SVG) \
   $(top_srcdir)/contrib/macdeploy/detached-sig-create.sh
 
+# arg: the files that install-data-local above installs with the GUI. Without them
+# here, "make install" fails in a tree made by "make distdir".
+DESKTOP_PACKAGING = $(top_srcdir)/contrib/debian/argentum-qt.desktop \
+  $(top_srcdir)/share/pixmaps/argentum16.png \
+  $(top_srcdir)/share/pixmaps/argentum32.png \
+  $(top_srcdir)/share/pixmaps/argentum64.png \
+  $(top_srcdir)/share/pixmaps/argentum128.png \
+  $(top_srcdir)/share/pixmaps/argentum256.png
+
 COVERAGE_INFO = $(COV_TOOL_WRAPPER) baseline.info \
   test_argentum_filtered.info total_coverage.info \
   baseline_filtered.info functional_test.info functional_test_filtered.info \
@@ -304,7 +313,7 @@ endif
 
 dist_noinst_SCRIPTS = autogen.sh
 
-EXTRA_DIST = $(DIST_SHARE) $(DIST_CONTRIB) $(WINDOWS_PACKAGING) $(OSX_PACKAGING) $(BIN_CHECKS)
+EXTRA_DIST = $(DIST_SHARE) $(DIST_CONTRIB) $(WINDOWS_PACKAGING) $(OSX_PACKAGING) $(DESKTOP_PACKAGING) $(BIN_CHECKS)
 
 EXTRA_DIST += \
     test/functional \
