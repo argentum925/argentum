@@ -482,8 +482,9 @@ public:
         if (!batch[ID_NETWORKINFO]["error"].isNull()) return batch[ID_NETWORKINFO];
 
         const UniValue& networkinfo{batch[ID_NETWORKINFO]["result"]};
-        if (networkinfo["version"].getInt<int>() < 209900) {
-            throw std::runtime_error("-netinfo requires argentumd server to be running v0.21.0 and up");
+        // arg: v4.14.x and older lack fields that this needs (v4.14.5 is 4140500, v5.26.0 is 5260000).
+        if (networkinfo["version"].getInt<int>() < 5260000) {
+            throw std::runtime_error("-netinfo requires argentumd server to be running v5.26.0 and up");
         }
         const int64_t time_now{TicksSinceEpoch<std::chrono::seconds>(CliClock::now())};
 

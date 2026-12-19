@@ -1027,9 +1027,14 @@ BOOST_AUTO_TEST_CASE(test_FormatSubVersion)
     std::vector<std::string> comments2;
     comments2.emplace_back("comment1");
     comments2.push_back(SanitizeString(std::string("Comment2; .,_?@-; !\"#$%&'()*+/<=>[]\\^`{|}~"), SAFE_CHARS_UA_COMMENT)); // Semicolon is discouraged but not forbidden by BIP-0014
-    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, std::vector<std::string>()),std::string("/Test:v9.99.0/"));
-    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, comments),std::string("/Test:v9.99.0(comment1)/"));
-    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, comments2),std::string("/Test:v9.99.0(comment1; Comment2; .,_?@-; )/"));
+    // arg: version numbers are counted as the v4.14 client counted them: 9.99.0 is 9990000.
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 9990000, std::vector<std::string>()),std::string("/Test:v9.99.0/"));
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 9990000, comments),std::string("/Test:v9.99.0(comment1)/"));
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 9990000, comments2),std::string("/Test:v9.99.0(comment1; Comment2; .,_?@-; )/"));
+    // arg: the client's own number reads back as the version it was built as, and is above v4.14.5 (4140500).
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", CLIENT_VERSION, std::vector<std::string>()),
+                      strprintf("/Test:v%d.%d.%d/", CLIENT_VERSION_MAJOR, CLIENT_VERSION_MINOR, CLIENT_VERSION_BUILD));
+    BOOST_CHECK_GT(CLIENT_VERSION, 4140500);
 }
 
 BOOST_AUTO_TEST_CASE(test_ParseFixedPoint)

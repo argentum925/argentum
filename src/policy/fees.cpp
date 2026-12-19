@@ -38,7 +38,7 @@ static constexpr double INF_FEERATE = 1e99;
  *  written into the file as its required-version marker (5.26.0). Must not exceed
  *  CLIENT_VERSION: a marker above the running client's own version makes the node
  *  reject every file it writes, losing all fee estimates on each restart. */
-static constexpr int FEE_FILE_VERSION_REQUIRED{52600};
+static constexpr int FEE_FILE_VERSION_REQUIRED{5260000};
 static_assert(FEE_FILE_VERSION_REQUIRED <= CLIENT_VERSION,
               "the node must be able to read the fee estimates files it writes");
 

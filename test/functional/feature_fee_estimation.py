@@ -297,6 +297,27 @@ class EstimateFeeTest(DigiByteTestFramework):
         assert_equal(self.nodes[0].estimatesmartfee(1)["errors"], ["Insufficient data or no feerate found"])
 
 
+    def test_fee_estimate_file_of_an_older_client(self):
+        # arg: a file whose required-version marker is below this client's own marker comes from an older client
+        # (139900 is a number of the v4.14 line, 52600 the marker of builds that counted v5.26.2 as 52602). It is
+        # left unread, as old data, and the node starts. A marker above the client's own version is refused.
+        fee_dat = self.nodes[0].chain_path / "fee_estimates.dat"
+        self.stop_node(0)
+        current = fee_dat.read_bytes()
+        for marker, message in [
+            (139900, "incompatible old fee estimation data (non-fatal). Version: 139900"),
+            (52600, "incompatible old fee estimation data (non-fatal). Version: 52600"),
+            (99999999, "up-version (99999999) fee estimate file"),
+        ]:
+            fee_dat.write_bytes(marker.to_bytes(4, "little") + current[4:])
+            with self.nodes[0].assert_debug_log(expected_msgs=[message]):
+                self.start_node(0)
+            assert_equal(self.nodes[0].estimatesmartfee(1)["errors"], ["Insufficient data or no feerate found"])
+            self.stop_node(0)
+        # put the file back, so that the tests after this one start from the same estimates
+        fee_dat.write_bytes(current)
+        self.start_node(0)
+
     def test_estimate_dat_is_flushed_periodically(self):
         fee_dat = self.nodes[0].chain_path / "fee_estimates.dat"
         os.remove(fee_dat) if os.path.exists(fee_dat) else None
@@ -406,6 +427,9 @@ class EstimateFeeTest(DigiByteTestFramework):
 
         self.log.info("Test acceptstalefeeestimates option")
         self.test_acceptstalefeeestimates_option()
+
+        self.log.info("Test a fee_estimates.dat of an older client")
+        self.test_fee_estimate_file_of_an_older_client()
 
         self.log.info("Test reading old fee_estimates.dat")
         self.test_old_fee_estimate_file()

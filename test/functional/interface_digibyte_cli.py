@@ -5,9 +5,13 @@
 """Test digibyte-cli"""
 
 from decimal import Decimal
+import http.server
+import json
 import re
+import threading
 
 from test_framework.blocktools import COINBASE_MATURITY, COINBASE_MATURITY_2
+from test_framework.p2p import P2PInterface
 from test_framework.test_framework import DigiByteTestFramework
 from test_framework.util import (
     assert_equal,
@@ -64,6 +68,29 @@ def cli_get_info_string_to_dict(cli_get_info_string):
             cli_get_info[key.strip()] = value.strip()
         line_idx += 1
     return cli_get_info
+
+
+def serve_networkinfo_version(version):
+    """arg: a local RPC server that answers the two calls of -netinfo, with the given server version."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            body = json.dumps([
+                {"result": [], "error": None, "id": 0},
+                {"result": {"version": version}, "error": None, "id": 1},
+            ]).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
 class TestDigiByteCli(DigiByteTestFramework):
@@ -144,6 +171,25 @@ class TestDigiByteCli(DigiByteTestFramework):
         assert_equal(cli_get_info['Proxies'], network_info['networks'][0]['proxy'])
         assert_equal(Decimal(cli_get_info['Difficulty']), blockchain_info['difficulty'])
         assert_equal(cli_get_info['Chain'], blockchain_info['chain'])
+
+        self.log.info("Test -netinfo lists a v2 and a v1 peer")
+        self.restart_node(0, extra_args=["-v2transport=1", "-dandelion=0"])
+        self.nodes[0].add_p2p_connection(P2PInterface(), supports_v2_p2p=True)
+        self.nodes[0].add_p2p_connection(P2PInterface(), supports_v2_p2p=False)
+        peers = [line.split() for line in self.nodes[0].cli('-netinfo', 1).send_cli().splitlines() if line.startswith(" in ")]
+        # arg: the columns of an inbound peer: direction, network, transport version
+        assert_equal(sorted(peer[2] for peer in peers), ["1", "2"])
+        self.nodes[0].disconnect_p2ps()
+
+        self.log.info("Test -netinfo refuses a server older than v5.26.0")
+        # arg: v4.14.5 counts as 4140500 and v5.26.0 as 5260000. 52602 is what a build that counted the
+        # Bitcoin Core way reported for v5.26.2.
+        for version in [4140500, 5259999, 52602]:
+            server = serve_networkinfo_version(version)
+            old = self.nodes[0].cli(f'-rpcport={server.server_port}', '-rpcuser=u', '-rpcpassword=p', '-netinfo')
+            assert_raises_process_error(1, "-netinfo requires argentumd server to be running v5.26.0 and up", old.send_cli)
+            server.shutdown()
+            server.server_close()
 
         self.log.info("Test -getinfo and digibyte-cli return all proxies")
         self.restart_node(0, extra_args=["-proxy=127.0.0.1:9050", "-i2psam=127.0.0.1:7656", "-dandelion=0"])

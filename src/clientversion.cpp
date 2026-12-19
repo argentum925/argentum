@@ -46,7 +46,8 @@ const std::string CLIENT_NAME("argentum");
 
 static std::string FormatVersion(int nVersion)
 {
-    return strprintf("%d.%d.%d", nVersion / 10000, (nVersion / 100) % 100, nVersion % 100);
+    // arg: the reverse of CLIENT_VERSION in clientversion.h
+    return strprintf("%d.%d.%d", nVersion / 1000000, (nVersion / 10000) % 100, (nVersion / 100) % 100);
 }
 
 std::string FormatFullVersion()

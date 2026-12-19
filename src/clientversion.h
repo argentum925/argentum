@@ -30,10 +30,12 @@
 #include <string>
 #include <vector>
 
+// arg: counted as the v4.14 client counted it (v4.14.5 is 4140500), so that every v5 release has a higher number
+// than every older release. Bitcoin Core's formula gives 52602 for v5.26.2.
 static const int CLIENT_VERSION =
-                             10000 * CLIENT_VERSION_MAJOR
-                         +     100 * CLIENT_VERSION_MINOR
-                         +       1 * CLIENT_VERSION_BUILD;
+                           1000000 * CLIENT_VERSION_MAJOR
+                         +   10000 * CLIENT_VERSION_MINOR
+                         +     100 * CLIENT_VERSION_BUILD;
 
 extern const std::string CLIENT_NAME;
 
