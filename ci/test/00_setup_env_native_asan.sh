@@ -17,7 +17,11 @@ else
 fi
 
 export CONTAINER_NAME=ci_native_asan
-export PACKAGES="systemtap-sdt-dev clang-17 llvm-17 libclang-rt-17-dev python3-zmq qtbase5-dev qttools5-dev-tools libevent-dev libboost-dev libminiupnpc-dev libnatpmp-dev libzmq3-dev libqrencode-dev libsqlite3-dev ${BPFCC_PACKAGE}"
+# arg: the functional tests compute argentum's scrypt proof of work with digibyte_scrypt. python3-dev is
+# there for the case that pip has to build it from source. Ubuntu 24.04 marks its Python as externally
+# managed, so pip installs there only with --break-system-packages (as in 00_setup_env_mac_native.sh).
+export PACKAGES="systemtap-sdt-dev clang-17 llvm-17 libclang-rt-17-dev python3-zmq python3-pip python3-dev qtbase5-dev qttools5-dev-tools libevent-dev libboost-dev libminiupnpc-dev libnatpmp-dev libzmq3-dev libqrencode-dev libsqlite3-dev ${BPFCC_PACKAGE}"
+export PIP_PACKAGES="--break-system-packages digibyte_scrypt"
 export NO_DEPENDS=1
 export BUILD_BDB_5129=true
 export BDB_CONFIGURE_EXTRA="CC=clang-17 CXX=clang++-17"
