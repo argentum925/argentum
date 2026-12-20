@@ -21,6 +21,7 @@ namespace Ui {
 }
 
 QT_BEGIN_NAMESPACE
+class QAbstractItemModel;
 class QModelIndex;
 QT_END_NAMESPACE
 
@@ -59,9 +60,10 @@ private:
 
     TxViewDelegate *txdelegate;
     std::unique_ptr<TransactionFilterProxy> filter;
+    //! arg: the rows of the overview's transaction list (RecentRowsModel in overviewpage.cpp); declared after filter, which it reads
+    std::unique_ptr<QAbstractItemModel> m_recent_rows;
 
 private Q_SLOTS:
-    void LimitTransactionRows();
     void updateDisplayUnit();
     void handleTransactionClicked(const QModelIndex &index);
     void updateAlerts(const QString &warnings);

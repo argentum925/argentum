@@ -17,6 +17,7 @@
 #include <qt/walletmodel.h>
 
 #include <QAbstractItemDelegate>
+#include <QAbstractTableModel>
 #include <QApplication>
 #include <QDateTime>
 #include <QPainter>
@@ -29,6 +30,46 @@
 #define NUM_ITEMS 5
 
 Q_DECLARE_METATYPE(interfaces::WalletBalances)
+
+// arg: the first NUM_ITEMS rows of the sorted transaction list, as a model of its own for the overview's list view.
+// Bitcoin Core shows the whole sorted list in that view and hides every row after the first NUM_ITEMS
+// (LimitTransactionRows, from its GUI pull request 704). The view keeps a persistent index for each hidden row, and
+// Qt updates every persistent index on each insert. With a wallet of tens of thousands of transactions each new
+// transaction then cost a pass over all rows, twice, and the GUI stopped answering while a node caught up.
+// This model has at most NUM_ITEMS rows and changes only when one of the first NUM_ITEMS source rows changes.
+class RecentRowsModel : public QAbstractTableModel
+{
+public:
+    RecentRowsModel(QAbstractItemModel* source, QObject* parent) : QAbstractTableModel(parent), m_source(source)
+    {
+        const auto rows_changed = [this](const QModelIndex&, int first, int) { if (first < NUM_ITEMS) Reset(); };
+        connect(source, &QAbstractItemModel::rowsInserted, this, rows_changed);
+        connect(source, &QAbstractItemModel::rowsRemoved, this, rows_changed);
+        connect(source, &QAbstractItemModel::rowsMoved, this, [this](const QModelIndex&, int start, int, const QModelIndex&, int row) {
+            if (start < NUM_ITEMS || row < NUM_ITEMS) Reset();
+        });
+        connect(source, &QAbstractItemModel::layoutChanged, this, [this] { Reset(); });
+        connect(source, &QAbstractItemModel::modelReset, this, [this] { Reset(); });
+        connect(source, &QAbstractItemModel::dataChanged, this, [this](const QModelIndex& top_left, const QModelIndex&) {
+            if (top_left.row() < NUM_ITEMS && rowCount() > 0) Q_EMIT dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1));
+        });
+    }
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override { return parent.isValid() ? 0 : std::min(m_source->rowCount(), NUM_ITEMS); }
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override { return parent.isValid() ? 0 : m_source->columnCount(); }
+    QVariant data(const QModelIndex& index, int role) const override
+    {
+        if (!index.isValid()) return {};
+        return m_source->index(index.row(), index.column()).data(role);
+    }
+
+private:
+    void Reset()
+    {
+        beginResetModel();
+        endResetModel();
+    }
+    QAbstractItemModel* const m_source;
+};
 
 class TxViewDelegate : public QAbstractItemDelegate
 {
@@ -170,8 +211,9 @@ OverviewPage::OverviewPage(const PlatformStyle *platformStyle, QWidget *parent) 
 
 void OverviewPage::handleTransactionClicked(const QModelIndex &index)
 {
+    // arg: the list shows RecentRowsModel, whose rows are the first rows of the filter
     if(filter)
-        Q_EMIT transactionClicked(filter->mapToSource(index));
+        Q_EMIT transactionClicked(filter->mapToSource(filter->index(index.row(), index.column())));
 }
 
 void OverviewPage::setPrivacy(bool privacy)
@@ -269,6 +311,7 @@ void OverviewPage::setWalletModel(WalletModel *model)
         txdelegate->isDarkTheme = (currentTheme == "dark");
         
         // Set up transaction list
+        m_recent_rows.reset(); // arg: it reads the filter that the next line replaces
         filter.reset(new TransactionFilterProxy());
         filter->setSourceModel(model->getTransactionTableModel());
         filter->setDynamicSortFilter(true);
@@ -276,13 +319,10 @@ void OverviewPage::setWalletModel(WalletModel *model)
         filter->setShowInactive(false);
         filter->sort(TransactionTableModel::Date, Qt::DescendingOrder);
 
-        ui->listTransactions->setModel(filter.get());
+        // arg: only the most recent NUM_ITEMS rows, see RecentRowsModel
+        m_recent_rows = std::make_unique<RecentRowsModel>(filter.get(), nullptr);
+        ui->listTransactions->setModel(m_recent_rows.get());
         ui->listTransactions->setModelColumn(TransactionTableModel::ToAddress);
-
-        connect(filter.get(), &TransactionFilterProxy::rowsInserted, this, &OverviewPage::LimitTransactionRows);
-        connect(filter.get(), &TransactionFilterProxy::rowsRemoved, this, &OverviewPage::LimitTransactionRows);
-        connect(filter.get(), &TransactionFilterProxy::rowsMoved, this, &OverviewPage::LimitTransactionRows);
-        LimitTransactionRows();
         // Keep up to date with wallet
         setBalance(model->getCachedBalance());
         connect(model, &WalletModel::balanceChanged, this, &OverviewPage::setBalance);
@@ -309,16 +349,6 @@ void OverviewPage::changeEvent(QEvent* e)
     }
 
     QWidget::changeEvent(e);
-}
-
-// Only show most recent NUM_ITEMS rows
-void OverviewPage::LimitTransactionRows()
-{
-    if (filter && ui->listTransactions && ui->listTransactions->model() && filter.get() == ui->listTransactions->model()) {
-        for (int i = 0; i < filter->rowCount(); ++i) {
-            ui->listTransactions->setRowHidden(i, i >= NUM_ITEMS);
-        }
-    }
 }
 
 void OverviewPage::updateDisplayUnit()

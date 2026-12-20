@@ -10,6 +10,8 @@
 #include <interfaces/chain.h>
 #include <interfaces/node.h>
 #include <key_io.h>
+#include <node/context.h>
+#include <node/interface_ui.h>
 #include <policy/policy.h>
 #include <qt/digibyteamountfield.h>
 #include <qt/digibyteunits.h>
@@ -24,6 +26,7 @@
 #include <qt/recentrequeststablemodel.h>
 #include <qt/sendcoinsdialog.h>
 #include <qt/sendcoinsentry.h>
+#include <qt/transactionfilterproxy.h>
 #include <qt/transactiontablemodel.h>
 #include <qt/transactionview.h>
 #include <qt/walletcontroller.h>
@@ -64,6 +67,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -656,6 +660,169 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<wallet::CWallet>& wal
     walletModel.pollBalanceChanged(); // Manual balance polling update
     CompareBalance(walletModel, walletModel.wallet().getBalance(), overviewPage.findChild<QLabel*>("labelBalance"));
 
+    // arg: the overview lists only the newest transactions, through a model of its own (RecentRowsModel in
+    // overviewpage.cpp). Its rows are the first rows of the list sorted by date, newest first.
+    QListView* recent_list = overviewPage.findChild<QListView*>("listTransactions");
+    QVERIFY(recent_list);
+    QAbstractItemModel* recent = recent_list->model();
+    QVERIFY(recent);
+    const auto tx_hash = [](const QModelIndex& index) { return index.data(TransactionTableModel::TxHashRole).toString(); };
+    {
+        TransactionFilterProxy sorted;
+        sorted.setSourceModel(transactionTableModel);
+        sorted.setSortRole(Qt::EditRole);
+        sorted.setShowInactive(false);
+        sorted.sort(TransactionTableModel::Date, Qt::DescendingOrder);
+        QCOMPARE(sorted.rowCount(), 107);
+        QCOMPARE(recent->rowCount(), 5);
+        for (int row = 0; row < 5; ++row) {
+            QCOMPARE(tx_hash(recent->index(row, TransactionTableModel::ToAddress)), tx_hash(sorted.index(row, TransactionTableModel::ToAddress)));
+        }
+        // A click on a row reports that row's transaction, as an index of the wallet's transaction table.
+        QSignalSpy clicked(&overviewPage, &OverviewPage::transactionClicked);
+        Q_EMIT recent_list->clicked(recent->index(2, TransactionTableModel::ToAddress));
+        QCOMPARE(clicked.count(), 1);
+        const QModelIndex opened{clicked.at(0).at(0).toModelIndex()};
+        QVERIFY(opened.model() == transactionTableModel);
+        QCOMPARE(tx_hash(opened), tx_hash(sorted.index(2, TransactionTableModel::ToAddress)));
+    }
+    // A new transaction enters the list, which keeps five rows and tells its view that its rows changed.
+    QSignalSpy recent_reset(recent, &QAbstractItemModel::modelReset);
+    const uint256 txid3{SendCoins(*wallet.get(), sendCoinsDialog, PKHash(), 1 * COIN)};
+    qApp->processEvents();
+    QCOMPARE(transactionTableModel->rowCount({}), 108);
+    QCOMPARE(recent->rowCount(), 5);
+    QVERIFY(recent_reset.count() >= 1);
+    {
+        QStringList shown;
+        for (int row = 0; row < 5; ++row) shown << tx_hash(recent->index(row, TransactionTableModel::ToAddress));
+        QVERIFY(shown.contains(QString::fromStdString(txid3.ToString())));
+        QVERIFY(shown.contains(QString::fromStdString(txid2.ToString())));
+        QVERIFY(shown.contains(QString::fromStdString(txid1.ToString())));
+    }
+
+    // A shown transaction leaves the table: the next one takes its place. The table removes a row on this status without
+    // asking the wallet, which still has the transaction, so it can be put back.
+    {
+        const auto shown_sorted = [&](const QAbstractItemModel& model) {
+            QStringList hashes;
+            for (int row = 0; row < 5; ++row) hashes << tx_hash(model.index(row, TransactionTableModel::ToAddress));
+            hashes.sort();
+            return hashes;
+        };
+        const QStringList before{shown_sorted(*recent)};
+        const QString txid3_text{QString::fromStdString(txid3.ToString())};
+        recent_reset.clear();
+        transactionTableModel->updateTransaction(txid3_text, CT_DELETED, /*showTransaction=*/true);
+        QCOMPARE(transactionTableModel->rowCount({}), 107);
+        QVERIFY(recent_reset.count() >= 1);
+        QCOMPARE(recent->rowCount(), 5);
+        TransactionFilterProxy sorted;
+        sorted.setSourceModel(transactionTableModel);
+        sorted.setSortRole(Qt::EditRole);
+        sorted.setShowInactive(false);
+        sorted.sort(TransactionTableModel::Date, Qt::DescendingOrder);
+        QVERIFY(!shown_sorted(*recent).contains(txid3_text));
+        QCOMPARE(shown_sorted(*recent), shown_sorted(sorted));
+        transactionTableModel->updateTransaction(txid3_text, CT_NEW, /*showTransaction=*/true);
+        QCOMPARE(transactionTableModel->rowCount({}), 108);
+        QCOMPARE(shown_sorted(*recent), before);
+    }
+
+    // arg: after initial sync the client model sends at most one block notice per MODEL_UPDATE_DELAY, and the notice
+    // for the newest block always arrives (ClientModel::TipChanged, SendPendingBlockTip).
+    {
+        std::vector<const CBlockIndex*> tips;
+        {
+            LOCK(cs_main);
+            const CChain& chain{Assert(node.context())->chainman->ActiveChain()};
+            QVERIFY(chain.Height() >= 20);
+            for (int height = chain.Height() - 19; height <= chain.Height(); ++height) tips.push_back(chain[height]);
+        }
+        QSignalSpy block_notices(mini_gui.clientModel.get(), &ClientModel::numBlocksChanged);
+        for (const CBlockIndex* tip : tips) {
+            uiInterface.NotifyBlockTip(SynchronizationState::POST_INIT, tip);
+        }
+        QTRY_VERIFY(block_notices.count() >= 1 && block_notices.last().at(0).toInt() == tips.back()->nHeight);
+        QVERIFY(block_notices.count() < static_cast<int>(tips.size()));
+    }
+
+    // arg: a change of the shown rows' data (their confirmations) reaches the overview's list.
+    {
+        QSignalSpy recent_changed(recent, &QAbstractItemModel::dataChanged);
+        transactionTableModel->updateConfirmations();
+        qApp->processEvents();
+        QVERIFY(recent_changed.count() >= 1);
+    }
+
+    // arg: TransactionFilterProxy::filterAcceptsRow() makes each lookup (date, search text, amount) only when its
+    // filter is set. An unset filter passes every row, and a set filter still rejects the rows it rejected before.
+    {
+        TransactionFilterProxy filtered;
+        filtered.setSourceModel(transactionTableModel);
+        const int all_rows{transactionTableModel->rowCount({})};
+        QVERIFY(all_rows > 100);
+        QCOMPARE(filtered.rowCount(), all_rows);
+
+        const QString txid1_text{QString::fromStdString(txid1.ToString())};
+        filtered.setSearchString(txid1_text);
+        QVERIFY(filtered.rowCount() >= 1);
+        QVERIFY(filtered.rowCount() < all_rows);
+        for (int row = 0; row < filtered.rowCount(); ++row) QCOMPARE(tx_hash(filtered.index(row, TransactionTableModel::ToAddress)), txid1_text);
+        filtered.setSearchString("no transaction has this text");
+        QCOMPARE(filtered.rowCount(), 0);
+        filtered.setSearchString("");
+        QCOMPARE(filtered.rowCount(), all_rows);
+
+        // The expected count comes from the table itself, not from the filter.
+        const CAmount min_amount{3 * COIN};
+        int rows_at_least{0};
+        for (int row = 0; row < all_rows; ++row) {
+            if (llabs(transactionTableModel->index(row, TransactionTableModel::Amount).data(TransactionTableModel::AmountRole).toLongLong()) >= min_amount) ++rows_at_least;
+        }
+        QVERIFY(rows_at_least > 0);
+        QVERIFY(rows_at_least < all_rows);
+        filtered.setMinAmount(min_amount);
+        QCOMPARE(filtered.rowCount(), rows_at_least);
+        filtered.setMinAmount(0);
+        QCOMPARE(filtered.rowCount(), all_rows);
+
+        filtered.setDateRange(QDateTime::currentDateTime().addYears(50), std::nullopt);
+        QCOMPARE(filtered.rowCount(), 0);
+        filtered.setDateRange(std::nullopt, QDateTime::fromSecsSinceEpoch(1));
+        QCOMPARE(filtered.rowCount(), 0);
+        filtered.setDateRange(std::nullopt, std::nullopt);
+        QCOMPARE(filtered.rowCount(), all_rows);
+    }
+
+    // arg: the wallet interface's tryGetTxStatus() keeps the time of the wallet's last block and looks it up again
+    // when the last block changes. The last block is set by hand here (the test wallet gets no block notices); the
+    // lookup itself is the real code.
+    {
+        const CBlockIndex* tip_block;
+        const CBlockIndex* older_block;
+        {
+            LOCK(cs_main);
+            const CChain& chain{Assert(node.context())->chainman->ActiveChain()};
+            tip_block = chain.Tip();
+            older_block = chain[50];
+        }
+        QVERIFY(tip_block->GetBlockTime() != older_block->GetBlockTime());
+        interfaces::WalletTxStatus tx_status;
+        int num_blocks{-1};
+        int64_t block_time{-1};
+        QVERIFY(walletModel.wallet().tryGetTxStatus(txid1, tx_status, num_blocks, block_time));
+        QCOMPARE(num_blocks, tip_block->nHeight);
+        QCOMPARE(block_time, tip_block->GetBlockTime());
+        WITH_LOCK(wallet->cs_wallet, wallet->SetLastBlockProcessed(older_block->nHeight, older_block->GetBlockHash()));
+        QVERIFY(walletModel.wallet().tryGetTxStatus(txid1, tx_status, num_blocks, block_time));
+        QCOMPARE(num_blocks, older_block->nHeight);
+        QCOMPARE(block_time, older_block->GetBlockTime());
+        WITH_LOCK(wallet->cs_wallet, wallet->SetLastBlockProcessed(tip_block->nHeight, tip_block->GetBlockHash()));
+        QVERIFY(walletModel.wallet().tryGetTxStatus(txid1, tx_status, num_blocks, block_time));
+        QCOMPARE(block_time, tip_block->GetBlockTime());
+    }
+
     // Check Request Payment button
     ReceiveCoinsDialog receiveCoinsDialog(platformStyle.get());
     receiveCoinsDialog.setModel(&walletModel);
@@ -744,6 +911,31 @@ void TestGUI(interfaces::Node& node, const std::shared_ptr<wallet::CWallet>& wal
 #endif
 }
 
+// arg: the overview's list of recent transactions with a wallet that has no transactions
+void TestOverviewEmptyWallet(interfaces::Node& node)
+{
+    std::shared_ptr<wallet::CWallet> wallet = std::make_shared<wallet::CWallet>(node.context()->chain.get(), "", CreateMockableWalletDatabase());
+    wallet->LoadWallet();
+    {
+        LOCK(wallet->cs_wallet);
+        wallet->SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+        wallet->SetupDescriptorScriptPubKeyMans();
+        wallet->SetLastBlockProcessed(105, WITH_LOCK(node.context()->chainman->GetMutex(), return node.context()->chainman->ActiveChain().Tip()->GetBlockHash()));
+    }
+    std::unique_ptr<const PlatformStyle> platformStyle(PlatformStyle::instantiate("other"));
+    MiniGUI mini_gui(node, platformStyle.get());
+    mini_gui.initModelForWallet(node, wallet, platformStyle.get());
+    OverviewPage overview_page(platformStyle.get());
+    overview_page.setWalletModel(mini_gui.walletModel.get());
+    QCOMPARE(mini_gui.walletModel->getTransactionTableModel()->rowCount({}), 0);
+    QAbstractItemModel* recent = overview_page.findChild<QListView*>("listTransactions")->model();
+    QCOMPARE(recent->rowCount(), 0);
+    QVERIFY(!recent->index(0, 0).isValid());
+    mini_gui.walletModel->pollBalanceChanged();
+    qApp->processEvents();
+    QCOMPARE(recent->rowCount(), 0);
+}
+
 void TestGUIWatchOnly(interfaces::Node& node, TestChain100Setup& test)
 {
     const std::shared_ptr<wallet::CWallet>& wallet = SetupLegacyWatchOnlyWallet(node, test);
@@ -754,6 +946,15 @@ void TestGUIWatchOnly(interfaces::Node& node, TestChain100Setup& test)
     mini_gui.initModelForWallet(node, wallet, platformStyle.get());
     WalletModel& walletModel = *mini_gui.walletModel;
     SendCoinsDialog& sendCoinsDialog = mini_gui.sendCoinsDialog;
+
+    // arg: the overview's list holds as many rows as the wallet has transactions, up to five
+    {
+        OverviewPage overview_page(platformStyle.get());
+        overview_page.setWalletModel(&walletModel);
+        const int rows{walletModel.getTransactionTableModel()->rowCount({})};
+        QVERIFY(rows > 0);
+        QCOMPARE(overview_page.findChild<QListView*>("listTransactions")->model()->rowCount(), std::min(rows, 5));
+    }
 
     // Update walletModel cached balance which will trigger an update for the 'labelBalance' QLabel.
     walletModel.pollBalanceChanged();
@@ -855,6 +1056,8 @@ void TestGUI(interfaces::Node& node)
     // Legacy watch-only wallet test
     // Verify PSBT creation.
     TestGUIWatchOnly(node, test);
+
+    TestOverviewEmptyWallet(node);
 
     TestCoinControl(node, test);
 }

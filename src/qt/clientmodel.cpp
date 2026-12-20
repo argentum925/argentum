@@ -53,6 +53,7 @@ ClientModel::ClientModel(interfaces::Node& node, OptionsModel *_optionsModel, QO
         // the following calls will acquire the required lock
         Q_EMIT mempoolSizeChanged(m_node.getMempoolSize(), m_node.getMempoolDynamicUsage());
         Q_EMIT bytesChanged(m_node.getTotalBytesRecv(), m_node.getTotalBytesSent());
+        SendPendingBlockTip(); // arg: see TipChanged()
     });
     connect(m_thread, &QThread::finished, timer, &QObject::deleteLater);
     connect(m_thread, &QThread::started, [timer] { timer->start(); });
@@ -220,6 +221,23 @@ void ClientModel::TipChanged(SynchronizationState sync_state, interfaces::BlockT
         WITH_LOCK(m_cached_tip_mutex, m_cached_tip_blocks = tip.block_hash;);
     }
 
+    // arg: initial sync ends when the tip is a day old (DEFAULT_MAX_TIP_AGE). A node opened further behind then still
+    // receives up to a day of blocks, about 1920 at 45 seconds a block, and each one was sent to the GUI unthrottled.
+    // Send at most one of those per MODEL_UPDATE_DELAY as well. A notice held back is kept and sent by the timer of this
+    // model (SendPendingBlockTip), so the newest tip always reaches the GUI.
+    if (sync_state == SynchronizationState::POST_INIT && synctype == SyncType::BLOCK_SYNC) {
+        LOCK(m_pending_tip_mutex);
+        const auto now_post_init{SteadyClock::now()};
+        if (now_post_init < m_last_post_init_block_notice + MODEL_UPDATE_DELAY) {
+            m_pending_block_tip = PendingBlockTip{tip.block_height, tip.block_time, verification_progress, sync_state};
+            return;
+        }
+        m_pending_block_tip.reset();
+        m_last_post_init_block_notice = now_post_init;
+        Q_EMIT numBlocksChanged(tip.block_height, QDateTime::fromSecsSinceEpoch(tip.block_time), verification_progress, synctype, sync_state);
+        return;
+    }
+
     // Throttle GUI notifications about (a) blocks during initial sync, and (b) both blocks and headers during reindex.
     const bool throttle = (sync_state != SynchronizationState::POST_INIT && synctype == SyncType::BLOCK_SYNC) || sync_state == SynchronizationState::INIT_REINDEX;
     const auto now{throttle ? SteadyClock::now() : SteadyClock::time_point{}};
@@ -230,6 +248,18 @@ void ClientModel::TipChanged(SynchronizationState sync_state, interfaces::BlockT
 
     Q_EMIT numBlocksChanged(tip.block_height, QDateTime::fromSecsSinceEpoch(tip.block_time), verification_progress, synctype, sync_state);
     nLastUpdateNotification = now;
+}
+
+void ClientModel::SendPendingBlockTip()
+{
+    LOCK(m_pending_tip_mutex);
+    if (!m_pending_block_tip) return;
+    const auto now{SteadyClock::now()};
+    if (now < m_last_post_init_block_notice + MODEL_UPDATE_DELAY) return;
+    const PendingBlockTip tip{*m_pending_block_tip};
+    m_pending_block_tip.reset();
+    m_last_post_init_block_notice = now;
+    Q_EMIT numBlocksChanged(tip.height, QDateTime::fromSecsSinceEpoch(tip.time), tip.verification_progress, SyncType::BLOCK_SYNC, tip.sync_state);
 }
 
 void ClientModel::subscribeToCoreSignals()

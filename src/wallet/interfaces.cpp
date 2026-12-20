@@ -344,8 +344,19 @@ public:
             return false;
         }
         num_blocks = m_wallet->GetLastBlockHeight();
-        block_time = -1;
-        CHECK_NONFATAL(m_wallet->chain().findBlock(m_wallet->GetLastBlockHash(), FoundBlock().time(block_time)));
+        // arg: the GUI calls this once per transaction row each time a new block
+        // arrives, and findBlock waits for cs_main, which validation holds while it
+        // connects blocks. With a large wallet the GUI thread then queued for cs_main
+        // once per row for the whole of a catch-up. The time of a given block never
+        // changes, so look it up once per new last-block hash.
+        const uint256 last_block_hash{m_wallet->GetLastBlockHash()};
+        if (last_block_hash != m_status_block_hash) {
+            int64_t time{-1};
+            CHECK_NONFATAL(m_wallet->chain().findBlock(last_block_hash, FoundBlock().time(time)));
+            m_status_block_hash = last_block_hash;
+            m_status_block_time = time;
+        }
+        block_time = m_status_block_time;
         tx_status = MakeWalletTxStatus(*m_wallet, mi->second);
         return true;
     }
@@ -539,6 +550,10 @@ public:
 
     WalletContext& m_context;
     std::shared_ptr<CWallet> m_wallet;
+    // arg: tryGetTxStatus's cache of the last block's time; read and written only
+    // while it holds cs_wallet.
+    uint256 m_status_block_hash;
+    int64_t m_status_block_time{-1};
 };
 
 class WalletLoaderImpl : public WalletLoader

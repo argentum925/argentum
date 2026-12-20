@@ -36,22 +36,33 @@ bool TransactionFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &
     if (!involvesWatchAddress && watchOnlyFilter == WatchOnlyFilter_Yes)
         return false;
 
-    QDateTime datetime = index.data(TransactionTableModel::DateRole).toDateTime();
-    if (dateFrom && datetime < *dateFrom) return false;
-    if (dateTo && datetime > *dateTo) return false;
-
-    QString address = index.data(TransactionTableModel::AddressRole).toString();
-    QString label = index.data(TransactionTableModel::LabelRole).toString();
-    QString txid = index.data(TransactionTableModel::TxHashRole).toString();
-    if (!address.contains(m_search_string, Qt::CaseInsensitive) &&
-        !  label.contains(m_search_string, Qt::CaseInsensitive) &&
-        !   txid.contains(m_search_string, Qt::CaseInsensitive)) {
-        return false;
+    // arg: each lookup below is made only when its filter is set; an unset filter
+    // passes every row. This runs for every row on each new block (the table marks
+    // all rows changed, and the proxy re-filters them all), so with a large wallet
+    // the unused lookups (date conversion, the label's wallet lock) kept the GUI
+    // busy for the whole of a catch-up.
+    if (dateFrom || dateTo) {
+        QDateTime datetime = index.data(TransactionTableModel::DateRole).toDateTime();
+        if (dateFrom && datetime < *dateFrom) return false;
+        if (dateTo && datetime > *dateTo) return false;
     }
 
-    qint64 amount = llabs(index.data(TransactionTableModel::AmountRole).toLongLong());
-    if (amount < minAmount)
-        return false;
+    if (!m_search_string.isEmpty()) {
+        QString address = index.data(TransactionTableModel::AddressRole).toString();
+        QString label = index.data(TransactionTableModel::LabelRole).toString();
+        QString txid = index.data(TransactionTableModel::TxHashRole).toString();
+        if (!address.contains(m_search_string, Qt::CaseInsensitive) &&
+            !  label.contains(m_search_string, Qt::CaseInsensitive) &&
+            !   txid.contains(m_search_string, Qt::CaseInsensitive)) {
+            return false;
+        }
+    }
+
+    if (minAmount > 0) {
+        qint64 amount = llabs(index.data(TransactionTableModel::AmountRole).toLongLong());
+        if (amount < minAmount)
+            return false;
+    }
 
     return true;
 }

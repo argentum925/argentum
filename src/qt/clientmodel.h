@@ -9,8 +9,10 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <sync.h>
 #include <uint256.h>
+#include <util/time.h>
 
 class BanTableModel;
 class CBlockIndex;
@@ -92,6 +94,17 @@ public:
     Mutex m_cached_tip_mutex;
     uint256 m_cached_tip_blocks GUARDED_BY(m_cached_tip_mutex){};
 
+    // arg: a block notice held back by the limit in TipChanged() after initial sync, and the time of the last one sent
+    struct PendingBlockTip {
+        int height;
+        int64_t time;
+        double verification_progress;
+        SynchronizationState sync_state;
+    };
+    Mutex m_pending_tip_mutex;
+    std::optional<PendingBlockTip> m_pending_block_tip GUARDED_BY(m_pending_tip_mutex);
+    SteadyClock::time_point m_last_post_init_block_notice GUARDED_BY(m_pending_tip_mutex){};
+
 private:
     interfaces::Node& m_node;
     std::unique_ptr<interfaces::Handler> m_handler_show_progress;
@@ -109,7 +122,9 @@ private:
     //! A thread to interact with m_node asynchronously
     QThread* const m_thread;
 
-    void TipChanged(SynchronizationState sync_state, interfaces::BlockTip tip, double verification_progress, SyncType synctype) EXCLUSIVE_LOCKS_REQUIRED(!m_cached_tip_mutex);
+    void TipChanged(SynchronizationState sync_state, interfaces::BlockTip tip, double verification_progress, SyncType synctype) EXCLUSIVE_LOCKS_REQUIRED(!m_cached_tip_mutex, !m_pending_tip_mutex);
+    //! arg: send the block notice that TipChanged() held back, if any
+    void SendPendingBlockTip() EXCLUSIVE_LOCKS_REQUIRED(!m_pending_tip_mutex);
     void subscribeToCoreSignals();
     void unsubscribeFromCoreSignals();
 
