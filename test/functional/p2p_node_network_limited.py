@@ -123,7 +123,7 @@ class NodeNetworkLimitedTest(DigiByteTestFramework):
         # because node 2 is in IBD and node 0 is a NODE_NETWORK_LIMITED peer, sync must not be possible
         self.connect_nodes(0, 2)
         try:
-            self.sync_blocks([self.nodes[0], self.nodes[2]], timeout=60)  # DigiByte: Longer timeout
+            self.sync_blocks([self.nodes[0], self.nodes[2]], timeout=5)
         except Exception:
             pass
         # node2 must remain at height 0
