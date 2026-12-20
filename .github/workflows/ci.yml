@@ -9,9 +9,7 @@ on:
   # See: https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#push.
   push:
     branches:
-      - develop
-      - master
-      - 'release/**'
+      - '**'
     tags-ignore:
       - '**'
 
@@ -20,7 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DANGER_RUN_CI_ON_HOST: 1
   CI_FAILFAST_TEST_LEAVE_DANGLING: 1  # GHA does not care about dangling processes and setting this variable avoids killing the CI script itself on error
   MAKEJOBS: '-j10'
 
@@ -253,3 +250,95 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           # https://github.com/actions/cache/blob/main/tips-and-workarounds.md#update-a-cache
           key: ${{ github.job }}-ccache-${{ github.run_id }}
+
+  # arg: each entry below runs ./ci/test_run_all.sh with its FILE_ENV, in a container on a
+  # GitHub-hosted runner. Two kinds of jobs are left out on purpose:
+  # - 32-bit builds (00_setup_env_arm.sh, 00_setup_env_i686_centos.sh). src/crypto/haraka.h stops a
+  #   32-bit build, because VerusHash needs a 64-bit one.
+  # - 00_setup_env_native_qt5.sh. It runs the functional tests against earlier releases, and
+  #   test/get_previous_releases.py does not list an argentum release yet.
+  ci-matrix:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04  # has to match container in ci/test/00_setup_env_native_asan.sh for tracing tools
+    timeout-minutes: ${{ matrix.timeout-minutes }}
+
+    env:
+      FILE_ENV: ${{ matrix.file-env }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 'tidy'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_native_tidy.sh'
+
+          - name: 'Win64, unit tests, no gui tests, no boost::process, no functional tests'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_win64.sh'
+
+          - name: 'TSan, depends, gui'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_native_tsan.sh'
+
+          - name: 'MSan, depends'
+            timeout-minutes: 300  # Use longer timeout for the *rare* case where a full build (llvm + msan + depends + ...) needs to be done.
+            file-env: './ci/test/00_setup_env_native_msan.sh'
+
+          - name: 'ASan + LSan + UBSan + integer, no depends, USDT'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_native_asan.sh'
+
+          - name: 'fuzzer,address,undefined,integer, no depends'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_native_fuzz.sh'
+
+          - name: 'multiprocess, DEBUG'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_native_multiprocess.sh'
+
+          - name: 'no wallet, libdigibytekernel'
+            timeout-minutes: 120
+            file-env: './ci/test/00_setup_env_native_nowallet_libdigibytekernel.sh'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable bpfcc script
+        if: ${{ matrix.file-env == './ci/test/00_setup_env_native_asan.sh' }}
+        # In the image build step, no external environment variables are available,
+        # so any settings will need to be written to the settings env file:
+        run: sed -i "s|\${INSTALL_BCC_TRACING_TOOLS}|true|g" ./ci/test/00_setup_env_native_asan.sh
+
+      - name: Set mmap_rnd_bits
+        if: ${{ matrix.file-env == './ci/test/00_setup_env_native_tsan.sh' || matrix.file-env == './ci/test/00_setup_env_native_msan.sh' }}
+        # Prevents crashes due to high ASLR entropy
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: CI script
+        run: ./ci/test_run_all.sh
+
+  lint:
+    name: 'lint'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CONTAINER_NAME: "argentum-linter"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: CI script
+        # arg: the image is the one test/lint/README.md describes. ./ci/lint/06_script.sh is named
+        # here because the image's default is for a local run: it sets LOCAL_BRANCH.
+        run: |
+          set -o xtrace
+          docker buildx build -t "$CONTAINER_NAME" --file "./ci/lint_imagefile" .
+          CIRRUS_PR_FLAG=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CIRRUS_PR_FLAG="-e CIRRUS_PR=1"
+          fi
+          docker run --rm $CIRRUS_PR_FLAG -v "$(pwd)":/digibyte "$CONTAINER_NAME" ./ci/lint/06_script.sh
